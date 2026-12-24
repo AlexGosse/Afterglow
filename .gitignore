@@ -1,0 +1,36 @@
+# Never commit games, box art, logins or builds
+*.iso
+*.wbfs
+*.gcm
+*.ciso
+*.nes
+*.sfc
+*.smc
+*.n64
+*.z64
+*.gba
+*.wad
+*.bin
+*.dol
+*.elf
+*.zip
+*.gct
+*.dat
+user.json
+password*.txt
+*.log
+boxcovers/
+covers/
+# Made while building
+*.o
+*.yuv
+art/out/
+out/
+build/
+power-on/art.S
+power-on/art.h
+power-on/art_name.S
+power-on/art_name.h
+power-on/preview.png
+wii-menu-gamecube/source/loader_bin.h
+__pycache__/

@@ -1,0 +1,2685 @@
+diff --git a/source/booter/external_booter.cpp b/source/booter/external_booter.cpp
+index f85595f..b57fcb2 100644
+--- a/source/booter/external_booter.cpp
++++ b/source/booter/external_booter.cpp
+@@ -94,8 +94,9 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+ 	DCFlushRange(&normalCFG, sizeof(the_CFG));
+ 	the_CFG *lowCFG = (the_CFG*)MEM1_lo_alloc(sizeof(the_CFG));
+ 	memcpy(lowCFG, &normalCFG, sizeof(the_CFG));
+-	DCFlushRange(&lowCFG, sizeof(the_CFG));
++	DCFlushRange(lowCFG, sizeof(the_CFG));
+ 	*EXT_ADDR_CFG = ((u32)lowCFG);
++	DCFlushRange((void*)EXT_ADDR_CFG, 32);
+ 	/* Unmount devices etc */
+ 	ShutdownBeforeExit();// before launching wii game or channel via external booter
+ 	/* Set proper time */
+@@ -106,6 +107,7 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+ 	/* Loader just for the booter */
+ 	memcpy(LDR_ADDR, extldr_ptr, extldr_size);
+ 	DCFlushRange(LDR_ADDR, extldr_size);
++	ICInvalidateRange(LDR_ADDR, extldr_size);
+ 	/* Boot it */
+ 	JumpToEntry(LDR_ENTRY);
+ }
+diff --git a/source/devicemounter/DeviceHandler.cpp b/source/devicemounter/DeviceHandler.cpp
+index c1ceeef..c410eb8 100644
+--- a/source/devicemounter/DeviceHandler.cpp
++++ b/source/devicemounter/DeviceHandler.cpp
+@@ -266,13 +266,13 @@ s32 DeviceHandler::OpenWBFS(int dev)
+ 	return WBFS_Init(GetWbfsHandle(dev), part_fs, part_idx, part_lba, partition);
+ }
+ 
+-/* usb spinup wait for 20 seconds */
++/* usb spinup wait for 12 seconds */
+ bool DeviceHandler::WaitForDevice(const DISC_INTERFACE *Handle)
+ {
+ 	if(Handle == NULL)// apparently this never happens
+ 		return false;
+ 	time_t timeout = time(NULL);
+-	while(time(NULL) - timeout < 20)
++	while(time(NULL) - timeout < 12)
+ 	{
+ 		if(Handle->startup() && Handle->isInserted())
+ 			return true;
+diff --git a/source/gc/gc.cpp b/source/gc/gc.cpp
+index 1397c43..58c8b15 100644
+--- a/source/gc/gc.cpp
++++ b/source/gc/gc.cpp
+@@ -103,7 +103,13 @@ void Nintendont_SetOptions(const char *gamePath, const char *gameID, const char
+ 		u8 *buffer = NULL;
+ 		u32 filesize = 0;
+ 		const char *str = "$$Version:";
+-		buffer = fsop_ReadFile(dol_path, &filesize);
++		/* it was just loaded to be started, so it doesn't have to be read again */
++		unsigned int loaded = 0;
++		u8 *ready = (u8*)GetHomebrew(&loaded);
++		const bool again = ready == NULL || loaded == 0;
++		buffer = again ? fsop_ReadFile(dol_path, &filesize) : ready;
++		if(!again)
++			filesize = loaded;
+ 		// if buffer is NULL then out of memory - hopefully that doesn't happen and shouldn't
+ 		for(u32 i = 0; i < filesize; i += 32)
+ 		{
+@@ -116,7 +122,8 @@ void Nintendont_SetOptions(const char *gamePath, const char *gameID, const char
+ 				break;
+ 			}
+ 		}
+-		MEM2_free(buffer);
++		if(again)
++			MEM2_free(buffer);
+ 		break;
+ 	}
+ 	if(NINRev == 0 || NINRev < 358)
+@@ -204,6 +211,13 @@ void Nintendont_SetOptions(const char *gamePath, const char *gameID, const char
+ 	AddBootArgument((char*)&NinCfg, sizeof(NIN_CFG));
+ }
+ 
++/* the program and the settings it was given, for the menu inside Nintendont */
++const char *Nintendont_Start(bool use_slippi)
++{
++	return fmt("sd:%s\t%x,%x,%x,%x,%x,%x,%x,%x", strchr(use_slippi ? NIN_SLIPPI_PATH : NIN_LOADER_PATH, '/'), NinCfg.Config, NinCfg.VideoMode, NinCfg.Language,
++		NinCfg.MaxPads, NinCfg.MemCardBlocks, (u8)NinCfg.VideoScale, (u8)NinCfg.VideoOffset, NinCfg.NetworkProfile);
++}
++
+ bool Nintendont_Installed()
+ {
+ 	for(u8 i = SD; i < MAXDEVICES; ++i)
+diff --git a/source/gc/gc.hpp b/source/gc/gc.hpp
+index 7225492..08d984a 100644
+--- a/source/gc/gc.hpp
++++ b/source/gc/gc.hpp
+@@ -24,6 +24,7 @@
+ #define NIN_LOADER_PATH "%s:/apps/nintendont/boot.dol"
+ #define NIN_SLIPPI_PATH "%s:/apps/nintendont slippi/boot.dol"
+ 
++const char *Nintendont_Start(bool use_slippi);
+ bool Nintendont_Installed();
+ bool Nintendont_GetLoader(bool use_slippi);
+ void Nintendont_SetOptions(const char *gamePath, const char *gameID, const char *CheatPath, u8 lang, u32 n_cfg, 
+diff --git a/source/gui/video.cpp b/source/gui/video.cpp
+index 458dfba..2c4a2da 100644
+--- a/source/gui/video.cpp
++++ b/source/gui/video.cpp
+@@ -4,6 +4,7 @@
+ #include <malloc.h>
+ #include <ogc/machine/processor.h>
+ #include <algorithm>
++#include "menu/home.hpp"
+ #include "memory/mem2.hpp"
+ #include "video.hpp"
+ #include "pngu.h"
+@@ -106,7 +107,7 @@ CVideo::CVideo(void) :
+ 	m_yScale(0.0f), m_xfbHeight(0), m_wide(false),
+ 	m_width2D(640), m_height2D(480), m_x2D(0), m_y2D(0), m_aa(0), m_aaAlpha(false),
+ 	m_aaWidth(0), m_aaHeight(0), m_screensaver_alpha(0), m_showWaitMessage(false), 
+-	m_WaitThreadRunning(false), m_showingWaitMessages(false)
++	m_WaitThreadRunning(false), m_showingWaitMessages(false), m_keepPicture(false)
+ {
+ 	memset(m_frameBuf, 0, sizeof m_frameBuf);
+ }
+@@ -211,10 +212,31 @@ void CVideo::cleanup(void)
+ 	//gprintf("Cleaning up video...\n");
+ 
+ 	hideWaitMessage();
+-	_clearScreen();
++	/* when something is being started, its picture stays up until the new program sets up its own video */
++	void *still = NULL;
++	const u32 stillSize = VIDEO_GetFrameBufferSize(m_rmode);
++	if(Home::running())
++	{
++		Home::stop();
++		if(m_keepPicture)
++			still = MEM2_alloc(stillSize);// never freed on purpose
++	}
++	if(still != NULL)
++	{
++		VIDEO_WaitVSync();
++		memcpy(still, MEM_K1_TO_K0(m_frameBuf[m_curFB ^ 1]), stillSize);
++		DCFlushRange(still, stillSize);
++		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(still));
++		VIDEO_Flush();
++		VIDEO_WaitVSync();
++	}
++	else
++	{
++		_clearScreen();
+ 
+-	VIDEO_SetBlack(TRUE);
+-	VIDEO_Flush();
++		VIDEO_SetBlack(TRUE);
++		VIDEO_Flush();
++	}
+ 
+ 	GX_DrawDone();
+ 	GX_AbortFrame();
+@@ -514,6 +536,8 @@ void CVideo::setCustomWaitImgs(const char *path, bool wait_loop)
+ 
+ void CVideo::waitMessage(float delay)// set wait images from custom or internal
+ {
++	if(Home::running())// the home screen shows its own progress
++		return;
+ 	if(m_defaultWaitMessages.size() == 0)
+ 	{
+ 		if(custom)
+@@ -548,6 +572,8 @@ void CVideo::waitMessage(float delay)// set wait images from custom or internal
+ 
+ void CVideo::waitMessage(const vector<TexData> &tex, float delay)// start wait images and wii slot light threads
+ {
++	if(Home::running())
++		return;
+ 	hideWaitMessage();
+ 
+ 	if(tex.size() == 0)
+diff --git a/source/gui/video.hpp b/source/gui/video.hpp
+index 7ea95e7..aaa27b1 100644
+--- a/source/gui/video.hpp
++++ b/source/gui/video.hpp
+@@ -55,6 +55,7 @@ public:
+ 	void drawAAScene(bool fs = true);
+ 	void renderToTexture(TexData &tex, bool clear);
+ 	void cleanup(void);
++	void keepPicture(void) { m_keepPicture = true; }
+ 	void setup2DProjection(bool setViewPort = true, bool noScale = false);
+ 	void screensaver(u32 no_input, u32 max_no_input);
+ 	u32 width(void) const { return m_rmode->fbWidth; }
+@@ -106,6 +107,7 @@ private:
+ 	volatile bool m_showWaitMessage;
+ 	volatile bool m_WaitThreadRunning;
+ 	volatile bool m_showingWaitMessages;
++	bool m_keepPicture;
+ 	vector<TexData> m_waitMessages;
+ 	// 
+ 	static const int _stencilWidth;
+diff --git a/source/homebrew/homebrew.cpp b/source/homebrew/homebrew.cpp
+index cc7f0f8..70ec81b 100644
+--- a/source/homebrew/homebrew.cpp
++++ b/source/homebrew/homebrew.cpp
+@@ -62,9 +62,51 @@ void AddBootArgument(const char *argv, unsigned int size)
+ 	Arguments.push_back(arg);
+ }
+ 
++/* files read ahead of time */
++struct Preload { string path; u8 *data; u32 size; };
++static Preload pre_dol = { "", NULL, 0 }, pre_booter = { "", NULL, 0 };
++
++static void preload(Preload &p, const char *filepath)
++{
++	if(p.data != NULL && strcasecmp(p.path.c_str(), filepath) == 0)
++		return;
++	if(p.data != NULL)
++		MEM2_free(p.data);
++	p.size = 0;
++	p.data = fsop_ReadFile(filepath, &p.size);
++	p.path = filepath;
++}
++
++/* gives the file up, or frees it when it's for another path */
++static u8 *takePreload(Preload &p, const char *filepath, u32 *size)
++{
++	u8 *data = p.data;
++	p.data = NULL;
++	if(data == NULL || strcasecmp(p.path.c_str(), filepath) != 0)
++	{
++		if(data != NULL)
++			MEM2_free(data);
++		return NULL;
++	}
++	*size = p.size;
++	return data;
++}
++
++void PreloadHomebrew(const char *filepath)
++{
++	preload(pre_dol, filepath);
++}
++
++void PreloadAppBooter(const char *filepath)
++{
++	preload(pre_booter, filepath);
++}
++
+ bool LoadAppBooter(const char *filepath)
+ {
+-	u8 *tmp_ptr = fsop_ReadFile(filepath, &appbooter_size);
++	u8 *tmp_ptr = takePreload(pre_booter, filepath, &appbooter_size);
++	if(tmp_ptr == NULL)
++		tmp_ptr = fsop_ReadFile(filepath, &appbooter_size);
+ 	if(appbooter_size == 0 || tmp_ptr == NULL)
+ 		return false;
+ 	appbooter_ptr = (u8*)MEM2_lo_alloc(appbooter_size); /* safety because upper mem2 is dol */
+@@ -85,6 +127,15 @@ bool LoadHomebrew(const char *filepath)
+ 		return false;
+ 
+ 	u32 filesize = 0;
++	u8 *ready = takePreload(pre_dol, filepath, &filesize);
++	if(ready != NULL && filesize <= ((u32)BOOTER_ADDR - (u32)EXECUTE_ADDR))
++	{
++		memmove(EXECUTE_ADDR, ready, filesize);// not freed: that could write into the copy
++		DCFlushRange(EXECUTE_ADDR, filesize);
++		homebrew_ptr = (char*)EXECUTE_ADDR;
++		homebrew_size = filesize;
++		return true;
++	}
+ 	fsop_GetFileSizeBytes(filepath, &filesize);
+ 	if(filesize == 0)
+ 		return false;
+diff --git a/source/homebrew/homebrew.h b/source/homebrew/homebrew.h
+index 90e90d2..b865f6b 100644
+--- a/source/homebrew/homebrew.h
++++ b/source/homebrew/homebrew.h
+@@ -8,6 +8,8 @@ void BootHomebrew();
+ void AddBootArgument(const char *argv);
+ void AddBootArgument(const char *argv, unsigned int size);
+ bool LoadHomebrew(const char *filepath);
++void PreloadHomebrew(const char *filepath);// reads it ahead of time, for LoadHomebrew
++void PreloadAppBooter(const char *filepath);
+ char *GetHomebrew(unsigned int *size);
+ bool LoadAppBooter(const char *filepath);
+ void JumpToEntry(entry EntryPoint);
+diff --git a/source/loader/alt_ios.cpp b/source/loader/alt_ios.cpp
+index 3f7cd3c..906faff 100644
+--- a/source/loader/alt_ios.cpp
++++ b/source/loader/alt_ios.cpp
+@@ -49,12 +49,12 @@ void load_dip_249()
+ 	mload_close();
+ }
+ 
+-bool loadIOS(int ios, bool MountDevices)
++bool loadIOS(int ios, bool MountDevices, bool force)
+ {
+ 	int CurIOS = IOS_GetVersion();
+ 	bool ret = true;
+ 
+-	if(ios != CurIOS && IOS_GetType(ios) != IOS_TYPE_STUB)
++	if((ios != CurIOS || force) && IOS_GetType(ios) != IOS_TYPE_STUB)
+ 	{
+ 		gprintf("Reloading into IOS %i from %i...\n", ios, CurIOS);
+ 		ShutdownBeforeExit();// unmount all, close inputs and dvd drive, deinit ISFS, and close network
+@@ -71,7 +71,7 @@ bool loadIOS(int ios, bool MountDevices)
+ 	else if(CurrentIOS.Type == IOS_TYPE_WANIN && CurrentIOS.Revision >= 18)
+ 		load_dip_249();
+ 	DeviceHandle.SetModes();
+-	if(MountDevices && ios != CurIOS)// remount sd and USB if desired
++	if(MountDevices && (ios != CurIOS || force))// remount sd and USB if desired
+ 		DeviceHandle.MountAll();
+ 
+ 	return ret;
+diff --git a/source/loader/alt_ios.h b/source/loader/alt_ios.h
+index 9205ed5..fc282ce 100644
+--- a/source/loader/alt_ios.h
++++ b/source/loader/alt_ios.h
+@@ -7,7 +7,9 @@
+ extern "C" {
+ #endif
+ 
+-bool loadIOS(int ios, bool MountDevices);
++#ifdef __cplusplus
++bool loadIOS(int ios, bool MountDevices, bool force = false);// force starts the same one again
++#endif
+ void load_ehc_module_ex(void);
+ void load_dip_249();
+ 
+diff --git a/source/loader/sys.c b/source/loader/sys.c
+index 0df2b19..311f1b1 100644
+--- a/source/loader/sys.c
++++ b/source/loader/sys.c
+@@ -30,13 +30,12 @@ void __Wpad_PowerCallback()
+ 	shutdown = 1;
+ }
+ 
+-void Open_Inputs(void)
++void Open_Pads(void)
+ {
+ 	/* Initialize controllers - wiiu drc is inited only once in main.cpp */
+ 	PAD_Init();
+ 	WUPC_Init();
+ 	WPAD_Init();
+-	DS3_Init();
+ 	
+ 	/* Set wiimote power button callback */
+ 	WPAD_SetPowerButtonCallback(__Wpad_PowerCallback);
+@@ -44,6 +43,12 @@ void Open_Inputs(void)
+ 	WPAD_SetIdleTimeout(60 * 2); // idle after 2 minutes
+ }
+ 
++void Open_Inputs(void)
++{
++	Open_Pads();
++	DS3_Init();
++}
++
+ void Close_Inputs(void)
+ {
+ 	WUPC_Shutdown();
+diff --git a/source/loader/sys.h b/source/loader/sys.h
+index afcd2d6..688f676 100644
+--- a/source/loader/sys.h
++++ b/source/loader/sys.h
+@@ -43,6 +43,7 @@ int Sys_GetExitTo(void);
+ void Sys_SetNeekPath(const char*);
+ 
+ void Open_Inputs(void);
++void Open_Pads(void);// the same without the USB controller
+ void Close_Inputs(void);
+ 
+ bool AHBPROT_Patched(void);
+diff --git a/source/main.cpp b/source/main.cpp
+index e8bfd29..43c7706 100644
+--- a/source/main.cpp
++++ b/source/main.cpp
+@@ -19,8 +19,11 @@
+ #include "loader/wbfs.h"
+ #include "loader/cios.h"
+ #include "loader/nk.h"
++#include "menu/boot_times.hpp"
++#include "menu/home.hpp"
+ #include "menu/menu.hpp"
+ #include "memory/memory.h"
++#include "sicksaxis-wrapper/sicksaxis-wrapper.h"
+ 
+ bool isWiiVC = false;
+ bool useMainIOS = true;
+@@ -31,6 +34,7 @@ volatile bool networkInit = false;
+ int main(int argc, char **argv)
+ {
+ 	MEM_init(); //Inits both mem1lo and mem2
++	BootTimes::mark("menu program starts");
+ 	mainIOS = DOL_MAIN_IOS;// 249
+ 	__exception_setreload(10);
+ 	Gecko_Init(); //USB Gecko and SD/WiFi buffer
+@@ -78,7 +82,10 @@ int main(int argc, char **argv)
+ 	}
+ 	/* Init video */
+ 	m_vid.init();
++	if(strlen(gameid) == 0)
++		Home::splash();// the drives and controllers take a few seconds more
+ 
++	BootTimes::mark("loading circle shown");
+ 	/* check if WiiVC */
+ 	WiiDRC_Init();
+ 	isWiiVC = WiiDRC_Inited();
+@@ -138,27 +145,33 @@ int main(int argc, char **argv)
+ 		WDVD_Init();
+ 	}
+ 		
++	BootTimes::mark("IOS ready");
+ 	/* mount SD */
+ 	DeviceHandle.MountSD();// mount SD before calling isUsingUSB() duh!	
+ 
++	BootTimes::mark("SD card ready");
++	/* sys inits */
++	Sys_Init();// set reset and power button callbacks
++
++	/* the home screen takes over here, and stays usable while the rest loads. not when autobooting a wii game */
++	Open_Pads();// WPAD_SetVRes() is called later in mainMenu.init() during cursor init which gets the theme pointer images
++	if(strlen(gameid) == 0)
++		Home::start();
++	BootTimes::mark("home screen shown");
++
+ 	/* mount USB if needed */
+ 	DeviceHandle.SetMountUSB(!sdOnly && !isWiiVC);
++	Home::status("Looking for your USB drive");
+ 	bool usb_mounted = DeviceHandle.MountAllUSB();// only mounts any USB if !sdOnly
++	Home::status("Loading your games");
++	BootTimes::mark("USB drive ready");
+ 	
+-	/* init wait images and show wait animation */
+-	if(strlen(gameid) == 0)// dont show if autobooting a wii game.
+-	{
+-		m_vid.setCustomWaitImgs(wait_dir, wait_loop);
+-		m_vid.waitMessage(0.15f);
+-	}
+-
+-	/* init controllers for input */
+-	Open_Inputs();// WPAD_SetVRes() is called later in mainMenu.init() during cursor init which gets the theme pointer images
++	m_vid.setCustomWaitImgs(wait_dir, wait_loop);
++	DS3_Init();// usb controller
+ 
+-	/* sys inits */
+-	Sys_Init();// set reset and power button callbacks
+-	
+ 	bool startup_successful = false;
++	if(!usb_mounted && !sdOnly && !isWiiVC)
++		Home::note("No USB drive found, showing the SD card only");
+ 	/* init configs, folders, coverflow, gui and more */
+ 	if(mainMenu.init(usb_mounted))
+ 	{
+@@ -170,6 +183,7 @@ int main(int argc, char **argv)
+ 		else
+ 			mainMenu.main();// start wiiflow with main menu displayed
+ 	}
++	Home::stop();
+ 	// at this point either wiiflow bootup failed or the user is exiting wiiflow
+ 	ShutdownBeforeExit();// unmount devices and close inputs
+ 	if(startup_successful)// use wiiflow's exit choice
+diff --git a/source/menu/boot_times.cpp b/source/menu/boot_times.cpp
+new file mode 100644
+index 0000000..fe9c029
+--- /dev/null
++++ b/source/menu/boot_times.cpp
+@@ -0,0 +1,46 @@
++#include <gccore.h>
++#include <ogc/lwp_watchdog.h>
++#include <stdio.h>
++#include "boot_times.hpp"
++
++namespace BootTimes
++{
++static const char FILE_NAME[] = "sd:/wiiflow/boot_times.txt";
++static struct { const char *what; u64 at; } marks[24];
++static u32 count = 0;
++static bool saved = false;
++
++void mark(const char *what)
++{
++	if(count < sizeof(marks) / sizeof(marks[0]))
++	{
++		marks[count].what = what;
++		marks[count].at = gettime();
++		++count;
++	}
++}
++static void write(const char *mode, u32 from)
++{
++	FILE *f = fopen(FILE_NAME, mode);
++	if(f == NULL)
++		return;
++	for(u32 i = from; i < count; ++i) // the clock runs since the console was switched on
++		fprintf(f, "%6u ms  +%5u  %s\n", (u32)ticks_to_millisecs(marks[i].at), i == 0 ? 0 : (u32)ticks_to_millisecs(marks[i].at - marks[i - 1].at), marks[i].what);
++	fclose(f);
++}
++void save(const char *what)
++{
++	if(saved)
++		return;
++	saved = true;
++	mark(what);
++	write("w", 0);
++	count = 0;
++}
++void launch(const char *what)
++{
++	mark(what);
++	write("a", 0);
++	count = 0;
++}
++}
+diff --git a/source/menu/boot_times.hpp b/source/menu/boot_times.hpp
+new file mode 100644
+index 0000000..def6246
+--- /dev/null
++++ b/source/menu/boot_times.hpp
+@@ -0,0 +1,10 @@
++/* How long the parts of a start take on the console, written to sd:/wiiflow/boot_times.txt */
++#ifndef __BOOT_TIMES_HPP
++#define __BOOT_TIMES_HPP
++namespace BootTimes
++{
++	void mark(const char *what); // the name has to stay in memory
++	void save(const char *what);  // once, when the menu has nothing left to load
++	void launch(const char *what); // adds the way from the button to here; the card must still be mounted
++}
++#endif
+diff --git a/source/menu/home.cpp b/source/menu/home.cpp
+new file mode 100644
+index 0000000..9a7a9f8
+--- /dev/null
++++ b/source/menu/home.cpp
+@@ -0,0 +1,1103 @@
++#include <algorithm>
++#include <math.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <vector>
++#include <ogc/pad.h>
++#include <wiiuse/wpad.h>
++#include "home.hpp"
++#include "gui/video.hpp"
++#include "gui/texture.hpp"
++#include "loader/sys.h"
++#include "types.h"
++#include "home_art.h"
++#include "fileOps/fileOps.h"
++#include "memory/mem2.hpp"
++#include "wifi_signal.hpp"
++
++extern const u8 wait_logo_png[], home_bg_png[], home_on0_png[], home_on1_png[], home_on2_png[], home_on3_png[], home_on4_png[], home_on5_png[], home_on6_png[];
++extern const u8 shelf_bg_png[], ui_font_png[], ui_glow_png[], ui_shadow_png[], ui_pill_png[], player1_point_png[];
++
++namespace Home
++{
++struct Item { dir_discHdr hdr; u8 sys; char title[64]; TexData tex; u8 thumb; /* 0 wanted, 1 loaded, 2 none */ char file[64]; /* where thumb is on the card */ float x, y, pop; int row; };
++/* a game on the home screen; item is its place in the list, -1 while the list loads or when it is gone */
++struct Fav { char path[256], title[64], id[8], thumb[64], start[768]; u8 sys; int item; };
++struct Color { u8 r, g, b, a; };
++static Fav fav;
++static bool startingFav = false;
++enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, OK = 16, BACK = 32, OPT = 64, ZOOM = 128, PREV = 256, NEXT = 512, FAV = 1024 };
++
++static const char *sysName[SYS_COUNT] = { "GameCube", "Wii", "SNES", "NES", "N64", "GBA", "Extras" };
++static const char *caption[TILES] = { "Everything on your USB drive and SD card", "", "Play a Wii or GameCube disc",
++	"Connection, file sharing and online play", "The Homebrew Channel", "Get a new version from your PC", "The original Wii Menu" };
++static const Color CREAM = { 255, 244, 226, 255 }, SOFT = { 236, 208, 220, 255 }, DIM = { 190, 156, 186, 255 }, INK = { 24, 14, 38, 255 };
++static const float TOP = 62.f, BOTTOM = 411.f;
++
++static u8 stack[32 * 1024] ATTRIBUTE_ALIGN(32);
++static lwp_t thread = LWP_THREAD_NULL;
++static float fadeIn = 0; // black over the first pictures
++static volatile bool alive = false, quit = false, ready = false, isBusy = false, relayout = false;
++static volatile int picked = NONE, pickedIndex = 0;
++static char noteText[96], busyText[96];
++static volatile int noteTimer = 0;
++static std::vector<Item> items;
++
++static TexData bgTex, onTex[TILES], shelfTex, fontTex, glowTex, shadowTex, pillTex, handTex, nameTex;
++static int tile = 0, sel = 0, lastPad = 0; // lastPad: 0 GameCube controller, 1 Wii Remote
++static bool shelf = false, wantShelf = false, small = false;
++static float onAlpha[TILES] = { 1 }, shelfT = 0, scroll = 0, scrollTo = 0, contentH = 0;
++static volatile float busyT = 0;
++static volatile bool shelfReady = false;
++static u32 frame = 0, idleFrames = 0, before = ~0u; // before: the buttons held in the previous frame
++static char statusText[64] = "Loading your games";
++static const u32 DIM_AFTER = 60 * 240;
++static bool hand = false; static float handX = 0, handY = 0;
++static float ga = 1.f; // everything drawn is multiplied by this
++
++/* ---------------------------------------------------------------- drawing */
++static void begin2D(void)
++{
++	GX_SetNumChans(1);
++	GX_SetNumTevStages(1);
++	GX_ClearVtxDesc();
++	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
++	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
++	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
++	GX_SetNumTexGens(1);
++	GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
++	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
++	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
++	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
++	GX_SetAlphaUpdate(GX_FALSE);
++	GX_SetCullMode(GX_CULL_NONE);
++	GX_SetZMode(GX_DISABLE, GX_ALWAYS, GX_FALSE);
++	Mtx m;
++	guMtxIdentity(m);
++	GX_LoadPosMtxImm(m, GX_PNMTX0);
++}
++static void bind(const TexData &t)
++{
++	GXTexObj o;
++	GX_InitTexObj(&o, t.data, t.width, t.height, t.format, GX_CLAMP, GX_CLAMP, GX_FALSE);
++	GX_LoadTexObj(&o, GX_TEXMAP0);
++}
++static float wx(float x) { return m_vid.wide() ? 320.f + (x - 320.f) * .75f : x; } // keeps shapes round on a widescreen TV
++static void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color c)
++{
++	u8 a = (u8)(c.a * ga);
++	float x2 = wx(x + w);
++	x = wx(x);
++	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
++	GX_Position3f32(x, y, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u0, v0);
++	GX_Position3f32(x2, y, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u1, v0);
++	GX_Position3f32(x2, y + h, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u1, v1);
++	GX_Position3f32(x, y + h, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u0, v1);
++	GX_End();
++}
++static void image(const TexData &t, float x, float y, float w, float h, float alpha = 1.f)
++{
++	if(t.data == NULL)
++		return;
++	bind(t);
++	quad(x, y, w, h, 0, 0, 1, 1, (Color){ 255, 255, 255, (u8)(alpha * 255.f) });
++}
++/* a full-screen picture; on a widescreen TV its outer columns also fill the sides */
++static void backdrop(const TexData &t)
++{
++	image(t, 0, 0, 640, 480);
++	if(!m_vid.wide() || t.data == NULL)
++		return;
++	const Color c = { 255, 255, 255, 255 };
++	quad(-110, 0, 110.5f, 480, .002f, 0, .002f, 1, c);
++	quad(639.5f, 0, 110.5f, 480, .998f, 0, .998f, 1, c);
++}
++/* one of the 64x64 images stretched to any size; b is the border kept in proportion on the screen */
++static void nine(const TexData &t, float x, float y, float w, float h, float b, Color c)
++{
++	if(t.data == NULL)
++		return;
++	const float e = 24.f / 64.f, p[4] = { 0, b, w - b, w }, q[4] = { 0, b, h - b, h }, u[4] = { 0, e, 1 - e, 1 };
++	bind(t);
++	for(int i = 0; i < 3; ++i)
++		for(int j = 0; j < 3; ++j)
++			quad(x + p[i], y + q[j], p[i + 1] - p[i], q[j + 1] - q[j], u[i], u[j], u[i + 1], u[j + 1], c);
++}
++static volatile int spinStep = 2;
++/* the loading circle; colors and place match ui_circle() of the power-on screen */
++static void circle(int step, float alpha)
++{
++	static const s8 at[8][2] = { { 0, -16 }, { 12, -12 }, { 16, 0 }, { 12, 12 }, { 0, 16 }, { -12, 12 }, { -16, 0 }, { -12, -12 } };
++	static const u8 rgb[5][3] = { { 255, 200, 112 }, { 255, 150, 92 }, { 245, 104, 104 }, { 214, 72, 130 }, { 150, 78, 190 } };
++	static const u8 row[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
++	if(pillTex.data == NULL)
++		return;
++	bind(pillTex);
++	for(int i = 0; i < 8; ++i)
++	{
++		const u8 *c = rgb[row[i]];
++		const float light = (256 - ((step - i) & 7) * 30) / 256.f;
++		quad(320 + at[i][0] - 4, 240 + at[i][1] - 4, 8, 8, 0, 0, 1, 1, (Color){ c[0], c[1], c[2], (u8)(255 * light * alpha) });
++	}
++}
++static int glyph(char c)
++{
++	int i = (u8)c - 32;
++	return i < 0 || i >= GLYPHS ? '?' - 32 : i;
++}
++static float textW(int f, const char *s)
++{
++	float w = 0;
++	for(; *s; ++s)
++		w += glyphs[f][glyph(*s)].adv / 64.f;
++	return w;
++}
++static void text(int f, const char *s, float x, float y, Color c, float align = 0.f)
++{
++	if(fontTex.data == NULL)
++		return;
++	x = floorf(x - textW(f, s) * align + .5f);
++	bind(fontTex);
++	const float k = 1.f / 512.f;
++	for(; *s; ++s)
++	{
++		const Glyph &g = glyphs[f][glyph(*s)];
++		if(*s != ' ')
++			quad(floorf(x + .5f) - 1.f, y, g.w, fontH[f], g.x * k, g.y * k, (g.x + g.w) * k, (g.y + fontH[f]) * k, c);
++		x += g.adv / 64.f;
++	}
++}
++/* cuts long titles so they fit, with dots */
++static const char *fit(int f, const char *s, float w)
++{
++	static char b[96];
++	strlcpy(b, s, sizeof(b));
++	if(textW(f, b) <= w)
++		return b;
++	for(int n = strlen(b); n > 1; --n)
++	{
++		b[n - 1] = 0;
++		while(n > 1 && b[n - 2] == ' ')
++			b[--n - 1] = 0;
++		if(textW(f, b) + textW(f, "...") <= w)
++			break;
++	}
++	strlcat(b, "...", sizeof(b));
++	return b;
++}
++
++/* ---------------------------------------------------------------- shelf layout */
++static float coverW(void) { return small ? 58.f : 84.f; }
++static float coverH(void) { return small ? 81.f : 117.f; }
++static void layout(void)
++{
++	const int cols = small ? 9 : 6;
++	const float gx = small ? 6.f : 13.f, gy = small ? 5.f : 13.f;
++	const float left = (640.f - cols * coverW() - (cols - 1) * gx) / 2.f;
++	float y = small ? 6.f : 0.f;
++	int col = 0, row = -1, sys = -1;
++	for(u32 i = 0; i < items.size(); ++i)
++	{
++		Item &t = items[i];
++		if(row < 0 || col == cols || (!small && t.sys != sys))
++		{
++			if(row >= 0)
++				y += coverH() + gy;
++			if(!small && t.sys != sys)
++				y += 34.f; // heading
++			sys = t.sys;
++			col = 0;
++			++row;
++		}
++		t.x = left + col * (coverW() + gx);
++		t.y = y;
++		t.row = row;
++		++col;
++	}
++	contentH = y + coverH() + (small ? 4.f : 14.f);
++}
++static void aim(void) // scroll so the selected cover sits in the middle
++{
++	if(items.empty())
++		return;
++	const float view = BOTTOM - TOP;
++	scrollTo = items[sel].y + coverH() / 2.f - view / 2.f - (small ? 0.f : 8.f);
++	scrollTo = std::max(0.f, std::min(scrollTo, contentH - view));
++}
++static void moveRow(int dir)
++{
++	const int row = items[sel].row + dir;
++	int best = -1;
++	float d = 1e9f;
++	for(u32 i = 0; i < items.size(); ++i)
++		if(items[i].row == row && fabsf(items[i].x - items[sel].x) < d)
++		{
++			d = fabsf(items[i].x - items[sel].x);
++			best = i;
++		}
++	if(best >= 0)
++		sel = best;
++}
++static void moveSystem(int dir)
++{
++	const int n = items.size();
++	int s = items[sel].sys, i = sel;
++	if(dir < 0 && i > 0 && items[i - 1].sys == s) // first to the start of this system
++	{
++		while(i > 0 && items[i - 1].sys == s)
++			--i;
++		sel = i;
++		return;
++	}
++	for(int k = 0; k < n; ++k)
++	{
++		i = (i + dir + n) % n;
++		if(items[i].sys != s)
++			break;
++	}
++	if(dir < 0)
++		while(i > 0 && items[i - 1].sys == items[i].sys)
++			--i;
++	sel = i;
++}
++
++/* ---------------------------------------------------------------- controllers */
++static u32 held(bool &gc, bool &wii)
++{
++	u32 r = 0;
++	PAD_ScanPads();
++	WPAD_ScanPads();
++	hand = false;
++	for(int i = 0; i < 4; ++i)
++	{
++		const u32 g = PAD_ButtonsHeld(i);
++		u32 a = 0;
++		if(g & PAD_BUTTON_UP || PAD_StickY(i) > 45) a |= UP;
++		if(g & PAD_BUTTON_DOWN || PAD_StickY(i) < -45) a |= DOWN;
++		if(g & PAD_BUTTON_LEFT || PAD_StickX(i) < -45) a |= LEFT;
++		if(g & PAD_BUTTON_RIGHT || PAD_StickX(i) > 45) a |= RIGHT;
++		if(g & PAD_BUTTON_A) a |= OK;
++		if(g & PAD_BUTTON_START) a |= FAV;
++		if(g & PAD_BUTTON_B) a |= BACK;
++		if(g & PAD_BUTTON_X) a |= OPT;
++		if(g & PAD_BUTTON_Y) a |= ZOOM;
++		if(g & PAD_TRIGGER_L) a |= PREV;
++		if(g & PAD_TRIGGER_R) a |= NEXT;
++		if(a) gc = true;
++		r |= a;
++
++		const WPADData *d = WPAD_Data(i);
++		if(d == NULL || d->err != WPAD_ERR_NONE)
++			continue;
++		const u32 w = WPAD_ButtonsHeld(i);
++		a = 0;
++		if(w & (WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP)) a |= UP;
++		if(w & (WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN)) a |= DOWN;
++		if(w & (WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT)) a |= LEFT;
++		if(w & (WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT)) a |= RIGHT;
++		if(w & (WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)) a |= OK;
++		if(w & (WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B)) a |= BACK;
++		if(w & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME)) a |= FAV;
++		if(w & (WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_X)) a |= OPT;
++		if(w & (WPAD_BUTTON_2 | WPAD_CLASSIC_BUTTON_Y)) a |= ZOOM;
++		if(w & (WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L)) a |= PREV;
++		if(w & (WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R)) a |= NEXT;
++		if(d->ir.valid && d->ir.vres[0] && d->ir.vres[1] && !hand)
++		{
++			hand = true;
++			handX = d->ir.x * 640.f / d->ir.vres[0];
++			handY = d->ir.y * 480.f / d->ir.vres[1];
++			if(m_vid.wide())
++				handX = 320.f + (handX - 320.f) / .75f;
++			wii = true;
++		}
++		if(a) wii = true;
++		r |= a;
++	}
++	return r;
++}
++static u32 pressed(void) // new presses, plus repeats for directions
++{
++	static int wait = 0;
++	bool gc = false, wii = false;
++	const u32 h = held(gc, wii);
++	if(idleFrames > DIM_AFTER && h) // the first press only wakes the screen
++	{
++		idleFrames = 0;
++		before = h;
++		return 0;
++	}
++	const u32 dirs = UP | DOWN | LEFT | RIGHT | PREV | NEXT;
++	u32 p = h & ~before;
++	if(wii) lastPad = 1;
++	if(gc) lastPad = 0;
++	if((h & dirs) && (h & dirs) == (before & dirs))
++	{
++		if(--wait <= 0)
++		{
++			p |= h & dirs & ~(PREV | NEXT);
++			wait = 5;
++		}
++	}
++	else
++		wait = 20;
++	before = h;
++	idleFrames = h || hand ? 0 : idleFrames + 1;
++	return p;
++}
++static void pick(Action a, int i = 0)
++{
++	/* the overlay shows on the next frame, even when the main thread is still busy with something else */
++	const char *t = a == LAUNCH ? "Starting" : a == DISC ? "Starting the disc" : a == WIFI ? "Opening Wi-Fi"
++		: a == HOMEBREW ? "Opening the Homebrew Channel" : a == UPDATE ? "Getting ready for your PC" : a == WIIMENU ? "Opening the Wii Menu" : a == CLASSIC ? "Opening the classic view" : NULL;
++	pickedIndex = i;
++	startingFav = a == LAUNCH && i == fav.item;
++	if(t != NULL)
++	{
++		strlcpy(busyText, t, sizeof(busyText));
++		isBusy = true;
++	}
++	__sync_synchronize();
++	picked = a;
++}
++
++static void setPicture(Item &item, u8 *pixels)
++{
++	if(pixels != NULL)
++	{
++		TexData &t = item.tex;
++		t.width = THUMB_W;
++		t.height = THUMB_H;
++		t.format = GX_TF_RGB565;
++		t.maxLOD = 0;
++		t.dataSize = THUMB_W * THUMB_H * 2;
++		DCFlushRange(pixels, t.dataSize);
++		t.data = pixels;
++	}
++	__sync_synchronize();
++	item.thumb = pixels != NULL ? 1 : 2;
++}
++
++/* ---------------------------------------------------------------- the favorite */
++/* One game on the home screen, Melee until another one is picked. The menu inside Nintendont reads the same file, so
++   the format has to stay as it is: system, ID, title, path, small picture, then the program and its arguments the last
++   time this game was started, with tabs between them. The last two may be missing. */
++static const char FAV_FILE[] = "sd:/wiiflow/home_favorites.txt", FAV_TEMP[] = "sd:/wiiflow/home_favorites.new";
++static const char *favSys[SYS_COUNT] = { "GC", "WII", "SNES", "NES", "N64", "GBA", "APP" };
++static Item favCard; // stands in for the game while the list loads
++static volatile bool favDirty = false, wantFav = false;
++
++static bool favIs(const Item &t)
++{
++	if(fav.path[0] == 0) // Melee, before anything was saved
++		return t.hdr.type == TYPE_GC_GAME && memcmp(t.hdr.id, fav.id, 6) == 0;
++	return strcasecmp(fav.path, t.hdr.path) == 0 && strcmp(fav.title, t.title) == 0; // Brawl and Project M share a path
++}
++static bool readFavorite(FILE *f)
++{
++	static char line[1408];
++	while(fgets(line, sizeof(line), f) != NULL)
++	{
++		line[strcspn(line, "\r\n")] = 0;
++		if(line[0] == '#')
++			continue;
++		char *part[6] = { line, NULL, NULL, NULL, NULL, NULL };
++		int n = 1;
++		for(char *c = line; *c != 0 && n < 6; ++c)
++			if(*c == '\t')
++			{
++				*c = 0;
++				part[n++] = c + 1;
++			}
++		if(n < 4 || part[3][0] == 0)
++			continue;
++		u8 sys = 0;
++		while(sys < SYS_COUNT && strcmp(part[0], favSys[sys]) != 0)
++			++sys;
++		if(sys == SYS_COUNT)
++			continue;
++		memset(&fav, 0, sizeof(fav));
++		fav.sys = sys;
++		strlcpy(fav.id, part[1], sizeof(fav.id));
++		strlcpy(fav.title, part[2], sizeof(fav.title));
++		for(char *c = fav.title, *d = fav.title; (*d = *c) != 0; ++c, ++d) // back to how the font keeps the accented e
++			if((u8)c[0] == 0xC3 && (u8)c[1] == 0xA9) { *d = 127; ++c; }
++		strlcpy(fav.path, part[3], sizeof(fav.path));
++		if(n > 4)
++			strlcpy(fav.thumb, part[4], sizeof(fav.thumb));
++		if(n > 5 && strlen(part[5]) < sizeof(fav.start))
++			strcpy(fav.start, part[5]);
++		return true;
++	}
++	return false;
++}
++static void loadFavorite(void)
++{
++	memset(&fav, 0, sizeof(fav));
++	strcpy(fav.title, "Super Smash Bros. Melee");
++	strcpy(fav.id, "GALE01");
++	FILE *f = fopen(FAV_FILE, "r");
++	if(f == NULL)
++		f = fopen(FAV_TEMP, "r"); // the card was switched off between deleting and renaming
++	if(f != NULL)
++	{
++		readFavorite(f);
++		fclose(f);
++	}
++	fav.item = -1;
++	strlcpy(favCard.title, fav.title, sizeof(favCard.title));
++	/* its picture is on the card already, so it can be there from the first moment */
++	u32 size = 0;
++	const u32 pixels = THUMB_W * THUMB_H * 2;
++	u8 *file = fav.thumb[0] != 0 ? fsop_ReadFile(fav.thumb, &size) : NULL;
++	if(file != NULL && size > pixels && memcmp(file, "THM1", 4) == 0)
++	{
++		u8 *data = (u8*)MEM2_memalign(32, pixels);
++		if(data != NULL)
++		{
++			memcpy(data, file + size - pixels, pixels);
++			setPicture(favCard, data);
++		}
++	}
++	if(file != NULL)
++		free(file);
++}
++void saveFavorite(void) // called by the main thread; the drawing thread leaves the favorite alone while favDirty is set
++{
++	if(!favDirty)
++		return;
++	FILE *f = fopen(FAV_TEMP, "w");
++	bool ok = f != NULL && fputs("# Afterglow favorite: system, ID, title, path, picture, program, arguments\n", f) >= 0;
++	if(ok)
++	{
++		char title[128], *d = title;
++		for(const char *c = fav.title; *c != 0; ++c)
++			if(*c == 127) { *d++ = (char)0xC3; *d++ = (char)0xA9; }
++			else *d++ = *c;
++		*d = 0;
++		ok = fprintf(f, "%s\t%s\t%s\t%s\t%s\t%s\n", favSys[fav.sys], fav.id, title, fav.path, fav.thumb, fav.start) > 0;
++	}
++	if(f != NULL)
++		ok = fclose(f) == 0 && ok;
++	if(ok)
++	{
++		remove(FAV_FILE);
++		ok = rename(FAV_TEMP, FAV_FILE) == 0;
++	}
++	if(!ok)
++		note("The SD card is full, so that won't be remembered");
++	favDirty = false;
++}
++/* how a game was started, so that the other menu can do the same; NULL when it only works from here */
++void started(const char *how)
++{
++	if(!startingFav || strcmp(fav.start, how != NULL ? how : "") == 0 || (how != NULL && strlen(how) >= sizeof(fav.start)))
++		return;
++	strcpy(fav.start, how != NULL ? how : "");
++	favDirty = true;
++	saveFavorite();
++}
++void changed(int i) // its settings, so what is known about starting it is old
++{
++	if(i != fav.item || fav.start[0] == 0)
++		return;
++	fav.start[0] = 0;
++	favDirty = true;
++}
++static void matchFavorite(void) // after the list was loaded or sorted
++{
++	fav.item = -1;
++	for(u32 i = 0; i < items.size() && fav.item < 0; ++i)
++		if(favIs(items[i]))
++			fav.item = i;
++	if(fav.item >= 0 && fav.path[0] == 0)
++		strlcpy(fav.path, items[fav.item].hdr.path, sizeof(fav.path));
++}
++static void setFavorite(int i)
++{
++	const Item &t = items[i];
++	if(t.hdr.type == 0xFF || favDirty)
++		return;
++	if(i == fav.item)
++	{
++		note("This is the game on your home screen");
++		return;
++	}
++	memset(&fav, 0, sizeof(fav));
++	strlcpy(fav.path, t.hdr.path, sizeof(fav.path));
++	strlcpy(fav.title, t.title, sizeof(fav.title));
++	if(t.hdr.type == TYPE_GC_GAME || t.hdr.type == TYPE_WII_GAME)
++		memcpy(fav.id, t.hdr.id, 6);
++	strlcpy(fav.thumb, t.file, sizeof(fav.thumb));
++	fav.sys = t.sys;
++	fav.item = i;
++	note("Now on your home screen");
++	__sync_synchronize();
++	favDirty = true;
++}
++
++static void think(u32 p)
++{
++	static float hx = 0, hy = 0;
++	const bool moved = hand && (fabsf(handX - hx) > 2.f || fabsf(handY - hy) > 2.f);
++	bool over = false;
++	if(hand) { hx = handX; hy = handY; }
++	if(!shelf)
++	{
++		if(hand)
++			for(int i = 0; i < TILES; ++i)
++				if(handX >= tileRect[i][0] + 9 && handX < tileRect[i][0] + tileRect[i][2] - 9 && handY >= tileRect[i][1] + 9 && handY < tileRect[i][1] + tileRect[i][3] - 9)
++				{
++					over = true;
++					if(moved) tile = i;
++				}
++		/* Games and the favorite above five small tiles */
++		if(p & DOWN && tile < 2) tile = tile == 0 ? 2 : 5;
++		else if(p & UP && tile >= 2) tile = tile < 5 ? 0 : 1;
++		if(p & RIGHT) tile = (tile + 1) % TILES;
++		if(p & LEFT) tile = (tile + TILES - 1) % TILES;
++		if(p & (OK | FAV) && (!hand || over || !moved))
++		{
++			wantShelf = wantFav = false;
++			switch(tile)
++			{
++				case 0: wantShelf = true; break;
++				case 1: wantFav = true; break;
++				case 2: pick(DISC); break;
++				case 3: pick(WIFI); break;
++				case 4: pick(HOMEBREW); break;
++				case 5: pick(UPDATE); break;
++				default: pick(WIIMENU); break;
++			}
++		}
++		else if(p & (BACK | UP | DOWN | LEFT | RIGHT))
++			wantShelf = wantFav = false;
++		if(wantFav && ready)
++		{
++			wantFav = false;
++			if(fav.item >= 0)
++				pick(LAUNCH, fav.item);
++			else
++				note("That one isn't on your drives any more");
++		}
++		if(wantShelf && ready)
++		{
++			wantShelf = false;
++			shelf = true;
++			noteTimer = 0;
++		}
++		return;
++	}
++	if(p & BACK || items.empty())
++	{
++		shelf = false;
++		return;
++	}
++	if(hand && moved && handY > TOP && handY < BOTTOM)
++		for(u32 i = 0; i < items.size(); ++i)
++		{
++			const float y = items[i].y - scroll + TOP;
++			if(handX >= items[i].x && handX < items[i].x + coverW() && handY >= y && handY < y + coverH())
++				sel = i;
++		}
++	/* pointing at the top or bottom edge scrolls */
++	bool edge = false;
++	if(hand && handY > TOP - 30.f && handY < TOP + 26.f) { scrollTo = std::max(0.f, scrollTo - 5.f); edge = true; }
++	else if(hand && handY > BOTTOM - 26.f && handY < BOTTOM + 30.f) { scrollTo = std::min(std::max(0.f, contentH - (BOTTOM - TOP)), scrollTo + 5.f); edge = true; }
++	const int was = sel;
++	const int n = items.size();
++	if(p & RIGHT) sel = (sel + 1) % n;
++	if(p & LEFT) sel = (sel + n - 1) % n;
++	if(p & DOWN) moveRow(1);
++	if(p & UP) moveRow(-1);
++	if(p & NEXT) moveSystem(1);
++	if(p & PREV) moveSystem(-1);
++	if(p & ZOOM)
++	{
++		small = !small;
++		layout();
++		aim();
++		scroll = scrollTo;
++	}
++	if(was != sel)
++		noteTimer = 0;
++	if(was != sel && !edge && (!hand || p & (UP | DOWN | LEFT | RIGHT | NEXT | PREV)))
++		aim();
++	if(p & OK)
++		pick(items[sel].hdr.type == 0xFF ? CLASSIC : LAUNCH, sel);
++	else if(p & OPT)
++		pick(OPTIONS, sel);
++	else if(p & FAV)
++		setFavorite(sel);
++}
++
++/* ---------------------------------------------------------------- pictures */
++static float ease(float a, float b, float k) { return fabsf(b - a) < .002f ? b : a + (b - a) * k; }
++/* four bars for the Wi-Fi signal; x is the right edge, y the bottom */
++static void drawSignal(float x, float y)
++{
++	const int n = WifiSignal::level();
++	if(n == WifiSignal::UNKNOWN)
++		return;
++	if(n == WifiSignal::WIRED)
++	{
++		text(0, "Wired", x, y - 17, SOFT, 1.f);
++		return;
++	}
++	for(int i = 0; i < 4; ++i)
++	{
++		const float h = 6.f + i * 4.f;
++		Color c = CREAM;
++		if(i >= n)
++			c.a = 70;
++		nine(pillTex, x - 24 + i * 6.5f, y - h, 4.5f, h, 2.f, c);
++	}
++}
++static void loadingName(float alpha) // under the loading circle
++{
++	if(nameTex.data != NULL)
++		image(nameTex, 200, 276, nameTex.width, nameTex.height, alpha);
++}
++static void drawCover(const Item &t, float x, float y, float w, float h, bool on)
++{
++	if(on)
++		nine(glowTex, x - 13, y - 13, w + 26, h + 26, 26, (Color){ 255, 255, 255, (u8)(190 + 60.f * sinf(frame * .07f)) });
++	else
++		nine(shadowTex, x - 9, y - 6, w + 18, h + 20, 22, (Color){ 255, 255, 255, 255 });
++	if(t.thumb == 1 && t.tex.data != NULL)
++	{
++		image(t.tex, x, y, w, h);
++		return;
++	}
++	nine(pillTex, x, y, w, h, 9, (Color){ 92, 58, 112, 255 });
++	if(t.thumb == 2 || t.tex.data == NULL) // no picture: the name instead
++	{
++		char word[64];
++		int lines = 1;
++		for(const char *c = t.title; *c != 0; ++c)
++			lines += *c == ' ';
++		strlcpy(word, t.title, sizeof(word));
++		float ty = y + std::max(8.f, (h - lines * 19) / 2.f);
++		for(char *save = NULL, *s = strtok_r(word, " ", &save); s != NULL && ty < y + h - 18; s = strtok_r(NULL, " ", &save), ty += 19)
++			text(0, fit(0, s, w - 8), x + w / 2, ty, SOFT, .5f);
++	}
++}
++static void drawFavorite(void)
++{
++	const float z = .92f + .04f * onAlpha[1], w = THUMB_W * z, h = THUMB_H * z;
++	const Item &t = fav.item >= 0 && ready && items[fav.item].thumb != 0 ? items[fav.item] : favCard;
++	drawCover(t, 500 - w / 2, 145 - h / 2, w, h, false);
++}
++static void drawHome(void)
++{
++	backdrop(bgTex);
++	drawSignal(590, 44);
++	if(WifiSignal::level() >= 0)
++		text(0, WifiSignal::level() == 0 ? "Wi-Fi out of range" : "Wi-Fi", 558, 27, SOFT, 1.f);
++	for(int i = 0; i < TILES; ++i)
++	{
++		onAlpha[i] = ease(onAlpha[i], i == tile ? 1.f : 0.f, .28f);
++		if(onAlpha[i] > .01f)
++			image(onTex[i], tileRect[i][0], tileRect[i][1], tileRect[i][2], tileRect[i][3], onAlpha[i]);
++	}
++	drawFavorite();
++	const char *line = wantShelf ? "Your games open as soon as they're ready" : wantFav ? "It starts as soon as your games are loaded" : noteTimer > 0 ? noteText
++		: tile == 1 ? fit(1, fav.title, 560) : caption[tile];
++	text(1, line, 320, 396, CREAM, .5f);
++	if(!ready)
++	{
++		const char *s = statusText;
++		const float w = textW(0, s);
++		Color c = SOFT;
++		text(0, s, 320 - w / 2 - 8, 424, c);
++		for(int i = 0; i < 3; ++i)
++		{
++			c.a = 90 + (u8)(80.f * (1.f + sinf(frame * .12f - i * .9f)));
++			text(0, ".", 320 + w / 2 - 6 + i * 6, 424, c);
++		}
++	}
++	else if(!items.empty())
++	{
++		char b[32];
++		int n = 0;
++		for(u32 i = 0; i < items.size(); ++i)
++			n += items[i].sys != SYS_EXTRA;
++		if(n > 0)
++			snprintf(b, sizeof(b), n == 1 ? "1 game ready" : "%d games ready", n);
++		else
++			strlcpy(b, "No games found on your drives", sizeof(b));
++		text(0, b, 320, 424, DIM, .5f);
++	}
++}
++static void drawShelf(void)
++{
++	backdrop(shelfTex);
++	scroll = fabsf(scrollTo - scroll) < .5f ? scrollTo : scroll + (scrollTo - scroll) * .22f;
++	const float k = m_vid.height() / 480.f;
++	GX_SetScissor(0, (u32)((TOP + 1) * k), m_vid.width(), (u32)((BOTTOM - TOP - 1) * k));
++	int sys = -1;
++	const float w = coverW(), h = coverH(), o = TOP - scroll;
++	for(u32 i = 0; i < items.size(); ++i)
++	{
++		Item &t = items[i];
++		t.pop = ease(t.pop, (int)i == sel ? 1.f : 0.f, .3f);
++		if(!small && t.sys != sys)
++		{
++			sys = t.sys;
++			if(o + t.y > TOP - 10 && o + t.y < BOTTOM + 40)
++				text(1, sysName[sys], t.x, o + t.y - 29, SOFT);
++		}
++		if((int)i != sel && o + t.y + h > TOP - 20 && o + t.y < BOTTOM + 20)
++			drawCover(t, t.x, o + t.y, w, h, false);
++	}
++	if(!items.empty())
++	{
++		const Item &t = items[sel];
++		const float z = 1.f + (small ? .16f : .08f) * t.pop;
++		drawCover(t, t.x - w * (z - 1) / 2, o + t.y - h * (z - 1) / 2, w * z, h * z, true);
++	}
++	GX_SetScissor(0, 0, m_vid.width(), m_vid.height());
++
++	/* the systems along the top, with the current one lit */
++	bool has[SYS_COUNT] = { false };
++	float total = 0;
++	for(u32 i = 0; i < items.size(); ++i)
++		has[items[i].sys] = true;
++	for(int s = 0; s < SYS_COUNT; ++s)
++		if(has[s])
++			total += textW(1, sysName[s]) + 26;
++	const float bars = WifiSignal::level() == WifiSignal::UNKNOWN ? 0 : 34;
++	float x = 320 - (total + bars) / 2;
++	if(bars > 0)
++		drawSignal(x + total + bars, 47);
++	const int cur = items.empty() ? 0 : items[sel].sys;
++	for(int s = 0; s < SYS_COUNT; ++s)
++	{
++		if(!has[s])
++			continue;
++		const float tw = textW(1, sysName[s]);
++		if(s == cur)
++			nine(pillTex, x, 23, tw + 26, 31, 15, CREAM);
++		text(1, sysName[s], x + 13, 26, s == cur ? INK : DIM);
++		x += tw + 26;
++	}
++	/* the selected game along the bottom */
++	if(!items.empty())
++		text(1, noteTimer > 0 ? noteText : fit(1, items[sel].title, 560), 320, 416, CREAM, .5f);
++	text(0, lastPad ? (small ? "A Play   1 Options   2 Bigger   - + Jump   HOME Favorite   B Back" : "A Play   1 Options   2 See all   - + Jump   HOME Favorite   B Back")
++		: (small ? "A Play   X Options   Y Bigger   L R Jump   START Favorite   B Back" : "A Play   X Options   Y See all   L R Jump   START Favorite   B Back"), 320, 441, DIM, .5f);
++}
++static void draw(void)
++{
++	m_vid.prepare();
++	m_vid.setup2DProjection();
++	begin2D();
++	shelfT = ease(shelfT, shelf && shelfReady ? 1.f : 0.f, .25f);
++	ga = 1.f;
++	if(shelfT < 1.f || !shelfReady)
++		drawHome();
++	ga = shelfT;
++	if(shelfT > 0.f && shelfReady)
++		drawShelf();
++	ga = 1.f;
++	if(isBusy)
++	{
++		busyT = busyT > .97f ? 1.f : busyT + (1.f - busyT) * .35f;
++		nine(pillTex, -160, -80, 960, 640, 24, (Color){ 18, 10, 34, (u8)(232 * busyT) });
++		ga = busyT;
++		if(picked == LAUNCH && !items.empty())
++		{
++			const float w = 140, h = 195;
++			drawCover(items[pickedIndex], 320 - w / 2, 110, w, h, true);
++			text(2, fit(2, items[pickedIndex].title, 580), 320, 328, CREAM, .5f);
++			text(0, busyText, 320, 372, DIM, .5f);
++		}
++		else
++		{
++			const int f = textW(2, busyText) <= 580 ? 2 : 1; // longer lines are smaller
++			text(f, fit(f, busyText, 600), 320, 220, CREAM, .5f);
++		}
++		ga = 1.f;
++	}
++	else
++	{
++		busyT = 0.f;
++		if(hand && handTex.data != NULL)
++			image(handTex, handX - handTex.width / 2.f, handY - handTex.height / 2.f, handTex.width, handTex.height);
++		if(idleFrames > DIM_AFTER) // spares the CRT
++			nine(pillTex, -160, -80, 960, 640, 24, (Color){ 0, 0, 0, (u8)std::min((idleFrames - DIM_AFTER) * 2, (u32)170) });
++	}
++	if(fadeIn > 0.f)
++	{
++		nine(pillTex, -160, -80, 960, 640, 24, (Color){ 0, 0, 0, (u8)(255 * fadeIn) });
++		circle(spinStep + (int)((1.f - fadeIn) * 4), fadeIn);
++		loadingName(fadeIn);
++		fadeIn = fadeIn < .06f ? 0.f : fadeIn - .06f;
++	}
++	m_vid.render();
++	++frame;
++	if(noteTimer > 0)
++		--noteTimer;
++}
++static void *run(void *)
++{
++	GX_SetCurrentGXThread();
++	while(!quit)
++	{
++		if(relayout)
++		{
++			layout();
++			aim();
++			scroll = scrollTo;
++			matchFavorite();
++			relayout = false;
++			ready = true;
++		}
++		if(!isBusy && picked == NONE)
++			think(pressed());
++		draw();
++	}
++	return NULL;
++}
++
++/* ---------------------------------------------------------------- called by the main thread */
++static void loadFirst(void) // the pictures of the home screen itself
++{
++	const u8 *on[TILES] = { home_on0_png, home_on1_png, home_on2_png, home_on3_png, home_on4_png, home_on5_png, home_on6_png };
++	if(bgTex.data == NULL)
++		TexHandle.fromPNG(bgTex, home_bg_png);
++	if(fontTex.data == NULL)
++		TexHandle.fromPNG(fontTex, ui_font_png);
++	for(int i = 0; i < TILES; ++i)
++		if(onTex[i].data == NULL)
++			TexHandle.fromPNG(onTex[i], on[i]);
++}
++/* Turns the circle while the drives and controllers are set up, before the drawing thread can start. It writes
++   straight into the picture on the screen, so it needs nothing that is still being set up. */
++
++static void plot(u8 *fb, int step) // ui_circle() of the power-on screen
++{
++	static const s8 at[8][2] = { {0,-16}, {12,-12}, {16,0}, {12,12}, {0,16}, {-12,12}, {-16,0}, {-12,-12} };
++	static const u8 dot[8][8] = { {0,2,6,8,8,6,2,0}, {2,8,8,8,8,8,8,2}, {6,8,8,8,8,8,8,6}, {8,8,8,8,8,8,8,8},
++		{8,8,8,8,8,8,8,8}, {6,8,8,8,8,8,8,6}, {2,8,8,8,8,8,8,2}, {0,2,6,8,8,6,2,0} };
++	static const u8 color[5][3] = { {193,81,158}, {166,87,178}, {142,107,190}, {120,132,186}, {112,167,152} };	/* Y, Cb, Cr */
++	static const u8 row[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
++	int i, x, y;
++	for (i = 0; i < 8; i++) {
++		const u8 *c = color[row[i]];
++		int light = 256 - ((step - i) & 7) * 30;	/* the newest dot is the brightest */
++		for (y = 0; y < 8; y++) {
++			u8 *d = fb + ((240 + at[i][1] - 4 + y) * 640 + 320 + at[i][0] - 4) * 2;
++			for (x = 0; x < 8; x += 2, d += 4) {
++				int a = light * dot[y][x], b = light * dot[y][x + 1];
++				d[0] = (u8)(16 + (c[0] - 16) * a / 2048);
++				d[1] = (u8)(128 + (c[1] - 128) * (a + b) / 4096);
++				d[2] = (u8)(16 + (c[0] - 16) * b / 2048);
++				d[3] = (u8)(128 + (c[2] - 128) * (a + b) / 4096);
++			}
++		}
++	}
++}
++static void spin(u32) // runs in the picture interrupt, so it keeps going whatever the main thread is waiting for
++{
++	static u8 wait = 0;
++	if(++wait < 6)
++		return;
++	wait = 0;
++	const u32 fb = (u32)VIDEO_GetCurrentFramebuffer();
++	if(fb == 0)
++		return;
++	u8 *p = (u8*)((fb & 0x3FFFFFFF) | 0x80000000);
++	plot(p, ++spinStep);
++	DCFlushRangeNoSync(p + 216 * 1280, 48 * 1280);
++}
++static void stopSpin(void)
++{
++	VIDEO_SetPostRetraceCallback(NULL);
++}
++/* a black screen with the same loading circle as the power-on screen before it */
++void splash(void)
++{
++	TexHandle.fromPNG(pillTex, ui_pill_png);
++	m_vid.prepare();
++	m_vid.setup2DProjection();
++	begin2D();
++	ga = 1.f;
++	circle(2, 1.f);
++	TexHandle.fromPNG(nameTex, wait_logo_png);
++	loadingName(1.f);
++	m_vid.render();
++	fadeIn = 1.f;
++	VIDEO_SetPostRetraceCallback(spin);
++}
++void start(void)
++{
++	if(alive)
++		return;
++	m_vid.hideWaitMessage();
++	loadFirst();
++	if(pillTex.data == NULL)
++		TexHandle.fromPNG(pillTex, ui_pill_png);
++	TexHandle.fromPNG(handTex, player1_point_png);
++	static bool favRead = false;
++	if(!favRead)
++		loadFavorite();
++	favRead = true;
++	quit = isBusy = shelfReady = false;
++	picked = NONE;
++	before = ~0u;
++	idleFrames = 0;
++	stopSpin();
++	alive = true;
++	if(LWP_CreateThread(&thread, run, NULL, stack, sizeof(stack), 72) < 0)
++		alive = false;
++	/* the rest is only for the shelf, so the first screen doesn't wait for it */
++	TexHandle.fromPNG(shadowTex, ui_shadow_png);
++	TexHandle.fromPNG(glowTex, ui_glow_png);
++	TexHandle.fromPNG(shelfTex, shelf_bg_png);
++	__sync_synchronize();
++	shelfReady = true;
++}
++void stop(void)
++{
++	if(!alive)
++		return;
++	for(int i = 0; i < 30 && isBusy && busyT < 1.f; ++i) // let the last picture finish
++		usleep(16000);
++	quit = true;
++	LWP_JoinThread(thread, NULL);
++	thread = LWP_THREAD_NULL;
++	alive = false;
++	GX_SetCurrentGXThread();
++	GX_DrawDone();
++	TexData *all[] = { &bgTex, &onTex[0], &onTex[1], &onTex[2], &onTex[3], &onTex[4], &onTex[5], &shelfTex, &fontTex, &glowTex, &shadowTex, &pillTex, &handTex };
++	for(u32 i = 0; i < sizeof(all) / sizeof(all[0]); ++i)
++		TexHandle.Cleanup(*all[i]);
++}
++bool running(void) { return alive; }
++
++void clearItems(void) // only while the thread is stopped or before itemsReady()
++{
++	for(u32 i = 0; i < items.size(); ++i)
++		TexHandle.Cleanup(items[i].tex);
++	items.clear();
++	ready = false;
++	sel = 0;
++}
++void addItem(const dir_discHdr &hdr, u8 sys)
++{
++	Item t;
++	memcpy(&t.hdr, &hdr, sizeof(hdr));
++	t.sys = sys;
++	t.thumb = hdr.type == 0xFF ? 2 : 0;
++	t.x = t.y = t.pop = 0;
++	t.row = 0;
++	u32 n = 0;
++	for(u32 i = 0; i < 64 && hdr.title[i] != 0 && n < sizeof(t.title) - 1; ++i)
++	{
++		const wchar_t c = hdr.title[i];
++		if(c >= 32 && c < 127) t.title[n++] = (char)c;
++		else if(c == 0xE9 || c == 0xC9) t.title[n++] = 127; // the font keeps an accented e here
++		else if(c == 0x2019) t.title[n++] = '\'';
++		else if(c == 0x2013 || c == 0x2014) t.title[n++] = '-';
++	}
++	t.title[n] = 0;
++	/* file names of older games end in things like (USA) [!] */
++	for(char *c = t.title + 1; hdr.type == TYPE_PLUGIN && c[-1] != 0 && *c != 0; ++c)
++		if(c[0] == ' ' && (c[1] == '(' || c[1] == '['))
++			*c = 0;
++	items.push_back(t);
++}
++static bool sooner(const Item &a, const Item &b) { return a.sys != b.sys ? a.sys < b.sys : strcasecmp(a.title, b.title) < 0; }
++void itemsReady(const char *path)
++{
++	std::sort(items.begin(), items.end(), sooner);
++	for(u32 i = 0; i < items.size(); ++i)
++		if(path[0] != 0 && strcmp(items[i].hdr.path, path) == 0)
++			sel = i;
++	if(alive)
++	{
++		relayout = true;
++		while(relayout)
++			usleep(1000);
++	}
++	else
++	{
++		layout();
++		aim();
++		scroll = scrollTo;
++		matchFavorite();
++		ready = true;
++	}
++}
++int count(void) { return items.size(); }
++const dir_discHdr &item(int i) { return items[i].hdr; }
++int thumbTodo(void)
++{
++	const int n = items.size(), s = sel;
++	if(!shelf)
++		if(fav.item >= 0 && items[fav.item].thumb == 0) // the home screen first
++			return fav.item;
++	for(int d = 0; d < n; ++d)
++	{
++		if(s + d < n && items[s + d].thumb == 0) return s + d;
++		if(s - d >= 0 && items[s - d].thumb == 0) return s - d;
++	}
++	return -1;
++}
++void setThumb(int i, u8 *pixels, const char *file)
++{
++	if(pixels != NULL)
++		strlcpy(items[i].file, file, sizeof(items[i].file));
++	setPicture(items[i], pixels);
++	if(i == fav.item && !favDirty && fav.path[0] != 0 && strcmp(fav.thumb, items[i].file) != 0)
++	{
++		strlcpy(fav.thumb, items[i].file, sizeof(fav.thumb));
++		__sync_synchronize();
++		favDirty = true;
++	}
++}
++int favorite(void)
++{
++	return fav.item;
++}
++Action action(int &index)
++{
++	__sync_synchronize();
++	index = pickedIndex;
++	return (Action)picked;
++}
++void status(const char *s) { strlcpy(statusText, s, sizeof(statusText)); }
++void note(const char *s)
++{
++	strlcpy(noteText, s, sizeof(noteText));
++	noteTimer = 300;
++}
++void message(const char *s)
++{
++	note(s);
++	idle();
++}
++void fail(const char *s)
++{
++	picked = NONE;
++	busy(s);
++	sleep(4);
++}
++void busy(const char *s)
++{
++	strlcpy(busyText, s, sizeof(busyText));
++	isBusy = true;
++	usleep(40000); // the thread has finished reading the controllers by now
++}
++void idle(void)
++{
++	picked = NONE;
++	isBusy = false;
++}
++}
+diff --git a/source/menu/home.hpp b/source/menu/home.hpp
+new file mode 100644
+index 0000000..819f581
+--- /dev/null
++++ b/source/menu/home.hpp
+@@ -0,0 +1,41 @@
++/* Home screen and game shelf. They draw and read the controllers in their own thread,
++   so the screen stays usable while the main thread mounts drives and loads the game list. */
++#ifndef __HOME_HPP
++#define __HOME_HPP
++#include <gccore.h>
++#include "loader/disc.h"
++
++namespace Home
++{
++	enum Action { NONE = 0, LAUNCH, OPTIONS, DISC, WIFI, HOMEBREW, UPDATE, WIIMENU, CLASSIC };
++	enum System { SYS_GC = 0, SYS_WII, SYS_SNES, SYS_NES, SYS_N64, SYS_GBA, SYS_EXTRA, SYS_COUNT };
++
++	void splash(void);                 // one still picture of the home screen, before the controllers are ready
++	void start(void);                  // takes over the screen
++	void stop(void);                   // gives it back; the last picture stays up
++	bool running(void);
++
++	void clearItems(void);
++	void addItem(const dir_discHdr &hdr, u8 sys);
++	void itemsReady(const char *path); // sorts and shows them, starting on the game with this path
++	int count(void);
++	const dir_discHdr &item(int i);
++	int thumbTodo(void);               // next item that needs its picture, nearest to the selection first; -1 when done
++	void setThumb(int i, u8 *pixels, const char *file); // THUMB_W x THUMB_H, RGB565, GX tiles, MEM2; NULL when there is none
++
++	int favorite(void);                // the game on the home screen, or -1
++	void saveFavorite(void);           // writes it when it changed
++	void started(const char *how);     // program and arguments with tabs between them, just before a game starts
++	void changed(int i);               // the settings of this game were opened
++
++	void status(const char *text);     // shown until itemsReady()
++	Action action(int &index);         // what the person picked, once
++	void note(const char *text);       // a line that stays up for five seconds
++	void message(const char *text);    // answers action() with a note; the screen stays usable
++	void busy(const char *text);       // "Starting ...": the controllers are no longer read
++	void fail(const char *text);       // shows a problem for a few seconds, then returns
++	void idle(void);                   // back to normal after busy()
++
++	const u32 THUMB_W = 112, THUMB_H = 156;
++}
++#endif
+diff --git a/source/menu/home_art.h b/source/menu/home_art.h
+new file mode 100644
+index 0000000..b3ac41a
+--- /dev/null
++++ b/source/menu/home_art.h
+@@ -0,0 +1,11 @@
++/* made by art_home.py */
++struct Glyph { short x, y, w, adv; };
++#define GLYPHS 97
++static const short fontH[3]={21,26,40};
++static const Glyph glyphs[3][GLYPHS]={
++{{1,1,6,202},{9,1,7,275},{18,1,9,445},{29,1,13,663},{44,1,12,604},{58,1,13,682},{73,1,13,691},{88,1,6,250},{96,1,7,309},{105,1,7,309},{114,1,10,503},{126,1,11,565},{139,1,7,285},{148,1,10,472},{160,1,7,300},{169,1,9,406},{180,1,13,674},{195,1,8,371},{205,1,11,561},{218,1,11,559},{231,1,12,616},{245,1,11,562},{258,1,12,579},{272,1,11,536},{285,1,11,565},{298,1,12,579},{312,1,7,284},{321,1,7,279},{330,1,11,565},{343,1,11,565},{356,1,11,565},{369,1,11,516},{382,1,14,761},{398,1,14,727},{414,1,13,643},{429,1,13,701},{444,1,14,762},{460,1,12,611},{474,1,12,587},{488,1,15,795},{1,24,14,734},{17,24,7,282},{26,24,11,517},{39,24,13,698},{54,24,11,566},{67,24,16,867},{85,24,14,740},{101,24,15,817},{118,24,12,626},{132,24,16,840},{150,24,13,650},{165,24,12,578},{179,24,12,640},{193,24,14,711},{209,24,14,718},{225,24,18,1012},{245,24,14,720},{261,24,13,692},{276,24,12,609},{290,24,8,351},{300,24,9,406},{311,24,8,351},{321,24,10,466},{333,24,10,500},{345,24,7,309},{354,24,12,598},{368,24,12,598},{382,24,10,502},{394,24,12,598},{408,24,11,551},{421,24,9,423},{432,24,12,592},{446,24,11,570},{459,24,6,248},{467,24,7,257},{476,24,11,534},{489,24,6,247},{1,47,16,886},{19,47,11,570},{32,47,12,581},{46,47,12,598},{60,47,12,598},{74,47,9,441},{85,47,10,449},{97,47,9,393},{108,47,11,537},{121,47,11,530},{134,47,15,781},{151,47,11,529},{164,47,11,536},{177,47,10,471},{189,47,8,339},{199,47,7,294},{208,47,8,339},{218,47,11,565},{231,47,11,551},{244,47,5,161}},
++{{1,70,6,248},{9,70,8,353},{19,70,11,568},{32,70,16,837},{50,70,14,762},{66,70,16,863},{84,70,16,873},{102,70,7,316},{111,70,9,390},{122,70,9,390},{133,70,12,627},{147,70,14,713},{163,70,8,358},{173,70,12,591},{187,70,8,379},{197,70,10,500},{209,70,16,846},{227,70,10,472},{239,70,14,710},{255,70,14,705},{271,70,15,774},{288,70,14,709},{304,70,14,728},{320,70,13,672},{335,70,14,712},{351,70,14,728},{367,70,8,361},{377,70,8,353},{387,70,14,713},{403,70,14,713},{419,70,14,713},{435,70,13,643},{450,70,17,957},{469,70,17,919},{488,70,15,810},{1,98,16,879},{19,98,17,957},{38,98,15,774},{55,98,14,742},{71,98,18,997},{91,98,17,925},{110,98,8,361},{120,98,13,660},{135,98,16,884},{153,98,14,713},{169,98,20,1091},{191,98,17,933},{210,98,19,1025},{231,98,15,791},{248,98,19,1048},{269,98,15,822},{286,98,14,732},{302,98,15,808},{319,98,16,892},{337,98,17,904},{356,98,22,1272},{380,98,17,906},{399,98,16,872},{417,98,14,768},{433,98,9,442},{444,98,10,500},{456,98,9,442},{467,98,12,589},{481,98,12,634},{495,98,9,398},{1,126,14,754},{17,126,14,754},{33,126,12,630},{47,126,14,754},{63,126,13,694},{78,126,11,540},{91,126,14,742},{107,126,14,722},{123,126,7,320},{132,126,8,333},{142,126,13,681},{157,126,7,319},{166,126,20,1111},{188,126,14,722},{204,126,14,730},{220,126,14,754},{236,126,14,754},{252,126,11,558},{265,126,11,571},{278,126,10,500},{290,126,13,678},{305,126,13,673},{320,126,18,988},{340,126,13,672},{355,126,13,675},{370,126,12,600},{384,126,9,429},{395,126,8,374},{405,126,9,429},{416,126,14,713},{432,126,13,694},{447,126,6,214}},
++{{1,154,8,377},{11,154,11,567},{24,154,17,905},{43,154,23,1313},{68,154,21,1196},{91,154,24,1359},{117,154,24,1371},{143,154,10,496},{155,154,12,615},{169,154,12,615},{183,154,18,972},{203,154,20,1117},{225,154,11,561},{238,154,17,917},{257,154,12,595},{271,154,14,762},{287,154,23,1321},{312,154,14,750},{328,154,20,1119},{350,154,20,1109},{372,154,21,1208},{395,154,20,1111},{417,154,20,1137},{439,154,19,1046},{460,154,20,1115},{482,154,20,1137},{1,196,11,575},{14,196,11,556},{27,196,20,1117},{49,196,20,1117},{71,196,20,1117},{93,196,18,990},{113,196,26,1500},{141,196,25,1446},{168,196,22,1272},{192,196,24,1367},{218,196,26,1496},{246,196,22,1220},{270,196,21,1171},{293,196,27,1557},{322,196,25,1448},{349,196,12,581},{363,196,19,1055},{384,196,24,1399},{410,196,20,1113},{432,196,29,1702},{463,196,25,1464},{1,238,27,1599},{30,238,22,1246},{54,238,28,1625},{84,238,23,1294},{109,238,21,1157},{132,238,22,1268},{156,238,24,1393},{182,238,25,1415},{209,238,34,1988},{245,238,25,1419},{272,238,24,1363},{298,238,21,1206},{321,238,13,692},{336,238,14,762},{352,238,13,692},{367,238,17,925},{386,238,18,1002},{406,238,13,641},{421,238,21,1180},{444,238,21,1180},{467,238,18,984},{487,238,21,1180},{1,280,19,1087},{22,280,16,865},{40,280,21,1159},{63,280,20,1135},{85,280,11,518},{98,280,11,542},{111,280,19,1083},{132,280,11,518},{145,280,30,1732},{177,280,20,1135},{199,280,20,1143},{221,280,21,1180},{244,280,21,1180},{267,280,16,881},{285,280,17,909},{304,280,15,792},{321,280,19,1069},{342,280,19,1065},{363,280,27,1557},{392,280,19,1063},{413,280,19,1059},{434,280,17,954},{453,280,13,679},{468,280,12,595},{482,280,13,679},{1,322,20,1117},{23,322,19,1087},{44,322,8,361}},
++};
++#define TILES 7
++static const short tileRect[TILES][4]={{40,48,360,216},{400,48,200,216},{40,264,112,124},{152,264,112,124},{264,264,112,124},{376,264,112,124},{488,264,112,124}};
+diff --git a/source/menu/menu.cpp b/source/menu/menu.cpp
+index 980f5bc..b55a224 100644
+--- a/source/menu/menu.cpp
++++ b/source/menu/menu.cpp
+@@ -2430,6 +2430,37 @@ bool CMenu::_loadList(void)
+ 	return m_gameList.size() > 0 ? true : false;
+ }
+ 
++/* The saved game list is thrown away when the names in its folder are no longer the ones it was made from, so games
++   that were added or removed on a computer are noticed without a manual reload. Only names are read, which is quick. */
++static void dropOldList(const char *folder, const char *list)
++{
++	DIR *d = opendir(folder);
++	if(d == NULL)
++		return;
++	u32 now[2] = { 0, 0 };
++	for(dirent *e; (e = readdir(d)) != NULL;)
++	{
++		if(e->d_name[0] == '.')
++			continue;
++		u32 h = 2166136261u;
++		for(const char *c = e->d_name; *c != 0; ++c)
++			h = (h ^ (u8)*c) * 16777619u;
++		now[0] += h; // a sum, so the order doesn't matter
++		now[1]++;
++	}
++	closedir(d);
++	const string mark = string(list) + ".names";
++	u32 size = 0;
++	u8 *old = fsop_ReadFile(mark.c_str(), &size);
++	const bool same = old != NULL && size == sizeof(now) && memcmp(old, now, sizeof(now)) == 0;
++	if(old != NULL)
++		free(old);
++	if(same)
++		return;
++	fsop_deleteFile(list);
++	fsop_WriteFile(mark.c_str(), now, sizeof(now));
++}
++
+ bool CMenu::_loadWiiList(void)
+ {
+ 	gprintf("Adding wii list\n");
+@@ -2452,6 +2483,7 @@ bool CMenu::_loadWiiList(void)
+ 		DeviceHandle.OpenWBFS(currentPartition);
+ 		string gameDir(fmt(wii_games_dir, DeviceName[currentPartition]));
+ 		string cacheDir(fmt("%s/%s_wii.db", m_listCacheDir.c_str(), DeviceName[currentPartition]));
++		dropOldList(gameDir.c_str(), cacheDir.c_str());
+ 		bool preCachedList = fsop_FileExist(cacheDir.c_str());
+ 		m_cacheList.CreateList(COVERFLOW_WII, gameDir, stringToVector(".wbfs|.iso", '|'), cacheDir, updateCache);
+ 		WBFS_Close();
+@@ -2472,6 +2504,7 @@ bool CMenu::_loadHomebrewList(const char *HB_Dir)
+ 	gprintf("Adding homebrew list\n");
+ 	string gameDir(fmt("%s:/%s", DeviceName[currentPartition], HB_Dir));
+ 	string cacheDir(fmt("%s/%s_%s.db", m_listCacheDir.c_str(), DeviceName[currentPartition], HB_Dir));
++	dropOldList(gameDir.c_str(), cacheDir.c_str());
+ 	bool updateCache = m_cfg.getBool(HOMEBREW_DOMAIN, "update_cache");
+ 	bool preCachedList = fsop_FileExist(cacheDir.c_str());
+ 	m_cacheList.CreateList(COVERFLOW_HOMEBREW, gameDir, stringToVector(".dol|.elf", '|'), cacheDir, updateCache);
+@@ -2504,6 +2537,7 @@ bool CMenu::_loadGamecubeList()
+ 
+ 		string gameDir(fmt(gc_games_dir, DeviceName[currentPartition]));
+ 		string cacheDir(fmt("%s/%s_gamecube.db", m_listCacheDir.c_str(), DeviceName[currentPartition]));
++		dropOldList(gameDir.c_str(), cacheDir.c_str());
+ 		bool preCachedList = fsop_FileExist(cacheDir.c_str());
+ 		m_cacheList.CreateList(COVERFLOW_GAMECUBE, gameDir, stringToVector(".iso|.gcm|.ciso|root", '|'), cacheDir, updateCache);
+ 		for(vector<dir_discHdr>::iterator tmp_itr = m_cacheList.begin(); tmp_itr != m_cacheList.end(); tmp_itr++)
+@@ -2606,9 +2640,9 @@ bool CMenu::_loadPluginList()
+ 			else
+ 			{
+ 				string cachedListFile(fmt("%s/%s_%s.db", m_listCacheDir.c_str(), DeviceName[currentPartition], m_plugin.PluginMagicWord));
+-				bool preCachedList = fsop_FileExist(cachedListFile.c_str());
+-				
+ 				string romsDir(fmt("%s:/%s", DeviceName[currentPartition], romDir));
++				dropOldList(romsDir.c_str(), cachedListFile.c_str());
++				bool preCachedList = fsop_FileExist(cachedListFile.c_str());
+ 				vector<string> FileTypes = stringToVector(m_plugin.GetFileTypes(i), '|');
+ 				m_cacheList.Color = m_plugin.GetCaseColor(i);
+ 				m_cacheList.Magic = m_plugin.GetPluginMagic(i);
+diff --git a/source/menu/menu.hpp b/source/menu/menu.hpp
+index bca84f4..53430b4 100644
+--- a/source/menu/menu.hpp
++++ b/source/menu/menu.hpp
+@@ -1000,12 +1000,19 @@ private:
+ 
+ //game boot functions
+ 	void _launch(const dir_discHdr *hdr);
++	/* home screen - menu_homescreen.cpp */
++	void _home(void);
++	string _homeProgram(const dir_discHdr *hdr);
++	void _homeItems(void);
++	void _homeOptions(const dir_discHdr *hdr);
++	void _homeLaunch(const dir_discHdr *hdr);
++	void _homeThumb(int i);
+ 	void _launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg = false);
+ 	void _launchChannel(dir_discHdr *hdr);
+ 	void _launchHomebrew(const char *filepath, vector<string> arguments);
+ 	void _launchGC(dir_discHdr *hdr, bool disc);
+ 	void _launchPlugin(dir_discHdr *hdr);
+-	void _launchShutdown();
++	void _launchShutdown(bool keepPicture = true);
+ 	vector<string> _getMetaXML(const char *bootpath);
+ 	int _loadGameIOS(u8 ios, int userIOS, const char *id, bool RealNAND_Channels = false);
+ 	bool _loadFile(u8 * &buffer, u32 &size, const char *path, const char *file);// gameconfig.txt and cheats.gct
+diff --git a/source/menu/menu_error.cpp b/source/menu/menu_error.cpp
+index 635db26..1a9fa79 100644
+--- a/source/menu/menu_error.cpp
++++ b/source/menu/menu_error.cpp
+@@ -1,5 +1,6 @@
+ 
+ #include "menu.hpp"
++#include "home.hpp"
+ 
+ s16 m_errorLblMessage;
+ s16 m_errorLblIcon;
+@@ -26,6 +27,11 @@ void CMenu::_showError(void)
+ 
+ void CMenu::_error(const wstringEx &msg)
+ {
++	if(Home::running())
++	{
++		Home::fail(msg.toUTF8().c_str());
++		return;
++	}
+ 	SetupInput();
+ 	_hideAbout();
+ 	_hideCode();
+diff --git a/source/menu/menu_game_boot.cpp b/source/menu/menu_game_boot.cpp
+index 07b8cf1..6dcd2ae 100644
+--- a/source/menu/menu_game_boot.cpp
++++ b/source/menu/menu_game_boot.cpp
+@@ -4,6 +4,9 @@
+ #include <ogc/lwp_watchdog.h>
+ 
+ #include "menu.hpp"
++#include "home.hpp"
++#include "boot_times.hpp"
++#include "wifi_signal.hpp"
+ #include "types.h"
+ #include "booter/external_booter.hpp"
+ #include "channel/channel_launcher.h"
+@@ -94,11 +97,13 @@ void CMenu::directlaunch(const char *GameID)// from boot arg for wii game only
+ 	_error(wfmt(_fmt("errgame1", L"Cannot find the game with ID: %s"), GameID));
+ }
+ 
+-void CMenu::_launchShutdown()
++void CMenu::_launchShutdown(bool keepPicture)
+ {
+ 	CoverFlow.clear();
+ 	if(!m_directLaunch)
+ 		_showWaitMessage();
++	if(keepPicture)
++		m_vid.keepPicture();
+ 	exitHandler(PRIILOADER_DEF); //Making wiiflow ready to boot something
+ }
+ 
+@@ -136,6 +141,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
+ 			break;
+ 	}
+ 
++	/* 8 means SD and USB together, so use the drive that this game is on */
++	if(currentPartition >= MAXDEVICES && strchr(launchHdr.path, ':') != NULL)
++	{
++		int dev = DeviceHandle.PathToDriveType(launchHdr.path);
++		if(dev >= SD)
++			currentPartition = dev;
++	}
++
+ 	/* Get Banner Title for Playlog */
+ 	if(launchHdr.type == TYPE_WII_GAME || launchHdr.type == TYPE_CHANNEL || launchHdr.type == TYPE_EMUCHANNEL)
+ 	{
+@@ -146,10 +159,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
+ 			u64 chantitle = TITLE_ID(launchHdr.settings[0],launchHdr.settings[1]);
+ 			ChannelHandle.GetBanner(chantitle);
+ 		}
+-		else if(launchHdr.type == TYPE_WII_GAME)
+-			_extractBnr(&launchHdr);
+ 		u8 banner_title[84];
+ 		memset(banner_title, 0, 84);
++		if(launchHdr.type == TYPE_WII_GAME)// the title from the list; reading the banner off the drive takes too long
++			for(u8 i = 0; i < 41 && launchHdr.title[i] != 0; i++)
++			{
++				banner_title[i * 2] = (launchHdr.title[i] >> 8) & 0xFF;
++				banner_title[i * 2 + 1] = launchHdr.title[i] & 0xFF;
++			}
+ 		if(CurrentBanner.IsValid())
+ 			CurrentBanner.GetName(banner_title, GetLanguage(m_loc.getString(m_curLanguage, "gametdb_code", "EN").c_str()));
+ 		if(Playlog_Update(launchHdr.id, banner_title) < 0)
+@@ -186,6 +203,8 @@ void CMenu::_launch(const dir_discHdr *hdr)
+ 		}
+ 	}
+ 	// if we make it here it means the launch failed.
++	if(Home::running() && !m_exit)
++		return;// the home screen showed why
+ 	//Exit WiiFlow, no game booted...
+ 	cleanup();// cleanup and clear memory
+ 	ShutdownBeforeExit();// unmount devices and close inputs. launch game failed.
+@@ -278,7 +297,19 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
+ 
+ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
+ {
++	if(!fsop_FileExist(filepath))
++	{
++		_error(_t("errhome1", L"The program for this one is missing"));
++		return;
++	}
+ 	/* clear coverflow, start wiiflow wait animation, set exit handler */	
++	{
++		string how(filepath);
++		for(u32 i = 0; i < arguments.size(); ++i)
++			how += "\t" + arguments[i];
++		/* Project M and Brawl differ only in a setting made by _homeLaunch() */
++		Home::started(arguments.size() == 1 && arguments[0].compare(0, 3, "RSB") == 0 ? NULL : how.c_str());
++	}
+ 	_launchShutdown();
+ 	m_gcfg1.save(true);
+ 	m_gcfg2.save(true);
+@@ -294,6 +325,7 @@ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
+ 		_error(_t("errgame14", L"app_booter.bin not found!"));
+ 		return;
+ 	}
++	BootTimes::launch("handing over to the program");
+ 	/* no more error msgs - remove btns and sounds */
+ 	cleanup(); 
+ 
+@@ -423,6 +455,7 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+ 		strcpy(path, hdr->path);
+ 	path[255] = '\0';
+ 		
++	bool twoDiscs = false;
+ 	if(loader == NINTENDONT && !disc)// Check if game has multi Discs
+ 	{
+ 		char disc2Path[256];
+@@ -431,8 +464,10 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+ 		*strrchr(disc2Path, '/') = '\0';
+ 		strcat(disc2Path, "/disc2.iso");
+ 		// note fst extracted /boot.bin paths will not have disc2.iso
+-		if(fsop_FileExist(disc2Path))
++		twoDiscs = fsop_FileExist(disc2Path);
++		if(twoDiscs)
+ 		{
++			Home::stop();
+ 			SetupInput();
+ 			_setBg(m_promptBg, m_promptBg);
+ 			m_btnMgr.show(m_promptLblQuestion);
+@@ -673,6 +708,12 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+ 		}
+ 
+ 		Nintendont_SetOptions(path, id, CheatPath, GClanguage, n_config, n_videomode, vidscale, vidoffset, netprofile);
++		if(!disc)
++		{
++			const char *how = Nintendont_Start(use_slippi);
++			BootTimes::launch("handing over to Nintendont");
++			Home::started(cheats || strcmp(path, hdr->path) != 0 || twoDiscs ? NULL : how);
++		}
+ 		ShutdownBeforeExit();// before launching nintendont
+ 		NandHandle.Patch_AHB();
+ 		IOS_ReloadIOS(58);
+@@ -789,9 +830,12 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
+ 	gprintf("cIOS slot %d chosen.\n", slot);
+ 
+ 	// now we reload to this cios slot if we need to
+-	if(slot != CurrentIOS.Version)
++	// or start it again when the Wi-Fi driver couldn't be given back, because a game may wait for it for ever
++	// Wii games run on this same IOS (GameCube games and apps start their own), so it has to be a clean one
++	const bool stuck = WifiSignal::isStuck() || WifiSignal::wasUsed();
++	if(slot != CurrentIOS.Version || stuck)
+ 	{
+-		bool ret = loadIOS(slot, true);//load cIOS requested and then remount sd and USB devices
++		bool ret = loadIOS(slot, true, stuck);//load cIOS requested and then remount sd and USB devices
+ 		if(has_enabled_providers() || m_use_wifi_gecko)
+ 			_initAsyncNetwork();// always seem to do netinit after changing IOS
+ 		if(ret == false)
+@@ -807,7 +851,7 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
+ void CMenu::_launchChannel(dir_discHdr *hdr)
+ {
+ 	/* clear coverflow, start wiiflow wait animation, set exit handler */	
+-	_launchShutdown();
++	_launchShutdown(false);// the game loader draws its own progress bar
+ 
+ 	NANDemuView = hdr->type == TYPE_EMUCHANNEL;
+ 	string id = string(hdr->id);
+@@ -1026,6 +1070,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 		if(Disc_Open(true) < 0)
+ 		{
+ 			_error(_t("wbfsoperr2", L"Disc_Open failed"));
++			if(Home::running())
++				return;
+ 			Sys_Exit();
+ 		}
+ 		/* Check disc */
+@@ -1034,6 +1080,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 			if(Disc_IsGC() < 0) 
+ 			{
+ 				_error(_t("errgame9", L"This is not a Wii or GC disc"));
++				if(Home::running())
++					return;
+ 				Sys_Exit();
+ 			}
+ 			else // GC disc
+@@ -1089,7 +1137,7 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 	}
+ 	
+ 	/* clear coverflow, start wiiflow wait animation, set exit handler */	
+-	_launchShutdown();
++	_launchShutdown(false);// the game loader draws its own progress bar
+ 	string id(hdr->id);
+ 	string path(hdr->path);// empty if a dvd
+ 	m_gcfg1.setInt("PLAYCOUNT", id, m_gcfg1.getInt("PLAYCOUNT", id, 0) + 1);
+@@ -1134,7 +1182,7 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 
+ 	u32 returnTo = 0;
+ 	const char *rtrn = m_cfg.getString("GENERAL", "returnto").c_str();
+-	if(strlen(rtrn) == 4)
++	if(strlen(rtrn) == 4 && id.compare(0, 3, "RSB") != 0)// Brawl and Project M start without the return patch
+ 		returnTo = rtrn[0] << 24 | rtrn[1] << 16 | rtrn[2] << 8 | rtrn[3];
+ 	
+ 	/* get debugger selected - 0(off), 1(gecko), 2(OSReport) */
+diff --git a/source/menu/menu_homescreen.cpp b/source/menu/menu_homescreen.cpp
+new file mode 100644
+index 0000000..20eee3b
+--- /dev/null
++++ b/source/menu/menu_homescreen.cpp
+@@ -0,0 +1,389 @@
++/* The main thread's side of the home screen: it loads the list, prepares the small covers
++   and does what the person picked. home.cpp draws and reads the controllers. */
++#include <ogc/lwp_watchdog.h>
++#include <stdio.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include "home.hpp"
++#include "wifi_signal.hpp"
++#include "boot_times.hpp"
++#include "menu.hpp"
++#include "gui/pngu.h"
++#include "homebrew/homebrew.h"
++#include "loader/wdvd.h"
++#include "memory/mem2.hpp"
++
++#define WIFI_APP "sd:/menu_apps/Wi-Fi"
++#define UPDATE_APP "sd:/menu_apps/Update from PC"
++
++struct ThumbHead
++{
++	u32 magic, size, time, unused[5];
++} ATTRIBUTE_PACKED;
++static const u32 THUMB_MAGIC = 0x54484D31; // THM1
++/* Project M is Brawl started with its codes, so the Brawl on the drive appears twice */
++static const u32 PROJECT_M = 0x504D3336; // PM36, in settings[1] of its entry
++static const char *BRAWL_ID = "RSBE01";
++static const u32 HOOK_AXNEXTFRAME = 7;
++static const char WII_STARTER[] = "sd:/apps/wiiflow/boot_prev.dol";
++static const u32 THUMB_SIZE = Home::THUMB_W * Home::THUMB_H * 2;
++
++void CMenu::_homeItems(void)
++{
++	Home::clearItems();
++	for(vector<dir_discHdr>::iterator hdr = m_gameList.begin(); hdr != m_gameList.end(); ++hdr)
++	{
++		u8 sys = Home::SYS_EXTRA;
++		if(hdr->type == TYPE_GC_GAME)
++			sys = Home::SYS_GC;
++		else if(hdr->type == TYPE_WII_GAME)
++			sys = Home::SYS_WII;
++		else if(hdr->type == TYPE_PLUGIN)
++		{
++			switch(hdr->settings[0])
++			{
++				case 0x4E455331: sys = Home::SYS_NES; break;
++				case 0x534E4531: sys = Home::SYS_SNES; break;
++				case 0x47424131: sys = Home::SYS_GBA; break;
++				case 0x4E363431: sys = Home::SYS_N64; break;
++			}
++		}
++		else if(hdr->type == TYPE_HOMEBREW)
++		{
++			const char *name = strrchr(hdr->path, '/');
++			name = name == NULL ? hdr->path : name + 1;
++			/* these are on the home screen already */
++			if(strcasecmp(name, "Wi-Fi") == 0 || strcasecmp(name, "Wi-Fi File Sharing") == 0
++				|| strcasecmp(name, "Homebrew Channel") == 0 || strcasecmp(name, "Disc and Wii Menu") == 0)
++				continue;
++			if(strncasecmp(name, "Slippi", 6) == 0)
++				sys = Home::SYS_GC;
++			else if(strncasecmp(name, "Project M", 9) == 0 || strncasecmp(name, "Project+", 8) == 0)
++				sys = Home::SYS_WII;
++		}
++		Home::addItem(*hdr, sys);
++		if(sys == Home::SYS_WII && hdr->type == TYPE_WII_GAME && memcmp(hdr->id, BRAWL_ID, 6) == 0
++			&& fsop_FileExist(fmt("%s/%s.gct", m_cheatDir.c_str(), BRAWL_ID)))
++		{
++			dir_discHdr pm;
++			memcpy(&pm, &*hdr, sizeof(pm));
++			pm.settings[1] = PROJECT_M;
++			wcsncpy(pm.title, L"Project M", 63);
++			Home::addItem(pm, sys);
++		}
++	}
++	dir_discHdr classic;
++	memset(&classic, 0, sizeof(classic));
++	classic.type = 0xFF;
++	wcsncpy(classic.title, L"Classic view", 63);
++	Home::addItem(classic, Home::SYS_EXTRA);
++	Home::itemsReady(m_cfg.getString("HOME", "last", "").c_str());
++}
++
++/* small RGB565 picture from a cover; fullCover means a whole box, whose front is on the right */
++static u8 *makeThumb(const char *path, bool fullCover)
++{
++	u32 fileSize = 0;
++	u8 *file = fsop_ReadFile(path, &fileSize);
++	if(file == NULL)
++		return NULL;
++	u8 *thumb = NULL, *raw = NULL;
++	PNGUPROP p;
++	IMGCTX ctx = fileSize > 64 ? PNGU_SelectImageFromBuffer(file) : NULL;
++	if(ctx != NULL && PNGU_GetImageProperties(ctx, &p) == PNGU_OK && p.imgWidth >= 32 && p.imgHeight >= 32 && p.imgWidth <= 1200 && p.imgHeight <= 1200)
++	{
++		raw = (u8*)MEM2_alloc(p.imgWidth * p.imgHeight * 4);
++		if(raw != NULL && PNGU_DecodeToRGBA8(ctx, p.imgWidth, p.imgHeight, raw, 0, 0xFF) == PNGU_OK)
++			thumb = (u8*)MEM2_memalign(32, THUMB_SIZE);
++	}
++	if(thumb != NULL)
++	{
++		const u32 left = fullCover ? p.imgWidth * 538 / 1024 : 0, sw = p.imgWidth - left, sh = p.imgHeight;
++		u16 *out = (u16*)thumb;
++		for(u32 by = 0; by < Home::THUMB_H; by += 4)
++			for(u32 bx = 0; bx < Home::THUMB_W; bx += 4)
++				for(u32 i = 0; i < 16; ++i)
++				{
++					const u32 x = bx + (i & 3), y = by + (i >> 2);
++					const u32 x0 = left + x * sw / Home::THUMB_W, y0 = y * sh / Home::THUMB_H;
++					const u32 x1 = max(x0 + 1, left + (x + 1) * sw / Home::THUMB_W), y1 = max(y0 + 1, (y + 1) * sh / Home::THUMB_H);
++					u32 r = 0, g = 0, b = 0, n = (x1 - x0) * (y1 - y0);
++					for(u32 yy = y0; yy < y1; ++yy)
++					{
++						const u8 *s = raw + (yy * p.imgWidth + x0) * 4;
++						for(u32 xx = x0; xx < x1; ++xx, s += 4)
++						{
++							r += s[0];
++							g += s[1];
++							b += s[2];
++						}
++					}
++					*out++ = ((r / n) >> 3) << 11 | ((g / n) >> 2) << 5 | (b / n) >> 3;
++				}
++	}
++	if(ctx != NULL)
++		PNGU_ReleaseImageContext(ctx);
++	if(raw != NULL)
++		MEM2_free(raw);
++	free(file);
++	return thumb;
++}
++
++/* the picture for one game, from the card if it was made before and the cover hasn't changed */
++void CMenu::_homeThumb(int i)
++{
++	const dir_discHdr *hdr = &Home::item(i);
++	struct stat st;
++	string cover;
++	bool full = true;
++	const bool pm = hdr->type == TYPE_WII_GAME && hdr->settings[1] == PROJECT_M;
++	const char *p = pm ? fmt("%s/homebrew/Project M.png", m_boxPicDir.c_str()) : getBoxPath(hdr);
++	if(p != NULL)
++		cover = p;
++	if(p == NULL || stat(cover.c_str(), &st) != 0)
++	{
++		full = false;
++		if(pm)
++			cover = sfmt("%s/homebrew/Project M.png", m_picDir.c_str());
++		else if(hdr->type == TYPE_HOMEBREW)
++			cover = sfmt("%s/homebrew/%s.png", m_picDir.c_str(), strrchr(hdr->path, '/') + 1);
++		else
++			cover = getFrontPath(hdr);
++		if(stat(cover.c_str(), &st) != 0)
++		{
++			Home::setThumb(i, NULL, "");
++			return;
++		}
++	}
++
++	u32 hash = 2166136261u;
++	for(const char *c = cover.c_str(); *c != 0; ++c)
++		hash = (hash ^ (u8)*c) * 16777619u;
++	const string cache = sfmt("%s/thumbs/%08x.bin", m_dataDir.c_str(), hash);
++	u8 *thumb = NULL;
++	ThumbHead head;
++	FILE *f = fopen(cache.c_str(), "rb");
++	if(f != NULL)
++	{
++		if(fread(&head, sizeof(head), 1, f) == 1 && head.magic == THUMB_MAGIC && head.size == (u32)st.st_size && head.time == (u32)st.st_mtime)
++		{
++			thumb = (u8*)MEM2_memalign(32, THUMB_SIZE);
++			if(thumb != NULL && fread(thumb, THUMB_SIZE, 1, f) != 1)
++			{
++				MEM2_free(thumb);
++				thumb = NULL;
++			}
++		}
++		fclose(f);
++	}
++	if(thumb == NULL)
++	{
++		thumb = makeThumb(cover.c_str(), full);
++		if(thumb != NULL && (f = fopen(cache.c_str(), "wb")) != NULL)
++		{
++			memset(&head, 0, sizeof(head));
++			head.magic = THUMB_MAGIC;
++			head.size = st.st_size;
++			head.time = st.st_mtime;
++			bool ok = fwrite(&head, sizeof(head), 1, f) == 1 && fwrite(thumb, THUMB_SIZE, 1, f) == 1;
++			ok = fclose(f) == 0 && ok;
++			if(!ok)// a full card, for example
++				fsop_deleteFile(cache.c_str());
++		}
++	}
++	Home::setThumb(i, thumb, cache.c_str());
++}
++
++void CMenu::_homeOptions(const dir_discHdr *item)
++{
++	dir_discHdr hdr;
++	memcpy(&hdr, item, sizeof(hdr));
++	Home::stop();
++	SetupInput(true);
++	_setBg(m_mainBg, m_mainBgLQ);
++	if(hdr.type == TYPE_GC_GAME)
++		_configGCGame(&hdr, false);
++	else
++		_configGame(&hdr, false);
++	if(!m_exit)
++		Home::start();
++}
++
++/* the program that will be read from the drive when this one is started, or nothing when that isn't known */
++string CMenu::_homeProgram(const dir_discHdr *hdr)
++{
++	if(hdr->type == TYPE_GC_GAME)
++		return memcmp(hdr->id, "GALE01", 6) == 0 && fsop_FileExist("sd:/apps/nintendont slippi/boot.dol")
++			? "sd:/apps/nintendont slippi/boot.dol" : "sd:/apps/nintendont/boot.dol";
++	if(hdr->type == TYPE_WII_GAME)
++		return WII_STARTER;
++	if(hdr->type == TYPE_PLUGIN)
++	{
++		const string name = m_plugin.GetDolName(hdr->settings[0]);
++		if(name.find(':') != string::npos && fsop_FileExist(name.c_str()))
++			return name;
++		return sfmt("%s/%s", m_pluginsDir.c_str(), name.c_str());
++	}
++	return "";
++}
++
++void CMenu::_homeLaunch(const dir_discHdr *hdr)
++{
++	if(strchr(hdr->path, ':') != NULL && hdr->type != TYPE_HOMEBREW)
++	{
++		const int dev = DeviceHandle.PathToDriveType(hdr->path);
++		if(dev >= SD && (!DeviceHandle.IsInserted(dev) || (DeviceHandle.GetFSType(dev) != PART_FS_WBFS && !fsop_FileExist(hdr->path))))
++		{
++			Home::message(dev == SD ? "That game isn't on the SD card any more" : "That game can't be found on the USB drive");
++			return;
++		}
++	}
++	m_cfg.setString("HOME", "last", hdr->path);
++	if(hdr->type == TYPE_WII_GAME && memcmp(hdr->id, BRAWL_ID, 6) == 0)
++	{
++		/* with the codes it is Project M, without them the original game */
++		const bool pm = hdr->settings[1] == PROJECT_M;
++		m_gcfg2.load(fmt("%s/" GAME_SETTINGS2_FILENAME, m_settingsDir.c_str()));
++		m_gcfg2.setBool(BRAWL_ID, "cheat", pm);
++		if(pm)
++			m_gcfg2.setInt(BRAWL_ID, "hooktype", HOOK_AXNEXTFRAME);
++		else
++			m_gcfg2.remove(BRAWL_ID, "hooktype");
++		m_gcfg2.save(true);
++	}
++	/* the original WiiFlow next to this one starts Wii games; it takes the game's ID and shows no menu of its own */
++	/* direct_start names the games that skip this and are started from here; that is quicker, but isn't proven for all */
++	const bool direct = m_cfg.getString("HOME", "direct_start", "SOME01").find(string(hdr->id, 6)) != string::npos;
++	if(hdr->type == TYPE_WII_GAME && !direct && fsop_FileExist(WII_STARTER))
++	{
++		string id(hdr->id, 6);
++		_launchHomebrew(WII_STARTER, vector<string>(1, id));
++	}
++	else
++		_launch(hdr);
++	/* only here when it could not start */
++	if(!m_exit)
++		Home::idle();
++}
++
++/* returns when WiiFlow is closing (m_exit) or the person wants the classic view */
++void CMenu::_home(void)
++{
++	bool listed = Home::count() > 0, preloaded = false;
++	int ahead = -1;
++	if(!isWiiVC)
++		if(m_cfg.getBool("HOME", "wifi_signal", false)) // off until Wii games are known to start after a scan
++			WifiSignal::start();
++	while(!m_exit)
++	{
++		int i = 0;
++		const Home::Action what = Home::action(i);
++		if(Sys_Exiting())
++		{
++			exitHandler(m_cfg.getBool("GENERAL", "idle_standby", false) ? SHUTDOWN_IDLE : SHUTDOWN_STANDBY);
++			break;
++		}
++		if(what != Home::NONE)
++		{
++			Home::saveFavorite();
++			WifiSignal::stop();// nothing may hold the radio when another program starts
++		}
++		switch(what)
++		{
++			case Home::LAUNCH:
++				BootTimes::save("picked before everything was loaded");
++				BootTimes::mark("game picked");
++				_homeLaunch(&Home::item(i));
++				break;
++			case Home::OPTIONS:
++				if(Home::item(i).type == TYPE_HOMEBREW || Home::item(i).type == 0xFF)
++					Home::message("This one has no options");
++				else
++				{
++					Home::changed(i);
++					_homeOptions(&Home::item(i));
++				}
++				break;
++			case Home::DISC:
++			{
++				u32 cover = 0;
++				WDVD_GetCoverStatus(&cover);
++				if(!(cover & 0x2))
++				{
++					Home::message("Put a disc in first, then press A");
++					break;
++				}
++				dir_discHdr hdr;
++				memset(&hdr, 0, sizeof(hdr));
++				memcpy(hdr.id, "dvddvd", 6);// this must be set for neek2o
++				_launchWii(&hdr, true, false);
++				if(!m_exit)
++					Home::idle();
++				break;
++			}
++			case Home::WIFI:
++			case Home::UPDATE:
++			{
++				const char *app = what == Home::WIFI ? WIFI_APP : UPDATE_APP;
++				if(!fsop_FileExist(fmt("%s/boot.dol", app)))
++				{
++					Home::message(what == Home::WIFI ? "The Wi-Fi page isn't on the SD card" : "The update app isn't on the SD card");
++					break;
++				}
++				dir_discHdr hdr;
++				memset(&hdr, 0, sizeof(hdr));
++				hdr.type = TYPE_HOMEBREW;
++				strcpy(hdr.path, app);
++				_launch(&hdr);
++				if(!m_exit)
++					Home::idle();
++				break;
++			}
++			case Home::HOMEBREW:
++				exitHandler(EXIT_TO_HBC);
++				break;
++			case Home::WIIMENU:
++				exitHandler(EXIT_TO_MENU);
++				break;
++			case Home::CLASSIC:
++				Home::stop();
++				return;
++			default:
++				if(!listed)
++				{
++					BootTimes::mark("settings and theme loaded");
++					_loadList();
++					BootTimes::mark("game list read");
++					_homeItems();
++					fsop_MakeFolder(fmt("%s/thumbs", m_dataDir.c_str()));
++					listed = true;
++				}
++				else if(!preloaded)
++				{
++					PreloadAppBooter(fmt("%s/app_booter.bin", m_binsDir.c_str()));
++					preloaded = true;
++				}
++				else if(Home::favorite() != ahead)
++				{
++					/* keep the program that starts the favorite in memory; it is dropped if something else is picked */
++					ahead = Home::favorite();
++					const string program = ahead >= 0 ? _homeProgram(&Home::item(ahead)) : "";
++					if(!program.empty())
++						PreloadHomebrew(program.c_str());
++					BootTimes::mark("favorite's program in memory");
++				}
++				else if((i = Home::thumbTodo()) >= 0)
++					_homeThumb(i);
++				else
++				{
++					BootTimes::save("covers in memory");
++					usleep(8000);
++				}
++				Home::saveFavorite();
++				if(m_cfg.getBool("HOME", "wifi_signal", false)) // off until Wii games are known to start after a scan
++					WifiSignal::start();
++				MusicPlayer.Tick(false);
++		}
++	}
++}
+diff --git a/source/menu/menu_main.cpp b/source/menu/menu_main.cpp
+index bc15b2f..32aa680 100644
+--- a/source/menu/menu_main.cpp
++++ b/source/menu/menu_main.cpp
+@@ -3,6 +3,7 @@
+ #include <fstream>
+ #include <sys/stat.h>
+ 
++#include "home.hpp"
+ #include "menu.hpp"
+ #include "channel/nand.hpp"
+ #include "devicemounter/DeviceHandler.hpp"
+@@ -379,6 +380,21 @@ int CMenu::main(void)
+ 
+ 	gprintf("Bootup completed!\n");
+ 
++	bool home = Home::running();
++	if(home)
++	{
++		_home();
++		if(m_exit)
++		{
++			cleanup();
++			m_gcfg1.save(true);
++			m_gcfg2.save(true);
++			m_cat.save(true);
++			m_cfg.save(true);
++			return 0;
++		}
++	}
++
+ 	if(!m_use_source || !m_source_on_start)
+ 	{
+ 		m_source_on_start = false;
+@@ -445,6 +461,20 @@ int CMenu::main(void)
+ 					m_source_on_start = false;
+ 					continue;
+ 				}
++				else if(home)// back to the home screen
++				{
++					_hideMain(true);
++					CoverFlow.clear();
++					Home::start();
++					_home();
++					if(m_exit)
++						break;
++					_getCustomBgTex();
++					_setMainBg();
++					_showCF(true);
++					SetupInput(true);
++					continue;
++				}
+ 			}
+ 		}
+ 		if(BTN_HOME_PRESSED || (BTN_A_PRESSED && m_btnMgr.selected(m_mainBtnHome)))
+diff --git a/source/menu/wifi_signal.cpp b/source/menu/wifi_signal.cpp
+new file mode 100644
+index 0000000..3ddafc2
+--- /dev/null
++++ b/source/menu/wifi_signal.cpp
+@@ -0,0 +1,197 @@
++/* Listens for the access point that is saved in the Wii's settings and reads its signal strength.
++   It only listens: it does not connect, so it can't disturb the connection settings.
++   The driver calls follow libogc's wd.c by B. Abdelali (zlib licence). */
++#include <gccore.h>
++#include <string.h>
++#include <unistd.h>
++#include "wifi_signal.hpp"
++#include "loader/fs.h"
++#include "memory/mem2.hpp"
++
++namespace WifiSignal
++{
++static const u32 HEADER = 8, CONNECTION = 0x91C, SSID = 0x7C4, SSID_LEN = 0x7E5, SCAN_SIZE = 4096;
++static const int WD_SCAN = 0x100A;
++
++static u8 stack[8 * 1024] ATTRIBUTE_ALIGN(32);
++static u8 results[SCAN_SIZE] ATTRIBUTE_ALIGN(32), params[0x60] ATTRIBUTE_ALIGN(32), lockBuf[32] ATTRIBUTE_ALIGN(32), answer[32] ATTRIBUTE_ALIGN(32), reply[32] ATTRIBUTE_ALIGN(32);
++static char ncdPath[] ATTRIBUTE_ALIGN(32) = "/dev/net/ncd/manage", wdPath[] ATTRIBUTE_ALIGN(32) = "/dev/net/wd/command";
++static ioctlv vec[2] ATTRIBUTE_ALIGN(32);
++static lwp_t thread = LWP_THREAD_NULL;
++static volatile bool quit = false, done = true, stuck = false, used = false;
++static volatile int bars = UNKNOWN;
++static u8 ssid[32], ssidLen = 0;
++
++static u16 be16(const u8 *p) { return p[0] << 8 | p[1]; }
++static s32 word(const u8 *p) { return (s32)((u32)be16(p) << 16 | be16(p + 2)); }
++
++/* Only one program may use the radio at a time; the driver hands out a lock for that. The answer is an error code,
++   then the number of the lock, which is needed to give it back. A lock that is kept stops Wii games from starting. */
++static bool lock(void)
++{
++	const s32 fd = IOS_Open(ncdPath, 0);
++	if(fd < 0)
++		return false;
++	memset(lockBuf, 0, sizeof(lockBuf));
++	vec[0].data = lockBuf;
++	vec[0].len = 32;
++	const s32 r = IOS_Ioctlv(fd, 1, 0, 1, vec);
++	IOS_Close(fd);
++	return r >= 0 && word(lockBuf) >= 0;
++}
++static bool unlockWith(const u8 *number)
++{
++	const s32 fd = IOS_Open(ncdPath, 0);
++	if(fd < 0)
++		return false;
++	memset(answer, 0, sizeof(answer));
++	memcpy(answer, number, 4);
++	vec[0].data = answer;
++	vec[0].len = 4;
++	vec[1].data = reply;
++	vec[1].len = 32;
++	const s32 r = IOS_Ioctlv(fd, 2, 1, 1, vec);
++	IOS_Close(fd);
++	return r >= 0 && word(reply) >= 0;
++}
++static bool unlock(void)
++{
++	return unlockWith(lockBuf + 4) || unlockWith(lockBuf);
++}
++
++/* listens on the given channels and returns the bars, or UNKNOWN when the radio isn't free */
++static int scan(u16 &channels)
++{
++	if(!lock())
++		return UNKNOWN;
++	int found = UNKNOWN;
++	used = true;
++	const s32 fd = IOS_Open(wdPath, 0x10003);
++	if(fd >= 0)
++	{
++		memset(results, 0, sizeof(results));
++		memset(params, 0, sizeof(params));
++		params[0] = channels >> 8;
++		params[1] = channels & 0xFF;
++		params[3] = 110; // milliseconds for each channel; access points call out about every 102
++		memset(params + 4, 0xFF, 6);
++		vec[0].data = params;
++		vec[0].len = 0x4E;
++		vec[1].data = results;
++		vec[1].len = SCAN_SIZE;
++		if(IOS_Ioctlv(fd, WD_SCAN, 1, 1, vec) >= 0)
++		{
++			found = OUT_OF_RANGE;
++			int best = -1;
++			/* each entry holds: length, strength, address (6), name length, name (32, zero filled), ..., channel at 54 */
++			for(u32 o = 2; o + 62 <= SCAN_SIZE; o += 2)
++			{
++				const u8 *e = results + o;
++				if(be16(e + 10) != ssidLen || memcmp(e + 12, ssid, 32) != 0)
++					continue;
++				const u16 channel = be16(e + 54);
++				const int s = e[3];
++				if(s > best)
++				{
++					best = s;
++					channels = channel >= 1 && channel <= 14 ? 1 << channel : 0xFFFE; // next time only listen there
++					found = s >= 0xC4 ? 4 : s >= 0xB5 ? 3 : s >= 0xAB ? 2 : 1; // -60, -75 and -85 dBm
++				}
++			}
++		}
++		IOS_Close(fd);
++	}
++	if(!unlock())
++		stuck = true;
++	return found;
++}
++
++static void *run(void *)
++{
++	u16 channels = 0xFFFE;
++	int misses = 0;
++	while(!quit && !stuck)
++	{
++		const int b = scan(channels);
++		if(b > 0)
++		{
++			bars = b;
++			misses = 0;
++		}
++		else if(b == OUT_OF_RANGE && ++misses >= 2) // one missed call is normal
++		{
++			bars = b;
++			channels = 0xFFFE;
++		}
++		const int wait = b > 0 ? 150 : 40; // tenths of a second
++		for(int i = 0; i < wait && !quit; ++i)
++			usleep(100000);
++	}
++	done = true;
++	return NULL;
++}
++
++/* finds the connection in use in the Wii's settings; true when it is wireless */
++static bool readSettings(void)
++{
++	u32 size = 0;
++	char path[32] ATTRIBUTE_ALIGN(32) = "/shared2/sys/net/02/config.dat";
++	u8 *cfg = ISFS_GetFile(path, &size, -1);
++	bool wireless = false;
++	if(cfg != NULL && size >= HEADER + 3 * CONNECTION)
++		for(int i = 0; i < 3; ++i)
++		{
++			const u8 *c = cfg + HEADER + i * CONNECTION;
++			if(!(c[0] & 0x80))
++				continue;
++			if(c[0] & 1)
++				bars = WIRED;
++			else if(c[SSID_LEN] >= 1 && c[SSID_LEN] <= 32)
++			{
++				ssidLen = c[SSID_LEN];
++				memset(ssid, 0, sizeof(ssid));
++				memcpy(ssid, c + SSID, ssidLen);
++				wireless = true;
++			}
++			break;
++		}
++	if(cfg != NULL)
++		MEM2_free(cfg);
++	return wireless;
++}
++
++void start(void)
++{
++	static bool checked = false, wireless = false;
++	if(thread != LWP_THREAD_NULL)
++		return;
++	if(!checked)
++	{
++		wireless = readSettings();
++		checked = true;
++	}
++	if(!wireless)
++		return;
++	quit = done = false;
++	if(LWP_CreateThread(&thread, run, NULL, stack, sizeof(stack), 40) < 0)
++	{
++		thread = LWP_THREAD_NULL;
++		done = true;
++	}
++}
++void stop(void)
++{
++	if(thread == LWP_THREAD_NULL)
++		return;
++	quit = true;
++	for(int i = 0; i < 300 && !done; ++i) // a full scan takes about 1.5 seconds; never wait for ever
++		usleep(10000);
++	if(!done)
++		return;
++	LWP_JoinThread(thread, NULL);
++	thread = LWP_THREAD_NULL;
++}
++int level(void) { return bars; }
++bool wasUsed(void) { return used; }
++bool isStuck(void) { return stuck || !done; }
++}
+diff --git a/source/menu/wifi_signal.hpp b/source/menu/wifi_signal.hpp
+new file mode 100644
+index 0000000..410db12
+--- /dev/null
++++ b/source/menu/wifi_signal.hpp
+@@ -0,0 +1,14 @@
++/* The strength of the saved Wi-Fi connection, for the bars on the home screen. */
++#ifndef __WIFI_SIGNAL_HPP
++#define __WIFI_SIGNAL_HPP
++
++namespace WifiSignal
++{
++	enum { UNKNOWN = -2, WIRED = -1, OUT_OF_RANGE = 0 }; // 1 to 4 are bars
++	void start(void); // needs ISFS; starts measuring in the background
++	void stop(void);  // before anything else uses the network, or another program starts
++	int level(void);
++	bool wasUsed(void); // the radio was used since the menu started
++	bool isStuck(void); // the radio could not be given back; only restarting the IOS frees it
++}
++#endif

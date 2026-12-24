@@ -1,0 +1,2417 @@
+diff --git a/common/include/Ahead.h b/common/include/Ahead.h
+new file mode 100644
+index 0000000..c37fbd8
+--- /dev/null
++++ b/common/include/Ahead.h
+@@ -0,0 +1,73 @@
++#ifndef __AHEAD_H__
++#define __AHEAD_H__
++
++/* Reading a game's start ahead. Shared by the Afterglow menu, this loader and
++ * the kernel.
++ *
++ * The menu reads the parts of the disc image that a game needs first into MEM2,
++ * while it is on the screen, and leaves this table. The loader checks that the
++ * data is still intact, and the kernel then answers the game's reads from it.
++ * Which parts those are is learned: the first time a game runs, the kernel
++ * notes what it reads (AheadList) and saves that next to the memory cards.
++ *
++ * The area is above the largest emulated memory cards (0x11000000 - 0x12000000)
++ * and the read cache, and below the Triforce DIMM memory. All addresses in the
++ * table are physical. */
++#define AHEAD_DATA_START	0x12000000
++#define AHEAD_DATA_END		0x12B40000
++#define AHEAD_TABLE_ADDR	0x12B40000
++#define AHEAD_MAGIC		0x41484432	/* "AHD2" */
++#define AHEAD_MAX		48
++
++/* Bits of NIN_CFG.Config that Nintendont doesn't use. */
++#define NIN_CFG_AHEAD		(1<<29)	/* the starting program left a table */
++#define NIN_CFG_DISCSPEED	(1<<28)	/* keep the GameCube drive's speed */
++
++typedef struct
++{
++	unsigned int Offset;	// in the disc image, a multiple of 32
++	unsigned int Size;	// a multiple of 32
++	unsigned int Addr;	// physical, a multiple of 32
++} AheadEntry;
++
++typedef struct
++{
++	unsigned int Magic;
++	unsigned int GameID[2];	// the first 8 bytes of the image: ID, disc, revision
++	unsigned int Learn;	// 1: note what the game reads, and save it
++	unsigned int Count;
++	unsigned int DataSum;	// AheadDataSum() of all the entries, added up
++	unsigned int Sum;	// AheadSum(), over the words from here on too
++	AheadEntry Entry[AHEAD_MAX];
++	unsigned int Pad[1];
++} AheadTable;
++
++/* The file: /saves/GALE01.ahead */
++#define AHEAD_LIST_MAGIC	0x41484C31	/* "AHL1" */
++typedef struct
++{
++	unsigned int Magic;
++	unsigned int GameID[2];
++	unsigned int Count;
++	struct { unsigned int Offset, Size; } Part[AHEAD_MAX];
++} AheadList;
++
++static inline unsigned int AheadSum(const AheadTable *t)
++{
++	const unsigned int *w = (const unsigned int*)t->Entry;
++	unsigned int i, s = 0x5A5A1234 ^ t->GameID[0] ^ t->GameID[1] ^ (t->Learn << 8) ^ t->Count ^ t->DataSum;
++	for (i = 0; i < AHEAD_MAX * 3; i++)
++		s = ((s << 5) | (s >> 27)) ^ w[i];
++	return s;
++}
++
++static inline unsigned int AheadDataSum(const void *data, unsigned int size)
++{
++	const unsigned int *w = (const unsigned int*)data;
++	unsigned int i, s = size;
++	for (i = 0; i < size / 4; i += 8)
++		s = ((s << 1) | (s >> 31)) + (w[i] ^ w[i+1] ^ w[i+2] ^ w[i+3] ^ w[i+4] ^ w[i+5] ^ w[i+6] ^ w[i+7]);
++	return s;
++}
++
++#endif
+diff --git a/common/include/Preload.h b/common/include/Preload.h
+new file mode 100644
+index 0000000..3b5f349
+--- /dev/null
++++ b/common/include/Preload.h
+@@ -0,0 +1,39 @@
++#ifndef __PRELOAD_H__
++#define __PRELOAD_H__
++
++/* Parts of the disc image that the loader read into MEM2 while its menu was on
++ * screen, for the kernel to use instead of the drive. Both sides include this.
++ * The table and the data sit in the kernel's disc cache area, which nothing
++ * else uses before the game starts. Addresses are physical. */
++#define PRELOAD_TABLE_ADDR	0x12B60000	/* above all the data, below the cache's end */
++#define PRELOAD_DATA_START	0x11000000
++#define PRELOAD_DATA_MAX	0x01600000	/* the rest stays free for the normal cache */
++#define PRELOAD_MAGIC		0x4D504C31	/* "MPL1" */
++#define PRELOAD_MAX		10
++
++typedef struct
++{
++	unsigned int Offset;	// in the disc image
++	unsigned int Size;	// a multiple of 32
++	unsigned int Addr;	// physical, a multiple of 32
++} PreloadEntry;
++
++typedef struct
++{
++	unsigned int Magic;
++	unsigned int Count;
++	PreloadEntry Entry[PRELOAD_MAX];
++	unsigned int Sum;	// PreloadSum()
++	unsigned int Pad[7];
++} PreloadTable;
++
++static inline unsigned int PreloadSum(const PreloadTable *t)
++{
++	const unsigned int *w = (const unsigned int*)t;
++	unsigned int i, s = 0x5A5A1234;
++	for (i = 0; i < 2 + PRELOAD_MAX * 3; i++)
++		s = ((s << 5) | (s >> 27)) ^ w[i];
++	return s;
++}
++
++#endif
+diff --git a/kernel/BT.c b/kernel/BT.c
+index 1b74247..6a74ff1 100644
+--- a/kernel/BT.c
++++ b/kernel/BT.c
+@@ -726,7 +726,7 @@ void BTInit(void)
+ 	BTTimer = read32(HW_TIMER);
+ 	u32 CheckTimer = read32(HW_TIMER);
+ 	inited = 1;
+-	while(TimerDiffSeconds(CheckTimer) < 1)
++	while(TimerDiffMs(CheckTimer) < 200) // the main loop goes on with it
+ 	{
+ 		BTUpdateRegisters();
+ 		udelay(200);
+diff --git a/kernel/ISO.c b/kernel/ISO.c
+index 56a7a19..9438b9c 100644
+--- a/kernel/ISO.c
++++ b/kernel/ISO.c
+@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "wdvd.h"
+ 
+ #include "ff_utf8.h"
++#include "ReadSpeed.h"
++#include "../common/include/Preload.h"
+ 
+ extern u32 TRIGame;
+ extern u32 DiscRequested;
+@@ -51,6 +53,12 @@ static u8 *DCCache = CACHE_START;
+ static u32 DCacheLimit = CACHE_SIZE;
+ static DataCache DC[CACHE_MAX];
+ 
++// What the loader's menu read ahead (Preload.h). Used until the character
++// select screen has loaded; after that the whole area is normal cache again.
++static PreloadTable Preload;
++static bool PreloadChecked = false;
++static bool PreloadActive = false;
++
+ extern u32 USBReadTimer;
+ static FIL GameFile;
+ static u64 LastOffset64 = ~0ULL;
+@@ -390,6 +398,60 @@ void ISOClose()
+ 	ISO_IsCISO = false;
+ }
+ 
++static void PreloadCheck(void)
++{
++	u32 i, first = PRELOAD_DATA_START;
++
++	PreloadChecked = true;
++	sync_before_read((void*)PRELOAD_TABLE_ADDR, sizeof(PreloadTable));
++	memcpy(&Preload, (void*)PRELOAD_TABLE_ADDR, sizeof(PreloadTable));
++	write32(PRELOAD_TABLE_ADDR, 0); // only good for this one start
++	sync_after_write((void*)PRELOAD_TABLE_ADDR, 0x20);
++
++	if (Preload.Magic != PRELOAD_MAGIC || Preload.Count == 0 || Preload.Count > PRELOAD_MAX ||
++		Preload.Sum != PreloadSum(&Preload))
++		return;
++	if (ISOShift64 != 0 || ISO_IsCISO || TRIGame)
++		return;
++	if (ConfigGetConfig(NIN_CFG_MEMCARDEMU))
++		first += GCNCard_GetTotalSize();
++	for (i = 0; i < Preload.Count; i++)
++	{
++		const PreloadEntry *e = &Preload.Entry[i];
++		if (e->Addr < first || e->Size > PRELOAD_DATA_MAX || ((e->Addr | e->Size) & 31) ||
++			e->Addr + e->Size > PRELOAD_TABLE_ADDR)
++			return;
++	}
++	PreloadActive = true;
++	dbgprintf("ISO:Using %u preloaded parts\r\n", Preload.Count);
++}
++
++// Gives the preloaded data at Offset, or NULL. May shorten Length: the caller
++// (DIReadThread) asks again for the rest.
++static const u8 *PreloadRead(u32 *Length, u32 Offset)
++{
++	u32 i;
++	for (i = 0; i < Preload.Count; i++)
++	{
++		const PreloadEntry *e = &Preload.Entry[i];
++		if (Offset < e->Offset || Offset - e->Offset >= e->Size)
++			continue;
++		const u32 pos = Offset - e->Offset;
++		if (*Length > e->Size - pos)
++		{
++			// Split at a multiple of 32, like the reads through DI_READ_BUFFER.
++			const u32 part = (e->Size - pos) & ~31;
++			if (part == 0)
++				return NULL;
++			*Length = part;
++		}
++		const u32 src = e->Addr + pos;
++		sync_before_read((void*)(src & ~31), ((src & 31) + *Length + 31) & ~31);
++		return (const u8*)src;
++	}
++	return NULL;
++}
++
+ void ISOSetupCache()
+ {
+ 	if(ISOFileOpen == 0 || CacheInited)
+@@ -422,6 +484,16 @@ void ISOSetupCache()
+ 		 * Leave 0x10000 bytes of padding between them. */
+ 		DCacheLimit -= 0x310000;
+ 	}
++	if (PreloadActive)
++	{
++		// The normal cache gets what is left above the preloaded data.
++		u32 i, end = (u32)DCCache;
++		for (i = 0; i < Preload.Count; i++)
++			if (Preload.Entry[i].Addr + Preload.Entry[i].Size > end)
++				end = Preload.Entry[i].Addr + Preload.Entry[i].Size;
++		DCacheLimit -= end - (u32)DCCache;
++		DCCache = (u8*)end;
++	}
+ 	dbgprintf("DCCache: %X, DCacheLimit: %X\r\n", DCCache, DCacheLimit);
+ 	memset32(DC, 0, sizeof(DataCache)* CACHE_MAX);
+ 
+@@ -469,6 +541,27 @@ void ISOSeek(u32 Offset)
+ 
+ const u8 *ISORead(u32* Length, u32 Offset)
+ {
++	if (!PreloadChecked)
++		PreloadCheck();
++	if (PreloadActive)
++	{
++		if (ReadSpeed_FastBootDone())
++		{
++			// Character select is up: from here on everything is as without preloading.
++			PreloadActive = false;
++			if (CacheInited)
++			{
++				CacheInited = 0;
++				ISOSetupCache();
++			}
++		}
++		else
++		{
++			const u8 *Data = PreloadRead(Length, Offset);
++			if (Data != NULL)
++				return Data;
++		}
++	}
+ 	if(CacheInited == 0)
+ 	{
+ 		if (*Length > DI_READ_BUFFER_LENGTH)
+diff --git a/kernel/ReadSpeed.c b/kernel/ReadSpeed.c
+index c395b3e..40c79f4 100644
+--- a/kernel/ReadSpeed.c
++++ b/kernel/ReadSpeed.c
+@@ -74,11 +74,48 @@ void ReadSpeed_Motor()
+ 	CMDTicks = SEEK_TICKS;
+ }
+ 
++// Melee NTSC 1.02 only: no read limit from power-on until the character select
++// screen has asked for its last file (SdSlChr.usd). Everything after that, so
++// every match, has the normal limit. The timeout covers other start-up paths.
++#define MELEE_CSS_LAST_FILE	0x5684556Cu
++#define FAST_BOOT_SECONDS	60
++static bool FastBootDone = false;
++static bool FastBootStarted = false;
++static u32 FastBootStart = 0;
++
++bool ReadSpeed_FastBootDone(void)
++{
++	return FastBootDone;
++}
++
++static bool ReadSpeed_FastBoot(u32 Offset)
++{
++	if(FastBootDone)
++		return false;
++	if(!FastBootStarted)
++	{
++		FastBootStarted = true;
++		FastBootStart = read32(HW_TIMER);
++	}
++	if(read32(0) != 0x47414C45 || read32(4) != 0x30310002 || // GALE01, disc 0, revision 2
++		TimerDiffSeconds(FastBootStart) >= FAST_BOOT_SECONDS)
++	{
++		FastBootDone = true;
++		return false;
++	}
++	if(Offset == MELEE_CSS_LAST_FILE)
++		FastBootDone = true;
++	return true;
++}
++
+ void ReadSpeed_Setup(u32 Offset, int Length)
+ {
+ 	if(UseReadLimit == 0)
+ 		return;
+ 
++	if(ReadSpeed_FastBoot(Offset))
++		return;
++
+ 	u32 CurrentBlock = ALIGN_BACKWARD(Offset, READ_BLOCK);
+ 	if(CurrentBlock < CMDBaseBlock || //always seek and read
+ 		((Offset+Length) - CMDBaseBlock) > CACHE_SIZE)
+diff --git a/kernel/ReadSpeed.h b/kernel/ReadSpeed.h
+index 020f5cf..a5e869c 100644
+--- a/kernel/ReadSpeed.h
++++ b/kernel/ReadSpeed.h
+@@ -24,5 +24,6 @@ void ReadSpeed_Motor();
+ void ReadSpeed_Start();
+ void ReadSpeed_Setup(u32 Offset, int Length);
+ u32 ReadSpeed_End();
++bool ReadSpeed_FastBootDone(void);
+ 
+ #endif
+diff --git a/kernel/SlippiFileWriter.c b/kernel/SlippiFileWriter.c
+index ef48550..e359d3d 100644
+--- a/kernel/SlippiFileWriter.c
++++ b/kernel/SlippiFileWriter.c
+@@ -71,6 +71,20 @@ void SlippiFileWriterShutdown()
+ 	thread_cancel(Slippi_Thread, 0);
+ }
+ 
++// set by SlippiFileWriterStop() / answered by the handler thread
++static vu32 stopRequested = 0;
++static vu32 stopped = 0;
++
++// Let the handler thread finish its current write and close the replay file,
++// and wait until it has (2 seconds at most). It does not write after this.
++void SlippiFileWriterStop()
++{
++	u32 i;
++	stopRequested = 1;
++	for (i = 0; i < 200 && !stopped; i++)
++		mdelay(10);
++}
++
+ void flashLED()
+ {
+ 	driveTimer = read32(HW_TIMER);
+@@ -234,6 +248,15 @@ static u32 SlippiHandlerThread(void *arg)
+ 		// Cycle time, look at const definition for more info
+ 		mdelay(THREAD_CYCLE_TIME_MS);
+ 
++		if (stopRequested)
++		{
++			if (currentFileOpen)
++				f_close(&currentFile);
++			stopped = 1;
++			while (1)
++				mdelay(THREAD_CYCLE_TIME_MS);
++		}
++
+ 		if (use_usb)
+ 		{
+ 			if (!USBStorage_IsInserted_SlippiThread())
+@@ -282,7 +305,7 @@ static u32 SlippiHandlerThread(void *arg)
+ 				continue;
+ 		}
+ 
+-		while (1)
++		while (!stopRequested)
+ 		{
+ 			// Read from memory and write to file
+ 			SlpMemError err = SlippiMemoryRead(&reader, readBuf, READ_BUF_SIZE, memReadPos);
+diff --git a/kernel/SlippiFileWriter.h b/kernel/SlippiFileWriter.h
+index c62b276..19bf32e 100644
+--- a/kernel/SlippiFileWriter.h
++++ b/kernel/SlippiFileWriter.h
+@@ -6,5 +6,6 @@
+ void SlippiFileWriterInit(bool led);
+ void SlippiFileWriterUpdateRegisters();
+ void SlippiFileWriterShutdown();
++void SlippiFileWriterStop();
+ 
+ #endif
+diff --git a/kernel/bin2h/Makefile b/kernel/bin2h/Makefile
+index c72e6d8..3ec62ac 100644
+--- a/kernel/bin2h/Makefile
++++ b/kernel/bin2h/Makefile
+@@ -19,7 +19,7 @@ else
+ 	endif
+ 
+ 	ifeq ($(UNAME),Linux)
+-		CFLAGS = -m32 -s -Os -static
++		CFLAGS = -s -Os -static
+ 		PLATFORM = linux
+ 	endif
+ endif
+diff --git a/kernel/bin2h/make.sh b/kernel/bin2h/make.sh
+index 963b14a..7e61bef 100755
+--- a/kernel/bin2h/make.sh
++++ b/kernel/bin2h/make.sh
+@@ -1,2 +1,2 @@
+-gcc main.c -m32 -s -Os -static -o bin2h
++gcc main.c -s -Os -static -o bin2h
+ chmod a+x bin2h
+diff --git a/kernel/common.c b/kernel/common.c
+index 9a3261a..4c79574 100644
+--- a/kernel/common.c
++++ b/kernel/common.c
+@@ -177,6 +177,41 @@ void Shutdown( void )
+ 	while(1) mdelay(100);
+ }
+ 
++/**
++ * Reset the whole console, so that it starts again from boot2.
++ * Saves the memory card like Shutdown(). The caller has to stop
++ * everything else that uses the storage devices first.
++ */
++void Reboot( void )
++{
++	static u8 heap[0x20] ALIGNED(32);
++	static struct ipcmessage msg ALIGNED(32);
++
++	dbgprintf("Got Reboot button call\n");
++	if( ConfigGetConfig(NIN_CFG_MEMCARDEMU) )
++		EXIShutdown();
++
++	clear32(HW_GPIO_OUT, GPIO_SLOT_LED);
++
++	/* Allow all IOS IRQs again */
++	write32(HW_IPC_ARMCTRL, 0x36);
++	/* Send STM HotReset Ioctl (same way as STM Shutdown above).
++	 * Async, so that we get to the direct reset if IOS does not answer. */
++	s32 queue = mqueue_create(heap, 1);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	if(queue >= 0 && stm_fd >= 0)
++	{
++		IOS_IoctlAsync(stm_fd,0x2001,stm_in,0x20,stm_out,0x20,queue,&msg);
++		mdelay(1000);
++	}
++
++	/* Still here: hold the PowerPC in reset, then reset the console. */
++	clear32(HW_RESETS, RESETS_SRSTB_CPU);
++	udelay(100);
++	clear32(HW_RESETS, RESETS_RSTBINB);
++	while(1) mdelay(100);
++}
++
+ /**
+  * Change non-printable characters in a string to '_'.
+  * @param str String.
+diff --git a/kernel/common.h b/kernel/common.h
+index 17683d2..562ba21 100644
+--- a/kernel/common.h
++++ b/kernel/common.h
+@@ -32,6 +32,7 @@ void mdelay(int ms);
+ void Asciify(char *str);
+ 
+ void Shutdown(void) NORETURN;
++void Reboot(void) NORETURN;
+ 
+ /*
+  * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/global.h b/kernel/global.h
+index 2a35c2b..302d4e0 100644
+--- a/kernel/global.h
++++ b/kernel/global.h
+@@ -159,6 +159,10 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define HW_GPIO_IN		(HW_BASE+0xE8)
+ #define HW_GPIO_OWNER	(HW_BASE+0xFC)
+ 
++#define HW_RESETS		(HW_BASE+0x194)
++#define RESETS_RSTBINB	(1<<0)	// clear to reset the whole console
++#define RESETS_SRSTB_CPU	(1<<5)	// clear to hold the PowerPC in soft reset
++
+ #define GPIO_POWER		(1<<0)
+ #define GPIO_SHUTDOWN	(1<<1)
+ #define GPIO_SLOT_LED	(1<<5)
+diff --git a/kernel/main.c b/kernel/main.c
+index f3f50b8..f254ff7 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -109,6 +109,10 @@ vu32 sdhc_log_enabled = 0;
+ 
+ // ----------------------------------------------------------------------------
+ 
++// Power button timing, in HW_TIMER ticks (1898437 per second)
++#define POWER_HOLD_TICKS	2847656	// held for 1.5 seconds: power off
++#define POWER_RELEASE_TICKS	56953	// low for 30 ms: released, not contact bounce
++
+ // The kernel entrypoint
+ int _main( int argc, char *argv[] )
+ {
+@@ -420,9 +424,26 @@ int _main( int argc, char *argv[] )
+  */
+ 	//Tell PPC side we are ready!
+ 	cc_ahbMemFlush(1);
+-	mdelay(1000);
++	// Slippi networking needs the original, longer waits (see SLIPPI.md).
++	mdelay(UseNetwork == 1 ? 1000 : 50);
+ 	BootStatus(KERNEL_RUNNING, s_size, s_cnt);
+-	mdelay(1000); //wait before hw flag changes
++	// Wait before hw flag changes: the loader still talks to IOS until it sends
++	// its last request (DVDStartCache), so wait for that instead of a fixed time.
++	if (UseNetwork == 1)
++		mdelay(1000);
++	else
++	{
++		const u32 WaitStart = read32(HW_TIMER);
++		while (TimerDiffMs(WaitStart) < 3000)
++		{
++			_ahbMemFlush(1);
++			sync_before_read((void*)DI_BASE, 0x40);
++			if (read32(DI_CONTROL) & 1)
++				break;
++			udelay(200);
++			cc_ahbMemFlush(1);
++		}
++	}
+ 	dbgprintf("Kernel Start\r\n");
+ 	dbgprintf("Main Thread ID: %d\r\n", thread_get_id());
+ 
+@@ -436,6 +457,11 @@ int _main( int argc, char *argv[] )
+ 	u32 Reset = 0;
+ 	bool SaveCard = false;
+ 
++	// Power button state
++	bool PowerPressed = false;
++	u32 PowerPressTimer = Now;
++	u32 PowerHighTimer = Now;
++
+ 	// Enable the sensor bar (?)
+ 	set32(HW_GPIO_ENABLE, GPIO_SENSOR_BAR);
+ 	clear32(HW_GPIO_DIR, GPIO_SENSOR_BAR);
+@@ -654,7 +680,28 @@ int _main( int argc, char *argv[] )
+ 			write32(RESET_STATUS, 0);
+ 			sync_after_write((void*)RESET_STATUS, 0x20);
+ 		}
+-		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
++		bool PowerOff = (reset_status == 0x7DEA);
++		if (read32(HW_GPIO_IN) & GPIO_POWER)
++		{
++			PowerHighTimer = read32(HW_TIMER);
++			if (!PowerPressed)
++			{
++				PowerPressed = true;
++				PowerPressTimer = PowerHighTimer;
++			}
++			else if (PowerHighTimer - PowerPressTimer >= POWER_HOLD_TICKS)
++				PowerOff = true;
++		}
++		else if (PowerPressed && read32(HW_TIMER) - PowerHighTimer >= POWER_RELEASE_TICKS)
++		{
++			// Short press: restart the console, which starts the power-on menu.
++			DIFinishAsync();
++			if (SlippiFileWrite == 1)
++				SlippiFileWriterStop();
++			BTE_Shutdown();
++			Reboot();
++		}
++		if (PowerOff)
+ 		{
+ 			DIFinishAsync();
+ 			BTE_Shutdown();
+diff --git a/loader/booter/booter.c b/loader/booter/booter.c
+new file mode 100644
+index 0000000..b821dda
+--- /dev/null
++++ b/loader/booter/booter.c
+@@ -0,0 +1,68 @@
++/* The booter: copies the .dol the forwarder read to DOL_ADDR into place, hands it its argv
++ * and starts it. It runs from MEM2 (link.ld), with interrupts off, after the forwarder shut
++ * the system down; nothing of libogc is linked in.
++ *
++ * After the app booter by Dimok and Segher Boessenkool (GPLv2), as in WiiFlow's
++ * resources/app_booter, which the forwarders before this one shipped as a binary. */
++#include <stdint.h>
++
++#define DOL_ADDR	0x91000000
++#define ARGS_ADDR	0x90900000	/* = ARGS_ADDR in source/launch.c */
++#define ARGV_MAGIC	0x5f617267	/* "_arg" */
++#define MEM1_END	0x81800000
++
++/* Each array: the 7 text sections, then the 11 data sections. */
++struct dol_header {
++	uint32_t pos[18], start[18], size[18];
++	uint32_t bss_start, bss_size, entry;
++};
++
++/* (byte loops: built with -fno-tree-loop-distribute-patterns, so no call to a memcpy that
++ * isn't linked) */
++static void copy(uint8_t *dst, const uint8_t *src, uint32_t len)
++{
++	while (len--)
++		*dst++ = *src++;
++}
++
++static void zero(uint8_t *dst, uint32_t len)
++{
++	while (len--)
++		*dst++ = 0;
++}
++
++/* Written code reaches memory, and the instruction cache forgets what was there. */
++static void sync(uint32_t p, uint32_t len)
++{
++	uint32_t a = p & ~0x1f, b = (p + len + 0x1f) & ~0x1f;
++
++	for (; a < b; a += 32)
++		__asm__ volatile("dcbst 0,%0 ; sync ; icbi 0,%0" : : "b"(a));
++	__asm__ volatile("sync ; isync");
++}
++
++void booter_main(void)
++{
++	const struct dol_header *dol = (const struct dol_header *)DOL_ADDR;
++	uint32_t i, bss_size;
++
++	for (i = 0; i < 18; i++) {
++		if (!dol->size[i] || dol->start[i] < 0x80000000)
++			continue;
++		copy((uint8_t *)dol->start[i], (const uint8_t *)DOL_ADDR + dol->pos[i], dol->size[i]);
++		sync(dol->start[i], dol->size[i]);
++	}
++	if (dol->bss_start >= 0x80000000 && dol->bss_start < MEM1_END) {
++		bss_size = dol->bss_size;
++		if (dol->bss_start + bss_size > MEM1_END)
++			bss_size = MEM1_END - dol->bss_start;
++		zero((uint8_t *)dol->bss_start, bss_size);
++		sync(dol->bss_start, bss_size);
++	}
++	if (*(const uint32_t *)ARGS_ADDR == ARGV_MAGIC) {
++		/* struct __argv: 6 words */
++		copy((uint8_t *)(dol->entry + 8), (const uint8_t *)ARGS_ADDR, 24);
++		sync(dol->entry + 8, 24);
++	}
++	((void (*)(void))dol->entry)();
++}
+diff --git a/loader/booter/crt0.s b/loader/booter/crt0.s
+new file mode 100644
+index 0000000..535f816
+--- /dev/null
++++ b/loader/booter/crt0.s
+@@ -0,0 +1,12 @@
++# The booter's entry: a stack of its own, then booter_main (booter.c). The forwarder jumps
++# here with interrupts already off.
++# After the app booter's crt0.s by Segher Boessenkool (GPLv2).
++
++	.section .text.start,"ax"
++	.globl _start
++_start:
++	lis	1,_stack_top@ha
++	addi	1,1,_stack_top@l
++	li	0,0
++	stwu	0,-64(1)
++	b	booter_main
+diff --git a/loader/booter/link.ld b/loader/booter/link.ld
+new file mode 100644
+index 0000000..1b9c79c
+--- /dev/null
++++ b/loader/booter/link.ld
+@@ -0,0 +1,17 @@
++/* The booter runs from MEM2, clear of the .dol at 0x91000000 (up to 16 MB) and of its
++   argv at 0x90900000 (source/launch.c). It has no data or BSS of its own: the
++   Makefile checks that only .text and .rodata reach booter.bin. */
++OUTPUT_FORMAT("elf32-powerpc")
++OUTPUT_ARCH(powerpc:common)
++ENTRY(_start)
++
++SECTIONS {
++	. = 0x90800000;
++	.text : { *(.text.start) *(.text .text.*) }
++	.rodata : { *(.rodata .rodata.*) }
++	/DISCARD/ : { *(.comment) *(.note*) *(.eh_frame*) *(.gnu.attributes) }
++
++	. = ALIGN(0x40);
++	. += 0x4000;
++	_stack_top = .;
++}
+diff --git a/loader/include/favorite.h b/loader/include/favorite.h
+new file mode 100644
+index 0000000..88e96d2
+--- /dev/null
++++ b/loader/include/favorite.h
+@@ -0,0 +1,30 @@
++#ifndef __FAVORITE_H__
++#define __FAVORITE_H__
++#include <gctypes.h>
++
++/* The favorite that the main menu (WiiFlow) keeps in
++ * sd:/wiiflow/home_favorites.txt. The first line that isn't a comment counts.
++ * Fields, with tabs between them: system, ID, title, path, picture (a THM1 file),
++ * program, arguments... For GameCube games there is one argument: the settings
++ * for Nintendont, in hex: Config,VideoMode,Language,MaxPads,MemCardBlocks,
++ * VideoScale,VideoOffset,NetworkProfile. */
++typedef struct
++{
++	char sys[8], id[8], title[64], path[256], picture[128], program[128];
++	char args[1024];	// one after the other, each with its 0
++	u32 argsSize;
++} Favorite;
++
++/* False when the text holds none; f is then unchanged. The text is changed. */
++bool Favorite_Parse(char *text, Favorite *f);
++
++/* The settings block for Nintendont 6.510 (its NIN_CFG, version 0xB). */
++#define GC_CFG_SIZE	548
++bool Favorite_GameCubeConfig(const Favorite *f, u32 extraConfig, u8 *out);
++
++static inline bool Favorite_IsMelee(const Favorite *f)
++{
++	extern int memcmp(const void*, const void*, __SIZE_TYPE__);
++	return memcmp(f->sys, "GC", 3) == 0 && memcmp(f->id, "GALE01", 7) == 0;
++}
++#endif
+diff --git a/loader/include/global.h b/loader/include/global.h
+index f451e0c..0299819 100644
+--- a/loader/include/global.h
++++ b/loader/include/global.h
+@@ -168,6 +168,10 @@ void ExitToLoader(int ret) NORETURN;
+ void LoaderShutdown() NORETURN;
+ 
+ void ClearScreen();
++
++// True: show nothing but black (autoboot). Cleared for the menu and for errors.
++extern bool BlackBoot;
++void ShowScreen(void); // ends the quick menu and BlackBoot
+ void CloseDevices();
+ void hexdump(void *d, int len);
+ void DrawBuffer(void);
+diff --git a/loader/include/home_art.h b/loader/include/home_art.h
+new file mode 100644
+index 0000000..6f520dd
+--- /dev/null
++++ b/loader/include/home_art.h
+@@ -0,0 +1,11 @@
++/* made by art_home.py */
++typedef struct { short x, y, w, adv; } Glyph;
++#define GLYPHS 97
++static const short fontH[3]={21,26,40};
++static const Glyph glyphs[3][GLYPHS]={
++{{1,1,6,202},{9,1,7,275},{18,1,9,445},{29,1,13,663},{44,1,12,604},{58,1,13,682},{73,1,13,691},{88,1,6,250},{96,1,7,309},{105,1,7,309},{114,1,10,503},{126,1,11,565},{139,1,7,285},{148,1,10,472},{160,1,7,300},{169,1,9,406},{180,1,13,674},{195,1,8,371},{205,1,11,561},{218,1,11,559},{231,1,12,616},{245,1,11,562},{258,1,12,579},{272,1,11,536},{285,1,11,565},{298,1,12,579},{312,1,7,284},{321,1,7,279},{330,1,11,565},{343,1,11,565},{356,1,11,565},{369,1,11,516},{382,1,14,761},{398,1,14,727},{414,1,13,643},{429,1,13,701},{444,1,14,762},{460,1,12,611},{474,1,12,587},{488,1,15,795},{1,24,14,734},{17,24,7,282},{26,24,11,517},{39,24,13,698},{54,24,11,566},{67,24,16,867},{85,24,14,740},{101,24,15,817},{118,24,12,626},{132,24,16,840},{150,24,13,650},{165,24,12,578},{179,24,12,640},{193,24,14,711},{209,24,14,718},{225,24,18,1012},{245,24,14,720},{261,24,13,692},{276,24,12,609},{290,24,8,351},{300,24,9,406},{311,24,8,351},{321,24,10,466},{333,24,10,500},{345,24,7,309},{354,24,12,598},{368,24,12,598},{382,24,10,502},{394,24,12,598},{408,24,11,551},{421,24,9,423},{432,24,12,592},{446,24,11,570},{459,24,6,248},{467,24,7,257},{476,24,11,534},{489,24,6,247},{1,47,16,886},{19,47,11,570},{32,47,12,581},{46,47,12,598},{60,47,12,598},{74,47,9,441},{85,47,10,449},{97,47,9,393},{108,47,11,537},{121,47,11,530},{134,47,15,781},{151,47,11,529},{164,47,11,536},{177,47,10,471},{189,47,8,339},{199,47,7,294},{208,47,8,339},{218,47,11,565},{231,47,11,551},{244,47,5,161}},
++{{1,70,6,248},{9,70,8,353},{19,70,11,568},{32,70,16,837},{50,70,14,762},{66,70,16,863},{84,70,16,873},{102,70,7,316},{111,70,9,390},{122,70,9,390},{133,70,12,627},{147,70,14,713},{163,70,8,358},{173,70,12,591},{187,70,8,379},{197,70,10,500},{209,70,16,846},{227,70,10,472},{239,70,14,710},{255,70,14,705},{271,70,15,774},{288,70,14,709},{304,70,14,728},{320,70,13,672},{335,70,14,712},{351,70,14,728},{367,70,8,361},{377,70,8,353},{387,70,14,713},{403,70,14,713},{419,70,14,713},{435,70,13,643},{450,70,17,957},{469,70,17,919},{488,70,15,810},{1,98,16,879},{19,98,17,957},{38,98,15,774},{55,98,14,742},{71,98,18,997},{91,98,17,925},{110,98,8,361},{120,98,13,660},{135,98,16,884},{153,98,14,713},{169,98,20,1091},{191,98,17,933},{210,98,19,1025},{231,98,15,791},{248,98,19,1048},{269,98,15,822},{286,98,14,732},{302,98,15,808},{319,98,16,892},{337,98,17,904},{356,98,22,1272},{380,98,17,906},{399,98,16,872},{417,98,14,768},{433,98,9,442},{444,98,10,500},{456,98,9,442},{467,98,12,589},{481,98,12,634},{495,98,9,398},{1,126,14,754},{17,126,14,754},{33,126,12,630},{47,126,14,754},{63,126,13,694},{78,126,11,540},{91,126,14,742},{107,126,14,722},{123,126,7,320},{132,126,8,333},{142,126,13,681},{157,126,7,319},{166,126,20,1111},{188,126,14,722},{204,126,14,730},{220,126,14,754},{236,126,14,754},{252,126,11,558},{265,126,11,571},{278,126,10,500},{290,126,13,678},{305,126,13,673},{320,126,18,988},{340,126,13,672},{355,126,13,675},{370,126,12,600},{384,126,9,429},{395,126,8,374},{405,126,9,429},{416,126,14,713},{432,126,13,694},{447,126,6,214}},
++{{1,154,8,377},{11,154,11,567},{24,154,17,905},{43,154,23,1313},{68,154,21,1196},{91,154,24,1359},{117,154,24,1371},{143,154,10,496},{155,154,12,615},{169,154,12,615},{183,154,18,972},{203,154,20,1117},{225,154,11,561},{238,154,17,917},{257,154,12,595},{271,154,14,762},{287,154,23,1321},{312,154,14,750},{328,154,20,1119},{350,154,20,1109},{372,154,21,1208},{395,154,20,1111},{417,154,20,1137},{439,154,19,1046},{460,154,20,1115},{482,154,20,1137},{1,196,11,575},{14,196,11,556},{27,196,20,1117},{49,196,20,1117},{71,196,20,1117},{93,196,18,990},{113,196,26,1500},{141,196,25,1446},{168,196,22,1272},{192,196,24,1367},{218,196,26,1496},{246,196,22,1220},{270,196,21,1171},{293,196,27,1557},{322,196,25,1448},{349,196,12,581},{363,196,19,1055},{384,196,24,1399},{410,196,20,1113},{432,196,29,1702},{463,196,25,1464},{1,238,27,1599},{30,238,22,1246},{54,238,28,1625},{84,238,23,1294},{109,238,21,1157},{132,238,22,1268},{156,238,24,1393},{182,238,25,1415},{209,238,34,1988},{245,238,25,1419},{272,238,24,1363},{298,238,21,1206},{321,238,13,692},{336,238,14,762},{352,238,13,692},{367,238,17,925},{386,238,18,1002},{406,238,13,641},{421,238,21,1180},{444,238,21,1180},{467,238,18,984},{487,238,21,1180},{1,280,19,1087},{22,280,16,865},{40,280,21,1159},{63,280,20,1135},{85,280,11,518},{98,280,11,542},{111,280,19,1083},{132,280,11,518},{145,280,30,1732},{177,280,20,1135},{199,280,20,1143},{221,280,21,1180},{244,280,21,1180},{267,280,16,881},{285,280,17,909},{304,280,15,792},{321,280,19,1069},{342,280,19,1065},{363,280,27,1557},{392,280,19,1063},{413,280,19,1059},{434,280,17,954},{453,280,13,679},{468,280,12,595},{482,280,13,679},{1,322,20,1117},{23,322,19,1087},{44,322,8,361}},
++};
++#define TILES 7
++static const short tileRect[TILES][4]={{40,48,184,216},{228,62,412,188},{40,264,112,124},{152,264,112,124},{264,264,112,124},{376,264,112,124},{488,264,112,124}};
+diff --git a/loader/include/launch.h b/loader/include/launch.h
+new file mode 100644
+index 0000000..d8794ac
+--- /dev/null
++++ b/loader/include/launch.h
+@@ -0,0 +1,29 @@
++#ifndef __LAUNCH_H__
++#define __LAUNCH_H__
++#include <gctypes.h>
++
++/* Reads a .dol from a drive ("sd:/apps/x/boot.dol") to where Launch_Run()
++ * wants it. False when it isn't there or is damaged. */
++bool Launch_Load(const char *path);
++
++/* Keeps a second program in memory, next to that one: reads a piece of it at each
++ * call, and is false when there is nothing left to read. */
++void Launch_AheadStart(const char *path);
++bool Launch_AheadStep(void);
++/* Makes it the one that Launch_Run() starts, reading the rest first. */
++bool Launch_AheadUse(const char *path);
++/* Forgets it. The memory belongs to the game then. */
++void Launch_AheadDrop(void);
++
++/* Where a program goes when it ends: back to the menu, through its channel. */
++void Launch_SetReturn(void);
++
++/* The arguments in the meta.xml next to a program, each with a 0 after it. */
++u32 Launch_MetaArgs(const char *path, char *args, u32 max);
++
++/* Starts what Launch_Load() read, with its path and these arguments. Shuts
++ * everything down first and doesn't come back.
++ * sameIOS: leave the IOS as it is, for a program that restarts it by itself. */
++void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS);
++
++#endif
+diff --git a/loader/include/quickmenu.h b/loader/include/quickmenu.h
+new file mode 100644
+index 0000000..f1e71dc
+--- /dev/null
++++ b/loader/include/quickmenu.h
+@@ -0,0 +1,21 @@
++#ifndef __QUICKMENU_H__
++#define __QUICKMENU_H__
++
++#include <gctypes.h>
++
++/* The menu that the Wii starts with (sd:/apps/wiiflow/boot.dol). It is shown while Nintendont starts up and while the start of Melee
++ * loads into memory. It draws in its own thread; nothing else may draw until
++ * Quick_Stop() has returned. All of these are called by the main thread. */
++void Quick_Start(void);
++void Quick_Stop(void);
++void Quick_ClearPreload(void);	// forgets what an earlier start left in memory
++void Quick_ExitIfPicked(void);	// leaves now if a channel or power off is picked
++void Quick_OpenIfPicked(void);	// also starts the programs from the SD card, once it is there
++bool Quick_NeedsNoGame(void);	// something is picked, and it isn't the favorite
++bool Quick_Run(void);		// returns when Melee is picked; false: no Melee found
++
++/* for the times in quick_times.txt */
++enum { QUICK_BEGIN, QUICK_SCREEN, QUICK_IOS, QUICK_KERNEL, QUICK_SD, QUICK_USB, QUICK_FAVORITE, QUICK_LIST, QUICK_PICKED };
++void Quick_Mark(int n);
++
++#endif
+diff --git a/loader/include/readahead.h b/loader/include/readahead.h
+new file mode 100644
+index 0000000..05c6180
+--- /dev/null
++++ b/loader/include/readahead.h
+@@ -0,0 +1,12 @@
++#ifndef __READAHEAD_H__
++#define __READAHEAD_H__
++#include <gctypes.h>
++
++/* Reads the start of a game into memory, a piece at a time, so that the menu
++ * can stop at any moment. path is "usb:/games/..." or "sd:/...". */
++bool Read_StartMelee(const char *path);		// NTSC 1.02 only
++bool Read_StartGameCube(const char *path);	// any GameCube image
++bool Read_Step(void);				// false: there is nothing left to do
++bool Read_Finish(void);				// hands over what there is; false: nothing
++void Read_Clear(void);				// makes sure that nothing is handed over
++#endif
+diff --git a/loader/source/MemCard.c b/loader/source/MemCard.c
+index e268c48..c2806a4 100644
+--- a/loader/source/MemCard.c
++++ b/loader/source/MemCard.c
+@@ -62,6 +62,9 @@ static void doChecksum(const u16 *buffer, u32 size, u16 *c1, u16 *c2)
+  */
+ static void showProgress(unsigned int written, unsigned int total)
+ {
++	if (BlackBoot)
++		return;
++
+ 	ClearScreen();
+ 	PrintBuildInfo();
+ 
+diff --git a/loader/source/favorite.c b/loader/source/favorite.c
+new file mode 100644
+index 0000000..fa320db
+--- /dev/null
++++ b/loader/source/favorite.c
+@@ -0,0 +1,123 @@
++/* Reads the favorite that the main menu saved. See favorite.h. GPLv2. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "favorite.h"
++
++static bool take(char *to, u32 size, const char *from)
++{
++	const u32 n = strlen(from);
++	if (n >= size)
++		return false;
++	memcpy(to, from, n + 1);
++	return true;
++}
++
++bool Favorite_Parse(char *text, Favorite *out)
++{
++	static const char *const known[] = { "GC", "WII", "NES", "SNES", "N64", "GBA", "APP" };
++	static Favorite f;
++	char *line = text, *next;
++	u32 i;
++
++	for (; line != NULL && *line != 0; line = next)
++	{
++		char *part[24], *c;
++		u32 n = 1;
++		next = strchr(line, '\n');
++		if (next != NULL)
++			*next++ = 0;
++		line[strcspn(line, "\r")] = 0;
++		if (line[0] == '#')
++			continue;
++		part[0] = line;
++		for (c = line; *c != 0; c++)
++			if (*c == '\t')
++			{
++				*c = 0;
++				if (n == sizeof(part) / sizeof(part[0]))
++					break;
++				part[n++] = c + 1;
++			}
++		if (n < 4 || part[3][0] == 0)
++			continue;
++		for (i = 0; i < sizeof(known) / sizeof(known[0]) && strcmp(part[0], known[i]) != 0; i++);
++		if (i == sizeof(known) / sizeof(known[0]))
++			continue;
++		memset(&f, 0, sizeof(f));
++		// a title may be cut short, but nothing else
++		snprintf(f.title, sizeof(f.title), "%s", part[2]);
++		if (!take(f.sys, sizeof(f.sys), part[0]) || !take(f.id, sizeof(f.id), part[1]) ||
++			!take(f.path, sizeof(f.path), part[3]))
++			continue;
++		if (n > 4 && !take(f.picture, sizeof(f.picture), part[4]))
++			f.picture[0] = 0;
++		if (n > 5 && take(f.program, sizeof(f.program), part[5]))
++			for (i = 6; i < n; i++)
++			{
++				const u32 len = strlen(part[i]) + 1;
++				if (f.argsSize + len > sizeof(f.args))
++				{
++					f.program[0] = 0; // better the main menu than half the arguments
++					break;
++				}
++				memcpy(f.args + f.argsSize, part[i], len);
++				f.argsSize += len;
++			}
++		{
++			// the font keeps the accented e at 127, and has nothing else past ASCII
++			u8 *from = (u8*)f.title, *to = from;
++			for (; *from != 0; from++)
++			{
++				if (from[0] == 0xC3 && from[1] == 0xA9) { *to++ = 127; from++; }
++				else if (*from >= 32 && *from < 127) *to++ = *from;
++				else if (*from >= 0xC0) *to++ = '?';
++			}
++			*to = 0;
++		}
++		*out = f;
++		return true;
++	}
++	return false;
++}
++
++static void put32(u8 *to, u32 v)
++{
++	to[0] = v >> 24; to[1] = v >> 16; to[2] = v >> 8; to[3] = v;
++}
++
++bool Favorite_GameCubeConfig(const Favorite *f, u32 extraConfig, u8 *out)
++{
++	u32 v[8], i;
++	const char *p = f->args;
++	const bool usb = strncmp(f->path, "usb", 3) == 0;
++	const char *path = strchr(f->path, ':');
++
++	if (path == NULL || path[1] != '/' || strlen(path + 1) >= 255 || f->argsSize == 0)
++		return false;
++	for (i = 0; i < 8; i++)
++	{
++		char *end;
++		v[i] = strtoul(p, &end, 16);
++		if (end == p || *end != (i < 7 ? ',' : 0))
++			return false;
++		p = end + 1;
++	}
++	if (v[3] > 4 || (v[0] & 1))	// cheats: their path isn't in the list
++		return false;
++	memset(out, 0, GC_CFG_SIZE);
++	put32(out, 0x01070CF6);
++	put32(out + 4, 0xB);
++	// automatic start on, and the drive from the path
++	put32(out + 8, (((v[0] | (1 << 7)) & ~(1 << 10)) | (usb ? 1 << 10 : 0)) | extraConfig);
++	put32(out + 12, v[1]);
++	put32(out + 16, v[2]);
++	strcpy((char*)out + 20, path + 1);
++	put32(out + 532, v[3]);
++	memcpy(out + 536, f->id, 4);
++	out[540] = v[4];
++	out[541] = v[5];
++	out[542] = v[6];
++	out[543] = v[7];
++	return true;
++}
+diff --git a/loader/source/global.c b/loader/source/global.c
+index 2365ac0..5688d96 100644
+--- a/loader/source/global.c
++++ b/loader/source/global.c
+@@ -44,11 +44,20 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
+ // Background image.
+ #include "background_png.h"
++#include "quickmenu.h"
+ 
+ GRRLIB_ttfFont *myFont;
+ GRRLIB_texImg *background;
+ GRRLIB_texImg *screen_buffer;
+ static bool bg_isWidescreen = false;
++bool BlackBoot = true;
++
++void ShowScreen(void)
++{
++	Quick_Stop();
++	BlackBoot = false;
++}
++
+ static float bg_xScale = 1.0f;
+ static int bg_xPos = 0;
+ 
+@@ -184,6 +193,7 @@ void Initialise(bool autoboot)
+ 	AUDIO_RegisterDMACallback(NULL);
+ 	CheckForGecko();
+ 	gprintf("GRRLIB_Init = %i\r\n", GRRLIB_Init());
++	Quick_Start(); // on screen first, everything else after
+ 	unzip_data(font_zip, font_zip_size, &font_ttf, &font_ttf_size);
+ 	gprintf("Decompressed font.ttf with %i bytes\r\n", font_ttf_size);
+ 	myFont = GRRLIB_LoadTTF(font_ttf, font_ttf_size);
+@@ -197,7 +207,11 @@ void Initialise(bool autoboot)
+ 	bg_xScale = 1.0f;
+ 	bg_xPos = 0;
+ 
+-	if(autoboot == false)
++	if(BlackBoot)
++	{
++		// the quick menu has the screen
++	}
++	else if(autoboot == false)
+ 	{
+ 		// Fade background image by incrementing opacity
+ 		for (i=0; i<255; i +=5)
+@@ -227,13 +241,15 @@ raw_irq_handler_t BeforeIOSReload()
+ 	__STM_Close();
+ 
+ 	write32(0x80003140, 0);
++	DCFlushRange((void*)0x80003140, 0x20);
+ 	__MaskIrq(IRQ_PI_ACR);
+ 	return IRQ_Free(IRQ_PI_ACR);
+ }
+ extern void udelay(u32 us);
+ void AfterIOSReload(raw_irq_handler_t handle, u32 rev)
+ {
+-	while((read32(0x80003140)) != rev)
++	// Read past the cache: IOS writes this from its side.
++	while(*(vu32*)0xC0003140 != rev)
+ 		udelay(1000);
+ 
+ 	u32 counter;
+@@ -387,6 +403,11 @@ bool LoadSlippiDat(void)
+ 
+ inline void ClearScreen()
+ {
++	if (BlackBoot)
++	{
++		GRRLIB_FillScreen(BLACK);
++		return;
++	}
+ 	if (bg_isWidescreen)
+ 	{
+ 		// Clear the sides.
+@@ -568,6 +589,8 @@ const WCHAR *MountDevice(BYTE pdrv)
+ 		{
+ 			if (disk_initialize(pdrv) == 0)
+ 				break;
++			if (Quick_NeedsNoGame()) // picked meanwhile: don't wait for a missing drive
++				break;
+ 			usleep(50000);
+ 		}
+ 	}
+diff --git a/loader/source/launch.c b/loader/source/launch.c
+new file mode 100644
+index 0000000..a9bf53a
+--- /dev/null
++++ b/loader/source/launch.c
+@@ -0,0 +1,244 @@
++/* Starts another program from the menu. The idea and the booter are after the
++ * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
++#include <gccore.h>
++#include <malloc.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include <ogc/machine/processor.h>
++#include <wiiuse/wpad.h>
++#include "global.h"
++#include "exi.h"
++#include "grrlib.h"
++#include "ff_utf8.h"
++#include "launch.h"
++#include "booter_bin.h"
++#include "menu_stub_bin.h"
++
++/* All of this is in the part of MEM2 that later becomes the GameCube's audio
++ * memory and the disc cache. Data that was read ahead for a game starts at
++ * 0x92000000, so a program can be 16 MB at most. Only Melee's starts at
++ * 0x91000000, and it needs no other program. */
++#define DOL_ADDR	((u8*)0x91000000)
++#define DOL_MAX		0x1000000
++#define BOOTER_ADDR	((u8*)0x90800000)	/* = link.ld */
++#define ARGS_ADDR	((u8*)0x90900000)	/* = booter.c */
++#define ARGS_MAX	0x10000
++/* the second program: Melee's data, read ahead, needs everything from 0x91000000 */
++#define SECOND_ADDR	((u8*)0x90A00000)
++#define SECOND_MAX	0x600000
++
++extern vu32 KernelLoaded;
++extern void __exception_closeall(void);
++
++static bool dolFits(const u8 *dol, u32 size)
++{
++	const u32 *pos = (const u32*)dol, *start = pos + 18, *len = pos + 36;
++	int i;
++	if (size <= 0x100 || pos[56] < 0x80003000 || pos[56] >= 0x81800000)
++		return false;
++	for (i = 0; i < 18; i++)
++	{
++		if (len[i] == 0)
++			continue;
++		if (pos[i] > size || len[i] > size - pos[i] || start[i] < 0x80003000 || start[i] >= 0x81800000 ||
++			len[i] > 0x81800000 - start[i])
++			return false;
++	}
++	return true;
++}
++
++bool Launch_Load(const char *path)
++{
++	FIL f;
++	UINT got = 0;
++	u32 size;
++	if (f_open_char(&f, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	size = f_size(&f);
++	if (size > DOL_MAX || f_read(&f, DOL_ADDR, size, &got) != FR_OK || got != size)
++		size = 0;
++	f_close(&f);
++	if (!dolFits(DOL_ADDR, size))
++		return false;
++	DCFlushRange(DOL_ADDR, size);
++	return true;
++}
++
++static FIL second;
++static bool secondOpen = false;
++static u32 secondSize = 0, secondHave = 0;	// both the same: all of it is there
++
++void Launch_AheadStart(const char *path)
++{
++	secondSize = secondHave = 0;
++	if (f_open_char(&second, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return;
++	secondSize = f_size(&second);
++	secondOpen = secondSize > 0x100 && secondSize <= SECOND_MAX;
++	if (!secondOpen)
++	{
++		f_close(&second);
++		secondSize = 0;
++	}
++}
++
++bool Launch_AheadStep(void)
++{
++	UINT got = 0;
++	u32 n = secondSize - secondHave;
++	if (!secondOpen)
++		return false;
++	if (n > 0x20000)
++		n = 0x20000;
++	if (f_read(&second, SECOND_ADDR + secondHave, n, &got) != FR_OK || got != n)
++		secondSize = secondHave = 0;
++	else
++		secondHave += n;
++	if (secondHave < secondSize)
++		return true;
++	f_close(&second);
++	secondOpen = false;
++	return false;
++}
++
++bool Launch_AheadUse(const char *path)
++{
++	if (secondSize == 0)
++		Launch_AheadStart(path);
++	while (Launch_AheadStep());
++	if (secondSize == 0 || !dolFits(SECOND_ADDR, secondSize))
++		return false;
++	memcpy(DOL_ADDR, SECOND_ADDR, secondSize);
++	DCFlushRange(DOL_ADDR, secondSize);
++	return true;
++}
++
++void Launch_AheadDrop(void)
++{
++	if (secondOpen)
++		f_close(&second);
++	secondOpen = false;
++	if (secondHave)
++	{
++		memset(SECOND_ADDR, 0, secondHave);
++		DCFlushRange(SECOND_ADDR, secondHave);
++	}
++	secondSize = secondHave = 0;
++}
++
++void Launch_SetReturn(void)
++{
++	memset((void*)0x80001800, 0, 0x1800);
++	memcpy((void*)0x80001800, menu_stub_bin, menu_stub_bin_size);
++	DCFlushRange((void*)0x80001800, 0x1800);
++	ICInvalidateRange((void*)0x80001800, 0x1800);
++}
++
++u32 Launch_MetaArgs(const char *path, char *args, u32 max)
++{
++	static char text[4096];
++	static const struct { const char *name; char c; } known[] = {
++		{ "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&quot;", '"' }, { "&apos;", '\'' } };
++	char name[128];
++	const char *slash = strrchr(path, '/'), *p, *stop;
++	FIL f;
++	UINT got = 0;
++	u32 n = 0, i;
++
++	if (slash == NULL)
++		return 0;
++	snprintf(name, sizeof(name), "%.*s/meta.xml", (int)(slash - path), path);
++	if (f_open_char(&f, name, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return 0;
++	f_read(&f, text, sizeof(text) - 1, &got);
++	f_close(&f);
++	text[got] = 0;
++	for (p = text; (p = strstr(p, "<arg>")) != NULL; p = stop)
++	{
++		p += 5;
++		stop = strstr(p, "</arg>");
++		if (stop == NULL)
++			break;
++		while (p < stop)
++		{
++			char c = *p++;
++			for (i = 0; c == '&' && i < sizeof(known) / sizeof(known[0]); i++)
++				if (strncmp(p - 1, known[i].name, strlen(known[i].name)) == 0)
++				{
++					p += strlen(known[i].name) - 1;
++					c = known[i].c;
++					break;
++				}
++			if (n + 1 >= max)
++				return 0;
++			args[n++] = c;
++		}
++		args[n++] = 0;
++	}
++	return n;
++}
++
++/* Lets the next IOS keep full hardware access, as WiiFlow does it (thanks to
++ * postloader): the ES module forgets to look whether a title may have it. */
++static void keepAccess(void)
++{
++	static const u16 check[] = { 0x685B, 0x22EC, 0x0052, 0x189B, 0x681B, 0x4698, 0x07DB };
++	u16 *p;
++	write16(0x0D8B420A, 0); // MEM_PROT
++	for (p = (u16*)0x939F0000; p < (u16*)0x939F8000; p++)
++		if (memcmp(p, check, sizeof(check)) == 0)
++		{
++			p[4] = 0x23FF;
++			DCFlushRange((void*)((u32)(p + 4) & ~31), 32);
++			break;
++		}
++}
++
++void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS)
++{
++	struct __argv *a = (struct __argv*)ARGS_ADDR;
++	char *line = (char*)(a + 1);
++	const u32 n = strlen(path) + 1;
++	u32 level;
++
++	if (n + argsSize > ARGS_MAX - sizeof(*a))
++		argsSize = 0;
++	memset(a, 0, sizeof(*a));
++	memcpy(line, path, n);
++	if (argsSize)
++		memcpy(line + n, args, argsSize);
++	a->argvMagic = ARGV_MAGIC;
++	a->commandLine = line;
++	a->length = n + argsSize;
++	a->argc = 1;
++	DCFlushRange(ARGS_ADDR, ARGS_MAX);
++	memcpy(BOOTER_ADDR, booter_bin, booter_bin_size);
++	DCFlushRange(BOOTER_ADDR, booter_bin_size);
++	ICInvalidateRange(BOOTER_ADDR, booter_bin_size);
++
++	CloseDevices();
++	if (WPAD_GetStatus() == WPAD_STATE_ENABLED)
++		WPAD_Shutdown();
++	if (KernelLoaded)
++	{
++		*(vu32*)0xD3003420 = 0x1DEA; //Kernel Reset
++		while (*(vu32*)0xD3003420 != 0) usleep(1000);
++	}
++	VIDEO_SetBlack(TRUE);
++	VIDEO_Flush();
++	VIDEO_WaitVSync();
++	if (!sameIOS)
++	{
++		// Nintendont's kernel still sits in memory that the next program may
++		// use, so it has to go: start a fresh IOS58.
++		keepAccess();
++		__ES_Init();
++		IOS_ReloadIOS(58);
++	}
++	SYS_ResetSystem(SYS_SHUTDOWN, 0, 0);
++	_CPU_ISR_Disable(level);
++	__exception_closeall();
++	((void (*)(void))BOOTER_ADDR)();
++	_CPU_ISR_Restore(level);
++}
+diff --git a/loader/source/main.c b/loader/source/main.c
+index 0058bad..babeaa2 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -42,6 +42,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "kernelboot_bin.h"
+ #include "multidol_ldr_bin.h"
+ #include "stub_bin.h"
++#include "quickmenu.h"
+ #include "titles.h"
+ #include "HID.h"
+ #include "TRI.h"
+@@ -332,6 +333,7 @@ static u32 CheckForMultiGameAndRegion(unsigned int CurDICMD, u32 *ISOShift, u32
+ 		f_close(&f);
+ 
+ 	// TODO: Share code with menu.c.
++	ShowScreen();
+ 	bool redraw = true;
+ 	ClearScreen();
+ 	u32 PosX = 0;
+@@ -532,7 +534,9 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
++	Quick_Mark(QUICK_BEGIN);
+ 	Initialise(argsboot);
++	Quick_Mark(QUICK_SCREEN);
+ 
+ 	//for BT.c
+ 	CONF_GetPadDevices((conf_pads*)0x932C0000);
+@@ -547,6 +551,8 @@ int main(int argc, char **argv)
+ 	if(argsboot == false)
+ 		ShowMessageScreen("Preparing IOS58 Kernel...");
+ 
++	Quick_ClearPreload();
++
+ 	//Disables MEMPROT for patches
+ 	write16(MEM_PROT, 0);
+ 
+@@ -562,6 +568,8 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
++	Quick_ExitIfPicked();
++
+ 	// Load and patch IOS58.
+ 	if (LoadKernel() < 0)
+ 	{
+@@ -598,8 +606,9 @@ int main(int argc, char **argv)
+ 
+ 	raw_irq_handler_t irq_handler = BeforeIOSReload();
+ 	IOS_IoctlvAsync( fd, 0x25, 0, 0, &IOCTL_Buf, NULL, NULL );
+-	sleep(1); //wait this time at least
++	usleep(200000); //wait this time at least; AfterIOSReload waits for the rest
+ 	AfterIOSReload( irq_handler, v );
++	Quick_Mark(QUICK_IOS);
+ 
+ 	//Disables MEMPROT for patches
+ 	write16(MEM_PROT, 0);
+@@ -659,11 +668,14 @@ int main(int argc, char **argv)
+ 
+ 	gprintf("Nintendont at your service!\r\n%s\r\n", NIN_GIT_VERSION);
+ 	KernelLoaded = 1;
++	Quick_Mark(QUICK_KERNEL);
+ 
+ 	// Checking for storage devices...
+ 	if(argsboot == false)
+ 		ShowMessageScreen("Checking storage devices...");
+ 
++	Quick_ExitIfPicked();
++
+ 	// Initialize devices.
+ 	// TODO: Only mount the device Nintendont was launched from
+ 	// Mount the other device asynchronously.
+@@ -680,12 +692,17 @@ int main(int argc, char **argv)
+ 			changeToDefaultDrive();
+ 			foundOneDevice = true;
+ 		}
++		Quick_Mark(i == DEV_SD ? QUICK_SD : QUICK_USB);
++		if (i == DEV_SD && devNameFF)
++			Quick_OpenIfPicked();
+ 	}
++	Quick_OpenIfPicked();
+ 
+ 	// FIXME: Show this information in the menu instead of
+ 	// aborting here.
+ 	if (!devices[DEV_SD] && !devices[DEV_USB])
+ 	{
++		ShowScreen();
+ 		ClearScreen();
+ 		gprintf("No FAT device found!\n");
+ 		PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, 232, "No FAT device found!");
+@@ -739,27 +756,20 @@ int main(int argc, char **argv)
+ 		if (!got_nick)
+ 			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
+ 
+-		// Prevent autobooting if B is pressed
+-		int i = 0;
+-		while((ncfg->Config & NIN_CFG_AUTO_BOOT) && i < 1000000)
+-		{
+-			if (i == 0)
+-			{
+-				PrintBuildInfo();
+-				PrintFormat(DEFAULT_SIZE, BLACK, 320 - 90, 
+-					MENU_POS_Y + 20*10, "B: Cancel Autoboot");
+-				GRRLIB_Render();
+-				ClearScreen();
+-			}
++	}
+ 
+-			FPAD_Update();
+-			if (FPAD_Cancel(0))
+-			{
+-				ncfg->Config &= ~NIN_CFG_AUTO_BOOT;
+-				break;
+-			}
+-			i++;
+-		}
++	// The menu: loads the start of Melee into memory until something is picked.
++	// False when there is no Melee to start: then Nintendont's own menu opens.
++	// (A local flag: turning Auto Boot off here would be saved to the card.)
++	const bool QuickSettings = !Quick_Run();
++	// Leaving the game leads back to the menu.
++	memcpy(loader_stub, (void*)0x80001800, 0x1800);
++
++	// Only stay black when autobooting.
++	if (QuickSettings)
++	{
++		ShowScreen();
++		ClearScreen();
+ 	}
+ 
+ 	ReconfigVideo(rmode);
+@@ -775,7 +785,7 @@ int main(int argc, char **argv)
+ 
+ 	// Not autobooting - loop in game selection GUI
+ 	bool SaveSettings = false;
+-	if(!(ncfg->Config & NIN_CFG_AUTO_BOOT))
++	if(QuickSettings)
+ 	{
+ 		SaveSettings = Menu_DeviceSelection();
+ 	}
+@@ -783,9 +793,12 @@ int main(int argc, char **argv)
+ 	else
+ 	{
+ 		gprintf("Autobooting:\"%s\"\r\n", ncfg->GamePath );
+-		PrintBuildInfo();
+-		GRRLIB_Render();
+-		ClearScreen();
++		if (!BlackBoot)
++		{
++			PrintBuildInfo();
++			GRRLIB_Render();
++			ClearScreen();
++		}
+ 	}
+ 
+ 	// Init DI and set correct ID if needed
+@@ -876,6 +889,7 @@ int main(int argc, char **argv)
+ 	u32 BI2region = 0;	// bi2.bin region code [TODO: Validate?]
+ 	int ret = CheckForMultiGameAndRegion(CurDICMD, &ISOShift, &BI2region);
+ 	if (ret != 0) {
++		ShowScreen();
+ 		ClearScreen();
+ 		PrintBuildInfo();
+ 		PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "CheckForMultiGameAndRegion() failed: %d", ret);
+@@ -1066,7 +1080,19 @@ int main(int argc, char **argv)
+ 		if (STATUS_LOADING == KERNEL_RUNNING)
+ 			break;
+ 
+-		if(argsboot == false)
++		// The kernel reported a fatal error: show it.
++		if(BlackBoot && (STATUS_LOADING < -1) && (STATUS_LOADING > -20))
++		{
++			ShowScreen();
++			ClearScreen();
++		}
++
++		if(BlackBoot)
++		{
++			VIDEO_WaitVSync();
++			continue;
++		}
++		else
+ 		{
+ 			PrintBuildInfo();
+ 
+@@ -1151,7 +1177,7 @@ int main(int argc, char **argv)
+ 		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
+ 				; //do nothing wait for shutdown
+ 	}
+-	if(argsboot == false)
++	if(!BlackBoot)
+ 	{
+ 		DrawBuffer(); // Draw all status messages
+ 		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
+diff --git a/loader/source/menu.c b/loader/source/menu.c
+index cb74d93..1b7aeea 100644
+--- a/loader/source/menu.c
++++ b/loader/source/menu.c
+@@ -1823,6 +1823,9 @@ bool Menu_DeviceSelection(void)
+  */
+ void ShowMessageScreen(const char *msg)
+ {
++	if (BlackBoot)
++		return;
++
+ 	const int len = strlen(msg);
+ 	const int x = (640 - (len*10)) / 2;
+ 
+@@ -1840,6 +1843,8 @@ void ShowMessageScreen(const char *msg)
+  */
+ void ShowMessageScreenAndExit(const char *msg, int ret)
+ {
++	ShowScreen();
++
+ 	const int len = strlen(msg);
+ 	const int x = (640 - (len*10)) / 2;
+ 	const u32 color = (ret == 0 ? BLACK : MAROON);
+@@ -1918,6 +1923,8 @@ void ReconfigVideo(GXRModeObj *vidmode)
+  */
+ void PrintLoadKernelError(LoadKernelError_t iosErr, int err)
+ {
++	ShowScreen();
++
+ 	ClearScreen();
+ 	PrintBuildInfo();
+ 	PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "Failed to load IOS58 from NAND:");
+diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
+new file mode 100644
+index 0000000..620da70
+--- /dev/null
++++ b/loader/source/quickmenu.c
+@@ -0,0 +1,606 @@
++/* The home screen built into Nintendont. See quickmenu.h.
++ * Licensed like the rest of Nintendont: GPLv2. */
++#include <gccore.h>
++#include <malloc.h>
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include <ogc/lwp_watchdog.h>
++#include <wiiuse/wpad.h>
++#include "global.h"
++#include "grrlib.h"
++#include "exi.h"
++#include "FPad.h"
++#include "ff_utf8.h"
++#include "diskio.h"
++#include "quickmenu.h"
++#include "favorite.h"
++#include "launch.h"
++#include "readahead.h"
++#include "home_art.h"
++#include "../../common/include/Ahead.h"
++#include "home_bg_png.h"
++#include "home_on0_png.h"
++#include "home_on2_png.h"
++#include "home_on3_png.h"
++#include "home_on4_png.h"
++#include "home_on5_png.h"
++#include "home_on6_png.h"
++#include "cover_melee_png.h"
++#include "ui_font_png.h"
++#include "ui_glow_png.h"
++#include "ui_shadow_png.h"
++#include "ui_pill_png.h"
++
++extern bool UseSD;
++extern vu32 KernelLoaded;
++extern FATFS *devices[2];
++
++#define FAVORITES	"sd:/wiiflow/home_favorites.txt"
++#define UPDATE_APP	"sd:/menu_apps/Update from PC/boot.dol"
++#define WIFI_APP	"sd:/menu_apps/Wi-Fi/boot.dol"
++/* The games list, and the main menu of before if that one is missing. This menu
++ * is what their channel starts, so the channel is no way to them. */
++#define GAMES_APP	"sd:/apps/wiiflow/games.dol"
++#define GAMES_APP2	"sd:/apps/wiiflow/boot_menu4.dol"
++/* The Wii Menu with GameCube controllers. Without it, the plain one. */
++#define WIIMENU_APP	"sd:/menu_apps/Wii Menu/boot.dol"
++#define BACK		"back=sd:/apps/wiiflow/boot.dol"
++#define TIMES		"sd:/wiiflow/quick_times.txt"
++
++enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, OK = 16 };
++enum { GAMES, FAVORITE, DISC, WIFI, HOMEBREW, UPDATE, WIIMENU, POWEROFF, NOTHING = -1 };
++
++static const char *const caption[TILES] = {
++	"Everything on your USB drive and SD card", "",
++	"Play a Wii or GameCube disc", "Connection, file sharing and online play",
++	"The Homebrew Channel", "Get a new version from your PC", "The original Wii Menu" };
++static const char *const opening[TILES] = {
++	"Opening your games", "", "Opening the disc", "Opening the Wi-Fi page",
++	"Opening the Homebrew Channel", "Opening Update from PC", "Opening the Wii Menu" };
++
++#define CREAM	0xFFF4E2FF
++#define SOFT	0xECD0DCFF
++#define CARD	0x5C3A70FF
++
++/* the favorite's cover; the size is that of the main menu's ready-made pictures */
++#define COVER_W	112
++#define COVER_H	156
++#define COVER_X	444
++#define COVER_Y	66
++
++static u8 stack[32 * 1024] ATTRIBUTE_ALIGN(32);
++static lwp_t thread = LWP_THREAD_NULL;
++static volatile bool running = false, quit = false, wiimotes = false;
++static volatile int picked = NOTHING;
++static u32 marks[QUICK_PICKED + 1];
++static const char *volatile status = "Getting it ready";
++static GRRLIB_texImg *bg, *on[TILES], *font, *glow, *shadow, *pill, *meleeCover;
++static u16 *volatile picture = NULL;	// COVER_W x COVER_H, RGB565
++static Favorite fav = { .sys = "GC", .id = "GALE01", .title = "Super Smash Bros. Melee" };
++static volatile bool favKnown = false;	// the list was read: until then the card has no picture
++static char favTitle[64] = "Your favorite", favOpening[80] = "Starting your favorite";
++
++/* ------------------------------------------------------------ the screen */
++static float textWidth(int f, const char *s)
++{
++	float w = 0;
++	for (; *s; s++)
++		w += glyphs[f][*s - 32].adv / 64.f;
++	return w;
++}
++
++/* centered; only ASCII and the e at 127 are used here */
++static void textAt(int f, const char *s, float cx, float y, u32 color)
++{
++	float x = floorf(cx + .5f - textWidth(f, s) / 2);
++	for (; *s; s++)
++	{
++		const Glyph *g = &glyphs[f][*s - 32];
++		if (*s != ' ')
++			GRRLIB_DrawPart(floorf(x + .5f) - 1, y, g->x, g->y, g->w, fontH[f], font, 0, 1, 1, color);
++		x += g->adv / 64.f;
++	}
++}
++
++static void text(int f, const char *s, float y, u32 color)
++{
++	textAt(f, s, 320, y, color);
++}
++
++static void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 color)
++{
++	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
++	GX_Position3f32(x, y, 0); GX_Color1u32(color); GX_TexCoord2f32(u0, v0);
++	GX_Position3f32(x + w, y, 0); GX_Color1u32(color); GX_TexCoord2f32(u1, v0);
++	GX_Position3f32(x + w, y + h, 0); GX_Color1u32(color); GX_TexCoord2f32(u1, v1);
++	GX_Position3f32(x, y + h, 0); GX_Color1u32(color); GX_TexCoord2f32(u0, v1);
++	GX_End();
++}
++
++static void beginQuads(void *data, int w, int h, u8 format)
++{
++	GXTexObj o;
++	Mtx m;
++	guMtxTrans(m, 0, 0, -100.f); // GRRLIB's own for 2D
++	GX_InitTexObj(&o, data, w, h, format, GX_CLAMP, GX_CLAMP, GX_FALSE);
++	GX_LoadTexObj(&o, GX_TEXMAP0);
++	GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
++	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
++	GX_LoadPosMtxImm(m, GX_PNMTX0);
++}
++
++static void endQuads(void) // back to how GRRLIB expects it
++{
++	GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
++	GX_SetVtxDesc(GX_VA_TEX0, GX_NONE);
++}
++
++/* one of the 64x64 images stretched to any size, with b as the border */
++static void nine(const GRRLIB_texImg *t, float x, float y, float w, float h, float b, u32 color)
++{
++	const float e = 24.f / 64.f, p[4] = { 0, b, w - b, w }, q[4] = { 0, b, h - b, h }, u[4] = { 0, e, 1 - e, 1 };
++	int i, j;
++	if (t == NULL)
++		return;
++	beginQuads(t->data, t->w, t->h, GX_TF_RGBA8);
++	for (i = 0; i < 3; i++)
++		for (j = 0; j < 3; j++)
++			quad(x + p[i], y + q[j], p[i + 1] - p[i], q[j + 1] - q[j], u[i], u[j], u[i + 1], u[j + 1], color);
++	endQuads();
++}
++
++static void drawFavorite(float light, u32 frame)
++{
++	const float z = 1.f + .06f * light, w = COVER_W * z, h = COVER_H * z;
++	const float x = COVER_X - (w - COVER_W) / 2, y = COVER_Y - (h - COVER_H) / 2;
++	const bool isMelee = favKnown && Favorite_IsMelee(&fav);
++
++	nine(shadow, x - 9, y - 6, w + 18, h + 20, 22, 0xFFFFFF00 | (u8)((1 - light) * 255.f));
++	nine(glow, x - 13, y - 13, w + 26, h + 26, 26, 0xFFFFFF00 | (u8)(light * (190 + 60.f * sinf(frame * .07f))));
++	if (picture != NULL || (isMelee && meleeCover != NULL))
++	{
++		if (picture != NULL)
++			beginQuads(picture, COVER_W, COVER_H, GX_TF_RGB565);
++		else
++			beginQuads(meleeCover->data, COVER_W, COVER_H, GX_TF_RGBA8);
++		quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF);
++		endQuads();
++		return;
++	}
++	// no picture: the name instead, a word on each line
++	nine(pill, x, y, w, h, 9, CARD);
++	{
++		char words[64], *s, *save = NULL;
++		int lines = 1;
++		float ty;
++		strcpy(words, favTitle);
++		for (s = words; *s; s++)
++			lines += *s == ' ';
++		ty = y + (h - lines * 19) / 2.f;
++		if (ty < y + 8)
++			ty = y + 8;
++		for (s = strtok_r(words, " ", &save); s != NULL && ty < y + h - 18; s = strtok_r(NULL, " ", &save), ty += 19)
++			if (textWidth(0, s) <= w - 4)
++				textAt(0, s, x + w / 2, ty, SOFT);
++	}
++}
++
++static u32 held(void)
++{
++	u32 r = 0;
++	int i;
++	PAD_ScanPads();
++	if (wiimotes)
++		WPAD_ScanPads();
++	for (i = 0; i < 4; i++)
++	{
++		const u32 g = PAD_ButtonsHeld(i);
++		if ((g & PAD_BUTTON_UP) || PAD_StickY(i) > 45) r |= UP;
++		if ((g & PAD_BUTTON_DOWN) || PAD_StickY(i) < -45) r |= DOWN;
++		if ((g & PAD_BUTTON_LEFT) || PAD_StickX(i) < -45) r |= LEFT;
++		if ((g & PAD_BUTTON_RIGHT) || PAD_StickX(i) > 45) r |= RIGHT;
++		if (g & (PAD_BUTTON_A | PAD_BUTTON_START)) r |= OK;
++		if (wiimotes)
++		{
++			const u32 w = WPAD_ButtonsHeld(i);
++			if (w & (WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP)) r |= UP;
++			if (w & (WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN)) r |= DOWN;
++			if (w & (WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT)) r |= LEFT;
++			if (w & (WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT)) r |= RIGHT;
++			if (w & (WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)) r |= OK;
++		}
++	}
++	return r;
++}
++
++static void *screen(void *unused)
++{
++	float alpha[TILES] = { 0, 1 };
++	int tile = FAVORITE, i, wait = 0;
++	u32 before = ~0u;	// a button held since before the menu doesn't count
++	u32 frame = 0;
++	float fade = 0;
++
++	GX_SetCurrentGXThread();
++	while (!quit)
++	{
++		if (picked == NOTHING)
++		{
++			const u32 h = held(), dirs = UP | DOWN | LEFT | RIGHT;
++			u32 p = h & ~before;
++			if ((h & dirs) && (h & dirs) == (before & dirs))
++			{
++				if (--wait <= 0)
++				{
++					p |= h & dirs;
++					wait = 5;
++				}
++			}
++			else
++				wait = 20;
++			before = h;
++			// Games and the favorite above five small tiles
++			if ((p & DOWN) && tile < 2) tile = tile == GAMES ? DISC : UPDATE;
++			else if ((p & UP) && tile >= 2) tile = tile >= UPDATE ? FAVORITE : GAMES;
++			if (p & RIGHT) tile = (tile + 1) % TILES;
++			if (p & LEFT) tile = (tile + TILES - 1) % TILES;
++			if (p & OK)
++				picked = tile;
++		}
++
++		GRRLIB_DrawImg(0, 0, bg, 0, 1, 1, 0xFFFFFFFF);
++		for (i = 0; i < TILES; i++)
++		{
++			alpha[i] += ((i == tile ? 1.f : 0.f) - alpha[i]) * .28f;
++			if (alpha[i] > .01f && on[i] != NULL)
++				GRRLIB_DrawImg(tileRect[i][0], tileRect[i][1], on[i], 0, 1, 1,
++					0xFFFFFF00 | (u8)(alpha[i] * 255.f));
++		}
++		drawFavorite(alpha[FAVORITE], frame);
++		const int now = picked;
++		const char *line = now == POWEROFF ? "Turning off" : now == FAVORITE ? favOpening : now != NOTHING ? opening[now]
++			: tile == FAVORITE ? favTitle : caption[tile];
++		text(textWidth(1, line) <= 600 ? 1 : 0, line, 396, CREAM);
++		if (now == NOTHING && tile == FAVORITE)
++			text(0, status, 424, SOFT);
++		if (fade < 1)
++		{
++			fade += .125f;
++			GRRLIB_FillScreen((u8)((1 - fade) * 255.f));
++		}
++		GRRLIB_Render();
++		frame++;
++	}
++	return NULL;
++}
++
++static void powerPressed(void)
++{
++	if (picked == NOTHING)
++		picked = POWEROFF;
++}
++
++void Quick_Start(void)
++{
++	const u8 *const png[TILES] = { home_on0_png, NULL, home_on2_png, home_on3_png, home_on4_png, home_on5_png, home_on6_png };
++	int i;
++
++	PAD_Init();
++	bg = GRRLIB_LoadTexturePNG(home_bg_png);
++	font = GRRLIB_LoadTexturePNG(ui_font_png);
++	glow = GRRLIB_LoadTexturePNG(ui_glow_png);
++	shadow = GRRLIB_LoadTexturePNG(ui_shadow_png);
++	pill = GRRLIB_LoadTexturePNG(ui_pill_png);
++	meleeCover = GRRLIB_LoadTexturePNG(cover_melee_png);
++	for (i = 0; i < TILES; i++)
++		on[i] = png[i] != NULL ? GRRLIB_LoadTexturePNG(png[i]) : NULL;
++	SYS_SetPowerCallback(powerPressed);
++	running = true;
++	// above the main thread's priority (64): it sleeps until each new frame anyway
++	if (LWP_CreateThread(&thread, screen, NULL, stack, sizeof(stack), 80) < 0)
++		running = false;
++}
++
++void Quick_Stop(void)
++{
++	GRRLIB_texImg *const all[] = { bg, font, glow, shadow, pill, meleeCover };
++	u32 i;
++	if (!running)
++		return;
++	quit = true;
++	LWP_JoinThread(thread, NULL);
++	running = false;
++	GX_SetCurrentGXThread();
++	for (i = 0; i < sizeof(all) / sizeof(all[0]); i++)
++		GRRLIB_FreeTexture(all[i]);
++	for (i = 0; i < TILES; i++)
++		if (on[i] != NULL)
++			GRRLIB_FreeTexture(on[i]);
++	free(picture);
++	picture = NULL;
++}
++
++/* ------------------------------------------------------------ leaving */
++static bool launch(u64 title)
++{
++	u32 views = 0;
++	static tikview view[4] ATTRIBUTE_ALIGN(32);
++	if (ES_GetNumTicketViews(title, &views) < 0 || views == 0 || views > 4)
++		return false;
++	if (ES_GetTicketViews(title, view, views) < 0)
++		return false;
++	return ES_LaunchTitle(title, &view[0]) >= 0;
++}
++
++#define CHANNEL(low)	(0x0001000100000000ULL | (low))
++#define SYSTEM_MENU	0x0000000100000002ULL
++
++/* Like ExitToLoader(), without its waits, and to the picked channel. */
++static void leave(int what)
++{
++	// newest Homebrew Channel first
++	static const u32 hbc[] = { 0x4C554C5A, 0x4F484243, 0xAF1BF516, 0x4A4F4449, 0x48415858 };
++	u32 i;
++
++	Quick_Stop();
++	if (what == POWEROFF)
++		LoaderShutdown();
++	GRRLIB_Exit();
++	CloseDevices();
++	if (KernelLoaded)
++	{
++		*(vu32*)0xD3003420 = 0x1DEA; //Kernel Reset
++		while (*(vu32*)0xD3003420 != 0) usleep(1000);
++	}
++	VIDEO_SetBlack(TRUE);
++	VIDEO_Flush();
++	VIDEO_WaitVSync();
++	__ES_Init();
++	if (what != WIIMENU)
++		for (i = 0; i < sizeof(hbc) / sizeof(hbc[0]); i++)
++			launch(CHANNEL(hbc[i]));
++	launch(SYSTEM_MENU);
++	while (1) usleep(20000);
++}
++
++void Quick_ExitIfPicked(void)
++{
++	const int p = picked;
++	if (p == HOMEBREW || p == POWEROFF) // the others need the SD card
++		leave(p);
++}
++
++bool Quick_NeedsNoGame(void)
++{
++	return picked != NOTHING && picked != FAVORITE;
++}
++
++void Quick_Mark(int n)
++{
++	marks[n] = ticks_to_millisecs(gettime());
++}
++
++/* For finding out where the time goes: a line for each start, only when the file
++ * is there already. */
++static void saveTimes(int what)
++{
++	static char line[220];
++	FIL f;
++	UINT wrote;
++	int n;
++	if (f_open_char(&f, TIMES, FA_WRITE|FA_OPEN_EXISTING) != FR_OK)
++		return;
++	marks[QUICK_PICKED] = ticks_to_millisecs(gettime());
++#define SINCE(n) (marks[n] ? (int)(marks[n] - marks[QUICK_BEGIN]) : -1)
++	n = snprintf(line, sizeof(line), "menu ms: screen %d, ios %d, kernel %d, sd %d, usb %d, favorite %d, games %d, go %d, tile %d, %s\r\n",
++		SINCE(QUICK_SCREEN), SINCE(QUICK_IOS), SINCE(QUICK_KERNEL), SINCE(QUICK_SD), SINCE(QUICK_USB),
++		SINCE(QUICK_FAVORITE), SINCE(QUICK_LIST), SINCE(QUICK_PICKED), what, fav.id);
++	if (f_size(&f) < 0x4000)
++	{
++		f_lseek(&f, f_size(&f));
++		f_write(&f, line, n, &wrote);
++	}
++	f_close(&f);
++}
++
++static void start(const char *program, const char *args, u32 size, bool sameIOS)
++{
++	Quick_Stop();
++	GRRLIB_Exit();
++	Launch_SetReturn();
++	Launch_Run(program, args, size, sameIOS);
++}
++
++/* The games list, or the disc from there. Only comes back by restarting. */
++static void openGames(bool disc)
++{
++	static const char list[] = "open=games\0" BACK, play[] = "open=disc\0" BACK;
++	Read_Clear();
++	if (Launch_AheadUse(GAMES_APP))
++		start(GAMES_APP, disc ? play : list, disc ? sizeof(play) : sizeof(list), false);
++	if (Launch_Load(GAMES_APP2))
++		start(GAMES_APP2, NULL, 0, false);
++	leave(HOMEBREW);
++}
++
++void Quick_OpenIfPicked(void)
++{
++	static char args[1024];
++	const int p = picked;
++	const char *const app = p == UPDATE ? UPDATE_APP : p == WIIMENU ? WIIMENU_APP : WIFI_APP;
++	Quick_ExitIfPicked();
++	if (p == NOTHING || p == FAVORITE)
++		return;
++	saveTimes(p);
++	if (p == UPDATE || p == WIFI || p == WIIMENU)
++	{
++		Read_Clear();
++		if (Launch_Load(app))
++			start(app, args, Launch_MetaArgs(app, args, sizeof(args)), false);
++	}
++	if (p == WIIMENU)
++		leave(WIIMENU);
++	openGames(p == DISC);
++}
++
++void Quick_ClearPreload(void)
++{
++	Read_Clear();
++}
++
++/* ------------------------------------------------------------ the favorite */
++static void readFavorite(void)
++{
++	static char list[16 * 1024];
++	static Favorite f;
++	FIL file;
++	UINT got = 0;
++
++	if (f_open_char(&file, FAVORITES, FA_READ|FA_OPEN_EXISTING) == FR_OK)
++	{
++		f_read(&file, list, sizeof(list) - 1, &got);
++		f_close(&file);
++	}
++	list[got] = 0;
++	if (Favorite_Parse(list, &f))
++		fav = f;
++	snprintf(favTitle, sizeof(favTitle), "%s", fav.title);
++	snprintf(favOpening, sizeof(favOpening), "Starting %s", fav.title);
++}
++
++/* Is the favorite's game gone? Only when that is certain: its drive isn't there, or
++ * the drive has no such file. */
++static bool isMissing(void)
++{
++	FIL f;
++	FRESULT res;
++	if (strncmp(fav.path, "usb:/", 5) == 0 && devices[DEV_USB] == NULL)
++		return true;
++	if (strncmp(fav.path, "usb:/", 5) != 0 && strncmp(fav.path, "sd:/", 4) != 0)
++		return false;
++	res = f_open_char(&f, fav.path, FA_READ|FA_OPEN_EXISTING);
++	if (res == FR_OK)
++		f_close(&f);
++	return strcmp(fav.sys, "APP") != 0 && (res == FR_NO_FILE || res == FR_NO_PATH); // an app's path is a folder
++}
++
++/* a THM1 file, as the main menu makes them: 32 bytes, then the picture as the graphics chip wants it */
++static void readPicture(void)
++{
++	static u32 head[8] ATTRIBUTE_ALIGN(32);
++	const u32 size = COVER_W * COVER_H * 2;
++	FIL file;
++	UINT got = 0;
++	u16 *p;
++
++	if (fav.picture[0] == 0 || f_open_char(&file, fav.picture, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return;
++	p = memalign(32, size);
++	if (p != NULL && f_read(&file, head, sizeof(head), &got) == FR_OK && got == sizeof(head) &&
++		head[0] == 0x54484D31 && f_size(&file) == sizeof(head) + size &&
++		f_read(&file, p, size, &got) == FR_OK && got == size)
++	{
++		DCFlushRange(p, size);
++		GX_InvalidateTexAll();
++		picture = p;
++	}
++	else
++		free(p);
++	f_close(&file);
++}
++
++/* Points Nintendont at the Melee that is the favorite, or else the one in its settings. */
++static bool findMelee(void)
++{
++	char path[270];
++	const char *inside = strchr(fav.path, ':');
++	if (inside != NULL && inside[1] == '/' && strlen(inside + 1) < sizeof(ncfg->GamePath) && Read_StartMelee(fav.path))
++	{
++		strcpy(ncfg->GamePath, inside + 1);
++		ncfg->UseUSB = strncmp(fav.path, "usb", 3) == 0;
++		UseSD = !ncfg->UseUSB;
++		return true;
++	}
++	if (ncfg->GamePath[0] == 0 || memcmp(ncfg->GamePath, "di", 3) == 0)
++		return false;
++	snprintf(path, sizeof(path), "%s:%s", GetRootDevice(), ncfg->GamePath);
++	return Read_StartMelee(path);
++}
++
++bool Quick_Run(void)
++{
++	static u8 config[GC_CFG_SIZE] ATTRIBUTE_ALIGN(32);
++	bool melee = false, gamecube = false, loaded = false, busy = true;
++
++	wiimotes = true; // FPAD_Init() has run
++	Quick_OpenIfPicked();
++	UseSD = (ncfg->UseUSB) == 0;
++	readFavorite();
++	if (Favorite_IsMelee(&fav))
++	{
++		melee = findMelee();
++		status = melee ? "Getting it ready" : "Opens in your games list";
++	}
++	else
++	{
++		gamecube = strcmp(fav.sys, "GC") == 0 && Favorite_GameCubeConfig(&fav, 0, config);
++		if (strcmp(fav.sys, "GC") == 0 && !gamecube)
++			fav.program[0] = 0;
++		if (fav.program[0] != 0 && !isMissing())
++			loaded = Launch_Load(fav.program);
++		if (!loaded)
++			status = "Opens in your games list";
++		else if (gamecube && Read_StartGameCube(fav.path))
++			status = "Getting it ready";
++		else
++			status = "Ready";
++	}
++	readPicture();
++
++	favKnown = true;
++
++	while (picked == NOTHING)
++	{
++		// the favorite first, then the games list
++		if (busy && Read_Step())
++			continue;
++		if (busy)
++		{
++			if (melee || loaded)
++				status = "Ready";
++			busy = false;
++			Quick_Mark(QUICK_FAVORITE);
++			Launch_AheadStart(GAMES_APP);
++		}
++		else if (!Launch_AheadStep())
++		{
++			if (marks[QUICK_LIST] == 0)
++				Quick_Mark(QUICK_LIST);
++			usleep(2000);
++		}
++	}
++	Quick_OpenIfPicked();
++	saveTimes(FAVORITE);
++	if (!Favorite_IsMelee(&fav))
++	{
++		if (!loaded)
++			openGames(false);
++		if (gamecube)
++		{
++			const bool ahead = Read_Finish();
++			Favorite_GameCubeConfig(&fav, ahead ? NIN_CFG_AHEAD : 0, config);
++			start(fav.program, (const char*)config, sizeof(config), true);
++		}
++		start(fav.program, fav.args, fav.argsSize, false);
++	}
++	if (!melee)
++		openGames(false);
++	Read_Finish();
++	Launch_AheadDrop();
++	Launch_SetReturn();
++	// Its last picture stays up until the game takes over.
++	Quick_Stop();
++	return true;
++}
+diff --git a/loader/source/readahead.c b/loader/source/readahead.c
+new file mode 100644
+index 0000000..7de6b42
+--- /dev/null
++++ b/loader/source/readahead.c
+@@ -0,0 +1,257 @@
++/* Reads the start of the favorite game into memory while the menu is on the
++ * screen. common/include/Preload.h is for Melee, in this build's own kernel;
++ * common/include/Ahead.h is for the other games, in the build of the regular
++ * Nintendont that plays them. GPLv2. */
++#include <gccore.h>
++#include <stdio.h>
++#include <string.h>
++#include "global.h"
++#include "exi.h"
++#include "ff_utf8.h"
++#include "readahead.h"
++#include "../../common/include/Preload.h"
++#include "../../common/include/Ahead.h"
++
++#define TABLE	((PreloadTable*)(0x80000000 | PRELOAD_TABLE_ADDR))
++#define TABLE2	((AheadTable*)(0x80000000 | AHEAD_TABLE_ADDR))
++#define CHUNK	0x20000
++
++typedef struct { u32 offset, size; } Part;
++
++/* What NTSC 1.02 reads until character select, most useful first: where it is in the
++ * image, and how long. A wrong guess only costs time: every read is looked up by its
++ * place in the image, and what isn't here comes from the drive. */
++static const Part melee[] =
++{
++	{          0, 4580137 },	// header, apploader, main program, file table
++	{ 1008832904,  132184 },	// smash2.sem
++	{ 1227053696, 2065152 },	// main.ssm
++	{ 1439858688,  110191 },	// LbRb, NtMemAc, NtMsgWin
++	{ 1446386468, 5137628 },	// MnSlChr, MnExtAll, SdSlChr
++	{ 1427734528, 1366879 },	// EfMnData, EfCoData
++	{ 1433020468, 3874984 },	// ItCo, IfAll
++	{ 1231815968,  788416 },	// nr_*.ssm
++	{ 1234232448,  497792 },	// pokemon.ssm
++	{ 1459552256,  394049 },	// LbRf, PlCo, LbBf
++};
++
++enum { NOTHING, MELEE, GAMECUBE };
++static int kind = NOTHING;
++static FIL file;
++static Part part[AHEAD_MAX];
++static u32 parts, now, have, addr, end;
++static bool done;
++static PreloadTable t1 ATTRIBUTE_ALIGN(32);
++static AheadTable t2 ATTRIBUTE_ALIGN(32);
++
++void Read_Clear(void)
++{
++	if (kind != NOTHING)
++		f_close(&file);
++	kind = NOTHING;
++	memset(TABLE, 0, sizeof(PreloadTable));
++	DCFlushRange(TABLE, sizeof(PreloadTable));
++	memset(TABLE2, 0, sizeof(AheadTable));
++	DCFlushRange(TABLE2, sizeof(AheadTable));
++}
++
++static bool readAt(u32 offset, void *to, u32 size)
++{
++	UINT got = 0;
++	return f_lseek(&file, offset) == FR_OK && f_read(&file, to, size, &got) == FR_OK && got == size;
++}
++
++static void begin(int what, u32 from, u32 to)
++{
++	kind = what;
++	now = have = 0;
++	addr = from;
++	end = to;
++	done = false;
++}
++
++bool Read_StartMelee(const char *path)
++{
++	static u8 head[0x20] ATTRIBUTE_ALIGN(32);
++	u32 from = PRELOAD_DATA_START;
++
++	Read_Clear();
++	if (f_open_char(&file, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	if (!readAt(0, head, sizeof(head)) || memcmp(head, "GALE01\0\2", 8) != 0)
++	{
++		f_close(&file);
++		return false;
++	}
++	memset(&t1, 0, sizeof(t1));
++	parts = sizeof(melee) / sizeof(melee[0]);
++	memcpy(part, melee, sizeof(melee));
++	if (ncfg->Config & NIN_CFG_MEMCARDEMU)
++	{
++		// The kernel puts the card's image first. 0x2 = 251 blocks = 2 MB.
++		if (ncfg->MemCardBlocks > 2)
++			parts = 0;
++		from += 0x200000;
++	}
++	begin(MELEE, from, from + PRELOAD_DATA_MAX < PRELOAD_TABLE_ADDR ? from + PRELOAD_DATA_MAX : PRELOAD_TABLE_ADDR);
++	return true;
++}
++
++// The parts that this game asked for when it ran before: the kernel saved them.
++static bool learned(const char *path, const u8 *head)
++{
++	static AheadList list ATTRIBUTE_ALIGN(32);
++	char name[40];
++	FIL f;
++	UINT got = 0;
++	u32 i;
++
++	snprintf(name, sizeof(name), "%.*s:/saves/%.6s.ahead", (int)strcspn(path, ":"), path, (const char*)head);
++	if (f_open_char(&f, name, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	f_read(&f, &list, sizeof(list), &got);
++	f_close(&f);
++	if (got != sizeof(list) || list.Magic != AHEAD_LIST_MAGIC || memcmp(list.GameID, head, 8) != 0 ||
++		list.Count == 0 || list.Count > AHEAD_MAX)
++		return false;
++	for (i = 0; i < list.Count; i++)
++	{
++		if ((list.Part[i].Offset | list.Part[i].Size) & 31)
++			return false;
++		part[i].offset = list.Part[i].Offset;
++		part[i].size = list.Part[i].Size;
++	}
++	parts = list.Count;
++	return true;
++}
++
++bool Read_StartGameCube(const char *path)
++{
++	static u8 head[0x440] ATTRIBUTE_ALIGN(32);
++	static u32 w[0x40] ATTRIBUTE_ALIGN(32);
++	u32 i;
++
++	Read_Clear();
++	if (f_open_char(&file, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	if (!readAt(0, head, sizeof(head)) || *(u32*)(head + 0x1C) != 0xC2339F3D)
++	{
++		f_close(&file); // not a plain image
++		return false;
++	}
++	memset(&t2, 0, sizeof(t2));
++	memcpy(t2.GameID, head, 8);
++	if (!learned(path, head))
++	{
++		// Not played yet: at least the parts that every game starts with.
++		const u32 dol = *(u32*)(head + 0x420), fst = *(u32*)(head + 0x424), fstSize = *(u32*)(head + 0x428);
++		u32 size = 0;
++		parts = 0;
++		if (readAt(0x2440, w, 0x20) && w[5] + w[6] < 0x100000)
++			size = w[5] + w[6];
++		part[parts].offset = 0;
++		part[parts++].size = 0x2460 + size;
++		if (readAt(dol, w, 0x100))
++		{
++			size = 0x100;
++			for (i = 0; i < 18; i++)
++				if (w[36 + i] != 0 && w[i] + w[36 + i] > size)
++					size = w[i] + w[36 + i];
++			if (size < 0x1000000)
++			{
++				part[parts].offset = dol & ~31;
++				part[parts++].size = size + (dol & 31);
++			}
++		}
++		if (fstSize < 0x400000)
++		{
++			part[parts].offset = fst & ~31;
++			part[parts++].size = fstSize + (fst & 31);
++		}
++	}
++	begin(GAMECUBE, AHEAD_DATA_START, AHEAD_DATA_END);
++	return true;
++}
++
++// Notes the piece that is in memory now, and goes on to the next.
++static void note(void)
++{
++	void *const p = (void*)(0x80000000 | addr);
++	if (have != 0 && kind == MELEE && t1.Count < PRELOAD_MAX)
++	{
++		t1.Entry[t1.Count].Offset = part[now].offset;
++		t1.Entry[t1.Count].Size = have;
++		t1.Entry[t1.Count].Addr = addr;
++		t1.Count++;
++	}
++	if (have != 0 && kind == GAMECUBE && t2.Count < AHEAD_MAX)
++	{
++		t2.Entry[t2.Count].Offset = part[now].offset;
++		t2.Entry[t2.Count].Size = have;
++		t2.Entry[t2.Count].Addr = addr;
++		t2.Count++;
++		t2.DataSum += AheadDataSum(p, have);
++	}
++	DCFlushRange(p, have);
++	addr += have;
++	have = 0;
++	now++;
++}
++
++bool Read_Step(void)
++{
++	u32 want, n;
++	UINT got = 0;
++
++	if (kind == NOTHING || done)
++		return false;
++	if (now >= parts || addr + 32 > end)
++	{
++		done = true;
++		return false;
++	}
++	want = (part[now].size + 31) & ~31;
++	if (want > end - addr)
++		want = (end - addr) & ~31;
++	n = want - have > CHUNK ? CHUNK : want - have;
++	if ((have == 0 && f_lseek(&file, part[now].offset) != FR_OK) ||
++		f_read(&file, (void*)(0x80000000 | (addr + have)), n, &got) != FR_OK || got != n)
++	{
++		note(); // keep what came before the problem
++		return true;
++	}
++	have += n;
++	if (have >= want)
++		note();
++	return true;
++}
++
++bool Read_Finish(void)
++{
++	const int k = kind;
++	if (k == NOTHING)
++		return false;
++	if (have != 0 && now < parts)
++		note();
++	f_close(&file);
++	kind = NOTHING;
++	if (k == MELEE && t1.Count > 0)
++	{
++		t1.Magic = PRELOAD_MAGIC;
++		t1.Sum = PreloadSum(&t1);
++		memcpy(TABLE, &t1, sizeof(t1));
++		DCFlushRange(TABLE, sizeof(t1));
++		gprintf("Read ahead: Melee, %u parts\r\n", t1.Count);
++		return true;
++	}
++	if (k == GAMECUBE && t2.Count > 0)
++	{
++		t2.Magic = AHEAD_MAGIC;
++		t2.Sum = AheadSum(&t2);
++		memcpy(TABLE2, &t2, sizeof(t2));
++		DCFlushRange(TABLE2, sizeof(t2));
++		gprintf("Read ahead: %u parts\r\n", t2.Count);
++		return true;
++	}
++	return false;
++}

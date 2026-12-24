@@ -1,0 +1,606 @@
+diff --git a/kernel/BT.c b/kernel/BT.c
+index 1b74247..6a74ff1 100644
+--- a/kernel/BT.c
++++ b/kernel/BT.c
+@@ -726,7 +726,7 @@ void BTInit(void)
+ 	BTTimer = read32(HW_TIMER);
+ 	u32 CheckTimer = read32(HW_TIMER);
+ 	inited = 1;
+-	while(TimerDiffSeconds(CheckTimer) < 1)
++	while(TimerDiffMs(CheckTimer) < 200) // the main loop goes on with it
+ 	{
+ 		BTUpdateRegisters();
+ 		udelay(200);
+diff --git a/kernel/ReadSpeed.c b/kernel/ReadSpeed.c
+index c395b3e..40c79f4 100644
+--- a/kernel/ReadSpeed.c
++++ b/kernel/ReadSpeed.c
+@@ -74,11 +74,48 @@ void ReadSpeed_Motor()
+ 	CMDTicks = SEEK_TICKS;
+ }
+ 
++// Melee NTSC 1.02 only: no read limit from power-on until the character select
++// screen has asked for its last file (SdSlChr.usd). Everything after that, so
++// every match, has the normal limit. The timeout covers other start-up paths.
++#define MELEE_CSS_LAST_FILE	0x5684556Cu
++#define FAST_BOOT_SECONDS	60
++static bool FastBootDone = false;
++static bool FastBootStarted = false;
++static u32 FastBootStart = 0;
++
++bool ReadSpeed_FastBootDone(void)
++{
++	return FastBootDone;
++}
++
++static bool ReadSpeed_FastBoot(u32 Offset)
++{
++	if(FastBootDone)
++		return false;
++	if(!FastBootStarted)
++	{
++		FastBootStarted = true;
++		FastBootStart = read32(HW_TIMER);
++	}
++	if(read32(0) != 0x47414C45 || read32(4) != 0x30310002 || // GALE01, disc 0, revision 2
++		TimerDiffSeconds(FastBootStart) >= FAST_BOOT_SECONDS)
++	{
++		FastBootDone = true;
++		return false;
++	}
++	if(Offset == MELEE_CSS_LAST_FILE)
++		FastBootDone = true;
++	return true;
++}
++
+ void ReadSpeed_Setup(u32 Offset, int Length)
+ {
+ 	if(UseReadLimit == 0)
+ 		return;
+ 
++	if(ReadSpeed_FastBoot(Offset))
++		return;
++
+ 	u32 CurrentBlock = ALIGN_BACKWARD(Offset, READ_BLOCK);
+ 	if(CurrentBlock < CMDBaseBlock || //always seek and read
+ 		((Offset+Length) - CMDBaseBlock) > CACHE_SIZE)
+diff --git a/kernel/SlippiFileWriter.c b/kernel/SlippiFileWriter.c
+index ef48550..e359d3d 100644
+--- a/kernel/SlippiFileWriter.c
++++ b/kernel/SlippiFileWriter.c
+@@ -71,6 +71,20 @@ void SlippiFileWriterShutdown()
+ 	thread_cancel(Slippi_Thread, 0);
+ }
+ 
++// set by SlippiFileWriterStop() / answered by the handler thread
++static vu32 stopRequested = 0;
++static vu32 stopped = 0;
++
++// Let the handler thread finish its current write and close the replay file,
++// and wait until it has (2 seconds at most). It does not write after this.
++void SlippiFileWriterStop()
++{
++	u32 i;
++	stopRequested = 1;
++	for (i = 0; i < 200 && !stopped; i++)
++		mdelay(10);
++}
++
+ void flashLED()
+ {
+ 	driveTimer = read32(HW_TIMER);
+@@ -234,6 +248,15 @@ static u32 SlippiHandlerThread(void *arg)
+ 		// Cycle time, look at const definition for more info
+ 		mdelay(THREAD_CYCLE_TIME_MS);
+ 
++		if (stopRequested)
++		{
++			if (currentFileOpen)
++				f_close(&currentFile);
++			stopped = 1;
++			while (1)
++				mdelay(THREAD_CYCLE_TIME_MS);
++		}
++
+ 		if (use_usb)
+ 		{
+ 			if (!USBStorage_IsInserted_SlippiThread())
+@@ -282,7 +305,7 @@ static u32 SlippiHandlerThread(void *arg)
+ 				continue;
+ 		}
+ 
+-		while (1)
++		while (!stopRequested)
+ 		{
+ 			// Read from memory and write to file
+ 			SlpMemError err = SlippiMemoryRead(&reader, readBuf, READ_BUF_SIZE, memReadPos);
+diff --git a/kernel/SlippiFileWriter.h b/kernel/SlippiFileWriter.h
+index c62b276..19bf32e 100644
+--- a/kernel/SlippiFileWriter.h
++++ b/kernel/SlippiFileWriter.h
+@@ -6,5 +6,6 @@
+ void SlippiFileWriterInit(bool led);
+ void SlippiFileWriterUpdateRegisters();
+ void SlippiFileWriterShutdown();
++void SlippiFileWriterStop();
+ 
+ #endif
+diff --git a/kernel/bin2h/Makefile b/kernel/bin2h/Makefile
+index c72e6d8..3ec62ac 100644
+--- a/kernel/bin2h/Makefile
++++ b/kernel/bin2h/Makefile
+@@ -19,7 +19,7 @@ else
+ 	endif
+ 
+ 	ifeq ($(UNAME),Linux)
+-		CFLAGS = -m32 -s -Os -static
++		CFLAGS = -s -Os -static
+ 		PLATFORM = linux
+ 	endif
+ endif
+diff --git a/kernel/bin2h/make.sh b/kernel/bin2h/make.sh
+index 963b14a..7e61bef 100755
+--- a/kernel/bin2h/make.sh
++++ b/kernel/bin2h/make.sh
+@@ -1,2 +1,2 @@
+-gcc main.c -m32 -s -Os -static -o bin2h
++gcc main.c -s -Os -static -o bin2h
+ chmod a+x bin2h
+diff --git a/kernel/common.c b/kernel/common.c
+index 9a3261a..4c79574 100644
+--- a/kernel/common.c
++++ b/kernel/common.c
+@@ -177,6 +177,41 @@ void Shutdown( void )
+ 	while(1) mdelay(100);
+ }
+ 
++/**
++ * Reset the whole console, so that it starts again from boot2.
++ * Saves the memory card like Shutdown(). The caller has to stop
++ * everything else that uses the storage devices first.
++ */
++void Reboot( void )
++{
++	static u8 heap[0x20] ALIGNED(32);
++	static struct ipcmessage msg ALIGNED(32);
++
++	dbgprintf("Got Reboot button call\n");
++	if( ConfigGetConfig(NIN_CFG_MEMCARDEMU) )
++		EXIShutdown();
++
++	clear32(HW_GPIO_OUT, GPIO_SLOT_LED);
++
++	/* Allow all IOS IRQs again */
++	write32(HW_IPC_ARMCTRL, 0x36);
++	/* Send STM HotReset Ioctl (same way as STM Shutdown above).
++	 * Async, so that we get to the direct reset if IOS does not answer. */
++	s32 queue = mqueue_create(heap, 1);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	if(queue >= 0 && stm_fd >= 0)
++	{
++		IOS_IoctlAsync(stm_fd,0x2001,stm_in,0x20,stm_out,0x20,queue,&msg);
++		mdelay(1000);
++	}
++
++	/* Still here: hold the PowerPC in reset, then reset the console. */
++	clear32(HW_RESETS, RESETS_SRSTB_CPU);
++	udelay(100);
++	clear32(HW_RESETS, RESETS_RSTBINB);
++	while(1) mdelay(100);
++}
++
+ /**
+  * Change non-printable characters in a string to '_'.
+  * @param str String.
+diff --git a/kernel/common.h b/kernel/common.h
+index 17683d2..562ba21 100644
+--- a/kernel/common.h
++++ b/kernel/common.h
+@@ -32,6 +32,7 @@ void mdelay(int ms);
+ void Asciify(char *str);
+ 
+ void Shutdown(void) NORETURN;
++void Reboot(void) NORETURN;
+ 
+ /*
+  * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/global.h b/kernel/global.h
+index 2a35c2b..302d4e0 100644
+--- a/kernel/global.h
++++ b/kernel/global.h
+@@ -159,6 +159,10 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define HW_GPIO_IN		(HW_BASE+0xE8)
+ #define HW_GPIO_OWNER	(HW_BASE+0xFC)
+ 
++#define HW_RESETS		(HW_BASE+0x194)
++#define RESETS_RSTBINB	(1<<0)	// clear to reset the whole console
++#define RESETS_SRSTB_CPU	(1<<5)	// clear to hold the PowerPC in soft reset
++
+ #define GPIO_POWER		(1<<0)
+ #define GPIO_SHUTDOWN	(1<<1)
+ #define GPIO_SLOT_LED	(1<<5)
+diff --git a/kernel/main.c b/kernel/main.c
+index f3f50b8..f254ff7 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -109,6 +109,10 @@ vu32 sdhc_log_enabled = 0;
+ 
+ // ----------------------------------------------------------------------------
+ 
++// Power button timing, in HW_TIMER ticks (1898437 per second)
++#define POWER_HOLD_TICKS	2847656	// held for 1.5 seconds: power off
++#define POWER_RELEASE_TICKS	56953	// low for 30 ms: released, not contact bounce
++
+ // The kernel entrypoint
+ int _main( int argc, char *argv[] )
+ {
+@@ -420,9 +424,26 @@ int _main( int argc, char *argv[] )
+  */
+ 	//Tell PPC side we are ready!
+ 	cc_ahbMemFlush(1);
+-	mdelay(1000);
++	// Slippi networking needs the original, longer waits (see SLIPPI.md).
++	mdelay(UseNetwork == 1 ? 1000 : 50);
+ 	BootStatus(KERNEL_RUNNING, s_size, s_cnt);
+-	mdelay(1000); //wait before hw flag changes
++	// Wait before hw flag changes: the loader still talks to IOS until it sends
++	// its last request (DVDStartCache), so wait for that instead of a fixed time.
++	if (UseNetwork == 1)
++		mdelay(1000);
++	else
++	{
++		const u32 WaitStart = read32(HW_TIMER);
++		while (TimerDiffMs(WaitStart) < 3000)
++		{
++			_ahbMemFlush(1);
++			sync_before_read((void*)DI_BASE, 0x40);
++			if (read32(DI_CONTROL) & 1)
++				break;
++			udelay(200);
++			cc_ahbMemFlush(1);
++		}
++	}
+ 	dbgprintf("Kernel Start\r\n");
+ 	dbgprintf("Main Thread ID: %d\r\n", thread_get_id());
+ 
+@@ -436,6 +457,11 @@ int _main( int argc, char *argv[] )
+ 	u32 Reset = 0;
+ 	bool SaveCard = false;
+ 
++	// Power button state
++	bool PowerPressed = false;
++	u32 PowerPressTimer = Now;
++	u32 PowerHighTimer = Now;
++
+ 	// Enable the sensor bar (?)
+ 	set32(HW_GPIO_ENABLE, GPIO_SENSOR_BAR);
+ 	clear32(HW_GPIO_DIR, GPIO_SENSOR_BAR);
+@@ -654,7 +680,28 @@ int _main( int argc, char *argv[] )
+ 			write32(RESET_STATUS, 0);
+ 			sync_after_write((void*)RESET_STATUS, 0x20);
+ 		}
+-		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
++		bool PowerOff = (reset_status == 0x7DEA);
++		if (read32(HW_GPIO_IN) & GPIO_POWER)
++		{
++			PowerHighTimer = read32(HW_TIMER);
++			if (!PowerPressed)
++			{
++				PowerPressed = true;
++				PowerPressTimer = PowerHighTimer;
++			}
++			else if (PowerHighTimer - PowerPressTimer >= POWER_HOLD_TICKS)
++				PowerOff = true;
++		}
++		else if (PowerPressed && read32(HW_TIMER) - PowerHighTimer >= POWER_RELEASE_TICKS)
++		{
++			// Short press: restart the console, which starts the power-on menu.
++			DIFinishAsync();
++			if (SlippiFileWrite == 1)
++				SlippiFileWriterStop();
++			BTE_Shutdown();
++			Reboot();
++		}
++		if (PowerOff)
+ 		{
+ 			DIFinishAsync();
+ 			BTE_Shutdown();
+diff --git a/loader/include/global.h b/loader/include/global.h
+index f451e0c..68625c9 100644
+--- a/loader/include/global.h
++++ b/loader/include/global.h
+@@ -168,6 +168,9 @@ void ExitToLoader(int ret) NORETURN;
+ void LoaderShutdown() NORETURN;
+ 
+ void ClearScreen();
++
++// True: show nothing but black (autoboot). Cleared for the menu and for errors.
++extern bool BlackBoot;
+ void CloseDevices();
+ void hexdump(void *d, int len);
+ void DrawBuffer(void);
+diff --git a/loader/source/MemCard.c b/loader/source/MemCard.c
+index e268c48..c2806a4 100644
+--- a/loader/source/MemCard.c
++++ b/loader/source/MemCard.c
+@@ -62,6 +62,9 @@ static void doChecksum(const u16 *buffer, u32 size, u16 *c1, u16 *c2)
+  */
+ static void showProgress(unsigned int written, unsigned int total)
+ {
++	if (BlackBoot)
++		return;
++
+ 	ClearScreen();
+ 	PrintBuildInfo();
+ 
+diff --git a/loader/source/global.c b/loader/source/global.c
+index 2365ac0..0974d63 100644
+--- a/loader/source/global.c
++++ b/loader/source/global.c
+@@ -49,6 +49,7 @@ GRRLIB_ttfFont *myFont;
+ GRRLIB_texImg *background;
+ GRRLIB_texImg *screen_buffer;
+ static bool bg_isWidescreen = false;
++bool BlackBoot = true;
+ static float bg_xScale = 1.0f;
+ static int bg_xPos = 0;
+ 
+@@ -197,7 +198,12 @@ void Initialise(bool autoboot)
+ 	bg_xScale = 1.0f;
+ 	bg_xPos = 0;
+ 
+-	if(autoboot == false)
++	if(BlackBoot)
++	{
++		GRRLIB_FillScreen(BLACK);
++		GRRLIB_Render();
++	}
++	else if(autoboot == false)
+ 	{
+ 		// Fade background image by incrementing opacity
+ 		for (i=0; i<255; i +=5)
+@@ -227,13 +233,15 @@ raw_irq_handler_t BeforeIOSReload()
+ 	__STM_Close();
+ 
+ 	write32(0x80003140, 0);
++	DCFlushRange((void*)0x80003140, 0x20);
+ 	__MaskIrq(IRQ_PI_ACR);
+ 	return IRQ_Free(IRQ_PI_ACR);
+ }
+ extern void udelay(u32 us);
+ void AfterIOSReload(raw_irq_handler_t handle, u32 rev)
+ {
+-	while((read32(0x80003140)) != rev)
++	// Read past the cache: IOS writes this from its side.
++	while(*(vu32*)0xC0003140 != rev)
+ 		udelay(1000);
+ 
+ 	u32 counter;
+@@ -387,6 +395,11 @@ bool LoadSlippiDat(void)
+ 
+ inline void ClearScreen()
+ {
++	if (BlackBoot)
++	{
++		GRRLIB_FillScreen(BLACK);
++		return;
++	}
+ 	if (bg_isWidescreen)
+ 	{
+ 		// Clear the sides.
+diff --git a/loader/source/main.c b/loader/source/main.c
+index 0058bad..040fb68 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -332,6 +332,7 @@ static u32 CheckForMultiGameAndRegion(unsigned int CurDICMD, u32 *ISOShift, u32
+ 		f_close(&f);
+ 
+ 	// TODO: Share code with menu.c.
++	BlackBoot = false;
+ 	bool redraw = true;
+ 	ClearScreen();
+ 	u32 PosX = 0;
+@@ -502,6 +503,31 @@ static u32 PrepareSlippiRTC(void)
+ 
+ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
+ 
++static u32 marks[8];
++#define MARK(n)	marks[n] = ticks_to_millisecs(gettime())
++
++/* For finding out where the start-up time goes: only when timing.txt is next to
++ * this program. Adds one line to it. */
++static void SaveTiming(void)
++{
++	char path[sizeof(launch_dir) + 16], line[160];
++	FIL f;
++	UINT wrote;
++	int n;
++	snprintf(path, sizeof(path), "%stiming.txt", launch_dir);
++	if (launch_dir[0] == 0 || f_open_char(&f, path, FA_WRITE|FA_OPEN_EXISTING) != FR_OK)
++		return;
++	n = snprintf(line, sizeof(line), "%.4s network=%d ms: start 0, screen %u, ios %u, kernel %u, sd %u, usb %u, pads %u, ready %u\r\n",
++		(char*)&ncfg->GameID, (ncfg->Config & NIN_CFG_NETWORK) != 0, marks[1] - marks[0], marks[2] - marks[0], marks[3] - marks[0],
++		marks[4] - marks[0], marks[5] - marks[0], marks[6] - marks[0], marks[7] - marks[0]);
++	if (f_size(&f) < 0x4000)
++	{
++		f_lseek(&f, f_size(&f));
++		f_write(&f, line, n, &wrote);
++	}
++	f_close(&f);
++}
++
+ extern vu32 FoundVersion;
+ extern void _jmp813();
+ int main(int argc, char **argv)
+@@ -532,7 +558,9 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
++	MARK(0);
+ 	Initialise(argsboot);
++	MARK(1);
+ 
+ 	//for BT.c
+ 	CONF_GetPadDevices((conf_pads*)0x932C0000);
+@@ -598,8 +626,9 @@ int main(int argc, char **argv)
+ 
+ 	raw_irq_handler_t irq_handler = BeforeIOSReload();
+ 	IOS_IoctlvAsync( fd, 0x25, 0, 0, &IOCTL_Buf, NULL, NULL );
+-	sleep(1); //wait this time at least
++	usleep(200000); //wait this time at least; AfterIOSReload waits for the rest
+ 	AfterIOSReload( irq_handler, v );
++	MARK(2);
+ 
+ 	//Disables MEMPROT for patches
+ 	write16(MEM_PROT, 0);
+@@ -659,6 +688,7 @@ int main(int argc, char **argv)
+ 
+ 	gprintf("Nintendont at your service!\r\n%s\r\n", NIN_GIT_VERSION);
+ 	KernelLoaded = 1;
++	MARK(3);
+ 
+ 	// Checking for storage devices...
+ 	if(argsboot == false)
+@@ -673,6 +703,7 @@ int main(int argc, char **argv)
+ 	{
+ 		//check SD and USB
+ 		const WCHAR *devNameFF = MountDevice(i);
++		MARK(4 + i);
+ 		if (devNameFF && !foundOneDevice)
+ 		{
+ 			// Set this device as primary.
+@@ -686,6 +717,7 @@ int main(int argc, char **argv)
+ 	// aborting here.
+ 	if (!devices[DEV_SD] && !devices[DEV_USB])
+ 	{
++		BlackBoot = false;
+ 		ClearScreen();
+ 		gprintf("No FAT device found!\n");
+ 		PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, 232, "No FAT device found!");
+@@ -704,6 +736,7 @@ int main(int argc, char **argv)
+ 	// Doing that right now causes usbstorage to fail...
+ 	FPAD_Init();
+ 	FPAD_Update();
++	MARK(6);
+ 
+ 	// Read IPL Font before doing any patches 
+ 	void *fontbuffer = memalign(32, 0x50000);
+@@ -743,7 +776,7 @@ int main(int argc, char **argv)
+ 		int i = 0;
+ 		while((ncfg->Config & NIN_CFG_AUTO_BOOT) && i < 1000000)
+ 		{
+-			if (i == 0)
++			if (i == 0 && !BlackBoot)
+ 			{
+ 				PrintBuildInfo();
+ 				PrintFormat(DEFAULT_SIZE, BLACK, 320 - 90, 
+@@ -762,6 +795,13 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
++	// Only stay black when autobooting.
++	if (!(ncfg->Config & NIN_CFG_AUTO_BOOT))
++	{
++		BlackBoot = false;
++		ClearScreen();
++	}
++
+ 	ReconfigVideo(rmode);
+ 	//UseSD = (ncfg->Config & NIN_CFG_USB) == 0;
+ 	UseSD = (ncfg->UseUSB) == 0;
+@@ -783,9 +823,12 @@ int main(int argc, char **argv)
+ 	else
+ 	{
+ 		gprintf("Autobooting:\"%s\"\r\n", ncfg->GamePath );
+-		PrintBuildInfo();
+-		GRRLIB_Render();
+-		ClearScreen();
++		if (!BlackBoot)
++		{
++			PrintBuildInfo();
++			GRRLIB_Render();
++			ClearScreen();
++		}
+ 	}
+ 
+ 	// Init DI and set correct ID if needed
+@@ -876,6 +919,7 @@ int main(int argc, char **argv)
+ 	u32 BI2region = 0;	// bi2.bin region code [TODO: Validate?]
+ 	int ret = CheckForMultiGameAndRegion(CurDICMD, &ISOShift, &BI2region);
+ 	if (ret != 0) {
++		BlackBoot = false;
+ 		ClearScreen();
+ 		PrintBuildInfo();
+ 		PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "CheckForMultiGameAndRegion() failed: %d", ret);
+@@ -1028,6 +1072,9 @@ int main(int argc, char **argv)
+ 		while(!__SYS_SyncSram());
+ 	}
+ 
++	MARK(7);
++	SaveTiming();
++
+ 	//sync changes
+ 	CloseDevices();
+ 
+@@ -1066,7 +1113,19 @@ int main(int argc, char **argv)
+ 		if (STATUS_LOADING == KERNEL_RUNNING)
+ 			break;
+ 
+-		if(argsboot == false)
++		// The kernel reported a fatal error: show it.
++		if(BlackBoot && (STATUS_LOADING < -1) && (STATUS_LOADING > -20))
++		{
++			BlackBoot = false;
++			ClearScreen();
++		}
++
++		if(BlackBoot)
++		{
++			VIDEO_WaitVSync();
++			continue;
++		}
++		else
+ 		{
+ 			PrintBuildInfo();
+ 
+@@ -1151,7 +1210,7 @@ int main(int argc, char **argv)
+ 		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
+ 				; //do nothing wait for shutdown
+ 	}
+-	if(argsboot == false)
++	if(!BlackBoot)
+ 	{
+ 		DrawBuffer(); // Draw all status messages
+ 		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
+diff --git a/loader/source/menu.c b/loader/source/menu.c
+index cb74d93..36519b4 100644
+--- a/loader/source/menu.c
++++ b/loader/source/menu.c
+@@ -1823,6 +1823,9 @@ bool Menu_DeviceSelection(void)
+  */
+ void ShowMessageScreen(const char *msg)
+ {
++	if (BlackBoot)
++		return;
++
+ 	const int len = strlen(msg);
+ 	const int x = (640 - (len*10)) / 2;
+ 
+@@ -1840,6 +1843,8 @@ void ShowMessageScreen(const char *msg)
+  */
+ void ShowMessageScreenAndExit(const char *msg, int ret)
+ {
++	BlackBoot = false;
++
+ 	const int len = strlen(msg);
+ 	const int x = (640 - (len*10)) / 2;
+ 	const u32 color = (ret == 0 ? BLACK : MAROON);
+@@ -1918,6 +1923,8 @@ void ReconfigVideo(GXRModeObj *vidmode)
+  */
+ void PrintLoadKernelError(LoadKernelError_t iosErr, int err)
+ {
++	BlackBoot = false;
++
+ 	ClearScreen();
+ 	PrintBuildInfo();
+ 	PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "Failed to load IOS58 from NAND:");

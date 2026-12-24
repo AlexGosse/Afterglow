@@ -1,0 +1,410 @@
+diff --git a/kernel/SlippiFileWriter.c b/kernel/SlippiFileWriter.c
+index ef48550..e359d3d 100644
+--- a/kernel/SlippiFileWriter.c
++++ b/kernel/SlippiFileWriter.c
+@@ -71,6 +71,20 @@ void SlippiFileWriterShutdown()
+ 	thread_cancel(Slippi_Thread, 0);
+ }
+ 
++// set by SlippiFileWriterStop() / answered by the handler thread
++static vu32 stopRequested = 0;
++static vu32 stopped = 0;
++
++// Let the handler thread finish its current write and close the replay file,
++// and wait until it has (2 seconds at most). It does not write after this.
++void SlippiFileWriterStop()
++{
++	u32 i;
++	stopRequested = 1;
++	for (i = 0; i < 200 && !stopped; i++)
++		mdelay(10);
++}
++
+ void flashLED()
+ {
+ 	driveTimer = read32(HW_TIMER);
+@@ -234,6 +248,15 @@ static u32 SlippiHandlerThread(void *arg)
+ 		// Cycle time, look at const definition for more info
+ 		mdelay(THREAD_CYCLE_TIME_MS);
+ 
++		if (stopRequested)
++		{
++			if (currentFileOpen)
++				f_close(&currentFile);
++			stopped = 1;
++			while (1)
++				mdelay(THREAD_CYCLE_TIME_MS);
++		}
++
+ 		if (use_usb)
+ 		{
+ 			if (!USBStorage_IsInserted_SlippiThread())
+@@ -282,7 +305,7 @@ static u32 SlippiHandlerThread(void *arg)
+ 				continue;
+ 		}
+ 
+-		while (1)
++		while (!stopRequested)
+ 		{
+ 			// Read from memory and write to file
+ 			SlpMemError err = SlippiMemoryRead(&reader, readBuf, READ_BUF_SIZE, memReadPos);
+diff --git a/kernel/SlippiFileWriter.h b/kernel/SlippiFileWriter.h
+index c62b276..19bf32e 100644
+--- a/kernel/SlippiFileWriter.h
++++ b/kernel/SlippiFileWriter.h
+@@ -6,5 +6,6 @@
+ void SlippiFileWriterInit(bool led);
+ void SlippiFileWriterUpdateRegisters();
+ void SlippiFileWriterShutdown();
++void SlippiFileWriterStop();
+ 
+ #endif
+diff --git a/kernel/common.c b/kernel/common.c
+index 9a3261a..4c79574 100644
+--- a/kernel/common.c
++++ b/kernel/common.c
+@@ -177,6 +177,41 @@ void Shutdown( void )
+ 	while(1) mdelay(100);
+ }
+ 
++/**
++ * Reset the whole console, so that it starts again from boot2.
++ * Saves the memory card like Shutdown(). The caller has to stop
++ * everything else that uses the storage devices first.
++ */
++void Reboot( void )
++{
++	static u8 heap[0x20] ALIGNED(32);
++	static struct ipcmessage msg ALIGNED(32);
++
++	dbgprintf("Got Reboot button call\n");
++	if( ConfigGetConfig(NIN_CFG_MEMCARDEMU) )
++		EXIShutdown();
++
++	clear32(HW_GPIO_OUT, GPIO_SLOT_LED);
++
++	/* Allow all IOS IRQs again */
++	write32(HW_IPC_ARMCTRL, 0x36);
++	/* Send STM HotReset Ioctl (same way as STM Shutdown above).
++	 * Async, so that we get to the direct reset if IOS does not answer. */
++	s32 queue = mqueue_create(heap, 1);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	if(queue >= 0 && stm_fd >= 0)
++	{
++		IOS_IoctlAsync(stm_fd,0x2001,stm_in,0x20,stm_out,0x20,queue,&msg);
++		mdelay(1000);
++	}
++
++	/* Still here: hold the PowerPC in reset, then reset the console. */
++	clear32(HW_RESETS, RESETS_SRSTB_CPU);
++	udelay(100);
++	clear32(HW_RESETS, RESETS_RSTBINB);
++	while(1) mdelay(100);
++}
++
+ /**
+  * Change non-printable characters in a string to '_'.
+  * @param str String.
+diff --git a/kernel/common.h b/kernel/common.h
+index 17683d2..562ba21 100644
+--- a/kernel/common.h
++++ b/kernel/common.h
+@@ -32,6 +32,7 @@ void mdelay(int ms);
+ void Asciify(char *str);
+ 
+ void Shutdown(void) NORETURN;
++void Reboot(void) NORETURN;
+ 
+ /*
+  * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/global.h b/kernel/global.h
+index 2a35c2b..302d4e0 100644
+--- a/kernel/global.h
++++ b/kernel/global.h
+@@ -159,6 +159,10 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define HW_GPIO_IN		(HW_BASE+0xE8)
+ #define HW_GPIO_OWNER	(HW_BASE+0xFC)
+ 
++#define HW_RESETS		(HW_BASE+0x194)
++#define RESETS_RSTBINB	(1<<0)	// clear to reset the whole console
++#define RESETS_SRSTB_CPU	(1<<5)	// clear to hold the PowerPC in soft reset
++
+ #define GPIO_POWER		(1<<0)
+ #define GPIO_SHUTDOWN	(1<<1)
+ #define GPIO_SLOT_LED	(1<<5)
+diff --git a/kernel/main.c b/kernel/main.c
+index f3f50b8..ac88623 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -109,6 +109,10 @@ vu32 sdhc_log_enabled = 0;
+ 
+ // ----------------------------------------------------------------------------
+ 
++// Power button timing, in HW_TIMER ticks (1898437 per second)
++#define POWER_HOLD_TICKS	2847656	// held for 1.5 seconds: power off
++#define POWER_RELEASE_TICKS	56953	// low for 30 ms: released, not contact bounce
++
+ // The kernel entrypoint
+ int _main( int argc, char *argv[] )
+ {
+@@ -436,6 +440,11 @@ int _main( int argc, char *argv[] )
+ 	u32 Reset = 0;
+ 	bool SaveCard = false;
+ 
++	// Power button state
++	bool PowerPressed = false;
++	u32 PowerPressTimer = Now;
++	u32 PowerHighTimer = Now;
++
+ 	// Enable the sensor bar (?)
+ 	set32(HW_GPIO_ENABLE, GPIO_SENSOR_BAR);
+ 	clear32(HW_GPIO_DIR, GPIO_SENSOR_BAR);
+@@ -654,7 +663,28 @@ int _main( int argc, char *argv[] )
+ 			write32(RESET_STATUS, 0);
+ 			sync_after_write((void*)RESET_STATUS, 0x20);
+ 		}
+-		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
++		bool PowerOff = (reset_status == 0x7DEA);
++		if (read32(HW_GPIO_IN) & GPIO_POWER)
++		{
++			PowerHighTimer = read32(HW_TIMER);
++			if (!PowerPressed)
++			{
++				PowerPressed = true;
++				PowerPressTimer = PowerHighTimer;
++			}
++			else if (PowerHighTimer - PowerPressTimer >= POWER_HOLD_TICKS)
++				PowerOff = true;
++		}
++		else if (PowerPressed && read32(HW_TIMER) - PowerHighTimer >= POWER_RELEASE_TICKS)
++		{
++			// Short press: restart the console, which starts the power-on menu.
++			DIFinishAsync();
++			if (SlippiFileWrite == 1)
++				SlippiFileWriterStop();
++			BTE_Shutdown();
++			Reboot();
++		}
++		if (PowerOff)
+ 		{
+ 			DIFinishAsync();
+ 			BTE_Shutdown();
+diff --git a/loader/source/main.c b/loader/source/main.c
+index 0058bad..841564a 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -504,6 +504,63 @@ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
+ 
+ extern vu32 FoundVersion;
+ extern void _jmp813();
++/**
++ * Melee Settings: save the settings to the boot device and the game device.
++ * Auto Boot is stored as on when the game is Melee, so that picking Melee
++ * in the main menu keeps starting the game straight away.
++ */
++void SaveMeleeSettings(void)
++{
++	const u32 oldConfig = ncfg->Config;
++	if ((ncfg->GameID >> 8) == 0x47414C)	// "GAL"
++		ncfg->Config |= NIN_CFG_AUTO_BOOT;
++
++	// TODO: If the boot device is the same as the game device,
++	// don't write it twice.
++	gprintf("Attempting to save settings...\r\n");
++
++	// Write config to the boot device, which is loaded on next launch.
++	FIL cfg;
++	FRESULT res;
++	if (f_open_char(&cfg, "/slippi_nincfg.bin", FA_WRITE|FA_OPEN_ALWAYS) == FR_OK)
++	{
++		gprintf("Boot device settings file open successful.\r\n");
++		// Reserve space in the file.
++		if (f_size(&cfg) < sizeof(NIN_CFG)) {
++			f_expand(&cfg, sizeof(NIN_CFG), 1);
++		}
++
++		// Write slippi_nincfg.bin
++		UINT wrote;
++		res = f_write(&cfg, ncfg, sizeof(NIN_CFG), &wrote);
++		gprintf("Boot device write result: %d\r\n", res);
++		f_close(&cfg);
++	}
++
++	// Write config to the game device, used by the Nintendont kernel.
++	char ConfigPath[35];
++	snprintf(ConfigPath, sizeof(ConfigPath), "%s:/slippi_nincfg.bin", GetRootDevice());
++	if (f_open_char(&cfg, ConfigPath, FA_WRITE|FA_OPEN_ALWAYS) == FR_OK)
++	{
++		gprintf("Game device settings file open successful.\r\n");
++
++		// Reserve space in the file.
++		if (f_size(&cfg) < sizeof(NIN_CFG)) {
++			f_expand(&cfg, sizeof(NIN_CFG), 1);
++		}
++
++		// Write slippi_nincfg.bin
++		UINT wrote;
++		res = f_write(&cfg, ncfg, sizeof(NIN_CFG), &wrote);
++		gprintf("Game device write result: %d\r\n", res);
++		f_close(&cfg);
++	}
++
++	FlushDevices();
++	
++	ncfg->Config = oldConfig;
++}
++
+ int main(int argc, char **argv)
+ {
+ 	// Exit after 10 seconds if there is an error
+@@ -518,7 +575,7 @@ int main(int argc, char **argv)
+ 
+ 	memset((void*)ncfg, 0, sizeof(NIN_CFG));
+ 	bool argsboot = false;
+-	if(argc > 1) //every 0x00 gets counted as one arg so just make sure its more than the path and copy
++	if(0 && argc > 1) // Melee Settings: never boot from arguments. every 0x00 gets counted as one arg so just make sure its more than the path and copy
+ 	{
+ 		memcpy(ncfg, argv[1], sizeof(NIN_CFG));
+ 		UpdateNinCFG(); //support for old versions with this
+@@ -739,6 +796,9 @@ int main(int argc, char **argv)
+ 		if (!got_nick)
+ 			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
+ 
++		// Melee Settings: always show the menu, never autoboot
++		ncfg->Config &= ~NIN_CFG_AUTO_BOOT;
++
+ 		// Prevent autobooting if B is pressed
+ 		int i = 0;
+ 		while((ncfg->Config & NIN_CFG_AUTO_BOOT) && i < 1000000)
+@@ -826,50 +886,7 @@ int main(int argc, char **argv)
+ 	}
+ 
+ 	if(SaveSettings)
+-	{
+-		// TODO: If the boot device is the same as the game device,
+-		// don't write it twice.
+-		gprintf("Attempting to save settings...\r\n");
+-
+-		// Write config to the boot device, which is loaded on next launch.
+-		FIL cfg;
+-		FRESULT res;
+-		if (f_open_char(&cfg, "/slippi_nincfg.bin", FA_WRITE|FA_OPEN_ALWAYS) == FR_OK)
+-		{
+-			gprintf("Boot device settings file open successful.\r\n");
+-			// Reserve space in the file.
+-			if (f_size(&cfg) < sizeof(NIN_CFG)) {
+-				f_expand(&cfg, sizeof(NIN_CFG), 1);
+-			}
+-
+-			// Write slippi_nincfg.bin
+-			UINT wrote;
+-			res = f_write(&cfg, ncfg, sizeof(NIN_CFG), &wrote);
+-			gprintf("Boot device write result: %d\r\n", res);
+-			f_close(&cfg);
+-		}
+-
+-		// Write config to the game device, used by the Nintendont kernel.
+-		char ConfigPath[35];
+-		snprintf(ConfigPath, sizeof(ConfigPath), "%s:/slippi_nincfg.bin", GetRootDevice());
+-		if (f_open_char(&cfg, ConfigPath, FA_WRITE|FA_OPEN_ALWAYS) == FR_OK)
+-		{
+-			gprintf("Game device settings file open successful.\r\n");
+-
+-			// Reserve space in the file.
+-			if (f_size(&cfg) < sizeof(NIN_CFG)) {
+-				f_expand(&cfg, sizeof(NIN_CFG), 1);
+-			}
+-
+-			// Write slippi_nincfg.bin
+-			UINT wrote;
+-			res = f_write(&cfg, ncfg, sizeof(NIN_CFG), &wrote);
+-			gprintf("Game device write result: %d\r\n", res);
+-			f_close(&cfg);
+-		}
+-
+-		FlushDevices();
+-	}
++		SaveMeleeSettings();
+ 
+ 	// Get multi-game and region code information.
+ 	u32 ISOShift = 0;	// NOTE: This is a 34-bit shifted offset.
+diff --git a/loader/source/menu.c b/loader/source/menu.c
+index cb74d93..91b23bf 100644
+--- a/loader/source/menu.c
++++ b/loader/source/menu.c
+@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "ff_utf8.h"
+ #include "ShowGameInfo.h"
+ 
++extern void SaveMeleeSettings(void);
+ static u8 meleeCodeSelectionIndices[MELEE_CODES_LINE_ITEM_COUNT];
+ static u8 devState = DEV_OK;
+ extern NIN_CFG* ncfg;
+@@ -1569,7 +1570,7 @@ static int Menu_GameSelection(void)
+ 	// Initialize the menu context.
+ 	MenuCtx ctx;
+ 	memset(&ctx, 0, sizeof(ctx));
+-	ctx.menuMode = 0;	// Start in the games list.
++	ctx.menuMode = 1;	// Melee Settings: start on the settings page.
+ 	ctx.redraw = true;	// Redraw initially.
+ 	ctx.selected = false;	// Set to TRUE if the user selected a game.
+ 	ctx.saveSettings = false;
+@@ -1618,8 +1619,13 @@ static int Menu_GameSelection(void)
+ 		// Go back to the Device Selection menu
+ 		if (FPAD_Start(0))
+ 		{
+-			ctx.selected = false;
+-			break;
++			// Melee Settings: save any changes and leave.
++			if (ctx.saveSettings)
++			{
++				SaveMeleeSettings();
++				ShowMessageScreenAndExit("Settings saved.", 0);
++			}
++			ShowMessageScreenAndExit("No changes made.", 0);
+ 		}
+ 
+ 		// Handle a request to move into the settings menu
+@@ -1675,7 +1681,7 @@ static int Menu_GameSelection(void)
+ 			// Draw header text for game selection menu
+ 			if (ctx.menuMode == 0)
+ 			{
+-				PrintButtonActions("Go Back", NULL, "Settings", NULL);
++				PrintButtonActions("Save & Exit", NULL, "Settings", NULL);
+ 
+ 				// If the selected game bootable, enable "Select".
+ 				u32 color = ((ctx.games.canBeBooted) ? BLACK : DARK_GRAY);
+@@ -1688,7 +1694,7 @@ static int Menu_GameSelection(void)
+ 			// Draw header text for the settings menu
+ 			else
+ 			{
+-				PrintButtonActions("Go Back", "Select", "Game List", NULL);
++				PrintButtonActions("Save & Exit", "Change", "Play", NULL);
+ 
+ 				// Print Tab Information
+ 				int leftOffset = 140;
+@@ -1761,6 +1767,15 @@ bool Menu_DeviceSelection(void)
+ 	// Need to draw the menu the first time.
+ 	bool res = false;
+ 	bool redraw = true;
++
++	// Melee Settings: open the settings of the configured device directly.
++	UseSD = (ncfg->UseUSB) == 0;
++	{
++		int ret = Menu_GameSelection();
++		if (ret & 2) res = true;
++		if (ret & 1) return res;
++	}
++
+ 	while (1)
+ 	{
+ 		// Align to a frame, update controllers
+@@ -1876,7 +1891,7 @@ void PrintBuildInfo(void)
+ void PrintButtonActions(const char *btn_home, const char *btn_a, const char *btn_b, const char *btn_x1)
+ {
+ 	if (btn_home)
+-		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X + 410, MENU_POS_Y + 20*0, "Home: %s", btn_home);
++		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X + 410, MENU_POS_Y + 20*0, "Start: %s", btn_home);
+ 	if (btn_a)
+ 		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X + 410, MENU_POS_Y + 20*1, "A   : %s", btn_a);
+ 	if (btn_b)

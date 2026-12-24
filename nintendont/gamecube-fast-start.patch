@@ -1,0 +1,796 @@
+diff --git a/common/include/Ahead.h b/common/include/Ahead.h
+new file mode 100644
+index 0000000..c37fbd8
+--- /dev/null
++++ b/common/include/Ahead.h
+@@ -0,0 +1,73 @@
++#ifndef __AHEAD_H__
++#define __AHEAD_H__
++
++/* Reading a game's start ahead. Shared by the Afterglow menu, this loader and
++ * the kernel.
++ *
++ * The menu reads the parts of the disc image that a game needs first into MEM2,
++ * while it is on the screen, and leaves this table. The loader checks that the
++ * data is still intact, and the kernel then answers the game's reads from it.
++ * Which parts those are is learned: the first time a game runs, the kernel
++ * notes what it reads (AheadList) and saves that next to the memory cards.
++ *
++ * The area is above the largest emulated memory cards (0x11000000 - 0x12000000)
++ * and the read cache, and below the Triforce DIMM memory. All addresses in the
++ * table are physical. */
++#define AHEAD_DATA_START	0x12000000
++#define AHEAD_DATA_END		0x12B40000
++#define AHEAD_TABLE_ADDR	0x12B40000
++#define AHEAD_MAGIC		0x41484432	/* "AHD2" */
++#define AHEAD_MAX		48
++
++/* Bits of NIN_CFG.Config that Nintendont doesn't use. */
++#define NIN_CFG_AHEAD		(1<<29)	/* the starting program left a table */
++#define NIN_CFG_DISCSPEED	(1<<28)	/* keep the GameCube drive's speed */
++
++typedef struct
++{
++	unsigned int Offset;	// in the disc image, a multiple of 32
++	unsigned int Size;	// a multiple of 32
++	unsigned int Addr;	// physical, a multiple of 32
++} AheadEntry;
++
++typedef struct
++{
++	unsigned int Magic;
++	unsigned int GameID[2];	// the first 8 bytes of the image: ID, disc, revision
++	unsigned int Learn;	// 1: note what the game reads, and save it
++	unsigned int Count;
++	unsigned int DataSum;	// AheadDataSum() of all the entries, added up
++	unsigned int Sum;	// AheadSum(), over the words from here on too
++	AheadEntry Entry[AHEAD_MAX];
++	unsigned int Pad[1];
++} AheadTable;
++
++/* The file: /saves/GALE01.ahead */
++#define AHEAD_LIST_MAGIC	0x41484C31	/* "AHL1" */
++typedef struct
++{
++	unsigned int Magic;
++	unsigned int GameID[2];
++	unsigned int Count;
++	struct { unsigned int Offset, Size; } Part[AHEAD_MAX];
++} AheadList;
++
++static inline unsigned int AheadSum(const AheadTable *t)
++{
++	const unsigned int *w = (const unsigned int*)t->Entry;
++	unsigned int i, s = 0x5A5A1234 ^ t->GameID[0] ^ t->GameID[1] ^ (t->Learn << 8) ^ t->Count ^ t->DataSum;
++	for (i = 0; i < AHEAD_MAX * 3; i++)
++		s = ((s << 5) | (s >> 27)) ^ w[i];
++	return s;
++}
++
++static inline unsigned int AheadDataSum(const void *data, unsigned int size)
++{
++	const unsigned int *w = (const unsigned int*)data;
++	unsigned int i, s = size;
++	for (i = 0; i < size / 4; i += 8)
++		s = ((s << 1) | (s >> 31)) + (w[i] ^ w[i+1] ^ w[i+2] ^ w[i+3] ^ w[i+4] ^ w[i+5] ^ w[i+6] ^ w[i+7]);
++	return s;
++}
++
++#endif
+diff --git a/kernel/Ahead.c b/kernel/Ahead.c
+new file mode 100644
+index 0000000..603244e
+--- /dev/null
++++ b/kernel/Ahead.c
+@@ -0,0 +1,156 @@
++/* Ahead.c for Nintendont (Kernel): serves a game's first reads from what the
++ * menu already read into memory, and learns which parts those are.
++ * See common/include/Ahead.h. Licensed like the rest of Nintendont: GPLv2. */
++#include "Ahead.h"
++#include "Config.h"
++#include "common.h"
++#include "debug.h"
++#include "string.h"
++#include "syscalls.h"
++#include "ff_utf8.h"
++#include "../common/include/Ahead.h"
++
++#define LEARN_SECONDS	40
++#define LEARN_GAP	0x10000	// parts closer together than this become one
++#define PART_MAX	0x400000	// one part never grows past this
++
++static AheadTable Table;
++static AheadList List;
++static bool Checked = false, Active = false, Learning = false, Used = false, Noting = false;
++static u32 LearnStart = 0;
++
++// Header: the first 32 bytes of the image that was just opened.
++void AheadInit(const u32 *Header)
++{
++	u32 i;
++	if (Checked)
++		return; // only for the game that Nintendont was started with
++	Checked = true;
++
++	sync_before_read((void*)AHEAD_TABLE_ADDR, ALIGN_FORWARD(sizeof(AheadTable), 32));
++	memcpy(&Table, (void*)AHEAD_TABLE_ADDR, sizeof(AheadTable));
++	write32(AHEAD_TABLE_ADDR, 0); // good for one start only
++	sync_after_write((void*)AHEAD_TABLE_ADDR, 0x20);
++
++	if (Table.Magic != AHEAD_MAGIC || Table.Count > AHEAD_MAX || Table.Sum != AheadSum(&Table) ||
++		Table.GameID[0] != Header[0] || Table.GameID[1] != Header[1])
++		return;
++	for (i = 0; i < Table.Count; i++)
++	{
++		const AheadEntry *e = &Table.Entry[i];
++		if (e->Addr < AHEAD_DATA_START || e->Addr >= AHEAD_DATA_END || e->Size > AHEAD_DATA_END - e->Addr ||
++			((e->Addr | e->Size | e->Offset) & 31))
++			return;
++	}
++	Active = Table.Count > 0;
++	Learning = Table.Learn == 1;
++	List.Magic = AHEAD_LIST_MAGIC;
++	List.GameID[0] = Header[0];
++	List.GameID[1] = Header[1];
++}
++
++void AheadStop(void) // another disc: the data isn't from that one
++{
++	Active = false;
++	Learning = false;
++}
++
++bool AheadWasUsed(void) // since the last call
++{
++	const bool r = Used;
++	Used = false;
++	return r;
++}
++
++// Gives the data at Offset, or NULL. May shorten Length: the caller
++// (DIReadThread) asks again for the rest.
++const u8 *AheadRead(u32 *Length, u32 Offset)
++{
++	u32 i;
++	if (!Active)
++		return NULL;
++	for (i = 0; i < Table.Count; i++)
++	{
++		const AheadEntry *e = &Table.Entry[i];
++		if (Offset < e->Offset || Offset - e->Offset >= e->Size)
++			continue;
++		const u32 pos = Offset - e->Offset;
++		if (*Length > e->Size - pos)
++		{
++			// Split at a multiple of 32, like the reads through DI_READ_BUFFER.
++			const u32 part = (e->Size - pos) & ~31;
++			if (part == 0)
++				return NULL;
++			*Length = part;
++		}
++		const u32 src = e->Addr + pos;
++		sync_before_read((void*)(src & ~31), ((src & 31) + *Length + 31) & ~31);
++		Used = true;
++		return (const u8*)src;
++	}
++	return NULL;
++}
++
++void AheadNote(u32 Offset, u32 Length)
++{
++	u32 i;
++	if (!Learning || Length == 0 || Length > PART_MAX)
++		return;
++	if (!Noting)
++	{
++		Noting = true;
++		LearnStart = read32(HW_TIMER);
++	}
++	else if (TimerDiffSeconds(LearnStart) >= LEARN_SECONDS)
++		return;
++
++	const u32 end = ALIGN_FORWARD(Offset + Length, 32);
++	Offset = ALIGN_BACKWARD(Offset, 32);
++	for (i = 0; i < List.Count; i++)
++	{
++		const u32 from = List.Part[i].Offset, to = from + List.Part[i].Size;
++		if (Offset >= from && end <= to)
++			return;
++		if (Offset <= to + LEARN_GAP && end + LEARN_GAP >= from)
++		{
++			const u32 a = Offset < from ? Offset : from, b = end > to ? end : to;
++			if (b - a > PART_MAX)
++				continue;
++			List.Part[i].Offset = a;
++			List.Part[i].Size = b - a;
++			return;
++		}
++	}
++	if (List.Count < AHEAD_MAX)
++	{
++		List.Part[List.Count].Offset = Offset;
++		List.Part[List.Count].Size = end - Offset;
++		List.Count++;
++	}
++}
++
++bool AheadWantsSave(void)
++{
++	return Learning && Noting && TimerDiffSeconds(LearnStart) >= LEARN_SECONDS;
++}
++
++// Only call this while no disc read is going on, like GCNCard_Save().
++void AheadSave(void)
++{
++	FIL f;
++	UINT wrote;
++	char name[32];
++	char id[8];
++
++	Learning = false;
++	if (List.Count == 0)
++		return;
++	memcpy(id, List.GameID, 6);
++	id[6] = 0;
++	_sprintf(name, "/saves/%s.ahead", id);
++	if (f_open_char(&f, name, FA_WRITE|FA_CREATE_NEW) != FR_OK)
++		return;
++	f_write(&f, &List, sizeof(List), &wrote);
++	f_close(&f);
++	dbgprintf("Ahead: saved %u parts\r\n", List.Count);
++}
+diff --git a/kernel/Ahead.h b/kernel/Ahead.h
+new file mode 100644
+index 0000000..b5e87ea
+--- /dev/null
++++ b/kernel/Ahead.h
+@@ -0,0 +1,14 @@
++#ifndef __AHEAD_KERNEL_H__
++#define __AHEAD_KERNEL_H__
++
++#include "global.h"
++
++void AheadInit(const u32 *Header);
++void AheadStop(void);
++const u8 *AheadRead(u32 *Length, u32 Offset);
++void AheadNote(u32 Offset, u32 Length);
++bool AheadWantsSave(void);
++void AheadSave(void);
++bool AheadWasUsed(void);
++
++#endif
+diff --git a/kernel/BT.c b/kernel/BT.c
+index 4da904c..c4cd2c7 100644
+--- a/kernel/BT.c
++++ b/kernel/BT.c
+@@ -744,7 +744,7 @@ void BTInit(void)
+ 	BTTimer = read32(HW_TIMER);
+ 	u32 CheckTimer = read32(HW_TIMER);
+ 	inited = 1;
+-	while(TimerDiffSeconds(CheckTimer) < 1)
++	while(TimerDiffTicks(CheckTimer) < 379687) // 200 ms: the main loop goes on with it
+ 	{
+ 		BTUpdateRegisters();
+ 		udelay(200);
+diff --git a/kernel/DI.c b/kernel/DI.c
+index 41a6d22..2deb42d 100644
+--- a/kernel/DI.c
++++ b/kernel/DI.c
+@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "Patch.h"
+ #include "Stream.h"
+ #include "ReadSpeed.h"
++#include "Ahead.h"
+ #include "ISO.h"
+ #include "FST.h"
+ #include "HID.h"
+@@ -300,6 +301,7 @@ bool DIChangeDisc( u32 DiscNumber )
+ 		_sprintf(DiscName+slash_pos, DI_2disc_filenames[DiscNumber]);
+ 		dbgprintf("New Gamepath:\"%s\"\r\n", DiscName );
+ 	}
++	AheadStop();
+ 	DIinit(false);
+ 	return true;
+ }
+@@ -885,6 +887,7 @@ u32 DIReadThread(void *arg)
+ 				}
+ 				if(di_msg->ioctl.command == 0)
+ 				{
++					AheadNote(di_offset, di_length);
+ 					DoPatches(di_dest, di_length, di_offset);
+ 					ReadSpeed_Setup(di_offset, di_length);
+ 				}
+diff --git a/kernel/ISO.c b/kernel/ISO.c
+index b5faa68..5ff4cfa 100644
+--- a/kernel/ISO.c
++++ b/kernel/ISO.c
+@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "wdvd.h"
+ 
+ #include "ff_utf8.h"
++#include "Ahead.h"
+ 
+ extern u32 TRIGame;
+ extern u32 DiscRequested;
+@@ -303,6 +304,8 @@ bool ISOInit()
+ 	/* Check for CISO format. */
+ 	CISO_t *tmp_ciso = (CISO_t*)malloca(0x8000, 0x20);
+ 	ISOReadDirect(tmp_ciso, 0x8000, 0);
++	if (tmp_ciso->magic != CISO_MAGIC && ISOShift64 == 0 && !TRIGame && !wiiVCInternal)
++		AheadInit((const u32*)tmp_ciso);
+ 	if (tmp_ciso->magic == CISO_MAGIC)
+ 	{
+ 		// Only CISOs with 2 MB block sizes are supported.
+@@ -469,6 +472,9 @@ void ISOSeek(u32 Offset)
+ 
+ const u8 *ISORead(u32* Length, u32 Offset)
+ {
++	const u8 *Ahead = AheadRead(Length, Offset);
++	if (Ahead != NULL)
++		return Ahead;
+ 	if(CacheInited == 0)
+ 	{
+ 		if (*Length > DI_READ_BUFFER_LENGTH)
+diff --git a/kernel/Makefile b/kernel/Makefile
+index 5f65844..fea6401 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -32,7 +32,7 @@ ASFLAGS	:= -mbig-endian -mcpu=arm926ej-s
+ LDFLAGS	:= -nostartfiles -nodefaultlibs -mbig-endian -Wl,--gc-sections,-T,kernel.ld,-Map,kernel.map -n
+ 
+ TARGET	:= kernel.elf
+-OBJECTS	:= start.o common.o alloc.o GCAM.o JVSIO.o JVSIOMessage.o FST.o DI.o RealDI.o \
++OBJECTS	:= start.o Ahead.o common.o alloc.o GCAM.o JVSIO.o JVSIOMessage.o FST.o DI.o RealDI.o \
+ 	   Patch.o PatchTimers.o TRI.o PatchWidescreen.o ISO.o Stream.o adp.o \
+ 	   EXI.o SRAM.o GCNCard.o SI.o HID.o diskio.o Config.o utils_asm.o ES.o NAND.o \
+ 	   main.o syscalls.o ReadSpeed.o vsprintf.o string.o prs.o \
+diff --git a/kernel/ReadSpeed.c b/kernel/ReadSpeed.c
+index 3037ddc..123f5e4 100644
+--- a/kernel/ReadSpeed.c
++++ b/kernel/ReadSpeed.c
+@@ -19,6 +19,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "Config.h"
+ #include "ReadSpeed.h"
+ #include "debug.h"
++#include "Ahead.h"
++#include "../common/include/Ahead.h"
+ 
+ // This file exists to emulate the disc read speed
+ // The data used comes from my D2C wii disc drive
+@@ -36,6 +38,13 @@ static u32 CMDTicks = UINT_MAX;
+ static u32 CMDBaseBlock = UINT_MAX;
+ static u32 CMDLastBlock = UINT_MAX;
+ 
++// Faster than the GameCube's drive, but still with a fixed time for each read:
++// all of them take as long as one from the drive's own cache, which every game
++// already gets now and then. Taking the limit away completely gives times that
++// change with the USB drive, and some games depend on reads not being instant.
++static bool Turbo = false;
++static const u32 TURBO_TICKS = 3797; // 2 ms
++
+ extern u32 TITLE_ID;
+ 
+ void ReadSpeed_Init()
+@@ -48,6 +57,10 @@ void ReadSpeed_Init()
+ 	CMDBaseBlock = UINT_MAX;
+ 	CMDLastBlock = UINT_MAX;
+ 
++	Turbo = !ConfigGetConfig(NIN_CFG_DISCSPEED) &&
++		TITLE_ID != 0x47414C && // Melee has to load exactly like on a GameCube
++		TITLE_ID != 0x47574B; // King Kong misses events when it loads too fast
++
+ 	if(TITLE_ID == 0x47574B) //King Kong
+ 	{
+ 		dbgprintf("ReadSpeed:Using Slow Settings\r\n");
+@@ -81,6 +94,13 @@ void ReadSpeed_Setup(u32 Offset, int Length)
+ 	if(UseReadLimit == 0)
+ 		return;
+ 
++	const bool FromMemory = AheadWasUsed();
++	if(Turbo)
++	{
++		CMDTicks = FromMemory ? 0 : TURBO_TICKS + (u32)(Length / CACHE_TICKS);
++		return;
++	}
++
+ 	u32 CurrentBlock = ALIGN_BACKWARD(Offset, READ_BLOCK);
+ 	if(CurrentBlock < CMDBaseBlock || //always seek and read
+ 		((Offset+Length) - CMDBaseBlock) > CACHE_SIZE)
+diff --git a/kernel/common.c b/kernel/common.c
+index 629f828..1d1498f 100644
+--- a/kernel/common.c
++++ b/kernel/common.c
+@@ -178,6 +178,41 @@ void Shutdown( void )
+ 	while(1) mdelay(100);
+ }
+ 
++/**
++ * Reset the whole console, so that it starts again from boot2.
++ * Saves the memory card like Shutdown(). The caller has to stop
++ * everything else that uses the storage devices first.
++ */
++void Reboot( void )
++{
++	static u8 heap[0x20] ALIGNED(32);
++	static struct ipcmessage msg ALIGNED(32);
++
++	dbgprintf("Got Reboot button call\n");
++	if( ConfigGetConfig(NIN_CFG_MEMCARDEMU) )
++		EXIShutdown();
++
++	clear32(HW_GPIO_OUT, GPIO_SLOT_LED);
++
++	/* Allow all IOS IRQs again */
++	write32(HW_IPC_ARMCTRL, 0x36);
++	/* Send STM HotReset Ioctl (same way as STM Shutdown above).
++	 * Async, so that we get to the direct reset if IOS does not answer. */
++	s32 queue = mqueue_create(heap, 1);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	if(queue >= 0 && stm_fd >= 0)
++	{
++		IOS_IoctlAsync(stm_fd,0x2001,stm_in,0x20,stm_out,0x20,queue,&msg);
++		mdelay(1000);
++	}
++
++	/* Still here: hold the PowerPC in reset, then reset the console. */
++	clear32(HW_RESETS, RESETS_SRSTB_CPU);
++	udelay(100);
++	clear32(HW_RESETS, RESETS_RSTBINB);
++	while(1) mdelay(100);
++}
++
+ /**
+  * Change non-printable characters in a string to '_'.
+  * @param str String.
+diff --git a/kernel/common.h b/kernel/common.h
+index d187955..c50969f 100644
+--- a/kernel/common.h
++++ b/kernel/common.h
+@@ -32,6 +32,7 @@ void mdelay(int ms);
+ void Asciify(char *str);
+ 
+ void Shutdown(void) NORETURN;
++void Reboot(void) NORETURN;
+ 
+ /*
+  * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/global.h b/kernel/global.h
+index 88f9bc0..c10507c 100644
+--- a/kernel/global.h
++++ b/kernel/global.h
+@@ -163,6 +163,11 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define GPIO_POWER		(1<<0)
+ #define GPIO_SHUTDOWN	(1<<1)
+ #define GPIO_SLOT_LED	(1<<5)
++
++#define HW_RESETS		(HW_BASE+0x194)
++#define RESETS_RSTBINB	(1<<0)	// clear to reset the whole console
++#define RESETS_SRSTB_CPU	(1<<5)	// clear to hold the PowerPC in soft reset
++
+ #define GPIO_SENSOR_BAR (1<<8)
+ #define P2C(x)			((x)&0x7FFFFFFF)
+ 
+diff --git a/kernel/main.c b/kernel/main.c
+index fac0829..4f7caf6 100644
+--- a/kernel/main.c
++++ b/kernel/main.c
+@@ -32,6 +32,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "HID.h"
+ #include "EXI.h"
+ #include "sock.h"
++#include "Ahead.h"
++
++// Power button timing, in HW_TIMER ticks (1898437 per second)
++#define POWER_HOLD_TICKS	2847656	// held for 1.5 seconds: power off
++#define POWER_RELEASE_TICKS	56953	// low for 30 ms: released, not contact bounce
+ #include "GCNCard.h"
+ #include "debug.h"
+ #include "GCAM.h"
+@@ -260,9 +265,22 @@ int _main( int argc, char *argv[] )
+ 	SOCKInit();
+ //Tell PPC side we are ready!
+ 	cc_ahbMemFlush(1);
+-	mdelay(1000);
++	mdelay(50);
+ 	BootStatus(0xdeadbeef, s_size, s_cnt);
+-	mdelay(1000); //wait before hw flag changes
++	// Wait before hw flag changes: the loader still talks to IOS until it sends
++	// its last request (DVDStartCache), so wait for that instead of a fixed time.
++	{
++		const u32 WaitStart = read32(HW_TIMER);
++		while (TimerDiffSeconds(WaitStart) < 5)
++		{
++			_ahbMemFlush(1);
++			sync_before_read((void*)DI_BASE, 0x40);
++			if (read32(DI_CONTROL) & 1)
++				break;
++			udelay(200);
++			cc_ahbMemFlush(1);
++		}
++	}
+ 	dbgprintf("Kernel Start\r\n");
+ #ifdef USE_OSREPORTDM
+ 	write32( 0x1860, 0xdeadbeef );	// Clear OSReport area
+@@ -281,6 +299,11 @@ int _main( int argc, char *argv[] )
+ 	u32 Reset = 0;
+ 	bool SaveCard = false;
+ 
++	// Power button state
++	bool PowerPressed = false;
++	u32 PowerPressTimer = Now;
++	u32 PowerHighTimer = Now;
++
+ 	//enable ios led use
+ 	access_led = ConfigGetConfig(NIN_CFG_LED);
+ 	if(access_led)
+@@ -382,6 +405,8 @@ int _main( int argc, char *argv[] )
+ 				SaveCard = false;
+ 			}
+ 		}
++		else if(AheadWantsSave())
++			AheadSave();
+ 		else if(UseUSB && TimerDiffSeconds(USBReadTimer) > 149) /* Read random sector every 2 mins 30 secs */
+ 		{
+ 			DIFinishAsync(); //if something is still running
+@@ -506,7 +531,28 @@ int _main( int argc, char *argv[] )
+ 			write32(RESET_STATUS, 0);
+ 			sync_after_write((void*)RESET_STATUS, 0x20);
+ 		}
+-		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
++		bool PowerOff = (reset_status == 0x7DEA);
++		if (read32(HW_GPIO_IN) & GPIO_POWER)
++		{
++			PowerHighTimer = read32(HW_TIMER);
++			if (!PowerPressed)
++			{
++				PowerPressed = true;
++				PowerPressTimer = PowerHighTimer;
++			}
++			else if (PowerHighTimer - PowerPressTimer >= POWER_HOLD_TICKS)
++				PowerOff = true;
++		}
++		else if (PowerPressed && read32(HW_TIMER) - PowerHighTimer >= POWER_RELEASE_TICKS)
++		{
++			// Short press: restart the console, which starts the power-on menu.
++			DIFinishAsync();
++			#ifdef PATCHALL
++			BTE_Shutdown();
++			#endif
++			Reboot();
++		}
++		if (PowerOff)
+ 		{
+ 			DIFinishAsync();
+ 			#ifdef PATCHALL
+diff --git a/loader/source/global.c b/loader/source/global.c
+index d3807f8..7b706db 100644
+--- a/loader/source/global.c
++++ b/loader/source/global.c
+@@ -239,13 +239,15 @@ raw_irq_handler_t BeforeIOSReload()
+ 	__STM_Close();
+ 
+ 	write32(0x80003140, 0);
++	DCFlushRange((void*)0x80003140, 0x20);
+ 	__MaskIrq(IRQ_PI_ACR);
+ 	return IRQ_Free(IRQ_PI_ACR);
+ }
+ extern void udelay(u32 us);
+ void AfterIOSReload(raw_irq_handler_t handle, u32 rev)
+ {
+-	while((read32(0x80003140)) != rev)
++	// Read past the cache: IOS writes this from its side.
++	while(*(vu32*)0xC0003140 != rev)
+ 		udelay(1000);
+ 
+ 	u32 counter;
+diff --git a/loader/source/main.c b/loader/source/main.c
+index aef1e55..1105089 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
+ #include "exi.h"
+ #include "dip.h"
++#include "../../common/include/Ahead.h"
++#include <ogc/lwp_watchdog.h>
+ #include "global.h"
+ #include "font.h"
+ #include "FPad.h"
+@@ -552,6 +554,114 @@ static u32 CheckForMultiGameAndRegion(unsigned int CurDICMD, u32 *ISOShift, u32
+ 
+ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
+ 
++static u32 marks[8];
++#define MARK(n)	marks[n] = ticks_to_millisecs(gettime())
++
++/* For finding out where the start-up time goes: only when timing.txt is next to
++ * this program. Adds one line to it. */
++static void SaveTiming(void)
++{
++	char path[sizeof(launch_dir) + 16], line[160];
++	FIL f;
++	UINT wrote;
++	int n;
++	snprintf(path, sizeof(path), "%stiming.txt", launch_dir);
++	if (launch_dir[0] == 0 || f_open_char(&f, path, FA_WRITE|FA_OPEN_EXISTING) != FR_OK)
++		return;
++	n = snprintf(line, sizeof(line), "%.4s ahead=%d ms: start 0, screen %u, ios %u, kernel %u, sd %u, usb %u, pads %u, ready %u\r\n",
++		(char*)&ncfg->GameID, (ncfg->Config & NIN_CFG_AHEAD) != 0, marks[1] - marks[0], marks[2] - marks[0], marks[3] - marks[0],
++		marks[4] - marks[0], marks[5] - marks[0], marks[6] - marks[0], marks[7] - marks[0]);
++	if (f_size(&f) < 0x4000)
++	{
++		f_lseek(&f, f_size(&f));
++		f_write(&f, line, n, &wrote);
++	}
++	f_close(&f);
++}
++
++/* Is this game listed in normal_speed.txt, next to this program? One ID (GALE01)
++ * per line, anything after it is a note. */
++static bool WantsDiscSpeed(const char *id6)
++{
++	char path[sizeof(launch_dir) + 24];
++	static char text[4096];
++	FIL f;
++	UINT got = 0;
++	const char *p;
++	snprintf(path, sizeof(path), "%snormal_speed.txt", launch_dir);
++	if (launch_dir[0] == 0 || f_open_char(&f, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	f_read(&f, text, sizeof(text) - 1, &got);
++	f_close(&f);
++	text[got] = 0;
++	for (p = text; (p = strstr(p, id6)) != NULL; p++)
++		if (p == text || p[-1] == '\n')
++			return true;
++	return false;
++}
++
++/* Checks what the menu read ahead, and tells the kernel whether to learn. */
++static void PrepareAhead(void)
++{
++	AheadTable *const t = (AheadTable*)(0x80000000 | AHEAD_TABLE_ADDR);
++	const bool given = (ncfg->Config & NIN_CFG_AHEAD) != 0;
++	static u8 head[0x20] ATTRIBUTE_ALIGN(32);
++	char path[300], id6[8];
++	FIL f;
++	UINT got = 0;
++	u32 i, sum = 0;
++	bool good = false;
++
++	ncfg->Config &= ~(NIN_CFG_AHEAD | NIN_CFG_DISCSPEED);
++	DCInvalidateRange(t, sizeof(AheadTable));
++	if (memcmp(ncfg->GamePath, "di", 3) == 0)
++		goto out;
++	snprintf(path, sizeof(path), "%s:%s", GetRootDevice(), ncfg->GamePath);
++	if (f_open_char(&f, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		goto out;
++	f_read(&f, head, sizeof(head), &got);
++	f_close(&f);
++	if (got != sizeof(head) || *(u32*)(head + 0x1C) != 0xC2339F3D)
++		goto out;
++	memcpy(id6, head, 6);
++	id6[6] = 0;
++	if (WantsDiscSpeed(id6))
++		ncfg->Config |= NIN_CFG_DISCSPEED;
++
++	good = given && t->Magic == AHEAD_MAGIC && t->Count > 0 && t->Count <= AHEAD_MAX &&
++		t->Sum == AheadSum(t) && memcmp(t->GameID, head, 8) == 0;
++	for (i = 0; good && i < t->Count; i++)
++	{
++		const AheadEntry *e = &t->Entry[i];
++		if (e->Addr < AHEAD_DATA_START || e->Addr >= AHEAD_DATA_END || e->Size > AHEAD_DATA_END - e->Addr || (e->Size & 31))
++			good = false;
++		else
++		{
++			DCInvalidateRange((void*)(0x80000000 | e->Addr), e->Size);
++			sum += AheadDataSum((void*)(0x80000000 | e->Addr), e->Size);
++		}
++	}
++	if (good && sum != t->DataSum)
++		good = false; // something wrote over it on the way here
++	if (!good)
++		memset(t, 0, sizeof(AheadTable));
++	t->Magic = AHEAD_MAGIC;
++	memcpy(t->GameID, head, 8);
++
++	snprintf(path, sizeof(path), "%s:/saves", GetRootDevice());
++	f_mkdir_char(path);
++	snprintf(path, sizeof(path), "%s:/saves/%s.ahead", GetRootDevice(), id6);
++	t->Learn = f_open_char(&f, path, FA_READ|FA_OPEN_EXISTING) != FR_OK;
++	if (!t->Learn)
++		f_close(&f);
++	t->Sum = AheadSum(t);
++	DCFlushRange(t, sizeof(AheadTable));
++	return;
++out:
++	memset(t, 0, sizeof(AheadTable));
++	DCFlushRange(t, sizeof(AheadTable));
++}
++
+ extern vu32 FoundVersion;
+ extern void _jmp813();
+ int main(int argc, char **argv)
+@@ -585,7 +695,9 @@ int main(int argc, char **argv)
+ 	//Meh, doesnt do anything anymore anyways
+ 	//STM_RegisterEventHandler(HandleSTMEvent);
+ 
++	MARK(0);
+ 	Initialise(argsboot);
++	MARK(1);
+ 
+ 	//for BT.c
+ 	CONF_GetPadDevices((conf_pads*)0x932C0000);
+@@ -667,8 +779,9 @@ int main(int argc, char **argv)
+ 
+ 		raw_irq_handler_t irq_handler = BeforeIOSReload();
+ 		IOS_IoctlvAsync( fd, 0x25, 0, 0, IOCTL_Buf, NULL, NULL );
+-		sleep(1); //wait this time at least
++		usleep(200000); //wait this time at least; AfterIOSReload waits for the rest
+ 		AfterIOSReload( irq_handler, v );
++		MARK(2);
+ 		//Disables MEMPROT for patches
+ 		write16(MEM_PROT, 0);
+ 	}
+@@ -731,6 +844,7 @@ int main(int argc, char **argv)
+ 
+ 	gprintf("Nintendont at your service!\r\n%s\r\n", NIN_BUILD_STRING);
+ 	KernelLoaded = 1;
++	MARK(3);
+ 
+ 	// Checking for storage devices...
+ 	if(argsboot == false)
+@@ -748,6 +862,7 @@ int main(int argc, char **argv)
+ 			break;
+ 		//check SD and USB on Wii and WiiU
+ 		const WCHAR *devNameFF = MountDevice(i);
++		MARK(4 + i);
+ 		if (devNameFF && !foundOneDevice)
+ 		{
+ 			// Set this device as primary.
+@@ -779,6 +894,7 @@ int main(int argc, char **argv)
+ 	// Doing that right now causes usbstorage to fail...
+ 	FPAD_Init();
+ 	FPAD_Update();
++	MARK(6);
+ 
+ 	/* Read IPL Font before doing any patches */
+ 	void *fontbuffer = memalign(32, 0x50000);
+@@ -789,7 +905,8 @@ int main(int argc, char **argv)
+ 	//gprintf("Font: 0x1AFF00 starts with %.4s, 0x1FCF00 with %.4s\n", (char*)0x93100000, (char*)0x93100000 + 0x4D000);
+ 
+ 	// Update meta.xml.
+-	updateMetaXml();
++	if(argsboot == false)
++		updateMetaXml();
+ 
+ 	if(argsboot == false)
+ 	{
+@@ -1207,6 +1324,14 @@ int main(int argc, char **argv)
+ 		}
+ 	}
+ 
++	if(IsTRIGame == 0)
++		PrepareAhead();
++	else
++		ncfg->Config &= ~(NIN_CFG_AHEAD | NIN_CFG_DISCSPEED);
++	MARK(7);
++	if(argsboot)
++		SaveTiming();
++
+ 	//sync changes
+ 	CloseDevices();
+ 
+diff --git a/multidol/apploader.c b/multidol/apploader.c
+index ed3a3f4..ae60eb4 100644
+--- a/multidol/apploader.c
++++ b/multidol/apploader.c
+@@ -24,7 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ typedef int   (*app_main)(char **dst, u32 *size, u32 *offset);
+ typedef void  (*app_init)(int (*report)(const char *fmt, ...));
+ typedef void *(*app_final)();
+-typedef void  (*app_entry)(void (**init)(int (*report)(const char *fmt, ...)), int (**main)(), void *(**final)());
++typedef void  (*app_entry)(app_init*, app_main*, app_final*);
+ 
+ static u8 *appldr = (u8*)0x81200000;
+ static struct _TGCInfo *TGCInfo = (struct _TGCInfo*)0x930031E0;

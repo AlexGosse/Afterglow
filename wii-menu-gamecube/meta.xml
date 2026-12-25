@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <app version="1">
-  <name>Wii Menu (GameCube controller)</name>
-  <version>1.0</version>
+  <name>Wii Menu</name>
+  <version>2.0</version>
   <release_date>20261224</release_date>
   <short_description>Original Wii Menu with GameCube controller support</short_description>
   <long_description>Starts the original Wii Menu with GameCube controller support. Changes nothing in the Wii's internal memory.</long_description>

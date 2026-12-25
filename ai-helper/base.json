@@ -1,0 +1,17 @@
+{
+ "version": "update 14",
+ "files": {
+  "/apps/wiiflow/boot.dol": [
+   "952e3d557fdab8c36d60d2c262187ca9d1d9b1c298905e4f06a1d13303e1dd2d"
+  ],
+  "/apps/wiiflow/games.dol": [
+   "7bfd9f7299c3c2aeb29c0b6a07dc7474fe56c6a74808945ed1958795c215f176"
+  ],
+  "/menu_apps/Wi-Fi/boot.dol": [
+   "37407b886b27d317bcc39fc9c9448621bfa0f84f95fa4caa1c251ef0c81a6046"
+  ],
+  "/menu_apps/Afterglow AI/boot.dol": [
+   "3eaff5c66885d1931bcc939783b2474142f6074e5197233df6a717e6756e9ed0"
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Updates</name>
+  <coder>Afterglow</coder>
+  <version>1</version>
+  <short_description>Change, update or undo Afterglow</short_description>
+  <long_description>Ask AI for a change, get an update from a PC, or undo the last change. Undo works without a PC.</long_description>
+</app>

@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Afterglow AI</title>
+<style>
+:root{color-scheme:dark;--cream:#fff4e2;--soft:#dec6d4;--card:#1a0c30cc;--rim:#ffd6ec3c;--hot:linear-gradient(115deg,#ff8658,#ce2a7c)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;font:17px/1.5 system-ui,sans-serif;color:var(--cream);background:linear-gradient(#0e0a22,#32164c 45%,#842f50) fixed;display:flex;justify-content:center}
+main{width:min(680px,100%);padding:20px 16px;display:flex;flex-direction:column;gap:14px;min-height:100dvh}
+h1{font-size:28px;margin:0;background:linear-gradient(90deg,#ffc468,#ec488c);-webkit-background-clip:text;color:transparent;flex:1}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--rim);border-radius:16px;padding:14px 16px}
+.soft{color:var(--soft);font-size:15px}
+button{font:inherit;color:var(--cream);background:var(--card);border:1px solid var(--rim);border-radius:12px;padding:10px 16px;min-height:44px;cursor:pointer}
+button.hot{background:var(--hot);border-color:#ffd6ecb0}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:3px solid #ffc468;outline-offset:2px}
+#msgs{flex:1;display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere;white-space:pre-wrap}
+.u{align-self:flex-end;background:#ce2a7c55;border:1px solid var(--rim);border-radius:16px;padding:8px 14px;max-width:85%}
+.i{color:var(--soft);font-size:15px}
+.code{font-size:44px;font-weight:700;letter-spacing:.06em;text-align:center;margin:6px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+form{display:flex;gap:10px;align-items:flex-end;position:sticky;bottom:0;padding-bottom:12px}
+textarea{flex:1;font:inherit;color:inherit;background:#1a0c30;border:1px solid var(--rim);border-radius:14px;padding:12px;resize:none;min-height:52px}
+</style></head><body><main>
+<header><h1>Afterglow AI</h1><span class="soft" id="wii"></span></header>
+<section id="ask" class="row"></section><section id="who" class="row"></section>
+<div id="msgs" aria-live="polite"></div>
+<section id="ready" class="card" hidden></section><div class="soft" id="note" role="status"></div>
+<form id="f"><textarea id="t" rows="2" maxlength="1500" placeholder="What should change on your Wii?" aria-label="What should change on your Wii?"></textarea><button class="hot" id="send">Send</button></form>
+</main><script>
+const $=i=>document.getElementById(i),key=location.hash.slice(1)||sessionStorage.k||'';sessionStorage.k=key;history.replaceState(0,'',location.pathname);
+let S={version:-1};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const act=(d,x)=>fetch('/do',{method:'POST',headers:{'X-Key':key,'Content-Type':'application/json'},body:JSON.stringify({do:d,x})});
+const btn=(x,f,hot,off)=>{const b=el('button',hot?'hot':'',x);b.type='button';b.onclick=f;b.disabled=!!off;return b};
+function draw(){
+ $('wii').textContent=S.wii?'Your Wii is connected':'Waiting for your Wii';
+ $('ask').replaceChildren(...S.asking.map(a=>{const c=el('div','card');c.style.width='100%';
+  c.append(el('div','','A Wii wants to log in. Does your TV show these six digits?'),el('div','code',a.code.slice(0,3)+' '+a.code.slice(3)));
+  const r=el('div','row');r.append(btn('Yes, log in',()=>act('answer',{id:a.id,yes:true}),1),btn('No',()=>act('answer',{id:a.id,yes:false})));
+  c.append(r,el('div','soft','Only say yes if you just opened Afterglow AI on your Wii.'));return c}));
+ const st=['not installed','sign in','signed in','signing in...'];
+ $('who').replaceChildren(...Object.keys(S.names).map(n=>{const v=S.have[n],use=v==2&&S.tool==n;
+  return btn(S.names[n]+': '+(use?'in use':st[v]),()=>act(v==2?'use':'login',n),use,v==0||v==3||S.job==1||(v==1&&S.role!='pc'))}));
+ if(S.role=='pc')$('who').append(btn('Log everything out',()=>act('forget')));
+ const at=innerHeight+scrollY>document.body.scrollHeight-80;
+ $('msgs').replaceChildren(...S.msgs.map(m=>el('div',m.who,m.text)));
+ const r=$('ready');r.hidden=!S.ready;
+ if(S.ready){r.replaceChildren(el('div','','Ready to install: '+S.ready.title),el('div','soft','Changes: '+S.ready.files.join(', ')+'. Choose Install on the Wii.'));
+  r.append(btn('Throw this away',()=>act('discard'),0,S.job==1))}
+ $('note').textContent=S.job==2?'':S.note;
+ $('send').textContent=S.job==1?'Stop':'Send';
+ if(at)scrollTo(0,document.body.scrollHeight)}
+$('f').onsubmit=e=>{e.preventDefault();if(S.job==1)return act('stop');const x=$('t').value.trim();if(x){act('ask',x);$('t').value=''}};
+$('t').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!e.isComposing&&S.job!=1){e.preventDefault();$('f').requestSubmit()}};
+(async function go(){try{const r=await fetch('/state/'+S.version,{headers:{'X-Key':key}});
+ if(r.status==403){$('note').textContent='This page has to be opened from the Afterglow AI window, or from the code on your TV.';return}
+ S=await r.json();draw()}catch{$('note').textContent='Afterglow AI is not running on the computer.';await new Promise(r=>setTimeout(r,3000));S.version=-1}
+ go()})();
+</script></body></html>

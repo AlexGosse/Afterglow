@@ -30,7 +30,7 @@ extern "C" {
 }
 
 #define DIR_TITLE "/title/00000001/00000002/content/"
-#define APP_DIR "sd:/apps/wiimenu-gc"
+#define APP_DIR "sd:/menu_apps/Wii Menu"
 #define MENU_TITLE 0x0000000100000002ULL
 
 typedef void (*loader_t)(void *binary, void *patches, u32 count, u8 type);
@@ -45,22 +45,22 @@ static void say(const char *f, ...)
 	int n = vsnprintf(report + rlen, sizeof(report) - rlen, f, a);
 	va_end(a);
 	if (n > 0) {
-		printf("%s", report + rlen);
 		rlen += n;
 		if (rlen > (int)sizeof(report) - 1) rlen = sizeof(report) - 1;
 	}
 }
 
-static bool have_sd;
-
+/* Nothing may keep the SD card open when the Wii Menu takes over. */
 static void save_report(void)
 {
-	if (!have_sd) return;
-	mkdir(APP_DIR, 0777);
+	if (!fatMountSimple("sd", &__io_wiisd)) return;
 	FILE *f = fopen(APP_DIR "/report.txt", "wb");
-	if (!f) return;
-	fwrite(report, 1, rlen, f);
-	fclose(f);
+	if (f) {
+		fwrite(report, 1, rlen, f);
+		fclose(f);
+	}
+	fatUnmount("sd:/");
+	__io_wiisd.shutdown();
 }
 
 /* All big buffers live in MEM2, clear of where the Wii Menu is placed. */
@@ -104,24 +104,12 @@ static bool nand_exists(const char *path)
 	return true;
 }
 
-static bool pressed_continue(void)
-{
-	for (;;) {
-		VIDEO_WaitVSync();
-		PAD_ScanPads();
-		u32 d = 0;
-		for (int i = 0; i < 4; i++) d |= PAD_ButtonsDown(i);
-		if ((d & PAD_BUTTON_A) || SYS_ResetButtonDown()) return true;
-		if (d & PAD_BUTTON_B) return false;
-	}
-}
-
+/* Whatever goes wrong, the user gets the plain Wii Menu, never a question or an error. */
 static void normal_menu(void)
 {
+	say("Opening the plain Wii Menu instead.\n");
 	save_report();
-	printf("\n  A or RESET: open the Wii Menu without it.   B: go back.\n");
-	if (pressed_continue())
-		SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
+	SYS_ResetSystem(SYS_RETURNTOMENU, 0, 0);
 	exit(0);
 }
 
@@ -131,14 +119,13 @@ static void screen(void)
 	PAD_Init();
 	GXRModeObj *m = VIDEO_GetPreferredMode(NULL);
 	void *fb = MEM_K0_TO_K1(SYS_AllocateFramebuffer(m));
-	console_init(fb, 20, 20, m->fbWidth, m->xfbHeight, m->fbWidth * VI_DISPLAY_PIX_SZ);
+	VIDEO_ClearFrameBuffer(m, fb, COLOR_BLACK);
 	VIDEO_Configure(m);
 	VIDEO_SetNextFramebuffer(fb);
 	VIDEO_SetBlack(false);
 	VIDEO_Flush();
 	VIDEO_WaitVSync();
 	if (m->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
-	printf("\n\n  Wii Menu + GameCube controller\n\n");
 }
 
 #ifdef EMULATOR
@@ -151,13 +138,14 @@ int main(void)
 	u32 tmd_size, tik_size, cert_size, dol_size;
 
 	screen();
-	have_sd = fatMountSimple("sd", &__io_wiisd);
-	/* The first start only shows what was found; later starts go straight in. */
-	bool first = true;
-	if (have_sd) {
-		FILE *f = fopen(APP_DIR "/ready.txt", "rb");
-		if (f) { first = false; fclose(f); }
+	/* B held on any GameCube controller: the plain Wii Menu, as a way out */
+	u32 held = 0;
+	for (int i = 0; i < 12; i++) {
+		VIDEO_WaitVSync();
+		PAD_ScanPads();
+		for (int c = 0; c < 4; c++) held |= PAD_ButtonsHeld(c);
 	}
+	if (held & PAD_BUTTON_B) { say("  B held.\n"); normal_menu(); }
 
 	if (read32(0x0d800064) != 0xFFFFFFFF) {
 		say("  Stopped: started without full hardware access.\n"
@@ -234,49 +222,23 @@ int main(void)
 	DCFlushRange(ldr, loader_bin_size);
 	ICInvalidateRange(ldr, loader_bin_size);
 
-	if (first) {
-		say("  Ready.\n");
-		save_report();
-		printf("\n  Turn Wii Remotes off, then press A (or RESET) to start.  B: go back.\n");
-		if (!pressed_continue()) exit(0);
-	}
-	say("  Starting the menu...\n");
+	/* Stay on the IOS that is already running with hardware access. Switching to the
+	   menu's own IOS stopped here on a real Wii, whose IOS80 is an older, altered one. */
+	say("  Identifying as the Wii Menu on IOS%d...\n", (int)IOS_GetVersion());
 	save_report();
 	ISFS_Deinitialize();
-	if (have_sd) fatUnmount("sd:/");
-
-	/* the menu's own IOS, keeping hardware access so it can be told who is asking */
-#ifdef EMULATOR	/* test build: an emulator has no real IOS code to patch */
-	bool ok = true;	/* it starts as the menu's title, so it already has the identity */
-#else
-	r = ReloadIOS(ios, 1);
-	bool ok = r == ios && read32(0x0d800064) == 0xFFFFFFFF;
-#endif
 	s8 ip = 0;
-	s32 id = -1;
-#ifdef EMULATOR
-	id = 0;
-#else
-	if (ok) {
-		ip = PatchIOS({ FakeSignPatch, FakeSignOldPatch, EsIdentifyPatch });
-		static u32 key ATTRIBUTE_ALIGN(32);
-		id = ES_Identify((signed_blob *)cert, cert_size, (signed_blob *)stmd,
-			SIGNED_TMD_SIZE((signed_blob *)stmd), (signed_blob *)stik, STD_SIGNED_TIK_SIZE, &key);
-	}
+	s32 id = 0;
+#ifndef EMULATOR	/* an emulator has no real IOS code to patch, and refuses ES_Identify */
+	ip = PatchIOS({ FakeSignPatch, FakeSignOldPatch, EsIdentifyPatch });
+	static u32 key ATTRIBUTE_ALIGN(32);
+	id = ES_Identify((signed_blob *)cert, cert_size, (signed_blob *)stmd,
+		SIGNED_TMD_SIZE((signed_blob *)stmd), (signed_blob *)stik, STD_SIGNED_TIK_SIZE, &key);
 #endif
-	if (!ok || id < 0) {
-		have_sd = fatMountSimple("sd", &__io_wiisd);
-		say("  Stopped before starting: IOS %d, patches %d, identify %d\n", (int)r, ip, (int)id);
-		normal_menu();
-	}
-	if (first) {
-		have_sd = fatMountSimple("sd", &__io_wiisd);
-		if (have_sd) {
-			FILE *f = fopen(APP_DIR "/ready.txt", "wb");
-			if (f) { fputs("Delete this file to see the details screen again.\n", f); fclose(f); }
-			fatUnmount("sd:/");
-		}
-	}
+	say("  Patches %d, identify %d\n", ip, (int)id);
+	if (id < 0) normal_menu();
+	say("  Handing over to the Wii Menu.\n");
+	save_report();
 
 	VIDEO_SetBlack(true);
 	VIDEO_Flush();

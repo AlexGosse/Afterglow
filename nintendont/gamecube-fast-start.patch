@@ -397,45 +397,76 @@ index 3037ddc..123f5e4 100644
  	if(CurrentBlock < CMDBaseBlock || //always seek and read
  		((Offset+Length) - CMDBaseBlock) > CACHE_SIZE)
 diff --git a/kernel/common.c b/kernel/common.c
-index 629f828..1d1498f 100644
+index 629f828..515fb12 100644
 --- a/kernel/common.c
 +++ b/kernel/common.c
-@@ -178,6 +178,41 @@ void Shutdown( void )
+@@ -178,6 +178,72 @@ void Shutdown( void )
  	while(1) mdelay(100);
  }
  
 +/**
++ * Was the console's power button pressed? The Wii reports a press as one short
++ * pulse, however long the button is held. The interrupt flag remembers a pulse
++ * that came while the main loop was busy, with a memory card save for example.
++ * Neither counts before it has been seen at rest.
++ */
++static bool PowerLevelReady = false, PowerFlagReady = false;
++void PowerTapInit( void )
++{
++	set32(HW_GPIO_INTLVL, GPIO_POWER);
++	PowerLevelReady = PowerFlagReady = false;
++}
++bool PowerTapped( void )
++{
++	const bool Level = (read32(HW_GPIO_IN) & GPIO_POWER) != 0;
++	const bool Flag = (read32(HW_GPIO_INTFLAG) & GPIO_POWER) != 0;
++	if( (PowerLevelReady && Level) || (PowerFlagReady && Flag) )
++		return true;
++	if( !Level )
++	{
++		PowerLevelReady = true;
++		if( Flag ) // from before the game: write 1 to clear
++			write32(HW_GPIO_INTFLAG, GPIO_POWER);
++		else
++			PowerFlagReady = true;
++	}
++	return false;
++}
++
++/**
++ * Light in the disc slot: shows that a press of the power button was seen.
++ */
++void PowerLight( void )
++{
++	set32(HW_GPIO_ENABLE, GPIO_SLOT_LED);
++	set32(HW_GPIO_DIR, GPIO_SLOT_LED); // an output
++	clear32(HW_GPIO_OWNER, GPIO_SLOT_LED);
++	set32(HW_GPIO_OUT, GPIO_SLOT_LED);
++}
++
++/**
 + * Reset the whole console, so that it starts again from boot2.
 + * Saves the memory card like Shutdown(). The caller has to stop
 + * everything else that uses the storage devices first.
++ * Nothing after the save waits for a device: the reset covers them all.
 + */
 +void Reboot( void )
 +{
-+	static u8 heap[0x20] ALIGNED(32);
-+	static struct ipcmessage msg ALIGNED(32);
-+
 +	dbgprintf("Got Reboot button call\n");
 +	if( ConfigGetConfig(NIN_CFG_MEMCARDEMU) )
 +		EXIShutdown();
++	PowerLight();
++	mdelay(300); // for the drive to finish its writes
 +
-+	clear32(HW_GPIO_OUT, GPIO_SLOT_LED);
-+
-+	/* Allow all IOS IRQs again */
-+	write32(HW_IPC_ARMCTRL, 0x36);
-+	/* Send STM HotReset Ioctl (same way as STM Shutdown above).
-+	 * Async, so that we get to the direct reset if IOS does not answer. */
-+	s32 queue = mqueue_create(heap, 1);
-+	s32 stm_fd = IOS_Open(stm_imm, 0);
-+	if(queue >= 0 && stm_fd >= 0)
-+	{
-+		IOS_IoctlAsync(stm_fd,0x2001,stm_in,0x20,stm_out,0x20,queue,&msg);
-+		mdelay(1000);
-+	}
-+
-+	/* Still here: hold the PowerPC in reset, then reset the console. */
-+	clear32(HW_RESETS, RESETS_SRSTB_CPU);
-+	udelay(100);
++	/* The system reset pin, as Linux restarts a Wii */
 +	clear32(HW_RESETS, RESETS_RSTBINB);
++	mdelay(500);
++
++	/* Still here: ask IOS (STM HotReset, same way as STM Shutdown above) */
++	set32(HW_RESETS, RESETS_RSTBINB);
++	write32(HW_IPC_ARMCTRL, 0x36);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	IOS_Ioctl(stm_fd,0x2001,stm_in,0x20,stm_out,0x20);
 +	while(1) mdelay(100);
 +}
 +
@@ -443,22 +474,32 @@ index 629f828..1d1498f 100644
   * Change non-printable characters in a string to '_'.
   * @param str String.
 diff --git a/kernel/common.h b/kernel/common.h
-index d187955..c50969f 100644
+index d187955..7df8c19 100644
 --- a/kernel/common.h
 +++ b/kernel/common.h
-@@ -32,6 +32,7 @@ void mdelay(int ms);
+@@ -32,6 +32,10 @@ void mdelay(int ms);
  void Asciify(char *str);
  
  void Shutdown(void) NORETURN;
 +void Reboot(void) NORETURN;
++void PowerLight(void);
++void PowerTapInit(void);
++bool PowerTapped(void);
  
  /*
   * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
 diff --git a/kernel/global.h b/kernel/global.h
-index 88f9bc0..c10507c 100644
+index 88f9bc0..9a6bd1c 100644
 --- a/kernel/global.h
 +++ b/kernel/global.h
-@@ -163,6 +163,11 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+@@ -158,11 +158,18 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define HW_GPIO_OUT		(HW_BASE+0xE0)
+ #define HW_GPIO_DIR		(HW_BASE+0xE4)
+ #define HW_GPIO_IN		(HW_BASE+0xE8)
++#define HW_GPIO_INTLVL	(HW_BASE+0xEC)
++#define HW_GPIO_INTFLAG	(HW_BASE+0xF0)
+ #define HW_GPIO_OWNER	(HW_BASE+0xFC)
+ 
  #define GPIO_POWER		(1<<0)
  #define GPIO_SHUTDOWN	(1<<1)
  #define GPIO_SLOT_LED	(1<<5)
@@ -470,23 +511,35 @@ index 88f9bc0..c10507c 100644
  #define GPIO_SENSOR_BAR (1<<8)
  #define P2C(x)			((x)&0x7FFFFFFF)
  
+diff --git a/kernel/lwbt/bte.c b/kernel/lwbt/bte.c
+index 1512583..2924f11 100644
+--- a/kernel/lwbt/bte.c
++++ b/kernel/lwbt/bte.c
+@@ -126,7 +126,9 @@ static inline s32 __bte_waitcmdfinish(struct bt_state *state)
+ 
+ 	if(!state) return ERR_VAL;
+ 
+-	while(!state->hci_cmddone)
++	// one second at most: a silent Bluetooth module must not keep the console on
++	u32 tries = 0;
++	while(!state->hci_cmddone && tries++ < 10000)
+ 	{
+ 		BTUpdateRegisters();
+ 		udelay(100);
 diff --git a/kernel/main.c b/kernel/main.c
-index fac0829..4f7caf6 100644
+index fac0829..000e2de 100644
 --- a/kernel/main.c
 +++ b/kernel/main.c
-@@ -32,6 +32,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+@@ -32,6 +32,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  #include "HID.h"
  #include "EXI.h"
  #include "sock.h"
 +#include "Ahead.h"
 +
-+// Power button timing, in HW_TIMER ticks (1898437 per second)
-+#define POWER_HOLD_TICKS	2847656	// held for 1.5 seconds: power off
-+#define POWER_RELEASE_TICKS	56953	// low for 30 ms: released, not contact bounce
  #include "GCNCard.h"
  #include "debug.h"
  #include "GCAM.h"
-@@ -260,9 +265,22 @@ int _main( int argc, char *argv[] )
+@@ -260,9 +262,22 @@ int _main( int argc, char *argv[] )
  	SOCKInit();
  //Tell PPC side we are ready!
  	cc_ahbMemFlush(1);
@@ -511,19 +564,25 @@ index fac0829..4f7caf6 100644
  	dbgprintf("Kernel Start\r\n");
  #ifdef USE_OSREPORTDM
  	write32( 0x1860, 0xdeadbeef );	// Clear OSReport area
-@@ -281,6 +299,11 @@ int _main( int argc, char *argv[] )
+@@ -280,6 +295,9 @@ int _main( int argc, char *argv[] )
+ 	USBReadTimer = Now;
  	u32 Reset = 0;
  	bool SaveCard = false;
- 
-+	// Power button state
-+	bool PowerPressed = false;
-+	u32 PowerPressTimer = Now;
-+	u32 PowerHighTimer = Now;
++	bool PowerWanted = false;	// the power button was tapped
++	u32 PowerTimer = Now;
 +
+ 
  	//enable ios led use
  	access_led = ConfigGetConfig(NIN_CFG_LED);
- 	if(access_led)
-@@ -382,6 +405,8 @@ int _main( int argc, char *argv[] )
+@@ -296,6 +314,7 @@ int _main( int argc, char *argv[] )
+ 	set32(HW_GPIO_OUT, GPIO_SENSOR_BAR);	//turn on sensor bar
+ 
+ 	clear32(HW_GPIO_OWNER, GPIO_POWER); //take back power button
++	PowerTapInit();
+ 
+ 	write32( HW_PPCIRQMASK, (1<<30) ); //only allow IPC IRQ
+ 	write32( HW_PPCIRQFLAG, read32(HW_PPCIRQFLAG) );
+@@ -382,6 +401,8 @@ int _main( int argc, char *argv[] )
  				SaveCard = false;
  			}
  		}
@@ -532,36 +591,63 @@ index fac0829..4f7caf6 100644
  		else if(UseUSB && TimerDiffSeconds(USBReadTimer) > 149) /* Read random sector every 2 mins 30 secs */
  		{
  			DIFinishAsync(); //if something is still running
-@@ -506,7 +531,28 @@ int _main( int argc, char *argv[] )
+@@ -506,7 +527,27 @@ int _main( int argc, char *argv[] )
  			write32(RESET_STATUS, 0);
  			sync_after_write((void*)RESET_STATUS, 0x20);
  		}
 -		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
 +		bool PowerOff = (reset_status == 0x7DEA);
-+		if (read32(HW_GPIO_IN) & GPIO_POWER)
++		if (!PowerWanted && PowerTapped())
 +		{
-+			PowerHighTimer = read32(HW_TIMER);
-+			if (!PowerPressed)
-+			{
-+				PowerPressed = true;
-+				PowerPressTimer = PowerHighTimer;
-+			}
-+			else if (PowerHighTimer - PowerPressTimer >= POWER_HOLD_TICKS)
-+				PowerOff = true;
++			PowerWanted = true;
++			PowerTimer = read32(HW_TIMER);
++			PowerLight();
 +		}
-+		else if (PowerPressed && read32(HW_TIMER) - PowerHighTimer >= POWER_RELEASE_TICKS)
++		// A game that is just saving gets to the end of it: a second without a change to the memory card.
++		if (PowerWanted && (!SaveCard || TimerDiffTicks(Now) > 1898437 || TimerDiffSeconds(PowerTimer) > 8))
 +		{
-+			// Short press: restart the console, which starts the power-on menu.
-+			DIFinishAsync();
-+			#ifdef PATCHALL
-+			BTE_Shutdown();
-+			#endif
++			// Restart the console, which starts the power-on menu.
++			// let a read end first, but don't wait forever for a drive
++			const u32 WaitStart = read32(HW_TIMER);
++			while (!DiscCheckAsync() && TimerDiffSeconds(WaitStart) < 3)
++			{
++				udelay(200);
++				BTUpdateRegisters();
++			}
 +			Reboot();
 +		}
 +		if (PowerOff)
  		{
  			DIFinishAsync();
  			#ifdef PATCHALL
+diff --git a/loader/include/tap.h b/loader/include/tap.h
+new file mode 100644
+index 0000000..87c5723
+--- /dev/null
++++ b/loader/include/tap.h
+@@ -0,0 +1,22 @@
++#ifndef __TAP_H__
++#define __TAP_H__
++#include <gctypes.h>
++
++/* The console's power button while the menu or this loader runs: one tap turns the Wii off. */
++
++/* seen is called once, from an interrupt. */
++void Tap_Start(void (*seen)(void));
++/* Before a game or program takes over: nothing here runs any more. */
++void Tap_Stop(void);
++bool Tap_Seen(void);
++
++/* For a main thread that waits for a drive or an IOS and writes nothing: this many milliseconds after the tap the Wii
++ * goes off without it. 0: never, it does that itself. */
++void Tap_Alone(u32 ms);
++
++/* Main thread, with no file open for writing. Doesn't come back. */
++void Tap_Off(void) __attribute__((noreturn));
++/* Straight away, with nothing closed. Comes back if it didn't work. */
++void Tap_Cut(void);
++
++#endif
 diff --git a/loader/source/global.c b/loader/source/global.c
 index d3807f8..7b706db 100644
 --- a/loader/source/global.c
@@ -584,19 +670,21 @@ index d3807f8..7b706db 100644
  
  	u32 counter;
 diff --git a/loader/source/main.c b/loader/source/main.c
-index aef1e55..1105089 100644
+index aef1e55..e021500 100644
 --- a/loader/source/main.c
 +++ b/loader/source/main.c
-@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+@@ -31,7 +31,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  
  #include "exi.h"
  #include "dip.h"
 +#include "../../common/include/Ahead.h"
 +#include <ogc/lwp_watchdog.h>
  #include "global.h"
++#include "tap.h"
  #include "font.h"
  #include "FPad.h"
-@@ -552,6 +554,114 @@ static u32 CheckForMultiGameAndRegion(unsigned int CurDICMD, u32 *ISOShift, u32
+ #include "menu.h"
+@@ -552,6 +555,114 @@ static u32 CheckForMultiGameAndRegion(unsigned int CurDICMD, u32 *ISOShift, u32
  
  static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
  
@@ -711,17 +799,19 @@ index aef1e55..1105089 100644
  extern vu32 FoundVersion;
  extern void _jmp813();
  int main(int argc, char **argv)
-@@ -585,7 +695,9 @@ int main(int argc, char **argv)
+@@ -585,7 +696,11 @@ int main(int argc, char **argv)
  	//Meh, doesnt do anything anymore anyways
  	//STM_RegisterEventHandler(HandleSTMEvent);
  
 +	MARK(0);
++	Tap_Start(NULL);
++	Tap_Alone(300);	// nothing is written until the drives are there
  	Initialise(argsboot);
 +	MARK(1);
  
  	//for BT.c
  	CONF_GetPadDevices((conf_pads*)0x932C0000);
-@@ -667,8 +779,9 @@ int main(int argc, char **argv)
+@@ -667,8 +782,9 @@ int main(int argc, char **argv)
  
  		raw_irq_handler_t irq_handler = BeforeIOSReload();
  		IOS_IoctlvAsync( fd, 0x25, 0, 0, IOCTL_Buf, NULL, NULL );
@@ -732,15 +822,16 @@ index aef1e55..1105089 100644
  		//Disables MEMPROT for patches
  		write16(MEM_PROT, 0);
  	}
-@@ -731,6 +844,7 @@ int main(int argc, char **argv)
+@@ -731,6 +847,8 @@ int main(int argc, char **argv)
  
  	gprintf("Nintendont at your service!\r\n%s\r\n", NIN_BUILD_STRING);
  	KernelLoaded = 1;
++	Tap_Alone(0);
 +	MARK(3);
  
  	// Checking for storage devices...
  	if(argsboot == false)
-@@ -748,6 +862,7 @@ int main(int argc, char **argv)
+@@ -748,6 +866,7 @@ int main(int argc, char **argv)
  			break;
  		//check SD and USB on Wii and WiiU
  		const WCHAR *devNameFF = MountDevice(i);
@@ -748,7 +839,7 @@ index aef1e55..1105089 100644
  		if (devNameFF && !foundOneDevice)
  		{
  			// Set this device as primary.
-@@ -779,6 +894,7 @@ int main(int argc, char **argv)
+@@ -779,6 +898,7 @@ int main(int argc, char **argv)
  	// Doing that right now causes usbstorage to fail...
  	FPAD_Init();
  	FPAD_Update();
@@ -756,7 +847,7 @@ index aef1e55..1105089 100644
  
  	/* Read IPL Font before doing any patches */
  	void *fontbuffer = memalign(32, 0x50000);
-@@ -789,7 +905,8 @@ int main(int argc, char **argv)
+@@ -789,7 +909,8 @@ int main(int argc, char **argv)
  	//gprintf("Font: 0x1AFF00 starts with %.4s, 0x1FCF00 with %.4s\n", (char*)0x93100000, (char*)0x93100000 + 0x4D000);
  
  	// Update meta.xml.
@@ -766,7 +857,7 @@ index aef1e55..1105089 100644
  
  	if(argsboot == false)
  	{
-@@ -1207,6 +1324,14 @@ int main(int argc, char **argv)
+@@ -1207,8 +1328,18 @@ int main(int argc, char **argv)
  		}
  	}
  
@@ -780,9 +871,208 @@ index aef1e55..1105089 100644
 +
  	//sync changes
  	CloseDevices();
++	if(Tap_Seen())
++		Tap_Off();
  
+ 	WPAD_Disconnect(0);
+ 	WPAD_Disconnect(1);
+@@ -1245,8 +1376,11 @@ int main(int argc, char **argv)
+ //hand over approx time passed since 1970
+ 	*(vu32*)0xD3003424 = (cur_time+946684800);
+ 
++	if(Tap_Seen())
++		Tap_Off();
+ //set status for kernel to start running
+ 	*(vu32*)0xD3003420 = 0x0DEA;
++	Tap_Alone(8000);	// only if the kernel doesn't get ready
+ 	while(1)
+ 	{
+ 		DCInvalidateRange( STATUS, 0x20 );
+@@ -1567,6 +1701,15 @@ int main(int argc, char **argv)
+ 	memset((void*)0x930031E0, 0, 0x20); //clears tgc stuff
+ 	DCFlushRange((void*)0x93003000, 0x200);
+ 
++	Tap_Stop();	// from here on the kernel looks at the button
++	if(Tap_Seen())
++	{
++		DVDStartCache();	// it waits for this
++		*(vu32*)0xD3003420 = 0x7DEA; //Kernel Shutdown
++		usleep(3000000);
++		Tap_Cut();	// it didn't
++		while(1);
++	}
+ 	//lets prevent weird events
+ 	__STM_Close();
+ 
+diff --git a/loader/source/tap.c b/loader/source/tap.c
+new file mode 100644
+index 0000000..80beabd
+--- /dev/null
++++ b/loader/source/tap.c
+@@ -0,0 +1,161 @@
++/* The power button. IOS tells libogc about it, but only until Nintendont's kernel runs: that gives the button's pin to
++ * this processor ("give power button to loader", kernel/main.c), and IOS doesn't see it any more. So a timer looks at
++ * the pin itself, whatever the threads are doing. GPLv2. */
++#include <gccore.h>
++#include <ogc/lwp_watchdog.h>
++#include <ogc/machine/processor.h>
++#include <unistd.h>
++#include "global.h"
++#include "tap.h"
++
++/* the pins as this processor sees them, those that belong to it */
++#define PIN_IN		((vu32*)0xCD8000C8)
++#define PIN_LEVEL	((vu32*)0xCD8000CC)	// which level sets the flag
++#define PIN_FLAG	((vu32*)0xCD8000D0)	// stays until 1 is written to it
++/* and all of them */
++#define ALL_ENABLE	((vu32*)0xCD8000DC)
++#define ALL_IN		((vu32*)0xCD8000E8)
++#define ALL_OUT		((vu32*)0xCD8000E0)
++#define ALL_DIR		((vu32*)0xCD8000E4)
++#define ALL_OWNER	((vu32*)0xCD8000FC)	// 1: this processor
++
++#define POWER		0x01
++#define SHUTDOWN	0x02
++#define NO_PINS		0xFF000000	// there are 24: anything here isn't an answer, as while an IOS starts
++
++#define EVERY_MS	4
++#define REST		10	// looks in a row without a press before one counts: not one from before
++#define EARLY_MS	0	// nobody comes here with the button
++
++extern vu32 KernelLoaded;
++
++static syswd_t timer = SYS_WD_NULL;
++static void (*tell)(void) = NULL;
++static volatile bool tapped = false;
++static volatile u32 alone = 0;
++static u64 began = 0, tappedAt = 0;
++static int rest = 0, flagRest = 0, high = 0, flagged = 0;
++
++static void tap(void)
++{
++	if (tapped || ticks_to_millisecs(gettime() - began) < EARLY_MS)
++		return;
++	tapped = true;
++	tappedAt = gettime();
++	if (tell != NULL)
++		tell();
++}
++
++/* A press is one short pulse, however long the button is held. The flag remembers one that fell between two looks. Both
++ * have to be there twice, so that a wrong answer while an IOS starts can't turn the Wii off. */
++static void look(void)
++{
++	// one of the two shows it, whoever the button belongs to: IOS doesn't tell of a tap while it starts
++	const u32 owner = *ALL_OWNER, in = *PIN_IN | *ALL_IN, flag = *PIN_FLAG;
++	if ((owner | in | flag) & NO_PINS)
++	{
++		rest = flagRest = high = flagged = 0;
++		return;
++	}
++	if (rest < REST)
++	{
++		rest = in & POWER ? 0 : rest + 1;
++		high = 0;
++	}
++	else
++		high = in & POWER ? high + 1 : 0;
++	if (!(owner & POWER))
++		flagRest = flagged = 0;	// then the flag is IOS's
++	else if (flagRest < REST)
++	{
++		if (!(*PIN_LEVEL & POWER))
++			*PIN_LEVEL |= POWER;
++		if (flag & POWER)
++			*PIN_FLAG = POWER;
++		flagRest = (in | flag) & POWER ? 0 : flagRest + 1;
++		flagged = 0;
++	}
++	else
++		flagged = flag & POWER ? flagged + 1 : 0;
++	if (high >= 2 || flagged >= 2)
++	{
++		rest = flagRest = 0;
++		tap();
++	}
++}
++
++static void every(syswd_t t, void *unused)
++{
++	look();
++	if (tapped && alone != 0 && ticks_to_millisecs(gettime() - tappedAt) >= alone)
++		Tap_Cut();
++}
++
++void Tap_Start(void (*seen)(void))
++{
++	struct timespec ms = { 0, EVERY_MS * 1000000 };
++	tell = seen;
++	began = gettime();
++	SYS_SetPowerCallback(tap);
++	if (timer == SYS_WD_NULL && SYS_CreateAlarm(&timer) == 0)
++		SYS_SetPeriodicAlarm(timer, &ms, &ms, every, NULL);
++}
++
++/* libogc calls it without a look whether there is one */
++static void nothing(void)
++{
++}
++
++void Tap_Stop(void)
++{
++	SYS_SetPowerCallback(nothing);
++	if (timer != SYS_WD_NULL)
++		SYS_RemoveAlarm(timer);
++	timer = SYS_WD_NULL;
++}
++
++bool Tap_Seen(void)
++{
++	return tapped;
++}
++
++void Tap_Alone(u32 ms)
++{
++	alone = ms;
++}
++
++/* The pin that switches the console off, as Linux does it (arch/powerpc/platforms/embedded6xx/wii.c). It needs no IOS,
++ * which may be starting or belong to Nintendont's kernel. */
++void Tap_Cut(void)
++{
++	u32 level;
++	_CPU_ISR_Disable(level);
++	*ALL_OWNER &= ~SHUTDOWN;
++	*ALL_ENABLE |= SHUTDOWN;
++	*ALL_DIR |= SHUTDOWN;
++	*ALL_OUT |= SHUTDOWN;
++	_CPU_ISR_Restore(level);
++}
++
++void Tap_Off(void)
++{
++	// a drive that doesn't answer any more can't keep the Wii on
++	alone = 0;
++	tappedAt = gettime();
++	tapped = true;
++	alone = 5000;
++	VIDEO_SetBlack(TRUE);
++	VIDEO_Flush();
++	CloseDevices();
++	usleep(200000);	// for a card that still works on what it was given last
++	Tap_Cut();
++	usleep(500000);
++	// still on: through IOS, which the kernel has to give back first
++	if (KernelLoaded)
++	{
++		*(vu32*)0xD3003420 = 0x1DEA; //Kernel Reset
++		while (*(vu32*)0xD3003420 != 0) usleep(1000);
++	}
++	SYS_ResetSystem(SYS_POWEROFF_STANDBY, 0, 0);
++	while (1) usleep(20000);
++}
 diff --git a/multidol/apploader.c b/multidol/apploader.c
-index ed3a3f4..ae60eb4 100644
+index ed3a3f4..1d9d4ef 100644
 --- a/multidol/apploader.c
 +++ b/multidol/apploader.c
 @@ -24,7 +24,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.

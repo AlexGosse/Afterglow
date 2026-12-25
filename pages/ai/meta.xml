@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Afterglow AI</name>
+  <coder>Afterglow</coder>
+  <version>1</version>
+  <short_description>Change Afterglow with Claude Code or Codex</short_description>
+  <long_description>Write what should change. Claude Code or Codex on your computer changes it, and you install it here. Undo brings the old version back.</long_description>
+</app>

@@ -1,20 +1,26 @@
 # Afterglow
 
-A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES, SNES, N64 and GBA games, the disc drive, Wi-Fi and homebrew behind one screen, works with GameCube controllers and Wii Remotes, and starts Melee quickly.
+A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES, SNES, N64 and GBA games, the disc drive, Wi-Fi and homebrew behind one screen, works with GameCube controllers and Wii Remotes, and starts Melee quickly. NES, SNES, N64 and Game Boy games run inside the menu itself.
 
 ![Home screen](screenshots/home.png)
 
-**In development.** This is source code for one specific setup, not an installer, and there are no ready-made downloads. The current source is update 15. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. The update before it, 14, runs on one Wii.
+**In development.** The current version is update 21. It has been tested in an emulator and on a PC, but **update 21 has not been confirmed on a real Wii yet**. Update 18 runs on one Wii.
+
+## Updates
+
+The files in [Releases](../../releases) are for a Wii that already has Afterglow, update 21 or newer: open Settings, Updates, "Get an update from GitHub". The Wii checks a signature and every file before it changes anything, and "Undo the last change" brings the version from before back.
+
+There is no installer for a Wii without Afterglow yet. A release holds only the programs, not everything a new card needs.
 
 ## What is here
 
 | Folder | What it is | Based on |
 |---|---|---|
-| `nintendont/` | The menu itself: home screen, games list, Wi-Fi and Updates pages. Also faster starts for Melee and other GameCube games. As patches | [Slippi Nintendont](https://github.com/project-slippi/Nintendont) v1.13.3 and [Nintendont](https://github.com/FIX94/Nintendont) |
+| `nintendont/` | The menu itself: home screen, games list, Settings, Wi-Fi and Updates pages, and the emulators' engines in `cores/`. Also faster starts for Melee and other GameCube games. As patches | [Slippi Nintendont](https://github.com/project-slippi/Nintendont) v1.13.3 and [Nintendont](https://github.com/FIX94/Nintendont) |
 | `menu/` | The program behind the list: game options, settings, discs and Wii games, as a patch | [WiiFlow Lite](https://github.com/Fledge68/WiiFlow_Lite) `69c0d4d` |
 | `mii-tile/` | Opens the Mii Channel that is already on the Wii, from the games list | libogc |
 | `power-on/` | The first screen after power-on, in place of BootMii's | gumboot, ppcskel and mini |
-| `pages/` | Wi-Fi, updates and AI as separate spare programs | libogc, WiiFlow |
+| `pages/` | Wi-Fi, undoing updates and AI as separate spare programs | libogc, WiiFlow |
 | `ai-helper/` | The PC side of Afterglow AI: wish for a change on the Wii, and Claude Code or Codex makes it | |
 | `sound/` | Original music and sound effects, and their player | [MuseScore_General](sound/instruments-license.txt) instruments |
 | `wii-menu-gamecube/` | Starts the original Wii Menu with GameCube controller support, changing it only in memory | [gc-wiimenu-cursor](https://github.com/Zeldocto/gc-wiimenu-cursor), Priiloader |
@@ -34,7 +40,7 @@ Most folders have their own notes.
 ## Before you try it
 
 - Make a BootMii backup first. Replacing `/bootmii/ppcboot.elf` changes what the Wii shows at power-on, so keep the original file.
-- File sharing, and updates from a PC, send their password or code without encryption. Use them only on a home network you trust.
+- Updates from GitHub are protected by a signature. File sharing, and updates from a PC, send their password or code without encryption. Use them only on a home network you trust.
 
 ## Not included
 

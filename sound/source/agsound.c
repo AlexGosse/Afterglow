@@ -34,6 +34,7 @@ static int chosen = 1;	/* see AgSound_Chosen() */
 static int musicVolume = AGSOUND_MUSIC_DEFAULT, effectVolume = AGSOUND_EFFECTS_DEFAULT;
 static int level, levelTarget = 1 << 24, levelStep;	// of the music, 1 << 24 is full
 static unsigned int age;
+static int (*volatile stream)(int *sum, int frames);	/* see AgSound_Stream() */
 
 static const short stepSize[89] = {
 	7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,
@@ -200,6 +201,8 @@ void AgSound_Mix(short *out, int frames)
 					sum[i * 2 + 1] += r * g >> 12;
 				}
 			}
+		if (stream)
+			stream(sum, n);
 		for (i = 0; i < n * 2; i++)
 			*out++ = sum[i] > 32767 ? 32767 : sum[i] < -32768 ? -32768 : sum[i];
 		frames -= n;
@@ -298,6 +301,14 @@ void AgSound_MusicLevel(int percent, int ms)
 	_CPU_ISR_Restore(irq);
 }
 
+void AgSound_Stream(int (*more)(int *sum, int frames))
+{
+	unsigned int irq;
+	_CPU_ISR_Disable(irq);
+	stream = more;
+	_CPU_ISR_Restore(irq);
+}
+
 int AgSound_Effect(const void *file, unsigned int size)
 {
 	Voice v;
@@ -330,10 +341,17 @@ static u32 rateBefore;
 
 static void more(void)	// the hardware has just begun with one buffer: fill the other and line it up
 {
+	int i;
 	if (!running)
 		return;
 	turn ^= 1;
 	AgSound_Mix(buffer[turn], FRAMES);
+	for (i = 0; i < FRAMES; i++)	/* the sound chip wants the right one first */
+	{
+		const short l = buffer[turn][i * 2];
+		buffer[turn][i * 2] = buffer[turn][i * 2 + 1];
+		buffer[turn][i * 2 + 1] = l;
+	}
 	DCFlushRange(buffer[turn], sizeof buffer[turn]);
 	AUDIO_InitDMA((u32)buffer[turn], sizeof buffer[turn]);
 }

@@ -1,3 +1,18 @@
+diff --git a/common/config/MeleeCodes.c b/common/config/MeleeCodes.c
+index ed6763c..5e8e4a5 100644
+--- a/common/config/MeleeCodes.c
++++ b/common/config/MeleeCodes.c
+@@ -233,8 +233,8 @@ static const char *lagReductionDescription[] = {
+ 	"  [PDF + 1/2F]",
+ 	"    Removes 1/2 frame of lag.",
+ 	"    Average 12.50ms reduction",
+-	"    THIS IS ONLY FOR MONITORS,",
+-	"    480p is forcibly enabled.",
++	"    Shown in 480p if the Wii is",
++	"    set to it, otherwise in 480i.",
+ 	NULL,
+ };
+ 
 diff --git a/kernel/BT.c b/kernel/BT.c
 index 1b74247..6a74ff1 100644
 --- a/kernel/BT.c
@@ -11,6 +26,50 @@ index 1b74247..6a74ff1 100644
  	{
  		BTUpdateRegisters();
  		udelay(200);
+diff --git a/kernel/Patch.c b/kernel/Patch.c
+index 220fd55..a01b0e1 100644
+--- a/kernel/Patch.c
++++ b/kernel/Patch.c
+@@ -122,6 +122,10 @@ u32 IsN64Emu = 0;
+ #include "gecko/g_core_porta.h"
+ #include "gecko/g_crash_output.h"
+ 
++// Last code in g_lag_pdhalfvb.bin: C2 at 0x801A4570 with six lines, turns 480p on
++#define FORCE_480P_CODE_SIZE	0x38
++static const u8 Force480pCode[8] = { 0xC2, 0x1A, 0x45, 0x70, 0x00, 0x00, 0x00, 0x06 };
++
+ // Boundaries of the tournament mode region in NTSC-U v1.02
+ #define CODELIST_TOURNAMENT_BASE	0x001910E0
+ #define CODELIST_TOURNAMENT_END		0x0019AF4C
+@@ -3412,10 +3416,25 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
+ 				continue;
+ 			}
+ 
++			// "PDF + 1/2F" ends with a separate code that switches Melee to 480p without
++			// asking the TV. With a composite cable, or a Wii set to 480i, there is no
++			// picture then. The lag codes in front of it work in 480i too, so only the
++			// switch is left out.
++			u32 codeLen = selectedOption->codeLen;
++			if (lineItem->identifier == MELEE_CODES_LAG_REDUCTION_OPTION_ID &&
++				!(ConfigGetVideoMode() & NIN_VID_PROG) &&
++				codeLen > FORCE_480P_CODE_SIZE &&
++				memcmp((const u8*)selectedOption->code + codeLen - FORCE_480P_CODE_SIZE,
++					Force480pCode, sizeof(Force480pCode)) == 0)
++			{
++				dbgprintf("Patch:No 480p from this Wii, leaving out the switch to 480p\r\n");
++				codeLen -= FORCE_480P_CODE_SIZE;
++			}
++
+ 			dbgprintf("Patch:Applying option %s for %s at 0x%08x\r\n", selectedOption->name, lineItem->name, gct_cursor);
+-			memcpy((void*)gct_cursor, selectedOption->code, selectedOption->codeLen);
+-			sync_after_write((void*)gct_cursor, selectedOption->codeLen);
+-			gct_cursor += selectedOption->codeLen;
++			memcpy((void*)gct_cursor, selectedOption->code, codeLen);
++			sync_after_write((void*)gct_cursor, codeLen);
++			gct_cursor += codeLen;
+ 		}
+ 
+ 		dbgprintf("Patch:Apply GCT footer 0x%08x\r\n", gct_cursor);
 diff --git a/kernel/ReadSpeed.c b/kernel/ReadSpeed.c
 index c395b3e..40c79f4 100644
 --- a/kernel/ReadSpeed.c

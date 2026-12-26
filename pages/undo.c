@@ -14,7 +14,12 @@
 #define KEEP   5
 
 /* only these programs may be replaced; the Updates page, the updater, Melee's own and the Wii's memory are not in the list */
-const char *const allowed[FILES] = { "/apps/wiiflow/boot.dol", "/apps/wiiflow/games.dol", "/menu_apps/Wi-Fi/boot.dol", "/menu_apps/Afterglow AI/boot.dol" };
+const char *const allowed[FILES] = { "/apps/wiiflow/boot.dol", "/apps/wiiflow/games.dol", "/menu_apps/Wi-Fi/boot.dol", "/menu_apps/Afterglow AI/boot.dol",
+	/* these only fit the boot.dol they were built with */
+	"/apps/wiiflow/cores/nes.core", "/apps/wiiflow/cores/snes.core", "/apps/wiiflow/cores/gba.core", "/apps/wiiflow/cores/n64.core",
+	/* from here on: only for updates from GitHub (AI_FILES) */
+	"/apps/wiiflow/bins/ext_booter.bin", "/apps/nintendont/boot.dol", "/apps/nintendont slippi/boot.dol", "/menu_apps/Updates/boot.dol",
+	"/apps/Updates/boot.dol", "/menu_apps/Create a Mii/boot.dol", "/wiiflow/sounds/music.agband" };
 typedef struct { int job, count, part[FILES], size[FILES]; char sum[FILES][65]; } List;
 
 int exists(const char *p) { struct stat st; return stat(p, &st) == 0; }

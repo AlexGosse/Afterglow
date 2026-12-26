@@ -1,0 +1,402 @@
+/* Included by cpu.c for each width. M8, X8: the accumulator and the index registers have 8 bits. EMU: like a 6502. */
+#if M8
+#define AMASK	0xFF
+#define ASIGN	0x80
+#else
+#define AMASK	0xFFFF
+#define ASIGN	0x8000
+#endif
+#if X8
+#define XMASK	0xFF
+#define XSIGN	0x80
+#else
+#define XMASK	0xFFFF
+#define XSIGN	0x8000
+#endif
+
+#define OUT()	(c->left = left)
+#define IN()	(left = c->left)
+#define COUNT(n) (left -= (n))
+#define IDLE	COUNT(6)
+
+/* memory */
+#define PAGE(at) ((at) >> 13)
+#define RD8(v, at) do { const U32 _a = (at); const U8 *_p = rd[PAGE(_a)]; if (LIKELY(_p != NULL)) { COUNT(cost[PAGE(_a)]); (v) = _p[_a & 0x1FFF]; } \
+	else { OUT(); (v) = c->rdSlow(_a); IN(); } } while (0)
+#define RD16(v, at) do { const U32 _b = (at); const U8 *_q = rd[PAGE(_b)]; if (LIKELY(_q != NULL && (_b & 0x1FFF) != 0x1FFF)) { COUNT(cost[PAGE(_b)] * 2); (v) = LE16(_q + (_b & 0x1FFF)); } \
+	else { U32 _l, _h; RD8(_l, _b); RD8(_h, (_b + 1) & 0xFFFFFF); (v) = _l | _h << 8; } } while (0)
+#define WR8(at, v) do { const U32 _a = (at); U8 *_p = wr[PAGE(_a)]; if (LIKELY(_p != NULL)) { COUNT(cost[PAGE(_a)]); _p[_a & 0x1FFF] = (v); } \
+	else { OUT(); c->wrSlow(_a, (v) & 0xFF); IN(); } } while (0)
+#define WR16(at, v) do { const U32 _b = (at); U8 *_q = wr[PAGE(_b)]; if (LIKELY(_q != NULL && (_b & 0x1FFF) != 0x1FFF)) { COUNT(cost[PAGE(_b)] * 2); PUT16(_q + (_b & 0x1FFF), (U16)(v)); } \
+	else { WR8(_b, (v)); WR8((_b + 1) & 0xFFFFFF, (v) >> 8); } } while (0)
+/* in bank 0, mostly in its first 8 KB; there the end of the bank leads back to its beginning */
+#define RD8Z(v, at) do { const U32 _z = (at); if (LIKELY(_z < lowSize)) { COUNT(8); (v) = low[_z]; } else RD8(v, _z); } while (0)
+#define RD16Z(v, at) do { const U32 _zz = (at); if (LIKELY(_zz + 1 < lowSize)) { COUNT(16); (v) = LE16(low + _zz); } \
+	else { U32 _m, _n; RD8Z(_m, _zz); RD8Z(_n, (_zz + 1) & 0xFFFF); (v) = _m | _n << 8; } } while (0)
+#define WR8Z(at, v) do { const U32 _z = (at); if (LIKELY(_z < lowSize)) { COUNT(8); low[_z] = (v); } else WR8(_z, v); } while (0)
+#define WR16Z(at, v) do { const U32 _zz = (at); if (LIKELY(_zz + 1 < lowSize)) { COUNT(16); PUT16(low + _zz, (U16)(v)); } \
+	else { WR8Z(_zz, v); WR8Z((_zz + 1) & 0xFFFF, (v) >> 8); } } while (0)
+
+/* the program */
+#define PC	((U32)(p - base) & 0xFFFF)
+#define JUMP(to) do { const U32 _t = (to) & 0xFFFF, _g = PAGE(k | _t); const U8 *_r = rd[_g]; \
+	if (UNLIKELY(_r == NULL)) { OUT(); _r = codeCopy(c, k | _t); IN(); } base = _r - (_t & 0xE000); p = base + _t; fs = cost[_g]; } while (0)
+
+/* the stack */
+#if EMU
+#define SPDEC	(s = 0x100 | ((s - 1) & 0xFF))
+#define SPINC	(s = 0x100 | ((s + 1) & 0xFF))
+#else
+#define SPDEC	(s = (s - 1) & 0xFFFF)
+#define SPINC	(s = (s + 1) & 0xFFFF)
+#endif
+#define PUSH8(v)  do { WR8Z(s, v); SPDEC; } while (0)
+#define PULL8(v)  do { SPINC; RD8Z(v, s); } while (0)
+#if EMU
+#define PUSH16(v) do { const U32 _w = (v); PUSH8(_w >> 8); PUSH8(_w); } while (0)
+#define PULL16(v) do { U32 _u, _w; PULL8(_u); PULL8(_w); (v) = _u | _w << 8; } while (0)
+#else
+#define PUSH16(v) do { const U32 _w = (v); SPDEC; WR16Z(s, _w); SPDEC; } while (0)
+#define PULL16(v) do { SPINC; RD16Z(v, s); SPINC; } while (0)
+#endif
+/* these don't stay in the first page even like a 6502 */
+#define PUSHN16(v) do { const U32 _w = (v); WR8Z(s, _w >> 8); s = (s - 1) & 0xFFFF; WR8Z(s, _w); s = (s - 1) & 0xFFFF; if (EMU) s = 0x100 | (s & 0xFF); } while (0)
+
+/* flags: zv is zero when Z is set, nv has N in its bit 15 (or 7 of the upper byte), cf is 0 or 1 */
+#define NZ8(v)	(zv = (v) & 0xFF, nv = zv << 8)
+#define NZ16(v)	(zv = nv = (v) & 0xFFFF)
+#if M8
+#define NZA NZ8
+#define RDA RD8
+#define WRA WR8
+#define RDAZ RD8Z
+#define WRAZ WR8Z
+#define IMMA(v) do { (v) = *p++; COUNT(fs * 2); } while (0)
+#else
+#define NZA NZ16
+#define RDA RD16
+#define WRA WR16
+#define RDAZ RD16Z
+#define WRAZ WR16Z
+#define IMMA(v) do { (v) = LE16(p); p += 2; COUNT(fs * 3); } while (0)
+#endif
+#if X8
+#define NZX NZ8
+#define RDX RD8
+#define WRX WR8
+#define RDXZ RD8Z
+#define WRXZ WR8Z
+#define IMMX(v) do { (v) = *p++; COUNT(fs * 2); } while (0)
+#else
+#define NZX NZ16
+#define RDX RD16
+#define WRX WR16
+#define RDXZ RD16Z
+#define WRXZ WR16Z
+#define IMMX(v) do { (v) = LE16(p); p += 2; COUNT(fs * 3); } while (0)
+#endif
+
+#define FLAGS() (cf | (zv == 0 ? F_Z : 0) | (rest & (F_I | F_D | F_V)) | (M8 ? F_M : 0) | (X8 ? F_X : 0) | (nv >> 8 & 0x80))
+/* in: at the start and whenever the flags come from memory */
+#define SAVE() do { OUT(); r->a = M8 ? b | a : a; r->x = x; r->y = y; r->s = s; r->d = d; r->db = db; r->k = k; r->pc = PC; r->p = FLAGS(); } while (0)
+#define NEWFLAGS(f) do { const U32 _f = (f); SAVE(); setFlags(c, _f); return; } while (0)
+
+/* where the operand is. W: it is written, which always takes the extra cycle */
+#define DP()	(COUNT(fs * 2), dl ? IDLE : 0, ea = (d + *p++) & 0xFFFF)
+#if EMU
+#define DPI(i)	(COUNT(fs * 2 + 6), dl ? IDLE : 0, ea = dl ? (d + *p + (i)) & 0xFFFF : d | ((*p + (i)) & 0xFF), p++)
+#define RDPTR(v, at) do { const U32 _y = (at); U32 _u, _w; RD8Z(_u, _y); RD8Z(_w, dl ? (_y + 1) & 0xFFFF : (_y & 0xFF00) | ((_y + 1) & 0xFF)); (v) = _u | _w << 8; } while (0)
+#else
+#define DPI(i)	(COUNT(fs * 2 + 6), dl ? IDLE : 0, ea = (d + *p + (i)) & 0xFFFF, p++)
+#define RDPTR	RD16Z
+#endif
+#define ABS()	(COUNT(fs * 3), ea = db + LE16(p), p += 2)
+#define ABI(i, W) do { const U32 _o = LE16(p); p += 2; COUNT(fs * 3); if (W || !X8 || ((_o & 0xFF) + (i)) > 0xFF) IDLE; ea = (db + _o + (i)) & 0xFFFFFF; } while (0)
+#define LNG(i)	(COUNT(fs * 4), ea = (LE16(p) + ((U32)p[2] << 16) + (i)) & 0xFFFFFF, p += 3)
+#define IDP()	do { U32 _o; DP(); RDPTR(_o, ea); ea = db + _o; } while (0)
+#define IDX()	do { U32 _o; DPI(x); RDPTR(_o, ea); ea = db + _o; } while (0)
+#define IDY(W)	do { U32 _o; DP(); RDPTR(_o, ea); if (W || !X8 || ((_o & 0xFF) + y) > 0xFF) IDLE; ea = (db + _o + y) & 0xFFFFFF; } while (0)
+#define ILP(i)	do { U32 _o, _k; DP(); RD16Z(_o, ea); RD8Z(_k, (ea + 2) & 0xFFFF); ea = (_o + (_k << 16) + (i)) & 0xFFFFFF; } while (0)
+#define SR()	(COUNT(fs * 2 + 6), ea = (s + *p++) & 0xFFFF)
+#define ISY()	do { U32 _o; SR(); RD16Z(_o, ea); IDLE; ea = (db + _o + y) & 0xFFFFFF; } while (0)
+
+/* what is done with it */
+#define ORA(v)	(a |= (v), NZA(a))
+#define AND(v)	(a &= (v), NZA(a))
+#define EOR(v)	(a ^= (v), NZA(a))
+#define LDA(v)	(a = (v), NZA(a))
+#define SETV(yes) (rest = (rest & ~F_V) | ((yes) ? F_V : 0))
+#define ADC(v)	do { const U32 _v = (v); if (UNLIKELY(rest & F_D)) { U32 _cv = cf | (rest & F_V); a = decimal(a, _v, &_cv, M8); cf = _cv & 1; rest = (rest & ~F_V) | (_cv & F_V); } \
+	else { const U32 _r = a + _v + cf; rest = (rest & ~F_V) | ((~(a ^ _v) & (a ^ _r) & ASIGN) >> (M8 ? 1 : 9)); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
+#define SBC(v)	do { const U32 _v = (v) ^ AMASK; if (UNLIKELY(rest & F_D)) { U32 _cv = cf | (rest & F_V) | 0x100; a = decimal(a, _v, &_cv, M8); cf = _cv & 1; rest = (rest & ~F_V) | (_cv & F_V); } \
+	else { const U32 _r = a + _v + cf; rest = (rest & ~F_V) | ((~(a ^ _v) & (a ^ _r) & ASIGN) >> (M8 ? 1 : 9)); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
+#define CMP(v)	do { const U32 _r = a - (v); cf = _r >> 31 ^ 1; NZA(_r); } while (0)
+#define CPX(v)	do { const U32 _r = x - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
+#define CPY(v)	do { const U32 _r = y - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
+#define BITV(v)	do { const U32 _v = (v); zv = a & _v; nv = M8 ? _v << 8 : _v; rest = (rest & ~F_V) | ((_v >> (M8 ? 0 : 8)) & F_V); } while (0)
+#define ASL(v)	(cf = (v) >> (M8 ? 7 : 15) & 1, v = ((v) << 1) & AMASK, NZA(v))
+#define LSR(v)	(cf = (v) & 1, v = (v) >> 1, NZA(v))
+#define ROL(v)	do { const U32 _o = (v) << 1 | cf; cf = _o >> (M8 ? 8 : 16); v = _o & AMASK; NZA(v); } while (0)
+#define ROR(v)	do { const U32 _o = (v) | cf << (M8 ? 8 : 16); cf = _o & 1; v = _o >> 1; NZA(v); } while (0)
+#define INCM(v)	(v = ((v) + 1) & AMASK, NZA(v))
+#define DECM(v)	(v = ((v) - 1) & AMASK, NZA(v))
+#define TSB(v)	(zv = (v) & a, v |= a)
+#define TRB(v)	(zv = (v) & a, v &= ~a & AMASK)
+
+#define OP(n)	L##n:
+#define NEXT	do { if (UNLIKELY(left <= 0)) goto over; goto *tab[*p++]; } while (0)
+/* p is behind the instruction's first byte in all of these */
+#define ALU(F, dx, sr, dp, dl_, im, ab, lo, iy, id, sy, dx2, ly, ay, ax, lx) \
+	OP(dx) IDX(); RDA(v, ea); F(v); NEXT; \
+	OP(sr) SR(); RDAZ(v, ea); F(v); NEXT; \
+	OP(dp) DP(); RDAZ(v, ea); F(v); NEXT; \
+	OP(dl_) ILP(0); RDA(v, ea); F(v); NEXT; \
+	OP(im) IMMA(v); F(v); NEXT; \
+	OP(ab) ABS(); RDA(v, ea); F(v); NEXT; \
+	OP(lo) LNG(0); RDA(v, ea); F(v); NEXT; \
+	OP(iy) IDY(0); RDA(v, ea); F(v); NEXT; \
+	OP(id) IDP(); RDA(v, ea); F(v); NEXT; \
+	OP(sy) ISY(); RDA(v, ea); F(v); NEXT; \
+	OP(dx2) DPI(x); RDAZ(v, ea); F(v); NEXT; \
+	OP(ly) ILP(y); RDA(v, ea); F(v); NEXT; \
+	OP(ay) ABI(y, 0); RDA(v, ea); F(v); NEXT; \
+	OP(ax) ABI(x, 0); RDA(v, ea); F(v); NEXT; \
+	OP(lx) LNG(x); RDA(v, ea); F(v); NEXT;
+#if M8
+#define RMWW(at, v) WR8(at, v)
+#define RMWWZ(at, v) WR8Z(at, v)
+#else	/* the upper byte goes first */
+#define RMWW(at, v) do { const U32 _e = (at); if (LIKELY(wr[PAGE(_e)] != NULL)) WR16(_e, v); else { WR8((_e + 1) & 0xFFFFFF, (v) >> 8); WR8(_e, v); } } while (0)
+#define RMWWZ(at, v) WR16Z(at, v)
+#endif
+#define RMW(F, dp, ab, dx, ax) \
+	OP(dp) DP(); RDAZ(v, ea); IDLE; F(v); RMWWZ(ea, v); NEXT; \
+	OP(ab) ABS(); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT; \
+	OP(dx) DPI(x); RDAZ(v, ea); IDLE; F(v); RMWWZ(ea, v); NEXT; \
+	OP(ax) ABI(x, 1); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT;
+#define BRANCH(n, yes) OP(n) COUNT(fs * 2); if (yes) { const I32 _o = (I8)*p++; const U8 *const _e = p; IDLE; \
+	if (EMU && (((PC + _o) ^ PC) & 0xFF00)) IDLE; p += _o; \
+	if (_o < 0 && _o >= -14 && idleFirst(*p)) { U32 _n; OUT(); _n = idleLoop(c, p, _e, d, db, fs, M8, X8); SKIP(_n); } } else p++; NEXT;
+#define SKIP(n) do { const U32 _c = (n) & 0xFFFF; if (_c != 0 && left > 0) { I32 _l = left; if ((n) >> 31) _l -= c->at - 1096; if (_l > 0) left -= ((U32)(_l + _c - 1) / _c) * _c; } } while (0)
+
+static void NAME(Cpu *const c)
+{
+#define A16(n) &&L##n##0, &&L##n##1, &&L##n##2, &&L##n##3, &&L##n##4, &&L##n##5, &&L##n##6, &&L##n##7, &&L##n##8, &&L##n##9, &&L##n##A, &&L##n##B, &&L##n##C, &&L##n##D, &&L##n##E, &&L##n##F
+	static const void *const tab[256] = { A16(0), A16(1), A16(2), A16(3), A16(4), A16(5), A16(6), A16(7), A16(8), A16(9), A16(A), A16(B), A16(C), A16(D), A16(E), A16(F) };
+	Regs *const r = &c->r;
+	U8 *const *const rd = c->rd, *const *const wr = c->wr;
+	const U8 *const cost = c->cost;
+	U8 *const low = c->low;
+	const U32 lowSize = c->lowSize;
+	I32 left = c->left;
+	U32 a = r->a & AMASK, x = r->x, y = r->y, s = r->s, d = r->d, db = r->db, k = r->k;
+	U32 b = r->a & 0xFF00;	/* the hidden half of the accumulator */
+	U32 cf = r->p & 1, zv = ~r->p & F_Z, nv = (r->p & F_N) << 8, rest = r->p;
+	bool dl = d & 0xFF;
+	U32 v, ea, fs;
+	const U8 *p, *base;
+	(void)b; (void)v;
+	JUMP(r->pc);
+	NEXT;
+
+	ALU(ORA, 01, 03, 05, 07, 09, 0D, 0F, 11, 12, 13, 15, 17, 19, 1D, 1F)
+	ALU(AND, 21, 23, 25, 27, 29, 2D, 2F, 31, 32, 33, 35, 37, 39, 3D, 3F)
+	ALU(EOR, 41, 43, 45, 47, 49, 4D, 4F, 51, 52, 53, 55, 57, 59, 5D, 5F)
+	ALU(ADC, 61, 63, 65, 67, 69, 6D, 6F, 71, 72, 73, 75, 77, 79, 7D, 7F)
+	ALU(LDA, A1, A3, A5, A7, A9, AD, AF, B1, B2, B3, B5, B7, B9, BD, BF)
+	ALU(CMP, C1, C3, C5, C7, C9, CD, CF, D1, D2, D3, D5, D7, D9, DD, DF)
+	ALU(SBC, E1, E3, E5, E7, E9, ED, EF, F1, F2, F3, F5, F7, F9, FD, FF)
+	OP(81) IDX(); WRA(ea, a); NEXT;
+	OP(83) SR(); WRAZ(ea, a); NEXT;
+	OP(85) DP(); WRAZ(ea, a); NEXT;
+	OP(87) ILP(0); WRA(ea, a); NEXT;
+	OP(8D) ABS(); WRA(ea, a); NEXT;
+	OP(8F) LNG(0); WRA(ea, a); NEXT;
+	OP(91) IDY(1); WRA(ea, a); NEXT;
+	OP(92) IDP(); WRA(ea, a); NEXT;
+	OP(93) ISY(); WRA(ea, a); NEXT;
+	OP(95) DPI(x); WRAZ(ea, a); NEXT;
+	OP(97) ILP(y); WRA(ea, a); NEXT;
+	OP(99) ABI(y, 1); WRA(ea, a); NEXT;
+	OP(9D) ABI(x, 1); WRA(ea, a); NEXT;
+	OP(9F) LNG(x); WRA(ea, a); NEXT;
+
+	RMW(ASL, 06, 0E, 16, 1E)
+	RMW(ROL, 26, 2E, 36, 3E)
+	RMW(LSR, 46, 4E, 56, 5E)
+	RMW(ROR, 66, 6E, 76, 7E)
+	RMW(DECM, C6, CE, D6, DE)
+	RMW(INCM, E6, EE, F6, FE)
+	OP(04) DP(); RDAZ(v, ea); IDLE; TSB(v); RMWWZ(ea, v); NEXT;
+	OP(0C) ABS(); RDA(v, ea); IDLE; TSB(v); RMWW(ea, v); NEXT;
+	OP(14) DP(); RDAZ(v, ea); IDLE; TRB(v); RMWWZ(ea, v); NEXT;
+	OP(1C) ABS(); RDA(v, ea); IDLE; TRB(v); RMWW(ea, v); NEXT;
+	OP(0A) COUNT(fs + 6); ASL(a); NEXT;
+	OP(2A) COUNT(fs + 6); ROL(a); NEXT;
+	OP(4A) COUNT(fs + 6); LSR(a); NEXT;
+	OP(6A) COUNT(fs + 6); ROR(a); NEXT;
+	OP(1A) COUNT(fs + 6); INCM(a); NEXT;
+	OP(3A) COUNT(fs + 6); DECM(a); NEXT;
+
+	OP(24) DP(); RDAZ(v, ea); BITV(v); NEXT;
+	OP(2C) ABS(); RDA(v, ea); BITV(v); NEXT;
+	OP(34) DPI(x); RDAZ(v, ea); BITV(v); NEXT;
+	OP(3C) ABI(x, 0); RDA(v, ea); BITV(v); NEXT;
+	OP(89) IMMA(v); zv = a & v; NEXT;
+
+	OP(64) DP(); WRAZ(ea, 0); NEXT;
+	OP(74) DPI(x); WRAZ(ea, 0); NEXT;
+	OP(9C) ABS(); WRA(ea, 0); NEXT;
+	OP(9E) ABI(x, 1); WRA(ea, 0); NEXT;
+
+	OP(A2) IMMX(x); NZX(x); NEXT;
+	OP(A6) DP(); RDXZ(x, ea); NZX(x); NEXT;
+	OP(AE) ABS(); RDX(x, ea); NZX(x); NEXT;
+	OP(B6) DPI(y); RDXZ(x, ea); NZX(x); NEXT;
+	OP(BE) ABI(y, 0); RDX(x, ea); NZX(x); NEXT;
+	OP(A0) IMMX(y); NZX(y); NEXT;
+	OP(A4) DP(); RDXZ(y, ea); NZX(y); NEXT;
+	OP(AC) ABS(); RDX(y, ea); NZX(y); NEXT;
+	OP(B4) DPI(x); RDXZ(y, ea); NZX(y); NEXT;
+	OP(BC) ABI(x, 0); RDX(y, ea); NZX(y); NEXT;
+	OP(86) DP(); WRXZ(ea, x); NEXT;
+	OP(8E) ABS(); WRX(ea, x); NEXT;
+	OP(96) DPI(y); WRXZ(ea, x); NEXT;
+	OP(84) DP(); WRXZ(ea, y); NEXT;
+	OP(8C) ABS(); WRX(ea, y); NEXT;
+	OP(94) DPI(x); WRXZ(ea, y); NEXT;
+	OP(E0) IMMX(v); CPX(v); NEXT;
+	OP(E4) DP(); RDXZ(v, ea); CPX(v); NEXT;
+	OP(EC) ABS(); RDX(v, ea); CPX(v); NEXT;
+	OP(C0) IMMX(v); CPY(v); NEXT;
+	OP(C4) DP(); RDXZ(v, ea); CPY(v); NEXT;
+	OP(CC) ABS(); RDX(v, ea); CPY(v); NEXT;
+
+	OP(E8) COUNT(fs + 6); x = (x + 1) & XMASK; NZX(x); NEXT;
+	OP(CA) COUNT(fs + 6); x = (x - 1) & XMASK; NZX(x); NEXT;
+	OP(C8) COUNT(fs + 6); y = (y + 1) & XMASK; NZX(y); NEXT;
+	OP(88) COUNT(fs + 6); y = (y - 1) & XMASK; NZX(y); NEXT;
+	OP(AA) COUNT(fs + 6); x = (M8 ? b | a : a) & XMASK; NZX(x); NEXT;
+	OP(A8) COUNT(fs + 6); y = (M8 ? b | a : a) & XMASK; NZX(y); NEXT;
+	OP(8A) COUNT(fs + 6); a = x & AMASK; NZA(a); NEXT;
+	OP(98) COUNT(fs + 6); a = y & AMASK; NZA(a); NEXT;
+	OP(9B) COUNT(fs + 6); y = x; NZX(y); NEXT;
+	OP(BB) COUNT(fs + 6); x = y; NZX(x); NEXT;
+	OP(BA) COUNT(fs + 6); x = s & XMASK; NZX(x); NEXT;
+	OP(9A) COUNT(fs + 6); s = EMU ? 0x100 | (x & 0xFF) : x; NEXT;
+	OP(1B) COUNT(fs + 6); s = EMU ? 0x100 | (a & 0xFF) : (M8 ? b | a : a); NEXT;
+	OP(3B) COUNT(fs + 6); NZ16(s); a = s & AMASK; b = s & 0xFF00; NEXT;
+	OP(5B) COUNT(fs + 6); d = M8 ? b | a : a; dl = d & 0xFF; NZ16(d); NEXT;
+	OP(7B) COUNT(fs + 6); NZ16(d); a = d & AMASK; b = d & 0xFF00; NEXT;
+	OP(EB) COUNT(fs + 12); if (M8) { v = a; a = b >> 8; b = v << 8; } else a = (a >> 8 | a << 8) & 0xFFFF; NZ8(a); NEXT;
+
+	OP(18) COUNT(fs + 6); cf = 0; NEXT;
+	OP(38) COUNT(fs + 6); cf = 1; NEXT;
+	OP(D8) COUNT(fs + 6); rest &= ~F_D; NEXT;
+	OP(F8) COUNT(fs + 6); rest |= F_D; NEXT;
+	OP(B8) COUNT(fs + 6); rest &= ~F_V; NEXT;
+	OP(58) COUNT(fs + 6); rest &= ~F_I; if (UNLIKELY(c->irq)) goto leave; NEXT;
+	OP(78) COUNT(fs + 6); rest |= F_I; NEXT;
+	OP(EA) COUNT(fs + 6); NEXT;
+	OP(42) COUNT(fs * 2); p++; NEXT;
+	OP(C2) COUNT(fs * 2 + 6); v = *p++; v = FLAGS() & ~v; goto flags;
+	OP(E2) COUNT(fs * 2 + 6); v = *p++; v = FLAGS() | v; goto flags;
+	OP(28) COUNT(fs + 12); PULL8(v); goto flags;
+	OP(FB) COUNT(fs + 6); v = cf; cf = EMU; SAVE(); r->e = v; setFlags(c, r->p); return;
+flags:	/* most of the time the widths stay */
+	if (EMU || (v & (F_M | F_X)) == ((M8 ? F_M : 0) | (X8 ? F_X : 0)))
+	{
+		cf = v & 1;
+		zv = ~v & F_Z;
+		nv = (v & F_N) << 8;
+		rest = v;
+		if (UNLIKELY(c->irq && !(v & F_I)))
+			goto leave;
+		NEXT;
+	}
+	NEWFLAGS(v);
+
+	OP(08) COUNT(fs + 6); v = FLAGS(); if (EMU) v |= 0x30; PUSH8(v); NEXT;
+	OP(48) COUNT(fs + 6); if (M8) PUSH8(a); else PUSH16(a); NEXT;
+	OP(DA) COUNT(fs + 6); if (X8) PUSH8(x); else PUSH16(x); NEXT;
+	OP(5A) COUNT(fs + 6); if (X8) PUSH8(y); else PUSH16(y); NEXT;
+	OP(68) COUNT(fs + 12); if (M8) PULL8(a); else PULL16(a); NZA(a); NEXT;
+	OP(FA) COUNT(fs + 12); if (X8) PULL8(x); else PULL16(x); NZX(x); NEXT;
+	OP(7A) COUNT(fs + 12); if (X8) PULL8(y); else PULL16(y); NZX(y); NEXT;
+	OP(8B) COUNT(fs + 6); PUSH8(db >> 16); NEXT;
+	OP(4B) COUNT(fs + 6); PUSH8(k >> 16); NEXT;
+	OP(0B) COUNT(fs + 6); PUSHN16(d); NEXT;
+	OP(AB) COUNT(fs + 12); s = (s + 1) & 0xFFFF; RD8Z(v, s); if (EMU) s = 0x100 | (s & 0xFF); db = v << 16; NZ8(v); NEXT;
+	OP(2B) COUNT(fs + 12); s = (s + 1) & 0xFFFF; RD16Z(d, s); s = (s + 1) & 0xFFFF; if (EMU) s = 0x100 | (s & 0xFF); dl = d & 0xFF; NZ16(d); NEXT;
+	OP(F4) COUNT(fs * 3); v = LE16(p); p += 2; PUSHN16(v); NEXT;
+	OP(D4) DP(); RD16Z(v, ea); PUSHN16(v); NEXT;
+	OP(62) COUNT(fs * 3 + 6); v = LE16(p); p += 2; v = (PC + v) & 0xFFFF; PUSHN16(v); NEXT;
+
+	BRANCH(10, !(nv & 0x8000))
+	BRANCH(30, nv & 0x8000)
+	BRANCH(50, !(rest & F_V))
+	BRANCH(70, rest & F_V)
+	BRANCH(90, !cf)
+	BRANCH(B0, cf)
+	BRANCH(D0, zv != 0)
+	BRANCH(F0, zv == 0)
+	OP(80) COUNT(fs * 2 + 6); { const I32 o = (I8)*p++; const U8 *const e = p; if (EMU && (((PC + o) ^ PC) & 0xFF00)) IDLE; p += o;
+		if (o == -2) SKIP(fs * 2 + 6); else if (o < 0 && o >= -14 && idleFirst(*p)) { U32 n; OUT(); n = idleLoop(c, p, e, d, db, fs, M8, X8); SKIP(n); } } NEXT;
+	OP(82) COUNT(fs * 3 + 6); v = LE16(p); p += 2; v += PC; JUMP(v); NEXT;
+	OP(4C) COUNT(fs * 3); v = LE16(p); { const bool same = v == ((PC - 1) & 0xFFFF); JUMP(v); if (same) SKIP(fs * 3); } NEXT;
+	OP(5C) COUNT(fs * 4); v = LE16(p); k = (U32)p[2] << 16; JUMP(v); NEXT;
+	OP(6C) COUNT(fs * 3); ea = LE16(p); RD16Z(v, ea); JUMP(v); NEXT;
+	OP(7C) COUNT(fs * 3 + 6); ea = k | ((LE16(p) + x) & 0xFFFF); RD8(v, ea); { U32 h; RD8(h, k | ((ea + 1) & 0xFFFF)); v |= h << 8; } JUMP(v); NEXT;
+	OP(DC) COUNT(fs * 3); ea = LE16(p); RD16Z(v, ea); { U32 h; RD8Z(h, (ea + 2) & 0xFFFF); k = h << 16; } JUMP(v); NEXT;
+	OP(20) COUNT(fs * 3 + 6); v = LE16(p); PUSH16((PC + 1) & 0xFFFF); JUMP(v); NEXT;
+	OP(22) COUNT(fs * 4 + 6); v = LE16(p); { const U32 n = (U32)p[2] << 16, back = (PC + 2) & 0xFFFF; WR8Z(s, k >> 16); s = (s - 1) & 0xFFFF; PUSHN16(back); k = n; } JUMP(v); NEXT;
+	OP(FC) COUNT(fs * 3 + 6); ea = k | ((LE16(p) + x) & 0xFFFF); PUSHN16((PC + 1) & 0xFFFF); RD8(v, ea); { U32 h; RD8(h, k | ((ea + 1) & 0xFFFF)); v |= h << 8; } JUMP(v); NEXT;
+	OP(60) COUNT(fs + 18); PULL16(v); JUMP(v + 1); NEXT;
+	OP(6B) COUNT(fs + 12); s = (s + 1) & 0xFFFF; RD16Z(v, s); s = (s + 2) & 0xFFFF; { U32 h; RD8Z(h, s); k = h << 16; } if (EMU) s = 0x100 | (s & 0xFF); JUMP(v + 1); NEXT;
+	OP(40) COUNT(fs + 12); PULL8(v); { U32 to; PULL16(to); if (!EMU) { U32 h; PULL8(h); k = h << 16; } JUMP(to); } goto flags;
+
+	OP(54) { const U32 to = (U32)p[0] << 16, from = (U32)p[1] << 16; db = to; COUNT(fs * 3 + 12); RD8(v, from | x); WR8(to | y, v); x = (x + 1) & XMASK; y = (y + 1) & XMASK; goto move; }
+	OP(44) { const U32 to = (U32)p[0] << 16, from = (U32)p[1] << 16; db = to; COUNT(fs * 3 + 12); RD8(v, from | x); WR8(to | y, v); x = (x - 1) & XMASK; y = (y - 1) & XMASK; }
+move:	{ U32 n = M8 ? b | a : a; n = (n - 1) & 0xFFFF; a = n & AMASK; b = n & 0xFF00; if (n == 0xFFFF) p += 2; else p--; } NEXT;
+
+	OP(00) v = 0x06; goto soft;
+	OP(02) v = 0x04;
+soft:	COUNT(fs * 2); p++; if (!EMU) PUSH8(k >> 16); PUSH16(PC); { U32 f = FLAGS(); if (EMU) f |= 0x30; PUSH8(f); } rest = (rest | F_I) & ~F_D; k = 0;
+	{ const U32 at = EMU ? (v == 6 ? 0xFFFE : 0xFFF4) : 0xFFE0 + v; RD16(v, at); } JUMP(v); NEXT;
+	OP(CB) COUNT(fs + 12); c->wai = 1; goto leave;
+	OP(DB) COUNT(fs + 12); c->stp = 1; goto leave;
+
+over:
+leave:
+	SAVE();
+}
+
+#undef NAME
+#undef M8
+#undef X8
+#undef EMU
+#undef AMASK
+#undef ASIGN
+#undef XMASK
+#undef XSIGN
+#undef SPDEC
+#undef SPINC
+#undef PUSH16
+#undef PULL16
+#undef NZA
+#undef RDA
+#undef WRA
+#undef RDAZ
+#undef WRAZ
+#undef IMMA
+#undef NZX
+#undef RDX
+#undef WRX
+#undef RDXZ
+#undef WRXZ
+#undef IMMX
+#undef DPI
+#undef RDPTR
+#undef RMWW
+#undef RMWWZ
+/* the rest is the same each time, and saying it again is no error */

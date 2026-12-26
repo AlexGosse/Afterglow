@@ -10,4 +10,6 @@ It makes the games list, and handles game options, settings, discs and the start
 
 Then build WiiFlow Lite as its own notes say. The commands assume that the clone is inside this folder.
 
+`resources/wiiflow_game_booter/` starts the Wii games and holds Afterglow's menu for the HOME button in them. Its result goes to `/apps/wiiflow/bins/ext_booter.bin`.
+
 On the card this program is `/apps/wiiflow/games.dol`, and the start menu from `nintendont/` is `/apps/wiiflow/boot.dol`.

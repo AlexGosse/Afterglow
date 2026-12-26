@@ -4,6 +4,6 @@ You write a wish on the Wii. This helper gives it to Claude Code or Codex on a W
 
 The Wii and the PC compare six digits once. After that every message carries a check value made with a key that only those two have.
 
-This folder is the helper's source only. To run it needs a folder `afterglow` with the patched sources of `nintendont/` and `menu/`, plus `pages/`, a folder `shared` with one copy each of `calm.h`, `pipes.h`, `sky.h` and `waves.h`, and a copy of devkitPPC. `rules.md` is what the AI is told. `base.json` lists which program files the helper knows. It still describes update 14, so it has to be made again for update 15.
+This folder is the helper's source only. To run it needs a folder `afterglow` with the patched sources of `nintendont/` and `menu/`, plus `pages/`, a folder `shared` with one copy each of `calm.h`, `pipes.h`, `sky.h` and `waves.h`, the engines' sources from `nintendont/cores/`, and a copy of devkitPPC. `rules.md` is what the AI is told. `base.json` lists which program files the helper knows. It describes the author's build of update 21, whose files differ from those of the release, so make it again for yours.
 
 It has been tried in an emulator with a stand-in for the AI, not yet with a real wish on a real Wii.

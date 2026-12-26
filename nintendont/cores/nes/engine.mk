@@ -1,0 +1,4 @@
+F	:= fceultra
+nes_SRC	:= nes.cpp $(patsubst nes/%,%,$(wildcard nes/$F/*.cpp nes/$F/boards/*.cpp nes/$F/boards/*.c nes/$F/input/*.cpp nes/$F/utils/*.cpp nes/$F/utils/*.c))
+nes_FLAGS := -DFCEUGX -DFORMAT_PAL8 -DFRAMESKIP -DPSS_STYLE=1 -DPATH_MAX=1024 -DHAVE_ASPRINTF -Ines/fceultra
+nes_FLAGSXX := -Wno-narrowing

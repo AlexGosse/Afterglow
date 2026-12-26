@@ -1,0 +1,13 @@
+malloc Core_Malloc
+free Core_Free
+calloc Core_Calloc
+realloc Core_Realloc
+memalign Core_Memalign
+strdup Core_Strdup
+__cxa_atexit Core_Atexit
+atexit Core_AtexitPlain
+aligned_alloc Core_AlignedAlloc
+deflateInit_ Core_DeflateInit
+deflateInit2_ Core_DeflateInit2
+inflateInit_ Core_InflateInit
+inflateInit2_ Core_InflateInit2

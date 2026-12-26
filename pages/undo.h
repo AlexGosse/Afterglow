@@ -1,6 +1,7 @@
 #ifndef UNDO_H
 #define UNDO_H
-#define FILES 4
+#define FILES 15             /* the same list as in the start menu (up_undo.h): new ones only at the end */
+#define AI_FILES 8           /* the first ones: only those may a change by the AI replace */
 extern const char *const allowed[FILES];
 int exists(const char *path);
 int file_sum(const char *path, char hex[65], int *size);

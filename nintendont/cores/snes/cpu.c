@@ -1,0 +1,180 @@
+/* The 65C816. The same code (cpuops.h) is made five times, once for each width of the registers, so that no instruction
+ * has to ask. Time counts down in "left"; everything else happens in events() once it is used up. */
+
+/* a loop that only waits for memory to change: nobody changes it before the next event, so go there at once.
+ * from: the first instruction, to: just behind the branch. Gives how many clocks one round takes, 0: not such a loop. */
+NOINLINE U32 idleLoop(Cpu *c, const U8 *from, const U8 *to, U32 d, U32 db, U32 fs, bool m8, bool x8)
+{
+	const U8 *p = from;
+	U32 clocks = 0;
+	bool a = false, status = false;
+	while (p < to)
+	{
+		U32 at = ~0u, n = 0, len = 2;
+		const U8 op = *p;
+		switch (op)
+		{
+		case 0xA5: case 0xAD: case 0xAF: a = true; n = m8 ? 1 : 2; break;		/* LDA */
+		case 0xA6: case 0xAE: case 0xA4: case 0xAC: n = x8 ? 1 : 2; break;	/* LDX LDY */
+		case 0xC5: case 0xCD: case 0xCF: case 0x24: case 0x2C: 			/* CMP BIT */
+		case 0x25: case 0x2D: case 0x05: case 0x0D: n = m8 ? 1 : 2; if (!a) return 0; break;	/* AND ORA */
+		case 0xE4: case 0xEC: case 0xC4: case 0xCC: n = x8 ? 1 : 2; if (p == from) return 0; break;	/* CPX CPY */
+		case 0x29: case 0x09: case 0x49: case 0x89: case 0xC9: if (!a) return 0; len = m8 ? 2 : 3; clocks += len * fs; p += len; continue;
+		case 0xE0: case 0xC0: if (p == from) return 0; len = x8 ? 2 : 3; clocks += len * fs; p += len; continue;
+		case 0xEA: clocks += fs + 6; p++; continue;
+		case 0x10: case 0x30: case 0x50: case 0x70: case 0x90: case 0xB0: case 0xD0: case 0xF0: case 0x80:
+			if (p + 2 == to) { clocks += 2 * fs + 6; p += 2; continue; }
+			if (op == 0x80) return 0;
+			clocks += 2 * fs; p += 2; continue;		/* this one leaves the loop, and it wasn't taken */
+		default: return 0;
+		}
+		switch (op & 0x0F)
+		{
+		case 0x04: case 0x05: case 0x06: at = (d + p[1]) & 0xFFFF; if (d & 0xFF) clocks += 6; break;
+		case 0x0C: case 0x0D: case 0x0E: at = db + LE16(p + 1); len = 3; break;
+		case 0x0F: at = LE16(p + 1) | (U32)p[3] << 16; len = 4; break;
+		}
+		clocks += len * fs;
+		if ((at & 0x40FFFF) == 0x4212 && n == 1 && c == &C)
+		{
+			status = true;
+			clocks += 6;
+		}
+		else
+		{
+			if (c->rd[at >> 13] == NULL || (at & 0x1FFF) == 0x1FFF)
+				return 0;
+			clocks += n * c->cost[at >> 13];
+		}
+		p += len;
+	}
+	if (p != to)
+		return 0;
+	if (status && now() < 1096 && c->at > 1096)	/* there the bit for the end of the line changes */
+		return clocks | 0x80000000u;
+	return clocks;
+}
+/* where such a loop may begin */
+INLINE bool idleFirst(U8 op)
+{
+	static const U32 t[8] = { 0, 0, 0, 0, 0, 0x0000F070 /* A4-A6 AC-AF */, 0, 0 };
+	return t[op >> 5] >> (op & 31) & 1;
+}
+
+#define NAME cpu_E
+#define M8 1
+#define X8 1
+#define EMU 1
+#include "cpuops.h"
+#define NAME cpu_M1X1
+#define M8 1
+#define X8 1
+#define EMU 0
+#include "cpuops.h"
+#define NAME cpu_M1X0
+#define M8 1
+#define X8 0
+#define EMU 0
+#include "cpuops.h"
+#define NAME cpu_M0X1
+#define M8 0
+#define X8 1
+#define EMU 0
+#include "cpuops.h"
+#define NAME cpu_M0X0
+#define M8 0
+#define X8 0
+#define EMU 0
+#include "cpuops.h"
+
+/* true: the instruction may be done; false: time is over */
+static void interrupt(Cpu *c, U32 vector)
+{
+	Regs *const r = &c->r;
+	U8 *const w = c->low;
+	U32 at = (r->e ? 0xFFF0 : 0xFFE0) + vector, i;
+	U8 push[4] = { r->k >> 16, r->pc >> 8, r->pc, r->p };
+	if (r->e)
+		push[3] = (r->p & ~0x10) | 0x20;
+	for (i = r->e ? 1 : 0; i < 4; i++)
+	{
+		if (r->s < c->lowSize)
+			w[r->s] = push[i];
+		else if (c->wr[r->s >> 13] != NULL)
+			c->wr[r->s >> 13][r->s & 0x1FFF] = push[i];
+		r->s = r->e ? 0x100 | ((r->s - 1) & 0xFF) : (r->s - 1) & 0xFFFF;
+	}
+	r->p = (r->p | F_I) & ~F_D;
+	r->k = 0;
+	r->pc = c->rd[at >> 13] != NULL ? LE16(c->rd[at >> 13] + (at & 0x1FFF)) : c->rdSlow(at) | c->rdSlow(at + 1) << 8;
+	c->left -= 8 * (r->e ? 5 : 6) + 12 + 6;
+}
+
+static void cpu_run(Cpu *c)
+{
+	if (c->r.e)
+		cpu_E(c);
+	else switch (c->r.p & (F_M | F_X))
+	{
+	case 0: cpu_M0X0(c); break;
+	case F_X: cpu_M0X1(c); break;
+	case F_M: cpu_M1X0(c); break;
+	default: cpu_M1X1(c); break;
+	}
+}
+
+/* runs until its time is over; the caller then has a look at what happens */
+static void cpu_go(Cpu *c)
+{
+	while (c->left > 0)
+	{
+		const U32 p = c->r.p;
+		if (c->hold && (c->nmi || c->irq) && !c->wai && c->left > 17)
+		{
+			const I32 rest = c->left - 17;		/* two short instructions or one long one still come first */
+			c->hold = 0;
+			c->left -= rest;
+			c->at -= rest;
+			cpu_run(c);
+			c->left += rest;
+			c->at += rest;
+			continue;
+		}
+		c->hold = 0;
+		if (c->nmi || (c->irq && (!(p & F_I) || c->wai)))
+		{
+			if (c->wai)
+			{
+				c->wai = 0;
+				c->left -= 12;
+			}
+			if (c->nmi)
+			{
+				c->nmi = 0;
+				interrupt(c, 0x0A);
+				continue;
+			}
+			if (!(p & F_I))
+			{
+				interrupt(c, 0x0E);
+				continue;
+			}
+		}
+		if (c->wai || c->stp)
+		{
+			c->left = 0;
+			return;
+		}
+		cpu_run(c);
+	}
+}
+
+static void cpu_reset(Cpu *c)
+{
+	memset(&c->r, 0, sizeof(c->r));
+	c->r.s = 0x1FF;
+	c->r.e = 1;
+	c->r.p = F_M | F_X | F_I;
+	c->wai = c->stp = c->nmi = c->irq = 0;
+	c->r.pc = c->rd[7] != NULL ? LE16(c->rd[7] + 0x1FFC) : c->rdSlow(0xFFFC) | c->rdSlow(0xFFFD) << 8;
+}

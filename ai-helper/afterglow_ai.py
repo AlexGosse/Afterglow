@@ -310,7 +310,7 @@ class Core:
 
     def sums_now(self):
         """For each program, the versions that may be on the card if the card has what these sources stand for."""
-        out = {p['path']: list(self.base['files'].get(p['path'], ['none'])) for p in build.PARTS.values()}
+        out = {p['path']: list(self.base['files'].get(p['path'], ['none'])) for p in build.FILES.values()}
         for s in self.box['stack']:
             for path, x in s['files'].items():
                 out[path] = [x]
@@ -354,7 +354,7 @@ class Core:
         for part in build.PARTS:
             if self.stop:
                 raise InterruptedError
-            out[part] = build.build(part, SRC, DATA / 'work', self.tools, self.tell)
+            out.update(build.build(part, SRC, DATA / 'work', self.tools, self.tell))
         return out
 
     def on_card(self, n):
@@ -403,7 +403,7 @@ class Core:
                 self.ready = None
                 self.say('i', 'There is no change on the Wii to undo.')
                 return self.tell('', IDLE)
-            self.ready = dict(id=-1, title=t.get('title') or 'The last change', files=[dict(name=p['name']) for p in build.PARTS.values() if p['path'] in t['files']])
+            self.ready = dict(id=-1, title=t.get('title') or 'The last change', files=[dict(name=p['name']) for p in build.FILES.values() if p['path'] in t['files']])
             self.say('a', f'Choose Install to go back to the version from before. This change goes away: {t.get("title") or "the last one"}')
             self.tell('Ready to go back. Choose Install.', READY)
 
@@ -552,8 +552,8 @@ class Core:
         with self.lock:
             old, sums = self.built_now(), self.sums_now()
             new = {k: digest(d) for k, d in made.items()}
-            files = [dict(path=build.PARTS[k]['path'], name=build.PARTS[k]['name'], data=made[k], before=sums[build.PARTS[k]['path']])
-                     for k in made if new[k] != old.get(k)]
+            files = [dict(path=build.FILES[k]['path'], name=build.FILES[k]['name'], data=made[k], before=sums[build.FILES[k]['path']])
+                     for k in build.FILES if k in made and new[k] != old.get(k)]   # the home screen after its engines
             if not files:
                 self.ready = self.box['open'] = None
                 return self.tell('', IDLE)
@@ -868,7 +868,7 @@ class Web(http.server.BaseHTTPRequestHandler):
                 c.news.wait(20)
             d = dict(version=c.version, role=role, job=c.job, note=c.note, tool=c.box['tool'], msgs=c.msgs, wii=len(c.links), setup=c.setup_done,
                      have={k: a.state for k, a in c.who.items()}, names=NAMES,
-                     ready=c.ready and dict(title=c.ready['title'], files=[f['name'] for f in c.ready['files']]),
+                     ready=c.ready and dict(title=c.ready['title'], files=[f['name'] for f in c.ready['files'] if f['name']]),
                      asking=[dict(id=r['id'], code=r['code']) for r in c.asking] if role == 'pc' else [])
         self.send(200, d)
 

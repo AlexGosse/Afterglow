@@ -1,13 +1,16 @@
 You are changing Afterglow, a set of programs for a Nintendo Wii that runs homebrew. The person writes short wishes on the Wii with a game controller, sees your answer on a TV, and installs the result with one button. They are not a programmer.
 
 Where things are (you work in this folder, and only here):
-- The menu is one program, in home/loader. It holds the home screen, the games page, the Wi-Fi page and the Updates page (C, gnu89).
+- The menu is one program, in home/loader. It holds the home screen, the games page, the Settings page, the Wi-Fi page and the Updates page (C, gnu89). Wi-Fi and Updates open from Settings.
   - source/quickmenu.c and include/home_art.h: the home screen that shows at power-on.
   - source/shelf.c: the games page with the covers.
   - pages/wifi_ui.c and wifi_ui.h: how the Wi-Fi page looks.
+  - source/engine.c, source/play.c and home/cores: NES, SNES, GBA and N64 games that run inside the menu. You can't change these.
+  - include/gamepanel.h and source/gameopts.c: a game's options on the games page. You can't change these.
+  - source/page_settings.c and settings.c: the Settings page. You can't change these. The person sets the TV shape, picture edges, sound, background, screen saver and favorite game there. If a wish is only one of those choices, change nothing and say where to find it.
 - games/source/menu and games/source/gui: the second program, which opens only for a game's options, the settings and discs (C++, from WiiFlow Lite).
 - pages/: older separate programs that are only spares. Nobody sees them normally, so a wish is never about them.
-- shared/sky.h (the moving background of the menu and the games list; people may still call it the waves), shared/calm.h (burn-in protection: the bouncing logo, then the pipes) and shared/pipes.h (the pipes): change them only in shared/; the copies elsewhere are overwritten. shared/waves.h is only for the spares in pages/.
+- shared/sky.h (the moving backgrounds, one of which is picked in Settings, of the menu and the games list; people may still call it the waves), shared/calm.h (burn-in protection: the bouncing logo, then the pipes) and shared/pipes.h (the pipes): change them only in shared/; the copies elsewhere are overwritten. shared/waves.h is only for the spares in pages/.
 You can read every file, but only changes to these are kept. The Updates page, where the person writes to you, never changes, so that a mistake can always be undone; music and sound playing stays as it is too. Say so if someone asks for that.
 
 Rules:

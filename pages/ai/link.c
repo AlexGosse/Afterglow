@@ -266,14 +266,14 @@ static void obey(char *t)
 		link_now.job_id = atoi(field(&p)); copy(link_now.job_title, sizeof link_now.job_title, field(&p)); link_now.nfiles = 0; needs = 0;
 	} else if (!strcmp(w, "NEED") && needs < FILES) {
 		char *path = field(&p);
-		for (i = 0; i < FILES && strcmp(path, allowed[i]); i++);
-		if (i < FILES) { need[needs].part = i; copy(need[needs++].sums, sizeof need[0].sums, field(&p)); }
+		for (i = 0; i < AI_FILES && strcmp(path, allowed[i]); i++);
+		if (i < AI_FILES) { need[needs].part = i; copy(need[needs++].sums, sizeof need[0].sums, field(&p)); }
 	} else if (!strcmp(w, "BACK") && link_now.nfiles < FILES) copy(link_now.files[link_now.nfiles++], 32, field(&p));
 	else if (!strcmp(w, "FILE") && link_now.job_id > 0 && link_now.nfiles < FILES) {
 		char *path = field(&p), *size = field(&p), *sum = field(&p), *before = field(&p), *name = field(&p);
-		for (i = 0; i < FILES && strcmp(path, allowed[i]); i++);
+		for (i = 0; i < AI_FILES && strcmp(path, allowed[i]); i++);
 		n = atoi(size);
-		if (i < FILES && n > 0x100 && n <= 6 << 20 && strlen(sum) == 64 && from_hex(job[link_now.nfiles].sum, sum, 32)) {
+		if (i < AI_FILES && n > 0x100 && n <= 6 << 20 && strlen(sum) == 64 && from_hex(job[link_now.nfiles].sum, sum, 32)) {
 			job[link_now.nfiles].part = i; job[link_now.nfiles].size = n;
 			copy(job[link_now.nfiles].before, sizeof job[0].before, before);
 			copy(link_now.files[link_now.nfiles++], 32, name);

@@ -1,5 +1,5 @@
 diff --git a/Makefile.main b/Makefile.main
-index a5c1341..2b9ff7b 100644
+index a5c1341e..2b9ff7b9 100644
 --- a/Makefile.main
 +++ b/Makefile.main
 @@ -43,7 +43,8 @@ SOURCES		:=	source \
@@ -24,26 +24,1532 @@ index a5c1341..2b9ff7b 100644
  
  ifeq ($(GITHUB_ACTIONS),true)
  SHA = $(GITHUB_SHA)
+diff --git a/resources/wiiflow_game_booter/homemenu/art.h b/resources/wiiflow_game_booter/homemenu/art.h
+new file mode 100644
+index 00000000..5f79cc98
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/art.h
+@@ -0,0 +1,74 @@
++/* made by art.py */
++struct Art { unsigned short at; unsigned char w, h; };
++enum { ART_PAUSED, ART_CONTINUE, ART_RESTART, ART_LEAVE, ART_SUN, ART_PLAY, ART_AGAIN };
++static const struct Art arts[] = { { 0, 68, 15 }, { 255, 66, 11 }, { 437, 56, 11 }, { 591, 134, 15 }, { 1094, 24, 24 }, { 1238, 16, 18 }, { 1310, 20, 19 } };
++#define C_WARM	0x9261B8
++#define C_ROSE	0x668CC2
++#define C_GLASS	0x2D9085
++#define C_RING	0x768D8C
++#define C_CREAM	0xE37686
++#define C_SOFT	0xCB818B
++#define C_GOLD	0xBD4AA1
++#define C_SIGN	0xBA63A4
++#define MARK	0x768D768C
++static const unsigned char art_bits[] = {
++	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,248,15,255,224,0,0,0,0,
++	0,0,0,0,0,0,0,0,0,248,15,255,248,0,0,0,0,0,0,0,0,0,0,0,
++	0,0,248,15,234,254,0,0,0,0,0,0,0,0,0,0,0,0,0,248,15,128,63,0,
++	0,0,0,0,0,0,0,0,0,0,0,0,248,15,128,47,0,126,126,15,128,248,6,249,
++	0,111,144,1,249,248,15,128,63,2,255,254,15,128,248,47,255,130,255,248,11,255,248,15,
++	234,254,7,250,254,15,128,248,63,175,71,250,253,31,235,248,15,255,252,11,208,126,15,128,
++	248,63,65,11,234,190,47,65,248,15,255,224,15,128,62,15,128,248,31,248,15,255,255,62,
++	0,248,15,128,0,15,128,62,15,128,248,6,255,79,255,255,62,0,248,15,128,0,11,208,
++	126,15,193,248,4,31,139,208,0,47,65,248,15,128,0,7,250,254,11,251,244,126,175,135,
++	250,184,31,235,248,15,128,0,2,255,254,3,255,224,127,255,66,255,248,11,255,248,15,128,
++	0,0,127,126,0,191,64,10,249,0,111,224,2,249,248,0,47,228,0,0,0,0,0,60,
++	40,0,0,0,0,0,0,0,31,255,208,0,0,0,0,3,194,128,0,0,0,0,0,0,
++	3,224,24,0,0,0,0,0,60,0,0,0,0,0,0,0,0,184,0,0,47,128,247,224,
++	63,255,195,223,128,240,60,11,228,15,0,0,15,255,15,255,131,255,252,63,254,15,3,195,
++	255,208,240,0,2,224,184,244,124,3,195,195,209,240,240,60,184,46,15,0,0,60,3,207,
++	3,192,60,60,60,15,15,3,207,255,240,184,0,3,192,60,240,60,3,195,195,192,240,240,
++	60,255,255,3,224,24,46,11,143,3,192,60,60,60,15,15,71,203,129,64,31,255,224,255,
++	240,240,60,3,195,195,192,240,127,244,63,252,0,47,228,2,248,15,3,192,60,60,60,15,
++	1,253,0,190,64,15,255,64,0,0,0,0,15,0,0,0,0,0,240,15,255,208,0,0,
++	0,0,15,0,0,0,0,0,240,15,1,240,0,0,0,0,15,0,0,0,0,0,240,15,
++	1,240,11,228,11,224,255,241,190,243,239,79,255,15,255,224,63,253,47,248,255,247,255,243,
++	255,79,255,15,255,64,184,46,61,16,15,11,130,243,208,0,240,15,125,0,255,255,47,144,
++	15,15,0,243,192,0,240,15,31,0,255,255,6,248,15,15,0,243,192,0,240,15,11,128,
++	184,20,20,60,15,11,130,243,192,0,240,15,3,224,63,252,127,248,15,7,255,243,192,0,
++	240,15,1,244,11,228,27,224,15,1,190,243,192,0,240,0,0,0,0,0,0,0,60,0,
++	0,0,0,0,0,0,0,0,0,47,128,0,0,0,0,0,0,0,240,0,0,0,0,0,
++	0,255,248,0,0,0,0,3,192,0,0,60,0,0,0,0,60,0,11,252,60,0,0,0,
++	0,0,0,15,0,0,0,0,0,0,15,255,224,0,0,0,0,60,0,0,3,192,0,0,
++	0,7,208,0,244,3,192,0,0,0,0,0,0,240,0,0,0,0,0,0,240,31,0,0,
++	0,0,3,192,0,0,60,0,0,0,0,190,0,15,0,60,0,0,0,0,0,0,15,0,
++	0,0,0,0,0,15,1,240,27,239,2,249,60,30,0,63,252,47,128,0,30,180,15,255,
++	191,252,47,144,251,208,111,124,240,11,224,180,44,15,0,255,253,7,255,240,255,227,199,192,
++	3,255,207,255,0,2,215,128,255,247,255,207,255,79,253,31,255,207,3,255,199,131,209,224,
++	15,255,208,184,47,46,4,60,244,0,3,194,224,184,0,60,60,0,240,3,194,224,184,244,
++	2,224,188,240,184,46,60,126,45,0,240,46,15,0,243,192,3,237,0,0,60,60,3,192,
++	7,130,208,15,0,60,63,255,207,0,60,3,207,15,0,242,219,243,128,15,0,240,240,15,
++	60,0,62,224,0,3,195,192,60,0,255,255,0,240,3,195,255,252,240,3,192,60,240,240,
++	15,30,231,180,0,240,31,11,130,242,224,67,207,64,0,60,46,11,128,31,170,244,15,0,
++	60,46,5,15,0,46,11,207,11,130,224,253,63,0,15,255,208,127,255,15,254,60,125,0,
++	3,192,255,240,2,208,7,128,240,3,192,255,240,240,1,255,252,240,63,252,7,194,224,0,
++	255,244,1,190,240,47,147,193,240,0,60,2,248,0,60,0,60,15,0,60,2,249,15,0,
++	6,247,207,0,190,0,56,29,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
++	0,0,0,0,0,0,0,0,0,0,64,184,0,0,0,0,0,0,0,0,0,0,0,0,
++	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,47,255,64,0,0,
++	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
++	0,0,0,0,0,127,144,0,0,0,0,0,0,0,0,0,26,165,0,0,0,6,255,255,
++	144,0,0,47,255,255,248,0,0,191,255,255,255,0,2,255,255,255,255,192,11,255,255,255,
++	255,224,31,255,255,255,255,244,47,255,255,255,255,248,63,255,255,255,255,253,127,255,255,255,
++	255,253,191,255,255,255,255,254,191,255,255,255,255,254,191,255,255,255,255,254,106,170,170,170,
++	170,170,0,0,0,0,0,0,21,85,85,85,85,84,47,255,255,255,255,248,31,255,255,255,
++	255,244,0,0,0,0,0,0,0,64,0,0,1,0,0,191,255,255,255,64,0,47,255,255,
++	248,0,0,6,255,255,144,0,0,0,90,165,0,0,16,0,0,0,185,0,0,0,191,128,
++	0,0,191,244,0,0,191,254,64,0,191,255,224,0,191,255,249,0,191,255,255,144,191,255,
++	255,244,191,255,255,244,191,255,255,144,191,255,253,0,191,255,224,0,191,254,64,0,191,244,
++	0,0,191,128,0,0,185,0,0,0,16,0,0,0,0,0,84,0,40,0,47,255,128,184,
++	1,255,255,247,248,7,249,86,255,248,31,208,0,191,248,47,64,2,255,252,126,0,7,255,
++	252,188,0,0,107,252,184,0,0,0,104,184,0,0,0,0,188,0,0,0,0,188,0,0,
++	0,0,126,0,0,0,0,47,64,0,0,0,31,208,0,100,0,7,249,86,252,0,1,255,
++	255,244,0,0,47,255,128,0,0,1,80,0,0,
++};
+diff --git a/resources/wiiflow_game_booter/homemenu/art.py b/resources/wiiflow_game_booter/homemenu/art.py
+new file mode 100644
+index 00000000..b0ed66e8
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/art.py
+@@ -0,0 +1,47 @@
++# art.py menu/loader : art.h, the few words and symbols of payload.c, out of the start menu's own font and symbols
++import sys, re
++from PIL import Image
++L = sys.argv[1]
++t = open(L + '/include/home_art.h').read()
++i = t.index('glyphs[3]')
++rows = re.findall(r'\{\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\s*\}', t[i:])
++G = int(re.search(r'GLYPHS\s+(\d+)', t)[1])
++H = [int(x) for x in re.search(r'fontH\[\d*\]\s*=\s*\{([^}]*)\}', t)[1].split(',')]
++font = Image.open(L + '/data/ui_font.png').convert('RGBA').getchannel('A')
++signs = Image.open(L + '/data/settings_art.png').convert('RGBA').getchannel('A')
++def word(f, s):
++    g = [[int(v) for v in rows[f * G + ord(c) - 32]] for c in s]
++    im = Image.new('L', (400, H[f])); x = 1.
++    for (gx, gy, w, adv), c in zip(g, s):
++        if c != ' ':
++            p = font.crop((gx, gy, gx + w, gy + H[f])); at = int(x + .5) - 1
++            im.paste(Image.composite(Image.new('L', p.size, 255), im.crop((at, 0, at + w, H[f])), p), (at, 0))
++        x += adv / 64
++    b = im.getbbox()
++    return im.crop((0, b[1], b[2], b[3])), b[1]
++def sign(k, size):
++    x, y = k % 5 * 50 + 1, k // 5 * 50 + 1
++    im = signs.crop((x, y, x + 48, y + 48)).resize((size, size), Image.LANCZOS).point(lambda v: v if v > 42 else 0)
++    return im.crop(im.getbbox()), 0
++A = [('PAUSED', word(1, 'Paused')), ('CONTINUE', word(0, 'Continue')), ('RESTART', word(0, 'Restart')), ('LEAVE', word(0, 'Back to Afterglow')),
++     ('SUN', sign(5, 28)), ('PLAY', sign(17, 24)), ('AGAIN', sign(18, 24))]
++bits = []; table = []
++for n, (im, top) in A:
++    w = im.width + 1 & ~1
++    q = Image.new('L', (w, im.height)); q.paste(im)
++    table.append((len(bits) // 4, w, im.height, n))
++    d = [(v * 3 + 127) // 255 for v in q.getdata()]
++    bits += d + [0] * (-len(d) % 4)
++b = bytes(bits[i] << 6 | bits[i + 1] << 4 | bits[i + 2] << 2 | bits[i + 3] for i in range(0, len(bits), 4))
++def yuv(r, g, b):
++    return round(16 + .257 * r + .504 * g + .098 * b), round(128 - .148 * r - .291 * g + .439 * b), round(128 + .439 * r - .368 * g - .071 * b)
++C = dict(WARM=(0xF0, 0x76, 0x58), ROSE=(0xCE, 0x2A, 0x7C), GLASS=(0x2A, 0x17, 0x42), RING=(0x8A, 0x68, 0x92), CREAM=(255, 244, 226), SOFT=(0xEC, 0xD0, 0xDC),
++         GOLD=(0xFF, 0xC4, 0x5C), SIGN=(0xFF, 0xB4, 0x8C))
++with open('art.h', 'w') as o:
++    o.write('/* made by art.py */\nstruct Art { unsigned short at; unsigned char w, h; };\n')
++    o.write('enum { ' + ', '.join('ART_' + n for n, _ in A) + ' };\n')
++    o.write('static const struct Art arts[] = { ' + ', '.join('{ %d, %d, %d }' % x[:3] for x in table) + ' };\n')
++    for n, c in C.items(): o.write('#define C_%s\t0x%02X%02X%02X\n' % ((n,) + yuv(*c)))
++    y, u, v = yuv(*C['RING']); o.write('#define MARK\t0x%02X%02X%02X%02X\n' % (y, u, y, v))
++    o.write('static const unsigned char art_bits[] = {\n' + '\n'.join('\t' + ','.join(str(v) for v in b[i:i + 24]) + ',' for i in range(0, len(b), 24)) + '\n};\n')
++print(len(b), table)
+diff --git a/resources/wiiflow_game_booter/homemenu/homemenu.h b/resources/wiiflow_game_booter/homemenu/homemenu.h
+new file mode 100644
+index 00000000..6e903d14
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/homemenu.h
+@@ -0,0 +1,33 @@
++/* Afterglow's own menu for the HOME button in Wii games. The booter copies a small program (payload.c) to where cheat
++ * engines usually sit, 0x80001800 to 0x80003000, which games leave alone, and leads some of the game's own functions
++ * through it. GPLv3 like the rest. */
++#ifndef __HOMEMENU_H__
++#define __HOMEMENU_H__
++
++#define HOME_AT		0x80001820	/* the first bytes belong to the game's ID, see main.cpp */
++#define HOME_END	0x80002EE0
++#define HOME_MAGIC	0x41474857	/* AGHW */
++
++/* "Start this game again", for the start menu, which finds it in its copy of 0x80001800 (loader/source/again.c) */
++#define AGAIN_AT	0x80002EE0
++#define AGAIN_MAGIC	0x41474149	/* AGAI */
++#define AGAIN_PATH	256
++struct Again { unsigned magic, check; char path[AGAIN_PATH]; };	/* check: the sum of the path's bytes and the magic */
++
++/* How long the parts of this start took, for the start menu too (loader/source/wiitimes.c) */
++#define TIMES_AT	0x80002FE8
++#define TIMES_MAGIC	0x41475454	/* AGTT */
++struct Times { unsigned magic; char id[4]; unsigned short ms[7], check; };	/* check: the sum of the rest, in halves */
++
++/* the beginning of the payload; the booter fills in the second part */
++struct HomeHead
++{
++	unsigned magic;
++	void *kpad, *pad, *draw, *open;		/* what the game's functions lead to */
++	unsigned (*callKpad)[2], (*callPad)[2], (*callDraw)[2], (*callOpen)[2];	/* a function's first instruction, and a jump to the rest */
++	int (*stop)(void), (*go)(void);		/* OSDisableScheduler(), OSEnableScheduler() */
++	void (*leave)(int);			/* __OSReturnToMenu() */
++	unsigned stride;			/* the size of one KPADStatus */
++	const char *path;			/* for Again; NULL: no "Restart" */
++};
++#endif
+diff --git a/resources/wiiflow_game_booter/homemenu/make.sh b/resources/wiiflow_game_booter/homemenu/make.sh
+new file mode 100644
+index 00000000..a51afc4b
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/make.sh
+@@ -0,0 +1,9 @@
++#!/bin/bash
++# make.sh : payload.c -> ../source/homemenu_bin.h. art.h comes from art.py, only when the words change.
++cd "$(dirname "$0")"; P=$DEVKITPPC/bin/powerpc-eabi-
++${P}gcc -Os -mcpu=750 -meabi -msdata=none -G0 -msoft-float -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-jump-tables -ffixed-r13 -ffixed-r2 -fno-common -fsection-anchors -fno-align-functions -fomit-frame-pointer -mmultiple -Wall -Wextra -Werror -nostdlib -Wl,-T,payload.ld -Wl,--build-id=none payload.c -lgcc -o payload.elf || exit 1
++${P}objcopy -O binary payload.elf payload.bin; ${P}nm -n payload.elf > payload.sym; ls -l payload.bin
++python3 -c "
++b=open('payload.bin','rb').read(); b+=bytes(-len(b)%4)
++print('/* made by homemenu/make.sh */\nstatic const unsigned int homemenu_bin[] = {')
++print('\n'.join('\t'+' '.join('0x%08X,'%int.from_bytes(b[i+j:i+j+4],'big') for j in range(0,min(32,len(b)-i),4)) for i in range(0,len(b),32))+'\n};')" > ../source/homemenu_bin.h
+diff --git a/resources/wiiflow_game_booter/homemenu/payload.bin b/resources/wiiflow_game_booter/homemenu/payload.bin
+new file mode 100755
+index 0000000000000000000000000000000000000000..1f86e10c41631ef685f1e1ee449a618c687329ec
+GIT binary patch
+literal 5696
+zcmbtYeQ;CPl|N6C?PtqH+D2(yFqRAsl|Ye6>di`)EIpYl2$>CnwGx`NiN(hbgiK?G
+zgw-tXNl!9l?La1mC0UYqf^mq4q?t5rlNpzSt>7$8LR!1itV?z~L>oR#AUjctyOzQB
+z-QRr@U6R@9AG>enzIX0D_nv#c&yj*FLiek*Xs=4QH{knym8$PiscIcY8%8_EX8J!o
+zO*WNMD_wQY3Zh_|%<f$z$Q$Og%e&^ZdmOI1)Jm#Mm6JiPu#x&1iBgJ0`Kg6*CF~iK
+zH+aUB&{~Tk&b27^NW|kHYt->^0$)LK==(j3$tsH>DVU;4PG9PyN{_98YbL6c$?*EU
+zD%oU`UiXM(Yhmnj&X4@aym+b{Jc$}lmiA5(+-*dw(%4(%i_gJVr7YTLRf=qY#b{V;
+zRJVZFUBNMV*IJ9bVS$CyKTylwlSN(sAb9up5?lW^u>iEzEs#%E=Edcng>iXcNxbnQ
+zV~rUi?@s$>`Pxyp^6jJUR%UQTYYZ;=wl^v9*)QT;{>1w~i#yAyq)`QbeEwqS4Y}v1
+zmgLJ<;*cTe)N6c8N^2&fG-!GeqK^E{dJ$wxh@UlU@>YbtuAAz{N$@g8g7Y@Uq%_;*
+ziIF=*a}4)&O0N5Mi;apnJl1%CbhUPY<d1`6$^$FMlp1`)cUhw0lYV9SQFk<4>Q@3-
+zcQjj~4qc7n_}h5v2f*>~DQS-4_-<TT=x~AOZjVF;4-vsWq^#8Ucb=n)!^?=AWw2YC
+z)@=*H_Gz+o=}E7MWsk!)cX3_BU~AwEU&XOsOR9#`Z3_w9ulPR0w(vIzcL>F~=-xn;
+z&BP9JJO2%A+k``&u&eI*#bhqnZFYd$ZRoJz3uIIZ^s3}N>#FM(gjL=w>~x~a<~>W6
+zR1+<QJ@`GF-B@>LFnZxL;4gXZI&3mM!)*e7eW@Uc;J4yVJ7bC?Xa-zT<OjT#-^A;a
+zH(*f-eEEi#!4_67Cp!?xf)D1Z>k3d6zZbGM05*3f2|m{n2YhSs`>o>lHcw0lakzCu
+zsXs)OZQSnem>_x_RqGHhB9E7QRYNUbYhklbz$S0<JxxR=9)~e;`z?sSYGqaPMP)@K
+zB3DR~lwuQnzHcQ}bA9psup@aK_RShiedG=KGYrwqd93DomiowE+$V6l&#x?=EAU}1
+z@?rCYNdOO-n`4K|9j$JziQc-)?>$07R4ny-nSFD>Mof#PgNUQSC2{$>H=gWS7Qg?*
+zH;(amYJ^Q%|BZY}HrIlf(Qoh&lW)sWuowA2^J}A1e({(kx$L*xR)WV3+K89>4lWDq
+zi1VDU*3U$r;`pfrxx<_oyKHHk)OZ|F7T2_Ifqy9vuZ5qN{X<s;RVm`VOM@?wysex}
+zu<zro7sSSB>Exi?VRzLoCw){b8*J@b?yubpe|D@HQ=)f{$)}nv_EOR*j<uH7r%w5m
+z@b{2M-g7HY@VI)wqBvfDP6@yKT-1@76Aeo)C5$|XSb|@fqYlHIsDoUJ<D3>#?s3vV
+ze-Y^K417;ekhC>l4w9MsviGcgGj!%u{BtedL`lz{u9Aa17wto?yuZiXn0)Y43+U##
+zt*qy0QOZ%(3LiYF`CA{Ez2_LSGFrsfTn5;6KjnQ{x}$Bpd$)Ya8%GS-5Cap*^Vj3<
+zHoB{YU7JxJ`qa|-LCH%V?yHwe4z-@jCtAnz3EL@JA&-Y5pz$93?O06QaHR7X>62$K
+zTRLALoxJl?<cOK6E`P~@n~^c<FgGd>hAqMUbOig)#l#&?$~(g@-1$J~Q>5#Bjr7?6
+zehRXvkkNgJY#orB$6`l}EQ*@4b)=|D7WMrdhpD>b9pL|i>fE(tZ(&pITwX4h)W<Ym
+z<+2yzj8$=(@EJR&5u)-+$h;ps{9W64Y#=7?JqewQH+TZ<1AICrruG1CgDrZw4Nkm6
+zRos`M|Bb~st}W&dch|$TK&w@0*ru}iVk$s&ibIMtk^ZHan153)N8EvDUdNt)m};L7
+zkRAFZ@YIGBxk|B7|2Bt8!M;K*L*6@|av+cL{M5(J1Tr7;94l-%8@W56s`PRV@>oxm
+z4RjWGYsrxE@%sw7;Qn$$;wOHhCh1rFj3H@19gl@KYO#=7OcedjN&mBUGC0d5J>uH3
+z?K@g-t%M&o?gJh%%=7D+Cflz-L#3EwquZbTko+n}8-@)dv*T&x5AvcedJ(H$34_a%
+zC0aje3#~t3t6RU_MvYisf2U2ier(6yCY*~oY}H(@-ro^DVK-CnBx3y3?RTeI@g2Xg
+zgXdJ_`jXav5q+pV{%BZ-x+5)B!qU>iw-9v?AvbqLq~4!E4)Ma^J}XtWze0xn4{Q0<
+zBK1(a{3`NXsa*oCM{7l4i6REg=o19&MP1U3B0fZSRyW$s$QkS*Gq>BO<top0;-*C^
+z)jxxKK0!ZFJ}OCr<c5w`+2@ficv#rzR!Inf)x`V`UbC0VuZ1G`9*Byf4`)Qq59U2G
+z?R=g0DL89RttOHy-sE;X?wpGngIvb%;<UUQQBN9M;wkXr-ARIq^X^{sD2LFOe34Jc
+zB_v6G!l-%(=QRBabL1nor7i5gQm}bLF|I}E{Stik1ajU#$HeeqcZOV`Q-wRK+--*C
+zh~sU*YcYpCJ;1L8-UR$ToG$QdfZq`lpWf>pVLw#Lmc`w@f&utrz%Ryqe+2%HnAp7=
+z_(zI(F3WM?oxuOA`x#mccz+A~<AvnA)X=)?<3xe>^}pQuF8ae=)PT9b*IU^2TCC}c
+zYr5jvH;VVI0=+w1AESo-BhVeiHC-ac9W5+>yR2M_%kA^x+g~Mpu#eW^i{3!k>#TwQ
+zWniZ?**#|&bIu_Fdah1YLr=Vhp-)vD)WCbqs7v%Ehp)zQAD8`Ed<A8Adt5oY9d^C8
+z8#K|k2&=ZAAVV-cYvHtUhYw!?Hq~lolN4MLbGWjxaBwA$1(`yRa+||0_8YMX*vWNp
+zV-DY;>P_@5XC=}6O;qJ^qSxJ^M{OwdzaFWuSJ|q6&bEOLdbZM2xbNov*Vb6drXeTE
+zbK>v~<m*?U+f(Z;$ekZ4i_pJP%j<|?-WPwAiolOM_5IP6%l*;NDSvdulZdHOf8waF
+zf4+lC=8IHv_uGs`9hYY1bB&g$cxhH?S!+T4EJe(e@;o06=M#ye`hF?RKIAp5bzDVH
+z=#583)H2jD&#!rJzAXOiQZnGqN1-Df=P%ed+v_>YYwc{@n;{=;x~16Tnp@c95B>@^
+z0!{Sp$W!Pek!Q3Xa`*Sh5DlI5J4G!&iCnkfhv%eAH|HeKB#tZOmB`&cE5|+?2`_%4
+z<=3S*+W~6}xbMNX-N@%zt)|APQtJ&*RIMxK^*T8*FYY}-BG2#0X9D+;<g10e`eG8b
+zN1n&~G+Uvr(Dwn`i*N++f<nHg2tU`tCN8*VX(?ijx@xE*`N7qAv6rd>pIYyB@B{FS
+zo(Zz$(UVrnWjP5t`3QBvmh3ne50P#o@}VL5{?)kV8|C``u5zj<`g7f3$h=Mbi#Dfd
+zZi6pax}c9}xU2#F8P_R#HBE1$JjVqQ3*b@fd9l|Fd1@6W`askw)FkATsc&ojZkq8N
+zrb177t|!zx%=0t6r%(a&-V-$!J!qj87kyj%y>z2r89ZFjE&3ACd%{&0Xw&MZkM|so
+z4$^Zy%E!?2o%wEDp7h4$Lkr{HomIAE6MDT~5*nei#P~1b$<pC?@~?jz=luxRM+^IM
+z3%3z^h`pYLjM>ZS?}I5)W&J4sy%_KM0c-<V5$lfvwin^H)Ps<_po7-n(-Z+ttJge#
+zaG9ZFa%T}!TR{6TWV4Z=ohj!!M2-%v8RIoX{$#DC`yz=L2AQpK!B)RVZy~~7Zf<iW
+z#rq37C~wjC^YhBeHDmHn#HCo#8@}=k<2LA=LO$ZZk6?orPEf7<dGp2Y8LB(@b86ss
+z$t>b(9XCA0>8J1;DH=9Bv=3jv_^qnJBK+kDVyF;LeN27fV`@O0jiyesfz%atJZ)r|
+z^b+=Nx`n-$-pW2q?_s0qAF+?pr`ehG754iMBg=LyVdpzq*rkrG?DLL2EZ6ZPHqmjK
+z<y9jYI<By3-e)PX2jlmuWD`pbI-QQFe&ePc^*`M7c>R|4`o|w@ht|IO<V`I5l@%=H
+zzqW9B_G=4j;Oh(Zlt`G=eCZTD)-6osO=>{LX0cGu(kyRedDG?DvTJ-H@Z%NNW~^6m
+z%d~Nn9|;7Fmj~;EoDY-g$AT3g^Al)LVWE_*zOlfMypuOr_ly!hq7sN2uTLa?{EycL
+zI8l{wt)69*thsQlN|a2{kW>N2vbw1})t}c`_t}dQSlK9t^e5HAf<9ZN0lvbNXaG7?
+zC$j-I{E3?L8PA*WLyehO2b&Jen)JhLG)KDZz=W(H9{x=(=NoWggHJ!A&-i>klSx0q
+zasz}(&W8;dY+wvmxQx#fH>^0FlB_JtfYCN2Cj!%8QkORsHV88`D4CeV*#TudIa7h<
+z8#5utSN~^bJa5dhF9)xFu^Mb<12gq`Hp#9+hoCaxYBHOQ>8qolq7Y;C-6j)V&0uE5
+ztTcaPW>g0(79Zcqar$gvI+-_>F>NMH7|+kknuI|<<5%PPleW0Bv=#7K_!hiLpDAwg
+zk#V}XyTCHEndLjN$Tv~hC{1Vp;3A2f6|jcYP7XrYuaOXP^S;nc`D!RIjr(ifGO?lQ
+z`tIwakI6Y>_ARH0*i0GAv2(x7=-CJ(-S1TBWQ47rv9b|8`(?*(vQX+kz02U6fGcDN
+z$mgRR2PSmc<GBHsFL4LuVA-n~{eOa0pFUHT9t9TxHo}c<qCfomRn<hfoXJQ2Ea`_c
+zKIju9hS_wETR&&28Gnm%R%7}P*<~XV`CLZT`q~6YxJpdqGL9J2*_i-zF`8tiS)T%F
+zSxz@vrs6bwLjak;blJ%)u?b-?SN~7%<jAMXLk&KV&`p`BbaI5y`p)N?`rjW3p8RK@
+z`hu7JnLWwwKOyJ70<aW+D8b^4+jxjUU>#m8W909wmA@x|1UkUqGfC||#NV?wzaM#x
+zKLygaM)9;3PFeZRiQ<(Kkx;lrD&APQogM%uW^DR7#*m7E6GO8S7|LQyamKnaCW-^_
+zOaaID@Vz+0&vF|0p+I(!R|f>fCi7)e_p!Wnl!o&4l8#L$sEkb?C)zsARk>NyC#FQ&
+zE5V_92``-3NH{x9pn@Af56nk^!4IWU6jZtg9@%UZ-gX;xtDiI(mRD67#?0R=sj=K5
+L=uq7LAJ2aS4(>x`
+
+literal 0
+HcmV?d00001
+
+diff --git a/resources/wiiflow_game_booter/homemenu/payload.c b/resources/wiiflow_game_booter/homemenu/payload.c
+new file mode 100644
+index 00000000..b8717298
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/payload.c
+@@ -0,0 +1,483 @@
++/* Runs inside the game: the HOME button (or L + R + Start on a GameCube controller) stops everything and shows a
++ * small Afterglow menu, drawn by the processor right into the picture that the TV shows. See homemenu.h.
++ *
++ * Where it stops: in KPADRead(), PADRead() or GXDrawDone(), whichever the game calls first in a normal thread. There
++ * the scheduler is turned off, so that no other thread of the game goes on, and the sound's DMA, which also stops the
++ * sound engine's clock. What the game then shows next is a new picture, so nothing has to be kept.
++ *
++ * No library, no floats, and nothing in r2 or r13, which are the game's. */
++#include "homemenu.h"
++#include "art.h"
++
++typedef unsigned char u8;
++typedef unsigned short u16;
++typedef unsigned int u32;
++typedef signed char s8;
++
++#define VI16(at)	(*(volatile u16*)(0xCC002000 + (at)))
++#define VI32(at)	(*(volatile u32*)(0xCC002000 + (at)))
++#define SOUND		(*(volatile u16*)0xCC005036)
++#define SI_OUT(i)	(*(volatile u32*)(0xCD006400 + (i) * 12))
++#define SI_SEND		(*(volatile u32*)0xCD006438)
++#define THREAD		(*(void *volatile*)0x800000E4)
++#define FRAME		1012500		/* 1/60 s */
++#define STEPS		3		/* pictures until it is dark */
++
++static int homeKpad(int chan, u32 *buf, u32 count, void *more, int ex);
++static u32 homePad(u8 *status);
++static void homeDraw(void);
++static int homeOpen(const char *path, u32 mode);
++
++static u32 callKpad[2] __attribute__((section(".call"))), callPad[2] __attribute__((section(".call"))),
++	callDraw[2] __attribute__((section(".call"))), callOpen[2] __attribute__((section(".call")));
++
++/* volatile: the booter writes into it */
++volatile struct HomeHead head __attribute__((section(".head"), used)) = { HOME_MAGIC, homeKpad, homePad, homeDraw, homeOpen,
++	&callKpad, &callPad, &callDraw, &callOpen, 0, 0, 0, 0, 0 };
++
++#define KPAD(a, b, c, d, e)	((int (*)(int, u32*, u32, void*, int))callKpad)(a, b, c, d, e)
++
++enum { UP = 1, DOWN = 2, PICK = 4, BACK = 8 };
++enum { CONTINUE, RESTART, LEAVE, ROWS };
++
++static volatile u8 online, open, given;	/* given: this game can't be stopped, so its own menu is left alone */
++static volatile u8 wanted, seen[4], padSeen, combo;
++static volatile u32 wantedAt;
++static volatile u8 keysPad;		/* what is held on the GameCube controllers */
++static u8 keysRemote[4];
++
++
++
++static u8 *fb;				/* the picture on the TV */
++static u32 stride, lines, wide, half;
++
++static inline u32 now(void)
++{
++	u32 t;
++	asm volatile("mftb %0" : "=r"(t));
++	return t;
++}
++
++static inline u32 msr(void)
++{
++	u32 m;
++	asm volatile("mfmsr %0" : "=r"(m));
++	return m;
++}
++
++/* ------------------------------------------------------------ drawing */
++static u32 screen(void)
++{
++	const u32 top = VI32(0x1C), std = (VI16(0x48) & 0xFF) * 16, wpl = (VI16(0x48) >> 8 & 0x7F) * 16;
++	const u32 bottom = VI32(0x24), shift = top >> 28 & 1 ? 5 : 0;
++	const u32 a = (top & 0xFFFFFF) << shift, b = (bottom & 0xFFFFFF) << shift, active = VI16(0) >> 4 & 0x3FF;
++	stride = std * 2;
++	lines = active;
++	half = 0;
++	if (VI16(2) & 4 || (a < b ? b - a : a - b) != std)	/* every line in each picture, or only half pictures */
++		half = active < 300;
++	else
++	{
++		stride = std;			/* the lines of the two halves alternate */
++		lines = active * 2;
++	}
++	wide = wpl;
++	if (wide > 720)
++		wide = 720;
++	fb = (u8*)(0x80000000 | (a < b || b == 0 ? a : b));
++	return a;
++}
++
++static void store(int from, int to)
++{
++	u8 *p, *end;
++	if (half)
++		from >>= 1, to = (to + 1) >> 1;
++	if (to > (int)lines)
++		to = lines;
++	end = fb + to * stride;
++	for (p = fb + from * stride; p < end; p += 32)
++		asm volatile("dcbf 0,%0" : : "r"(p));
++	asm volatile("sync");
++}
++
++/* dusk over the game, in steps: darker, and toward violet at the top and rose at the bottom */
++static void darken(int steps)
++{
++	u32 y, x;
++	for (y = 0; y < lines; y++)
++	{
++		u32 *p = (u32*)(fb + y * stride);
++		const u32 u = 152 - y * 22 / lines, v = 138 + y * 24 / lines;
++		for (x = 0; x < stride; x += 32)
++			asm volatile("dcbi 0,%0" : : "r"((u8*)p + x));
++		for (x = 0; x < wide / 2; x++)
++		{
++			u32 w = p[x], a = w >> 24, b = w >> 8 & 0xFF, cu = w >> 16 & 0xFF, cv = w & 0xFF;
++			int i;
++			for (i = steps; i > 0; i--)
++			{
++				a = 6 + (a * 5 >> 3);	/* 16 stays 16 */
++				b = 6 + (b * 5 >> 3);
++				cu = (cu + u) >> 1;
++				cv = (cv + v) >> 1;
++			}
++			p[x] = a << 24 | cu << 16 | b << 8 | cv;
++		}
++	}
++	store(0, lines << half);
++}
++
++static u32 *__attribute__((noinline)) at(int x, int y)
++{
++	if (half)
++	{
++		if (y & 1)
++			return 0;
++		y >>= 1;
++	}
++	return y < (int)lines ? (u32*)(fb + y * stride) + (x >> 1) : 0;
++}
++
++/* a box with round corners, from one color (Y << 16 | U << 8 | V) at the left to another at the right */
++static void box(int x, int y, int w, int h, u32 from, u32 to)
++{
++	static const u8 round[] = { 8, 6, 4, 2, 2, 2 };
++	int i, j;
++	for (j = 0; j < h; j++)
++	{
++		const int edge = j < h - 1 - j ? j : h - 1 - j, in = edge < (int)sizeof(round) ? round[edge] : 0;
++		u32 *const p = at(x, y + j);
++		if (p == 0)
++			continue;
++		for (i = in; i < w - in; i += 2)
++		{
++			const int k = i * 256 / w;
++			/* Y and V side by side, U alone */
++			const u32 yv = ((from & 0xFF00FF) * (256 - k) + (to & 0xFF00FF) * k) >> 8 & 0xFF00FF;
++			const u32 u = ((from & 0xFF00) * (256 - k) + (to & 0xFF00) * k) >> 8 & 0xFF00;
++			p[i >> 1] = (yv & 0xFF0000) << 8 | u << 8 | (yv >> 8 & 0xFF00) | (yv & 0xFF);
++		}
++	}
++}
++
++/* one of the pictures in art.h: four steps from nothing to the color */
++static void art(const struct Art *s, int x, int y, u32 color)
++{
++	const u8 *d = art_bits + s->at;
++	const u32 light = color >> 16;
++	int i, j, n = 0;
++	for (j = 0; j < s->h; j++)
++	{
++		u32 *const p = at(x & ~1, y + j);
++		for (i = 0; i < s->w; i += 2, n += 4)
++		{
++			const u32 m = d[n >> 3] >> (n & 4 ? 0 : 4), a = m >> 2 & 3, b = m & 3;
++			u32 w;
++			if (p == 0 || (m & 15) == 0)
++				continue;
++			w = p[i >> 1];
++			w = ((w >> 24) * (3 - a) + light * a) / 3 << 24 | ((w >> 8 & 0xFF) * (3 - b) + light * b) / 3 << 8 | (w & 0x00FF00FF);
++			if (a + b >= 3)
++				w = (w & 0xFF00FF00) | (color & 0xFF00) << 8 | (color & 0xFF);
++			p[i >> 1] = w;
++		}
++	}
++}
++
++#define X	44
++#define Y	146
++#define W	256
++#define ROW	38
++static int rowY(int r)
++{
++	return Y + 48 + (r > RESTART && head.path == 0 ? r - 1 : r) * ROW;
++}
++
++static void drawRow(int r, int on)
++{
++	static const u8 word[ROWS] = { ART_CONTINUE, ART_RESTART, ART_LEAVE }, sign[ROWS] = { ART_PLAY, ART_AGAIN, ART_SUN };
++	const struct Art *const s = &arts[sign[r]];
++	const int y = rowY(r);
++	if (r == RESTART && head.path == 0)
++		return;
++	box(X + 6, y, W - 12, 32, on ? C_WARM : C_GLASS, on ? C_ROSE : C_GLASS);
++	art(s, X + 27 - s->w / 2, y + 16 - s->h / 2, on ? C_CREAM : C_SIGN);
++	art(&arts[word[r]], X + 46, y + 11, on ? C_CREAM : C_SOFT);
++	store(y, y + 32);
++}
++
++static void drawAll(int row)
++{
++	const int h = rowY(LEAVE) + 32 + 6 - (Y + 42);
++	int r;
++	art(&arts[ART_SUN], X + 2, Y + 5, C_GOLD);
++	art(&arts[ART_PAUSED], X + 38, Y + 10, C_CREAM);
++	box(X - 2, Y + 40, W + 4, h + 4, C_RING, C_RING);
++	box(X, Y + 42, W, h, C_GLASS, C_GLASS);
++	store(Y, Y + 42 + h + 4);
++	for (r = 0; r < ROWS; r++)
++		drawRow(r, r == row);
++}
++
++/* ------------------------------------------------------------ the controllers */
++/* what the GameCube controllers say; the game gets nothing of it while the menu is open */
++static void lookPads(u8 *s)
++{
++	int i, k = 0, any = 0;
++	for (i = 0; i < 4; i++, s += 12)
++	{
++		const u32 b = s[0] << 8 | s[1];
++		if (s[10] != 0)
++			continue;
++		any = 1;
++		if (b & 8 || (s8)s[3] > 50) k |= UP;
++		if (b & 4 || (s8)s[3] < -50) k |= DOWN;
++		if (b & 0x100) k |= PICK;
++		if (b & 0x1200) k |= BACK;
++	}
++	if (any)
++		keysPad = k;
++}
++
++static void clear(u8 *p, int n)
++{
++	while (n-- > 0)
++		*(volatile u8*)p++ = 0;
++}
++
++static int keys(void)
++{
++	u32 sample[64];	/* more than any KPADStatus */
++	u8 padStatus[48];
++	int i, k;
++	for (i = 0; i < 4 && head.stride != 0; i++)
++	{
++		if (KPAD(i, sample, 1, 0, 0) <= 0)
++			continue;
++		k = 0;
++		if (sample[0] & 0x000A) k |= UP;	/* up, or right: that is up when it is held sideways */
++		if (sample[0] & 0x0005) k |= DOWN;
++		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
++		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
++		keysRemote[i] = k;
++	}
++	if (padSeen)
++	{
++		((u32 (*)(u8*))callPad)(padStatus);
++		lookPads(padStatus);
++	}
++	return keysPad | keysRemote[0] | keysRemote[1] | keysRemote[2] | keysRemote[3];
++}
++
++/* ------------------------------------------------------------ the menu */
++static u32 last;
++static void __attribute__((noinline)) nextFrame(void)
++{
++	while (now() - last < FRAME);
++	last = now();
++}
++
++/* "Restart": the path and its sum are there already */
++static void again(void)
++{
++	((volatile struct Again*)AGAIN_AT)->magic = AGAIN_MAGIC;
++	asm volatile("dcbst 0,%0; sync" : : "r"(AGAIN_AT));
++}
++
++static void menu(void)
++{
++	const u16 sound = SOUND;
++	u32 rumble[4], i, shown = 0, step = 0, was = 0xFF;
++	int row = CONTINUE, done = 0;
++	volatile u32 *mark = 0;
++
++	open = 1;
++	head.stop();
++	SOUND = sound & 0x7FFF;
++	for (i = 0; i < 4; i++)
++	{
++		rumble[i] = SI_OUT(i);
++		if (rumble[i] >> 8 == 0x4003 && rumble[i] & 1)
++			SI_OUT(i) = rumble[i] & ~3;
++	}
++	SI_SEND = 0x80000000;
++
++	while (!done)
++	{
++		const u32 is = screen();
++		u32 k, p;
++		if (mark != 0)
++			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
++		int more = step < STEPS;
++		if (is != shown || (mark != 0 && *mark != MARK))
++		{
++			/* the first one, or the game had another picture on its way */
++			more = shown == 0 ? 1 : STEPS;
++			step = more - 1;
++			shown = is;
++		}
++		if (more != 0)
++		{
++			step++;
++			darken(more);
++			drawAll(row);
++		}
++		mark = (u32*)((u32)at(X + 32, Y + 40) & ~31);
++		*mark = MARK;
++		asm volatile("dcbf 0,%0; sync" : : "r"(mark));
++
++		nextFrame();
++		k = keys();
++		p = k & ~was;
++		was = k;
++		if (p & (UP | DOWN))
++		{
++			const int old = row;
++			do
++				row = p & UP ? (row == 0 ? ROWS - 1 : row - 1) : (row == ROWS - 1 ? 0 : row + 1);
++			while (row == RESTART && head.path == 0);
++			drawRow(old, 0);
++			drawRow(row, 1);
++		}
++		if (p & BACK)
++			row = CONTINUE, done = 1;
++		if (p & PICK)
++			done = 1;
++	}
++	if (row != CONTINUE)
++	{
++		if (row == RESTART)
++			again();
++		head.go();
++		head.leave(0);
++		for (;;);
++	}
++	/* the game shouldn't see the button that closed it */
++	for (i = 0; i < 60 && keys() != 0; i++)
++		nextFrame();
++	for (i = 0; i < 4; i++)
++		if (rumble[i] >> 8 == 0x4003)
++			SI_OUT(i) = rumble[i];
++	SI_SEND = 0x80000000;
++	SOUND = sound;
++	wanted = 0;
++	combo = 1;
++	head.go();
++	open = 0;
++}
++
++static void want(void)
++{
++	wanted = 1;
++	wantedAt = now();
++}
++
++/* True: it was open, so what the controllers said before is old. */
++static int may(void)
++{
++	if (!wanted || open)
++		return 0;
++	if (now() - wantedAt > 60 * FRAME)
++	{
++		/* never in a normal thread: from now on HOME opens the game's own menu */
++		wanted = 0;
++		given = 1;
++		return 0;
++	}
++	if (!(msr() & 0x8000) || THREAD == 0)
++		return 0;
++	menu();
++	return 1;
++}
++
++/* ------------------------------------------------------------ in the game's functions */
++static int homeKpad(int chan, u32 *buf, u32 count, void *more, int ex)
++{
++	int n, i, home;
++	for (;;)
++	{
++		n = KPAD(chan, buf, count, more, ex);
++		if (buf == 0 || n <= 0 || n > 120 || (u32)n > count || online || given || head.stride == 0 || (u32)chan > 3)
++			break;
++		if (open)	/* from an interrupt, while the menu reads for itself */
++		{
++			for (i = 0; i < n; i++)
++			{
++				u32 *const s = (u32*)((u8*)buf + i * head.stride);
++				s[0] = s[1] = s[2] = 0;
++			}
++			break;
++		}
++		home = 0;
++		for (i = n - 1; i >= 0; i--)
++		{
++			u32 *const s = (u32*)((u8*)buf + i * head.stride);
++			home = s[0] >> 15 & 1;
++			if (home && !seen[chan])
++				want();
++			seen[chan] = home;
++			s[0] &= ~0x8000;
++			s[1] &= ~0x8000;
++			s[2] &= ~0x8000;
++		}
++		if (!may())
++			break;
++		seen[chan] = 0;
++	}
++	return n;
++}
++
++static u32 homePad(u8 *status)
++{
++	u32 r;
++	int i, both;
++	for (;;)
++	{
++		r = ((u32 (*)(u8*))callPad)(status);
++		padSeen = 1;
++		if (online || given)
++			break;
++		if (open)
++		{
++			lookPads(status);
++			for (i = 0; i < 4; i++)
++				if (status[i * 12 + 10] == 0)
++					clear(status + i * 12, 8);
++			break;
++		}
++		both = 0;
++		for (i = 0; i < 4; i++)
++		{
++			u8 *const s = status + i * 12;
++			if (s[10] == 0 && ((s[0] << 8 | s[1]) & 0x1160) == 0x1060)	/* L, R and Start, without A */
++			{
++				both = 1;
++				s[0] &= ~0x10;
++			}
++		}
++		if (both && !combo)
++			want();
++		combo = both;
++		if (!may())
++			break;
++	}
++	return r;
++}
++
++static void homeDraw(void)
++{
++	may();
++	((void (*)(void))callDraw)();
++}
++
++/* once the game opens the network for a match, stopping would end it: HOME is the game's own again */
++static int homeOpen(const char *path, u32 mode)
++{
++	static const char net[] = "/dev/net/ip/top";
++	int i;
++	for (i = 0; path[i] == net[i] && net[i] != 0; i++);
++	if (path[i] == net[i])
++		online = 1;
++	return ((int (*)(const char*, u32))callOpen)(path, mode);
++}
+diff --git a/resources/wiiflow_game_booter/homemenu/payload.ld b/resources/wiiflow_game_booter/homemenu/payload.ld
+new file mode 100644
+index 00000000..003afac0
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/payload.ld
+@@ -0,0 +1,8 @@
++SECTIONS
++{
++	. = 0x80001820;
++	.all : { *(.head) *(.call) *(.text*) *(.rodata*) *(.data*) *(.sdata*) *(.sbss*) *(.bss*) *(COMMON) LONG(0) }
++	/DISCARD/ : { *(.comment) *(.eh_frame*) *(.gnu*) }
++	_end = .;
++	ASSERT(. <= 0x80002EE0, "the HOME menu is too big")
++}
+diff --git a/resources/wiiflow_game_booter/homemenu/payload.sym b/resources/wiiflow_game_booter/homemenu/payload.sym
+new file mode 100644
+index 00000000..1a807be6
+--- /dev/null
++++ b/resources/wiiflow_game_booter/homemenu/payload.sym
+@@ -0,0 +1,59 @@
++80001820 T head
++80001858 t callKpad
++80001860 t callPad
++80001868 t callOpen
++80001870 t callDraw
++80001878 t store
++80001908 t at
++8000195c t box
++80001a80 t lookPads
++80001b14 t keys
++80001c14 t nextFrame
++80001c44 t homeOpen
++80001c98 t art.isra.0
++80001dd8 t drawRow
++80001f64 t may
++80002534 t homePad
++8000265c t homeDraw
++8000268c t homeKpad
++80002810 T _restgpr_14_x
++80002814 T _restgpr_15_x
++80002818 T _restgpr_16_x
++8000281c T _restgpr_17_x
++80002820 T _restgpr_18_x
++80002824 T _restgpr_19_x
++80002828 T _restgpr_20_x
++8000282c T _restgpr_21_x
++80002830 T _restgpr_22_x
++80002834 T _restgpr_23_x
++80002838 T _restgpr_24_x
++8000283c T _restgpr_25_x
++80002840 T _restgpr_26_x
++80002844 T _restgpr_27_x
++80002848 T _restgpr_28_x
++8000284c T _restgpr_29_x
++80002850 T _restgpr_30_x
++80002854 T _restgpr_31_x
++80002868 t round.2
++80002870 t net.3
++80002880 t art_bits
++80002e00 t sign.1
++80002e04 t arts
++80002e20 t word.0
++80002e24 t half
++80002e28 t fb
++80002e2c t stride
++80002e30 t lines
++80002e34 t keysPad
++80002e38 t keysRemote
++80002e3c t padSeen
++80002e40 t last
++80002e44 t online
++80002e45 t wanted
++80002e46 t open
++80002e48 t wantedAt
++80002e4c t given
++80002e50 t wide
++80002e54 t combo
++80002e58 t seen
++80002e60 T _end
+diff --git a/resources/wiiflow_game_booter/source/ChannelHandler.cpp b/resources/wiiflow_game_booter/source/ChannelHandler.cpp
+index f94f63e7..f8de5d63 100644
+--- a/resources/wiiflow_game_booter/source/ChannelHandler.cpp
++++ b/resources/wiiflow_game_booter/source/ChannelHandler.cpp
+@@ -40,7 +40,6 @@
+ #include "lz77.h"
+ #include "utils.h"
+ #include "videopatch.h"
+-#include "video_tinyload.h"
+ #include "apploader.h"
+ #include "memory.h"
+ 
+@@ -175,7 +174,6 @@ static u32 MoveDol(u8 *buffer)
+ 
+ 		memmove(dolchunkoffset[dolchunkcount], buffer + dolfile->section_pos[i], dolchunksize[dolchunkcount]);
+ 		dolchunkcount++;
+-		prog(5);
+ 	}
+ 	return dolfile->entry_point;
+ }
+@@ -261,7 +259,6 @@ void PatchChannel(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
+ 
+ 		DCFlushRange(dolchunkoffset[i], dolchunksize[i]);
+ 		ICInvalidateRange(dolchunkoffset[i], dolchunksize[i]);
+-		prog10();
+ 	}
+ 	if(hookpatched)
+ 		ocarina_do_code();
+diff --git a/resources/wiiflow_game_booter/source/Config.hpp b/resources/wiiflow_game_booter/source/Config.hpp
+index 4789a772..3485811c 100644
+--- a/resources/wiiflow_game_booter/source/Config.hpp
++++ b/resources/wiiflow_game_booter/source/Config.hpp
+@@ -21,6 +21,9 @@
+ #include "frag.h"
+ #include "wip.h"
+ 
++#define HOME_CFG	0x41474831
++#define TIMES_CFG	0x41475431
++
+ struct the_CFG {
+ 	/* needed for wii games */
+ 	char gameID[7];
+@@ -59,6 +62,16 @@ struct the_CFG {
+ 	u32 hooktype;
+ 	u32 returnTo;
+ 	bool use_led;
++	/* Afterglow, at the end: an older booter doesn't miss it, and a newer one sees by the magic that it is there */
++	u32 homeMagic;// HOME_CFG
++	bool homeMenu;
++	char playPath[256];
++	u32 timesMagic;// TIMES_CFG: ms from the press to here, see boot_times.hpp
++	u16 times[6];
++	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black. See waitdots.h
++	int pictureLines;
++	s16 dots[5];
++	u32 dotsFrom;
+ } ATTRIBUTE_PACKED;
+ 
+ #endif /* _CFG_HPP_ */
 diff --git a/resources/wiiflow_game_booter/source/apploader.c b/resources/wiiflow_game_booter/source/apploader.c
-index 2e6044b..f8d3071 100644
+index 2e6044b4..b51bf089 100644
 --- a/resources/wiiflow_game_booter/source/apploader.c
 +++ b/resources/wiiflow_game_booter/source/apploader.c
-@@ -221,7 +221,10 @@ void maindolpatches(void *dst, int len, u8 vidMode, GXRModeObj *vmode, bool vipa
+@@ -12,8 +12,8 @@
+ #include "wip.h"
+ #include "gecko.h"
+ #include "memory.h"
+-#include "video_tinyload.h"
+ #include "kirbypatch.h"
++#include "homemenu.h"
+ 
+ /* Apploader function pointers */
+ typedef int   (*app_main)(void **dst, int *size, int *offset);
+@@ -40,6 +40,7 @@ static void patch_sdcard();
+ static void patch_re4();
+ static void Patch_MKWii_vulnerability();
+ bool hookpatched = false;
++bool homeMenu = false;// Afterglow's menu on the HOME button, not together with cheats
+ 
+ // wiiflow uses a struct to hold the appldr hdr and usblgx uses a u32 buffer[32] array to hold it.
+ /* Thanks Tinyload */
+@@ -111,7 +112,6 @@ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
+ 			
+ 		DCFlushRange(dst, len);
+ 		ICInvalidateRange(dst, len);
+-		prog(20);
+ 	}
+ 	free_wip();
+ 
+@@ -145,6 +145,9 @@ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryStrin
+ 			do_new_wiimmfi();// includes patching the server address
+ 	}
+ 
++	if(homeMenu)
++		HomeMenu_Install();
++
+ 	/* Set entry point from apploader */
+ 	return (u32)appldr_final();
+ }
+@@ -221,7 +224,12 @@ void maindolpatches(void *dst, int len, u8 vidMode, GXRModeObj *vmode, bool vipa
  	}
  	
  	if(returnTo)
 +	{
  		PatchReturnTo(dst, len, returnTo);
 +		PatchPowerButton(dst, len);
++		if(homeMenu)
++			HomeMenu_Look(dst, len);
 +	}
  
  	if(aspectRatio != -1)
  		PatchAspectRatio(dst, len, aspectRatio);
+diff --git a/resources/wiiflow_game_booter/source/apploader.h b/resources/wiiflow_game_booter/source/apploader.h
+index 8b56cc5a..4ce04c40 100644
+--- a/resources/wiiflow_game_booter/source/apploader.h
++++ b/resources/wiiflow_game_booter/source/apploader.h
+@@ -9,6 +9,8 @@ extern "C" {
+ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryString, u8 patchVidModes, int aspectRatio, u32 returnTo, 
+ 					bool patchregion, u8 private_server, const char * server_addr, u8 videoWidth, bool patchFix480p, u8 deflicker, bool SD_card, u8 bootType);
+ 
++extern bool homeMenu;
++
+ enum
+ {
+ 	PRIVSERV_OFF,
+diff --git a/resources/wiiflow_game_booter/source/disc.c b/resources/wiiflow_game_booter/source/disc.c
+index 3b815a6f..dd7635f3 100644
+--- a/resources/wiiflow_game_booter/source/disc.c
++++ b/resources/wiiflow_game_booter/source/disc.c
+@@ -11,7 +11,6 @@
+ #include "cios.h"
+ #include "types.h"
+ #include "wdvd.h"
+-#include "video_tinyload.h"
+ 
+ /* Constants */
+ #define PART_INFO_OFFSET	0x10000
+@@ -188,8 +187,14 @@ GXRModeObj *Disc_SelectVMode(u8 videoselected, u32 *rmode_reg)
+ 
+ void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg)
+ {
+-	/* Remove Load Bar */
+-	video_clear();
++	/* Black in the game's own picture size, from here until the game shows something */
++	u32 *const black = (u32*)0x81600000;
++	for(int i = 0; i < 320 * 574; ++i)
++		black[i] = 0x00800080;
++	DCFlushRange(black, 320 * 574 * 4);
++	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(black));
++	VIDEO_Flush();
++	VIDEO_WaitVSync();
+ 
+ 	/* Set video mode register */
+ 	*Video_Mode = rmode_reg;
+diff --git a/resources/wiiflow_game_booter/source/homemenu.c b/resources/wiiflow_game_booter/source/homemenu.c
+new file mode 100644
+index 00000000..122a55e5
+--- /dev/null
++++ b/resources/wiiflow_game_booter/source/homemenu.c
+@@ -0,0 +1,194 @@
++/* Finds the game's functions that homemenu/payload.c goes into, and puts it there. Whatever isn't found exactly once and
++ * with every sign of being the right one leaves the game as it is, with its own HOME menu. */
++#include <string.h>
++#include <ogcsys.h>
++#include "../homemenu/homemenu.h"
++#include "homemenu.h"
++#include "homemenu_bin.h"
++#include "gecko.h"
++
++#define BLR		0x4E800020
++#define HEAD	((struct HomeHead*)HOME_AT)
++
++struct Found { u32 *at; int count; };
++static struct Found kpad, pad, draw, ios;
++static bool network = false;
++static u32 stride = 0;
++static char again[AGAIN_PATH];
++static void *stop = NULL, *go = NULL, *leave = NULL;
++
++static const u32 kpadWords[] = { 0x9A3F005E, 0x38AE0080, 0x389FFFFC, 0x7E0903A6 };	/* from the hooks for cheats */
++static const u32 kpadOldWords[] = { 0x801D0060, 0x901E0060, 0x801D0064, 0x901E0064, 0x801D0068, 0x901E0068 };
++static const u32 padWords[] = { 0x3AB50001, 0x3A73000C, 0x2C150004, 0x3B18000C };
++static const u32 drawWords[] = { 0x3CA0CC01, 0x38000061, 0x3C804500, 0x98058000 };
++static const u32 openWords[] = { 0x9421FFE0, 0x7C0802A6, 0x90010024, 0x34010008, 0x93E1001C, 0x93C10018, 0x3BC00000,
++	0x93A10014, 0x7C9D2378, 0x93810010, 0x7C7C1B78 };
++
++static bool isStart(const u32 *p)	/* stwu r1,-x(r1); mflr r0 */
++{
++	return (p[0] & 0xFFFF8000) == 0x94218000 && p[1] == 0x7C0802A6;
++}
++
++/* the beginning of the function that p is in */
++static u32 *startOf(u32 *p, const u32 *first, int max)
++{
++	for(; max > 0 && p >= first; max--, p--)
++	{
++		if(isStart(p))
++			return p;
++		if(*p == BLR)
++			return NULL;
++	}
++	return NULL;
++}
++
++static void add(struct Found *f, u32 *at)
++{
++	if(at == NULL || at == f->at)
++		return;
++	f->at = at;
++	f->count++;
++}
++
++/* KPADRead(), or what it leads to in newer games, has the same signs in all of them: it goes through KPADStatus blocks,
++ * 0x84, 0x88 or 0xF0 bytes each, puts wpad_err and dpd_valid_fg into them (0x5D, 0x5E), and looks for buttons that
++ * nothing was heard about (0xFFFF). Returns the size of a block, 0 if it isn't that function. */
++static u32 isKpadRead(const u32 *p, const u32 *end)
++{
++	const u32 *const from = p;
++	u32 size = 0;
++	int steps = 0, none = 0;
++	bool err = false, valid = false, same = true;
++	for(p += 2; p < end && p < from + 0x340 && !isStart(p); p++)
++	{
++		const u32 op = *p >> 26, a = *p >> 16 & 31, d = *p >> 21 & 31;
++		if(op == 14 && a == d && a != 1)	/* addi rX,rX,n */
++		{
++			const s32 n = (s16)*p;
++			const u32 by = n < 0 ? -n : n;
++			if(by == 0x84 || by == 0x88 || by == 0xF0)
++			{
++				same = same && (size == 0 || size == by);
++				size = by;
++				steps++;
++			}
++		}
++		else if(op == 38 && a != 1 && (*p & 0xFFFF) == 0x5D)
++			err = true;
++		else if(op == 38 && a != 1 && (*p & 0xFFFF) == 0x5E)
++			valid = true;
++		else if((*p & 0xFFE0FFFF) == 0x2800FFFF)	/* cmplwi rX,0xFFFF */
++			none++;
++	}
++	return p - from >= 0xC0 && same && steps >= 2 && none >= 2 && err && valid ? size : 0;
++}
++
++void HomeMenu_Path(const char *path)
++{
++	strlcpy(again, path, sizeof(again));
++}
++
++void HomeMenu_Functions(void *disableScheduler, void *enableScheduler, void *returnToMenu)
++{
++	stop = disableScheduler;
++	go = enableScheduler;
++	leave = returnToMenu;
++}
++
++void HomeMenu_Look(void *Address, int Size)
++{
++	u32 *const first = (u32*)Address, *const end = first + Size / 4;
++	u32 *p;
++	if(((u32)Address & 3) || Size < 0x100)
++		return;
++	if(!network)
++	{
++		const char *s;
++		for(s = Address; !network && s < (const char*)end - 16; s++)
++			network = *s == '/' && memcmp(s, "/dev/net/ip/top", 16) == 0;
++	}
++	for(p = first; p < end - 16; p++)
++	{
++		if(*p == kpadWords[0] || *p == kpadOldWords[0])
++		{
++			if(memcmp(p, kpadWords, sizeof(kpadWords)) == 0 || memcmp(p, kpadOldWords, sizeof(kpadOldWords)) == 0)
++			{
++				u32 *const at = startOf(p, first, 0x340);
++				const u32 size = at != NULL ? isKpadRead(at, end) : 0;
++				if(size != 0)
++				{
++					stride = size;
++					add(&kpad, at);
++				}
++			}
++		}
++		else if(isStart(p))
++		{
++			const u32 size = memcmp(p, openWords, sizeof(openWords)) == 0 ? 0 : isKpadRead(p, end);
++			if(size != 0)
++			{
++				stride = size;
++				add(&kpad, p);
++			}
++			else if(memcmp(p, openWords, sizeof(openWords)) == 0)
++			{
++				/* it sends the command 1; IOS_Close() and the others send another one */
++				int i;
++				for(i = 11; i < 48 && p + i + 1 < end; i++)
++					if(p[i] == 0x38A00000 && p[i + 1] == 0x38000001)
++					{
++						add(&ios, p);
++						break;
++					}
++			}
++		}
++		else if(*p == padWords[0] && memcmp(p, padWords, sizeof(padWords)) == 0)
++			add(&pad, startOf(p, first, 0x140));
++		else if(*p == drawWords[0] && memcmp(p, drawWords, sizeof(drawWords)) == 0)
++			add(&draw, startOf(p, first, 8));
++	}
++}
++
++/* The function begins with a jump to "to"; "call" does what stood there and goes on behind it. */
++static void lead(u32 *at, void *to, u32 *call)
++{
++	call[0] = at[0];
++	call[1] = 0x48000000 | (((u32)(at + 1) - (u32)(call + 1)) & 0x03FFFFFC);
++	at[0] = 0x48000000 | (((u32)to - (u32)at) & 0x03FFFFFC);
++	DCFlushRange(at, 4);
++	ICInvalidateRange(at, 4);
++}
++
++bool HomeMenu_Install(void)
++{
++	struct HomeHead *const h = HEAD;
++	const char *s;
++	gprintf("HOME menu: KPADRead %d (%x), PADRead %d, GXDrawDone %d, IOS_Open %d, network %d, way back %d\n", kpad.count,
++		(unsigned)stride, pad.count, draw.count, ios.count, network, leave != NULL);
++	if(leave == NULL || stop == NULL || go == NULL || kpad.count != 1)
++		return false;
++	if(network && ios.count != 1)	/* couldn't tell when a match online begins */
++		return false;
++	memset((void*)HOME_AT, 0, 0x80003000 - HOME_AT);
++	memcpy((void*)HOME_AT, homemenu_bin, sizeof(homemenu_bin));
++	h->stop = stop;
++	h->go = go;
++	h->leave = leave;
++	h->stride = stride;
++	/* the path stays where a new start would look for it, but doesn't count there before it was picked */
++	strlcpy(((struct Again*)AGAIN_AT)->path, again, AGAIN_PATH);
++	((struct Again*)AGAIN_AT)->check = AGAIN_MAGIC;
++	for(s = again; *s != 0; s++)
++		((struct Again*)AGAIN_AT)->check += (u8)*s;
++	h->path = again[0] != 0 ? ((struct Again*)AGAIN_AT)->path : NULL;
++	lead(kpad.at, h->kpad, *h->callKpad);
++	if(pad.count == 1)
++		lead(pad.at, h->pad, *h->callPad);
++	if(draw.count == 1)
++		lead(draw.at, h->draw, *h->callDraw);
++	if(network)
++		lead(ios.at, h->open, *h->callOpen);
++	DCFlushRange((void*)HOME_AT, 0x80003000 - HOME_AT);
++	ICInvalidateRange((void*)HOME_AT, 0x80003000 - HOME_AT);
++	return true;
++}
+diff --git a/resources/wiiflow_game_booter/source/homemenu.h b/resources/wiiflow_game_booter/source/homemenu.h
+new file mode 100644
+index 00000000..b3ae03bc
+--- /dev/null
++++ b/resources/wiiflow_game_booter/source/homemenu.h
+@@ -0,0 +1,18 @@
++#ifndef __HOMEMENU_PATCH_H__
++#define __HOMEMENU_PATCH_H__
++#include <gctypes.h>
++#ifdef __cplusplus
++extern "C" {
++#endif
++/* what "Restart" starts, as the start menu names it ("play="); empty: no "Restart" */
++void HomeMenu_Path(const char *path);
++/* what PatchPowerButton() found */
++void HomeMenu_Functions(void *disableScheduler, void *enableScheduler, void *returnToMenu);
++/* for each part of the game as it is loaded */
++void HomeMenu_Look(void *Address, int Size);
++/* once all are there, not together with cheats: those sit in the same place */
++bool HomeMenu_Install(void);
++#ifdef __cplusplus
++}
++#endif
++#endif
+diff --git a/resources/wiiflow_game_booter/source/homemenu_bin.h b/resources/wiiflow_game_booter/source/homemenu_bin.h
+new file mode 100644
+index 00000000..9f2f2177
+--- /dev/null
++++ b/resources/wiiflow_game_booter/source/homemenu_bin.h
+@@ -0,0 +1,181 @@
++/* made by homemenu/make.sh */
++static const unsigned int homemenu_bin[] = {
++	0x41474857, 0x8000268C, 0x80002534, 0x8000265C, 0x80001C44, 0x80001858, 0x80001860, 0x80001870,
++	0x80001868, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x3D208000, 0x81492E24,
++	0x2C0A0000, 0x41820010, 0x38840001, 0x7C630E70, 0x7C840E70, 0x39292E24, 0x8149000C, 0x81090004,
++	0x7C0A2000, 0x80E90008, 0x40810008, 0x7C8A2378, 0x7D4A39D6, 0x7C6339D6, 0x7D485214, 0x7D081A14,
++	0x7D285050, 0x3929001F, 0x5529D97E, 0x39290001, 0x7D2903A6, 0x392A001F, 0x7C084840, 0x4181000C,
++	0x2C0A0000, 0x40A2000C, 0x39200001, 0x7D2903A6, 0x4200000C, 0x7C0004AC, 0x4E800020, 0x7C0040AC,
++	0x39080020, 0x4BFFFFEC, 0x3D208000, 0x7C6A1B78, 0x81092E24, 0x2C080000, 0x41820014, 0x70880001,
++	0x38600000, 0x4C820020, 0x7C840E70, 0x39292E24, 0x38600000, 0x8109000C, 0x7C082000, 0x4C810020,
++	0x81090008, 0x554A083A, 0x80690004, 0x7C8441D6, 0x7C845214, 0x7C632214, 0x4E800020, 0x9421FFC8,
++	0x7C0802A6, 0xBE810008, 0x3EA000FF, 0x62B500FF, 0x3F608000, 0x9001003C, 0x7C7D1B78, 0x7C9C2378,
++	0x7CB82B78, 0x3AE6FFFF, 0x3AC00000, 0x3B7B2868, 0x7CFAA838, 0x7D19A838, 0x54FF042E, 0x551E042E,
++	0x7C17B000, 0x7EE9BB78, 0x40810008, 0x7EC9B378, 0x2C090005, 0x3A800000, 0x41810008, 0x7E9B48AE,
++	0x7C9CB214, 0x7FA3EB78, 0x4BFFFF41, 0x2C030000, 0x41820040, 0x7D54C050, 0x7D345050, 0x39290001,
++	0x5529F87E, 0x39290001, 0x7D2903A6, 0x392A0001, 0x7C144800, 0x41810010, 0x3D208000, 0x7C0A4800,
++	0x40A2000C, 0x39200001, 0x7D2903A6, 0x4200001C, 0x3AF7FFFF, 0x3AD60001, 0x2C17FFFF, 0x4082FF84,
++	0x39610038, 0x48000E04, 0x5688402E, 0x5685083A, 0x7D08C3D6, 0x3A940002, 0x21280100, 0x7CD941D6,
++	0x7D5A49D6, 0x7D1E41D6, 0x7D4A3214, 0x554AC23E, 0x7D46A838, 0x554A063E, 0x7D3F49D6, 0x7D294214,
++	0x5529021E, 0x7D295378, 0x54CAC23E, 0x7D295378, 0x54C6400E, 0x7D293378, 0x7D23292E, 0x4BFFFF90,
++	0x39400004, 0x39000000, 0x39200000, 0x7D4903A6, 0x88E3000A, 0xA1430000, 0x2C070000, 0x40820058,
++	0x71480008, 0x40820014, 0x89030003, 0x7D080774, 0x2C080032, 0x40810008, 0x61290001, 0x71480004,
++	0x40820014, 0x89030003, 0x7D080774, 0x2C08FFCE, 0x40800008, 0x61290002, 0x71480100, 0x41820008,
++	0x61290004, 0x714A1200, 0x39000001, 0x41820008, 0x61290008, 0x3863000C, 0x4200FF98, 0x2C080000,
++	0x4D820020, 0x3D408000, 0x394A2E24, 0x992A0010, 0x4E800020, 0x9421FEB8, 0x7C0802A6, 0xBFA1013C,
++	0x3FC08000, 0x3FA08000, 0x3BDE2E24, 0x9001014C, 0x3BE00000, 0x3BBD1820, 0x3BDE0014, 0x813D0030,
++	0x2C090000, 0x41820068, 0x38E00000, 0x38C00000, 0x38A00001, 0x38810008, 0x7FE3FB78, 0x4BFFFCFD,
++	0x2C030000, 0x4081003C, 0x81410008, 0x7148000A, 0x3128FFFF, 0x7D294110, 0x71480005, 0x41820008,
++	0x61290002, 0x71480900, 0x41820008, 0x61290004, 0x714A8600, 0x41820008, 0x61290008, 0x7D3FF1AE,
++	0x3BFF0001, 0x2C1F0004, 0x4082FF94, 0x3FE08000, 0x3BFF2E24, 0x893F0018, 0x2C090000, 0x40820034,
++	0x893F0010, 0x887F0014, 0x7C634B78, 0x893F0015, 0x7C634B78, 0x893F0016, 0x7C634B78, 0x893F0017,
++	0x39610148, 0x7C634B78, 0x5463063E, 0x48000C60, 0x3D208000, 0x38610108, 0x39291858, 0x39290008,
++	0x7D2903A6, 0x4E800421, 0x38610108, 0x4BFFFE75, 0x4BFFFFB0, 0x3D208000, 0x3D00000F, 0x39292E24,
++	0x61087313, 0x80E9001C, 0x7D4C42E6, 0x7D475050, 0x7C0A4040, 0x4081FFF4, 0x7D4C42E6, 0x9149001C,
++	0x4E800020, 0x3D208000, 0x39400000, 0x39292868, 0x39290008, 0x7D0350AE, 0x7CE950AE, 0x7C083800,
++	0x4082001C, 0x2C080000, 0x40A20028, 0x3D208000, 0x39400001, 0x39292E24, 0x99490020, 0x3D208000,
++	0x39291858, 0x39290010, 0x7D2903A6, 0x4E800420, 0x394A0001, 0x4BFFFFC0, 0x9421FFC8, 0x7C0802A6,
++	0xBE810008, 0x3FE08000, 0x551C421E, 0x5515843E, 0x3BA40001, 0x5508063E, 0x3BFF2868, 0x3F2000FF,
++	0x9001003C, 0x7C982378, 0x7CBE2B78, 0x7CFB3B78, 0x7F9C4378, 0x57BD0DBA, 0x3AC00000, 0x3AE00000,
++	0x54DA003C, 0x7FFF1A14, 0x3A800003, 0x633900FF, 0x7C17F000, 0x41A0000C, 0x39610038, 0x48000B2C,
++	0x7C9BBA14, 0x7F43D378, 0x4BFFFC01, 0x39380001, 0x5529F87E, 0x2F830000, 0x39290001, 0x38E00000,
++	0x7D2903A6, 0x54E9083C, 0x7D29B214, 0x42000010, 0x7ED6EA14, 0x3AF70001, 0x4BFFFFB8, 0x7D2A1E70,
++	0x69290004, 0x7D5F5214, 0x5529077A, 0x890A0018, 0x7D084E30, 0x419E007C, 0x7109000F, 0x41820074,
++	0x54E5083A, 0x5506F7BE, 0x7C83282E, 0x21460003, 0x550807BE, 0x5489463E, 0x21680003, 0x7D2951D6,
++	0x7D5531D6, 0x7CC64214, 0x28060002, 0x7D295214, 0x548AC63E, 0x7D4A59D6, 0x7C84C838, 0x7D7541D6,
++	0x7D4A5A14, 0x7D29A396, 0x7D4AA396, 0x5529C00E, 0x554A402E, 0x7D4A2378, 0x7D295378, 0x40810010,
++	0x5529040E, 0x5529002E, 0x7D29E378, 0x7D23292E, 0x38E70002, 0x4BFFFF50, 0x9421FFD8, 0x2C030001,
++	0x7D800026, 0x7C0802A6, 0xBF410010, 0x3FC08000, 0x3BDE2868, 0x9001002C, 0x7D3E1A14, 0x3B7E059C,
++	0x8B890598, 0x7C7D1B78, 0x9181000C, 0x579C103A, 0x7F5BE214, 0x408100F8, 0x3D208000, 0x1FE30026,
++	0x81291854, 0x3BFF00C2, 0x2C090000, 0x40A20010, 0x3BE3FFFF, 0x1FFF0026, 0x3BFF00C2, 0x2E040000,
++	0x409200F8, 0x3CE0002D, 0x60E79085, 0x7CE83B78, 0x38C00020, 0x38A000F4, 0x7FE4FB78, 0x38600032,
++	0x4BFFFAFD, 0x7D5EE214, 0x88CA059E, 0x393F0010, 0x88EA059F, 0x54C6F87E, 0x54E7F87E, 0x20C60047,
++	0x7CE74850, 0x409200C8, 0x3D0000BA, 0x610863A4, 0x88BA0003, 0x7FDEEA14, 0x889A0002, 0x7C7BE22E,
++	0x4BFFFDF9, 0x893E05B8, 0x38FF000B, 0x5529103A, 0x7D5B4A14, 0x419200A4, 0x3D0000E3, 0x61087686,
++	0x7C7B4A2E, 0x38C0005A, 0x888A0002, 0x88AA0003, 0x4BFFFDC9, 0x8181000C, 0x8001002C, 0x389F0020,
++	0x83410010, 0x7FE3FB78, 0x83610014, 0x7D808120, 0x83810018, 0x7C0803A6, 0x83A1001C, 0x83C10020,
++	0x83E10024, 0x38210028, 0x4BFFF970, 0x1FE30026, 0x3BFF00C2, 0x40A2FF28, 0x3D208000, 0x81291854,
++	0x2C090000, 0x4082FF18, 0x8181000C, 0x39610028, 0x7D808120, 0x4800090C, 0x3CE00092, 0x3D000066,
++	0x60E761B8, 0x61088CC2, 0x4BFFFF08, 0x3D0000E3, 0x61087686, 0x4BFFFF3C, 0x3D0000CB, 0x6108818B,
++	0x4BFFFF60, 0x9421FFA0, 0x7C0802A6, 0xBDC10018, 0x3FE08000, 0x90010064, 0x3BFF2E24, 0x893F0021,
++	0x2C090000, 0x41820038, 0x895F0022, 0x2C0A0000, 0x4082002C, 0x7D0C42E6, 0x813F0024, 0x7D294050,
++	0x3D00039E, 0x6108F8B0, 0x7C094040, 0x40A1001C, 0x39200001, 0x995F0021, 0x993F0028, 0x38600000,
++	0x39610060, 0x4800084C, 0x7D2000A6, 0x71298000, 0x41A2FFEC, 0x3D208000, 0x612900E4, 0x81290000,
++	0x2C090000, 0x41A2FFD8, 0x3FC0CC00, 0x39200001, 0x63DE5036, 0x3F808000, 0xA31E0000, 0x3B9C1820,
++	0x993F0022, 0x3B210004, 0x813C0024, 0x7D2903A6, 0x4E800421, 0x5709047E, 0xB13E0000, 0x3D40CD00,
++	0x39200004, 0x7F28CB78, 0x614A6400, 0x7D2903A6, 0x812A0000, 0x5527C23E, 0x95280004, 0x2C074003,
++	0x40A20014, 0x71270001, 0x4182000C, 0x5529003A, 0x912A0000, 0x394A000C, 0x4200FFD8, 0x3D20CD00,
++	0x3D408000, 0x61296438, 0x3EE0CC00, 0x3E80CC00, 0x3E60CC00, 0x3E20CC00, 0x3EC0768D, 0x91490000,
++	0x3BA000FF, 0x3BC00000, 0x3B400000, 0x3B600000, 0x39E00000, 0x62F72048, 0x62942024, 0x62732000,
++	0x3A400000, 0x62312002, 0x62D6768C, 0x3D20CC00, 0x6129201C, 0x81290000, 0xA0D70000, 0x75281000,
++	0xA0F70000, 0x54C62536, 0x81540000, 0x54E7E576, 0x41820008, 0x39000005, 0x54C5083C, 0x5529023E,
++	0x554A023E, 0x7D294030, 0x7D4A4030, 0xA1130000, 0x90BF0008, 0x7F895040, 0xA0B10000, 0x5508E5BE,
++	0x911F000C, 0x70A50004, 0x925F0000, 0x40820014, 0x409C0070, 0x7CA95050, 0x7C062840, 0x4182006C,
++	0x2108012B, 0x7D084110, 0x39080001, 0x911F0000, 0x2C0702D0, 0x40810008, 0x38E002D0, 0x90FF002C,
++	0x419C0010, 0x2C0A0000, 0x65468000, 0x40820008, 0x65268000, 0x2F8F0000, 0x90DF0004, 0x7C09D040,
++	0x40BE0038, 0x40A2004C, 0x281B0002, 0x41A10164, 0x38800001, 0x48000054, 0x7E1D8378, 0x4BFFFF30,
++	0x7CAA4850, 0x4BFFFF94, 0x5508083C, 0x90DF0008, 0x911F000C, 0x4BFFFF9C, 0x7C007BAC, 0x7C0004AC,
++	0x40A20010, 0x814F0000, 0x7C0AB000, 0x41A2FFBC, 0x2C1A0000, 0x38800003, 0x40820008, 0x38800001,
++	0x3B64FFFF, 0x7D3A4B78, 0x81FF002C, 0x3B7B0001, 0x801F000C, 0x38A00000, 0x819F0008, 0x55EFF87E,
++	0x7C050040, 0x40A201D0, 0x809F0000, 0x38600000, 0x39E0010E, 0x7CA42030, 0x4BFFF681, 0x813C0034,
++	0x2C090000, 0x40A20008, 0x39E000E8, 0x3D0000BD, 0x38E00097, 0x61084AA1, 0x38C0002E, 0x38A00018,
++	0x38800018, 0x38600446, 0x4BFFFA71, 0x3D0000E3, 0x61087686, 0x38E0009C, 0x38C00052, 0x38A0000F,
++	0x38800044, 0x38600000, 0x4BFFFA51, 0x3D000076, 0x61088D8C, 0x38CFFF6E, 0x7D074378, 0x38A00104,
++	0x388000BA, 0x3860002A, 0x4BFFF6F5, 0x3D00002D, 0x61089085, 0x38CFFF6A, 0x7D074378, 0x38A00100,
++	0x388000BC, 0x3860002C, 0x4BFFF6D5, 0x388F002A, 0x38600092, 0x4BFFF5E5, 0x7FC40034, 0x5484D97E,
++	0x38600000, 0x4BFFFB35, 0x6BC40001, 0x7C840034, 0x38600001, 0x5484D97E, 0x4BFFFB21, 0x6BC40002,
++	0x7C840034, 0x38600002, 0x5484D97E, 0x4BFFFB0D, 0x388000BA, 0x3860004C, 0x4BFFF631, 0x546F0034,
++	0x92CF0000, 0x7C0078AC, 0x7C0004AC, 0x4BFFF929, 0x4BFFF825, 0x7C7DE878, 0x7C701B78, 0x73A90003,
++	0x41A20058, 0x73A90001, 0x4182018C, 0x2C1E0000, 0x39C00002, 0x41820028, 0x39DEFFFF, 0x2C0E0001,
++	0x4082001C, 0x811C0034, 0x2C080000, 0x40820010, 0x7D290034, 0x5529D97E, 0x552E083C, 0x7FC3F378,
++	0x38800000, 0x4BFFFA95, 0x38800001, 0x7DC37378, 0x7DDE7378, 0x4BFFFA85, 0x73A90008, 0x4082014C,
++	0x73BD0004, 0x4182FE14, 0x2C1E0000, 0x4182013C, 0x2C1E0001, 0x40A20020, 0x3D208000, 0x3D404147,
++	0x61292EE0, 0x614A4149, 0x91490000, 0x7C00486C, 0x7C0004AC, 0x813C0028, 0x7D2903A6, 0x4E800421,
++	0x813C002C, 0x38600000, 0x7D2903A6, 0x4E800421, 0x48000000, 0x1C650016, 0x2C0C0000, 0x1D650018,
++	0x392C001F, 0x7C630396, 0x5529D97E, 0x39290001, 0x39400000, 0x7D2903A6, 0x7D6B0396, 0x20630098,
++	0x396B008A, 0x40A2000C, 0x39200001, 0x7D2903A6, 0x42000020, 0x3A06FFFC, 0x39C00000, 0x7C0E7840,
++	0x40A20020, 0x38A50001, 0x7CC66214, 0x4BFFFDD4, 0x7D265214, 0x7C004BAC, 0x394A0020, 0x4BFFFFD4,
++	0x81500004, 0x7C8803A6, 0x5549463E, 0x5548C63E, 0x5547863E, 0x554A063E, 0x7EA802A6, 0x1D290005,
++	0x1D080005, 0x36B5FFFF, 0x5529E8FE, 0x7CE33A14, 0x5508E8FE, 0x7D4B5214, 0x39290006, 0x39080006,
++	0x54E7F87E, 0x554AF87E, 0x7EA803A6, 0x4082FFCC, 0x5529C00E, 0x54E7801E, 0x7D293B78, 0x5508402E,
++	0x7D295378, 0x39CE0001, 0x7D294378, 0x95300004, 0x4BFFFF6C, 0x2C1E0002, 0x39C00000, 0x41A2FEA0,
++	0x39DE0001, 0x4BFFFE78, 0x3BC0003C, 0x4BFFF669, 0x2C030000, 0x41820010, 0x4BFFF75D, 0x37DEFFFF,
++	0x4082FFEC, 0x3D20CD00, 0x39400004, 0x61296400, 0x7D4903A6, 0x85590004, 0x5548C23E, 0x2C084003,
++	0x40A20008, 0x91490000, 0x3929000C, 0x4200FFE8, 0x3D20CD00, 0x3D408000, 0x61296438, 0x3BC00000,
++	0x91490000, 0x3D20CC00, 0x61295036, 0xB3090000, 0x39200001, 0x9BDF0021, 0x993F0030, 0x813C0028,
++	0x7D2903A6, 0x4E800421, 0x9BDF0022, 0x38600001, 0x4BFFFA90, 0x9421FFE0, 0x7C0802A6, 0xBF61000C,
++	0x3FA08000, 0x3BBD1858, 0x3FE08000, 0x90010024, 0x7C7E1B78, 0x3BBD0008, 0x3BFF2E24, 0x3B600001,
++	0x7FC3F378, 0x7FA903A6, 0x4E800421, 0x9B7F0018, 0x7C7C1B78, 0x893F0020, 0x2C090000, 0x4082005C,
++	0x893F0028, 0x2C090000, 0x40820050, 0x893F0022, 0x2C090000, 0x41A20050, 0x7FC3F378, 0x4BFFF4E5,
++	0x38FE0030, 0x38C00000, 0x891E000A, 0x7FCAF378, 0x2C080000, 0x40A20018, 0x39200008, 0x7D2903A6,
++	0x98CA0000, 0x394A0001, 0x4200FFF8, 0x3BDE000C, 0x7C07F040, 0x4082FFD4, 0x39610020, 0x7F83E378,
++	0x48000264, 0x39000004, 0x7FC9F378, 0x39400000, 0x7D0903A6, 0x8909000A, 0x2C080000, 0x40820024,
++	0xA1090000, 0x71081160, 0x2C081060, 0x40A20014, 0x89490000, 0x554A0734, 0x99490000, 0x39400001,
++	0x3929000C, 0x4200FFD0, 0x2C0A0000, 0x4182001C, 0x893F0030, 0x2C090000, 0x40A20010, 0x9B7F0021,
++	0x7D2C42E6, 0x913F0024, 0x995F0030, 0x4BFFF919, 0x2C030000, 0x4082FF0C, 0x4BFFFF80, 0x9421FFF8,
++	0x7C0802A6, 0x9001000C, 0x4BFFF8FD, 0x3D208000, 0x8001000C, 0x39291858, 0x38210008, 0x39290018,
++	0x7C0803A6, 0x7D2903A6, 0x4E800420, 0x9421FFC8, 0x7D800026, 0x7C0802A6, 0xBEA1000C, 0x3FA08000,
++	0x91810008, 0x3BBD2E24, 0x3F608000, 0x9001003C, 0x2E040000, 0x29830003, 0x7C7C1B78, 0x7CBA2B78,
++	0x7CD83378, 0x7CF73B78, 0x7C9F2378, 0x3B7B1820, 0x7F3D1A14, 0x3AA00001, 0x3AC00000, 0x7EE7BB78,
++	0x7F06C378, 0x7F45D378, 0x7FE4FB78, 0x7F83E378, 0x4BFFF169, 0x7C7E1B78, 0x4192008C, 0x3923FFFF,
++	0x28090077, 0x41810080, 0x7C03D040, 0x41810078, 0x895D0020, 0x2C0A0000, 0x4082006C, 0x895D0028,
++	0x2C0A0000, 0x40820060, 0x815B0030, 0x2C0A0000, 0x41820054, 0x418D0050, 0x895D0022, 0x2C0A0000,
++	0x41A20058, 0x2C030000, 0x39000000, 0x38E00000, 0x7C691B78, 0x41A10008, 0x39200001, 0x815B0030,
++	0x2C090001, 0x3929FFFF, 0x7D4851D6, 0x39080001, 0x7CDF5214, 0x90E60008, 0x90E60004, 0x7CFF512E,
++	0x4082FFDC, 0x81810008, 0x39610038, 0x7FC3F378, 0x7D818120, 0x48000098, 0x7C6903A6, 0x815B0030,
++	0x7D4951D6, 0x7CBF502E, 0x7D1F5214, 0x54A58FFF, 0x4182001C, 0x88F90034, 0x2C070000, 0x40A20010,
++	0x9ABD0021, 0x7CEC42E6, 0x90FD0024, 0x98B90034, 0x3929FFFF, 0x7CFF502E, 0x54E7045E, 0x7CFF512E,
++	0x81480004, 0x554A045E, 0x91480004, 0x81480008, 0x554A045E, 0x91480008, 0x4200FFA4, 0x4BFFF769,
++	0x2C030000, 0x41A2FF80, 0x9AD90034, 0x4BFFFED0, 0x81CBFFB8, 0x81EBFFBC, 0x820BFFC0, 0x822BFFC4,
++	0x824BFFC8, 0x826BFFCC, 0x828BFFD0, 0x82ABFFD4, 0x82CBFFD8, 0x82EBFFDC, 0x830BFFE0, 0x832BFFE4,
++	0x834BFFE8, 0x836BFFEC, 0x838BFFF0, 0x83ABFFF4, 0x83CBFFF8, 0x800B0004, 0x83EBFFFC, 0x7C0803A6,
++	0x7D615B78, 0x4E800020, 0x08060402, 0x02020000, 0x2F646576, 0x2F6E6574, 0x2F69702F, 0x746F7000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0xF80FFFE0, 0x00000000, 0x00000000, 0x00000000,
++	0x00F80FFF, 0xF8000000, 0x00000000, 0x00000000, 0x0000F80F, 0xEAFE0000, 0x00000000, 0x00000000,
++	0x000000F8, 0x0F803F00, 0x00000000, 0x00000000, 0x00000000, 0xF80F802F, 0x007E7E0F, 0x80F806F9,
++	0x006F9001, 0xF9F80F80, 0x3F02FFFE, 0x0F80F82F, 0xFF82FFF8, 0x0BFFF80F, 0xEAFE07FA, 0xFE0F80F8,
++	0x3FAF47FA, 0xFD1FEBF8, 0x0FFFFC0B, 0xD07E0F80, 0xF83F410B, 0xEABE2F41, 0xF80FFFE0, 0x0F803E0F,
++	0x80F81FF8, 0x0FFFFF3E, 0x00F80F80, 0x000F803E, 0x0F80F806, 0xFF4FFFFF, 0x3E00F80F, 0x80000BD0,
++	0x7E0FC1F8, 0x041F8BD0, 0x002F41F8, 0x0F800007, 0xFAFE0BFB, 0xF47EAF87, 0xFAB81FEB, 0xF80F8000,
++	0x02FFFE03, 0xFFE07FFF, 0x42FFF80B, 0xFFF80F80, 0x00007F7E, 0x00BF400A, 0xF9006FE0, 0x02F9F800,
++	0x2FE40000, 0x0000003C, 0x28000000, 0x00000000, 0x1FFFD000, 0x00000003, 0xC2800000, 0x00000000,
++	0x03E01800, 0x00000000, 0x3C000000, 0x00000000, 0x00B80000, 0x2F80F7E0, 0x3FFFC3DF, 0x80F03C0B,
++	0xE40F0000, 0x0FFF0FFF, 0x83FFFC3F, 0xFE0F03C3, 0xFFD0F000, 0x02E0B8F4, 0x7C03C3C3, 0xD1F0F03C,
++	0xB82E0F00, 0x003C03CF, 0x03C03C3C, 0x3C0F0F03, 0xCFFFF0B8, 0x0003C03C, 0xF03C03C3, 0xC3C0F0F0,
++	0x3CFFFF03, 0xE0182E0B, 0x8F03C03C, 0x3C3C0F0F, 0x47CB8140, 0x1FFFE0FF, 0xF0F03C03, 0xC3C3C0F0,
++	0x7FF43FFC, 0x002FE402, 0xF80F03C0, 0x3C3C3C0F, 0x01FD00BE, 0x400FFF40, 0x00000000, 0x0F000000,
++	0x0000F00F, 0xFFD00000, 0x00000F00, 0x00000000, 0xF00F01F0, 0x00000000, 0x0F000000, 0x0000F00F,
++	0x01F00BE4, 0x0BE0FFF1, 0xBEF3EF4F, 0xFF0FFFE0, 0x3FFD2FF8, 0xFFF7FFF3, 0xFF4FFF0F, 0xFF40B82E,
++	0x3D100F0B, 0x82F3D000, 0xF00F7D00, 0xFFFF2F90, 0x0F0F00F3, 0xC000F00F, 0x1F00FFFF, 0x06F80F0F,
++	0x00F3C000, 0xF00F0B80, 0xB814143C, 0x0F0B82F3, 0xC000F00F, 0x03E03FFC, 0x7FF80F07, 0xFFF3C000,
++	0xF00F01F4, 0x0BE41BE0, 0x0F01BEF3, 0xC000F000, 0x00000000, 0x00003C00, 0x00000000, 0x00000000,
++	0x002F8000, 0x00000000, 0x0000F000, 0x00000000, 0x00FFF800, 0x00000003, 0xC000003C, 0x00000000,
++	0x3C000BFC, 0x3C000000, 0x0000000F, 0x00000000, 0x00000FFF, 0xE0000000, 0x003C0000, 0x03C00000,
++	0x0007D000, 0xF403C000, 0x00000000, 0x00F00000, 0x00000000, 0xF01F0000, 0x000003C0, 0x00003C00,
++	0x000000BE, 0x000F003C, 0x00000000, 0x00000F00, 0x00000000, 0x000F01F0, 0x1BEF02F9, 0x3C1E003F,
++	0xFC2F8000, 0x1EB40FFF, 0xBFFC2F90, 0xFBD06F7C, 0xF00BE0B4, 0x2C0F00FF, 0xFD07FFF0, 0xFFE3C7C0,
++	0x03FFCFFF, 0x0002D780, 0xFFF7FFCF, 0xFF4FFD1F, 0xFFCF03FF, 0xC783D1E0, 0x0FFFD0B8, 0x2F2E043C,
++	0xF40003C2, 0xE0B8003C, 0x3C00F003, 0xC2E0B8F4, 0x02E0BCF0, 0xB82E3C7E, 0x2D00F02E, 0x0F00F3C0,
++	0x03ED0000, 0x3C3C03C0, 0x0782D00F, 0x003C3FFF, 0xCF003C03, 0xCF0F00F2, 0xDBF3800F, 0x00F0F00F,
++	0x3C003EE0, 0x0003C3C0, 0x3C00FFFF, 0x00F003C3, 0xFFFCF003, 0xC03CF0F0, 0x0F1EE7B4, 0x00F01F0B,
++	0x82F2E043, 0xCF40003C, 0x2E0B801F, 0xAAF40F00, 0x3C2E050F, 0x002E0BCF, 0x0B82E0FD, 0x3F000FFF,
++	0xD07FFF0F, 0xFE3C7D00, 0x03C0FFF0, 0x02D00780, 0xF003C0FF, 0xF0F001FF, 0xFCF03FFC, 0x07C2E000,
++	0xFFF401BE, 0xF02F93C1, 0xF0003C02, 0xF8003C00, 0x3C0F003C, 0x02F90F00, 0x06F7CF00, 0xBE00381D,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x000040B8, 0x00000000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0000002F, 0xFF400000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x007F9000,
++	0x00000000, 0x00000000, 0x1AA50000, 0x0006FFFF, 0x9000002F, 0xFFFFF800, 0x00BFFFFF, 0xFF0002FF,
++	0xFFFFFFC0, 0x0BFFFFFF, 0xFFE01FFF, 0xFFFFFFF4, 0x2FFFFFFF, 0xFFF83FFF, 0xFFFFFFFD, 0x7FFFFFFF,
++	0xFFFDBFFF, 0xFFFFFFFE, 0xBFFFFFFF, 0xFFFEBFFF, 0xFFFFFFFE, 0x6AAAAAAA, 0xAAAA0000, 0x00000000,
++	0x15555555, 0x55542FFF, 0xFFFFFFF8, 0x1FFFFFFF, 0xFFF40000, 0x00000000, 0x00400000, 0x010000BF,
++	0xFFFFFF40, 0x002FFFFF, 0xF8000006, 0xFFFF9000, 0x00005AA5, 0x00001000, 0x0000B900, 0x0000BF80,
++	0x0000BFF4, 0x0000BFFE, 0x4000BFFF, 0xE000BFFF, 0xF900BFFF, 0xFF90BFFF, 0xFFF4BFFF, 0xFFF4BFFF,
++	0xFF90BFFF, 0xFD00BFFF, 0xE000BFFE, 0x4000BFF4, 0x0000BF80, 0x0000B900, 0x00001000, 0x00000000,
++	0x54002800, 0x2FFF80B8, 0x01FFFFF7, 0xF807F956, 0xFFF81FD0, 0x00BFF82F, 0x4002FFFC, 0x7E0007FF,
++	0xFCBC0000, 0x6BFCB800, 0x000068B8, 0x00000000, 0xBC000000, 0x00BC0000, 0x00007E00, 0x0000002F,
++	0x40000000, 0x1FD00064, 0x0007F956, 0xFC0001FF, 0xFFF40000, 0x2FFF8000, 0x00015000, 0x00000000,
++	0x05060400, 0x0000440F, 0x00FF420B, 0x01B5380B, 0x024F860F, 0x04461818, 0x04D61012, 0x051E1413,
++	0x01020300, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
++};
+diff --git a/resources/wiiflow_game_booter/source/main.cpp b/resources/wiiflow_game_booter/source/main.cpp
+index 50dd96a5..ff02b4bf 100644
+--- a/resources/wiiflow_game_booter/source/main.cpp
++++ b/resources/wiiflow_game_booter/source/main.cpp
+@@ -23,7 +23,7 @@
+ 
+ #include "Config.hpp"
+ #include "ChannelHandler.hpp"
+-#include "video_tinyload.h"
++#include "waitdots.h"
+ #include "apploader.h"
+ #include "patchcode.h"
+ #include "memory.h"
+@@ -32,6 +32,9 @@
+ #include "fst.h"
+ #include "wdvd.h"
+ #include "gecko.h"
++#include "homemenu.h"
++#include "../homemenu/homemenu.h"
++#include <ogc/lwp_watchdog.h>
+ 
+ #define EXT_ADDR_CFG	((vu32*)0x90100000)
+ IOS_Info CurrentIOS;
+@@ -51,14 +54,32 @@ extern FragList *frag_list;
+ }
+ 
+ the_CFG normalCFG;
++/* The game leaves this place alone, like the rest of the HOME menu. The cheat engine needs it itself. */
++static void leaveTimes(u32 mine)
++{
++	struct Times *const t = (struct Times*)TIMES_AT;
++	const u16 *half = (const u16*)t;
++	u16 sum = 0;
++	if(normalCFG.timesMagic != TIMES_CFG || hooktype != 0)
++		return;
++	t->magic = TIMES_MAGIC;
++	memcpy(t->id, normalCFG.gameID, 4);
++	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
++	t->ms[6] = mine;
++	for(u32 i = 0; i < (sizeof(*t) - 2) / 2; i++)
++		sum += half[i];
++	t->check = sum;
++}
++
+ int main()
+ {
++	const u64 began = gettime();
+ 	InitGecko();
+ 	gprintf("WiiFlow External Booter by FIX94\n");
+ 	memcpy(&normalCFG, ((void*)*EXT_ADDR_CFG), sizeof(the_CFG));
+ 	VIDEO_Init();// libogc
+-	video_init();// tinyload progress bar
+-	prog10();
++	if(normalCFG.picture != NULL && normalCFG.dots[DOTS_RX] != 0)
++		Dots_Begin(normalCFG.picture, normalCFG.pictureLines, normalCFG.dots, normalCFG.dotsFrom);
+ 
+ 	configbytes[0] = normalCFG.configbytes[0];// game language 0 - 9 or 0xCD = not patched
+ 	configbytes[1] = normalCFG.configbytes[1];// not used
+@@ -71,10 +92,14 @@ int main()
+ 	copy_frag_list(normalCFG.fragments);
+ 	wbfsDev = normalCFG.wbfsDevice;
+ 	wbfs_part_idx = normalCFG.wbfsPart;
+-	prog10();
+ 
+ 	if(normalCFG.BootType == TYPE_WII_GAME)
+ 	{
++		if(normalCFG.homeMagic == HOME_CFG && normalCFG.homeMenu && hooktype == 0 && normalCFG.returnTo != 0)
++		{
++			homeMenu = true;
++			HomeMenu_Path(normalCFG.playPath);
++		}
+ 		WDVD_Init();
+ 		if(CurrentIOS.Type == IOS_TYPE_D2X)
+ 		{
+@@ -96,7 +121,6 @@ int main()
+ 			if(CurrentIOS.Type == IOS_TYPE_HERMES)
+ 				Hermes_shadow_mload();
+ 		}
+-		prog(20);
+ 		/* Clear Disc ID */
+ 		memset((u8*)Disc_ID, 0, 32);
+ 		Disc_Open(normalCFG.GameBootType);// sets Disc_ID
+@@ -121,7 +145,6 @@ int main()
+ 					normalCFG.returnTo, normalCFG.private_server, normalCFG.server_addr, normalCFG.videoWidth, normalCFG.patchFix480p, normalCFG.deflicker, normalCFG.BootType);
+ 	}
+ 	gprintf("Entrypoint: %08x, Requested Game IOS: %i\n", AppEntrypoint, GameIOS);
+-	setprog(320);
+ 
+ 	/* Set Disc ID for WiiRD - must be set after ocarina stuff is done */
+ 	memcpy((void*)0x80001800, (void*)Disc_ID, 8);
+@@ -132,6 +155,8 @@ int main()
+ 	if(!isForwarder)
+ 		*Apploader_IOS = (GameIOS << 16) | 0xffff;
+ 	
++	leaveTimes((u32)ticks_to_millisecs(gettime() - began));
++
+ 	/* Flush everything */
+ 	DCFlushRange((void*)0x80000000, 0x3f00);
+ 	
+@@ -139,6 +164,7 @@ int main()
+ 	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
+ 
+ 	/* Set an appropriate video mode */
++	Dots_End();
+ 	Disc_SetVMode(vmode, vmode_reg);
+ 
+ 	/* Shutdown IOS subsystems */
 diff --git a/resources/wiiflow_game_booter/source/patchcode.c b/resources/wiiflow_game_booter/source/patchcode.c
-index d729f3c..1ee40e3 100644
+index d729f3cd..7359f75f 100644
 --- a/resources/wiiflow_game_booter/source/patchcode.c
 +++ b/resources/wiiflow_game_booter/source/patchcode.c
-@@ -501,6 +501,114 @@ bool PatchReturnTo(void *Address, int Size, u32 id)
+@@ -28,6 +28,7 @@
+ #include "patchcode.h"
+ #include "memory.h"
+ #include "gecko.h"
++#include "homemenu.h"
+ #include "../../../source/defines.h"
+ 
+ u32 hooktype;
+@@ -501,6 +502,115 @@ bool PatchReturnTo(void *Address, int Size, u32 id)
      return returnToPatched;
  }
  
@@ -151,6 +1657,7 @@ index d729f3c..1ee40e3 100644
 +	shutdown[1] = 0x48000000 | (offset & 0x03FFFFFC);
 +	DCFlushRange(shutdown, 8);
 +	ICInvalidateRange(shutdown, 8);
++	HomeMenu_Functions(disable, enable, menu);
 +	gprintf("Power button returns to menu: %p -> %p\n", shutdown, menu);
 +	return true;
 +}
@@ -159,7 +1666,7 @@ index d729f3c..1ee40e3 100644
  {
  	if(aspect > 1)
 diff --git a/resources/wiiflow_game_booter/source/patchcode.h b/resources/wiiflow_game_booter/source/patchcode.h
-index e4f7564..d7ee0e8 100644
+index e4f75640..d7ee0e87 100644
 --- a/resources/wiiflow_game_booter/source/patchcode.h
 +++ b/resources/wiiflow_game_booter/source/patchcode.h
 @@ -41,6 +41,7 @@ void PatchVideoSneek(void *addr, u32 len);
@@ -170,11 +1677,324 @@ index e4f7564..d7ee0e8 100644
  void Patch_fwrite(void *Address, int Size);
  s32 BlockIOSReload(void);
  void PatchRegion(void *Address, int Size);
+diff --git a/resources/wiiflow_game_booter/source/video_tinyload.c b/resources/wiiflow_game_booter/source/video_tinyload.c
+deleted file mode 100644
+index 007fa5be..00000000
+--- a/resources/wiiflow_game_booter/source/video_tinyload.c
++++ /dev/null
+@@ -1,110 +0,0 @@
+-/*
+-	TinyLoad - a simple region free (original) game launcher in 4k
+-
+-# This code is licensed to you under the terms of the GNU GPL, version 2;
+-# see file COPYING or http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+-*/
+-
+-/* This code comes from HBC's stub which was based on dhewg's geckoloader stub */
+-// Copyright 2008-2009  Andre Heider  <dhewg@wiibrew.org>
+-// Copyright 2008-2009  Hector Martin  <marcan@marcansoft.com>
+-#include <ogc/cache.h>
+-#include <string.h>
+-#include "utils.h"
+-
+-#define COLOR_BLACK        0x00800080
+-#define COLOR_GRAY         0x80808080
+-#define COLOR_WHITE        0xFF80FF80
+-#define COLOR_RED          0x4C544CFF
+-#define COLOR_GREEN        0x4B554B4A
+-#define COLOR_BLUE         0x1DFF1D6B
+-#define COLOR_YELLOW       0xE100E194
+-
+-#define framebuffer ((u32*)(0x81600000))
+-
+-u32 vtrdcr;
+-u32 oldvtrdcr;
+-u32 vimode;
+-u32 vto,vte;
+-u64 oldvtovte;
+-int progress = 20;
+-
+-void memset32(u32 *addr, u32 data, u32 count) 
+-{
+-	int sc = count;
+-	void *sa = addr;
+-	while(count--)
+-		*addr++ = data;
+-	DCFlushRange(sa, 4*sc);
+-}
+-
+-static void drawbar(int pix)
+-{
+-	int i = 16;
+-	u32* p = framebuffer + 320 * 400;
+-	while(i--) {
+-		memset32(p, COLOR_WHITE, pix);
+-		p += 320;
+-	}
+-}
+-
+-void prog(int p) {
+-	progress += p;
+-	drawbar(progress);
+-}
+-
+-void setprog(int p)
+-{
+-	progress = p;
+-	drawbar(progress);
+-}
+-
+-void prog10(void) {
+-	prog(10);
+-}
+-
+-inline void viw(u32 addr, u32 data) 
+-{
+-	*(vu32*)(addr+0xCC002000) = data;
+-}
+-
+-void video_init(void)
+-{
+-	memset32(framebuffer, COLOR_BLACK, 320*574);
+-	memset32(framebuffer + 320 * 398, COLOR_WHITE, 320*2);
+-	memset32(framebuffer + 320 * 416, COLOR_WHITE, 320*2);
+-
+-	vtrdcr = oldvtrdcr = *(vu32*)(0xCC002000);
+-	oldvtovte = *(vu64*)0xCC00200c;
+-	vtrdcr &= 0xFFFFF;
+-	vtrdcr |= 0x0F000000;
+-	vimode = (vtrdcr>>8)&3;
+-	
+-	vto = 0x30018;
+-	vte = 0x20019;
+-	
+-	if(vtrdcr & 4) { // progressive
+-		vto = vte = 0x60030;
+-		vtrdcr += 0x0F000000;
+-	} else if(vimode == 1) {
+-		vto = 0x10023;
+-		vte = 0x24;
+-		vtrdcr += 0x02F00000;
+-	}
+-	viw(0x0, vtrdcr);
+-	viw(0xc, vto);
+-	viw(0x10, vte);
+-	
+-	viw(0x1c, (((u32)framebuffer) >> 5) | 0x10000000);
+-	viw(0x24, (((u32)framebuffer) >> 5) | 0x10000000);
+-	
+-	prog(0);
+-}
+-
+-void video_clear(void)
+-{
+-	memset32(framebuffer, COLOR_BLACK, 320*574);
+-	// this sets VI to black, but I can't fit it in yet...
+-	viw(0x0, oldvtrdcr);
+-	*(vu64*)(0xCC00200c) = oldvtovte;
+-}
+diff --git a/resources/wiiflow_game_booter/source/video_tinyload.h b/resources/wiiflow_game_booter/source/video_tinyload.h
+deleted file mode 100644
+index 022707ae..00000000
+--- a/resources/wiiflow_game_booter/source/video_tinyload.h
++++ /dev/null
+@@ -1,28 +0,0 @@
+-/*
+-	TinyLoad - a simple region free (original) game launcher in 4k
+-
+-# This code is licensed to you under the terms of the GNU GPL, version 2;
+-# see file COPYING or http://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+-*/
+-
+-/* This code comes from HBC's stub which was based on dhewg's geckoloader stub */
+-// Copyright 2008-2009  Andre Heider  <dhewg@wiibrew.org>
+-// Copyright 2008-2009  Hector Martin  <marcan@marcansoft.com>
+-#ifndef _VIDEO_TINYLOAD_H_
+-#define _VIDEO_TINYLOAD_H_
+-
+-#ifdef __cplusplus
+-extern "C" {
+-#endif /* __cplusplus */
+-
+-void video_init(void);
+-void video_clear(void);
+-void prog(int p);
+-void prog10(void);
+-void setprog(int p);
+-
+-#ifdef __cplusplus
+-}
+-#endif /* __cplusplus */
+-
+-#endif
+diff --git a/resources/wiiflow_game_booter/source/waitdots.h b/resources/wiiflow_game_booter/source/waitdots.h
+new file mode 100644
+index 00000000..ed52bbd3
+--- /dev/null
++++ b/resources/wiiflow_game_booter/source/waitdots.h
+@@ -0,0 +1,115 @@
++/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
++ * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
++ * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
++ * set up or put away. The same file is in all three. GPLv2. */
++#ifndef __WAITDOTS_H__
++#define __WAITDOTS_H__
++#include <gccore.h>
++#include <string.h>
++#include <ogc/lwp_watchdog.h>
++
++/* where the start menu keeps its last picture, 640 wide; nothing uses that part of MEM2 before the next program has it */
++#define HELD_PICTURE	((u8*)0x90A00000)
++#define HELD_SIZE		(640 * 2 * 576)
++/* 1/16 of a pixel of 640 x 480: the middle dot, the way to the next one, half a dot's width and height */
++enum { DOTS_X, DOTS_Y, DOTS_STEP, DOTS_RX, DOTS_RY, DOTS_PLACE };
++
++#define DOTS_W	120
++#define DOTS_H	72
++static struct
++{
++	u8 *at;		// top left of the part that changes
++	int left, top, w, h, height;
++	s16 place[DOTS_PLACE];
++	u32 from;	// when the game was picked, ms
++	u8 below[DOTS_H][DOTS_W * 2];
++} dots;
++
++__attribute__((unused)) static void Dots_Draw(u32 retrace)
++{
++	static u8 line[DOTS_W * 2] ATTRIBUTE_ALIGN(32);
++	static const u8 color[3] = { 183, 86, 166 };	// #FFB46E as Y, Cb, Cr
++	const u32 now = (u32)ticks_to_millisecs(gettime()) - dots.from;
++	int up[3], i, x, y;
++	(void)retrace;
++	if (dots.at == NULL || now < 800 || now > 600000)
++		return;
++	for (i = 0; i < 3; i++)
++	{
++		// sinf(seconds * 5 - i * .8) where it is above 0, nearly: a whole turn is 65536
++		const u32 a = (now * 52152u / 1000 - i * 8344) & 0xFFFF;
++		up[i] = a < 0x8000 ? (int)((a >> 4) * ((0x8000 - a) >> 4) >> 10) * dots.place[DOTS_RY] * 3 / 2 / 1024 : 0;
++	}
++	for (y = 0; y < dots.h; y++)
++	{
++		const int py = ((dots.top + y) * 2 + 1) * 8 * 480 / dots.height;
++		memcpy(line, dots.below[y], dots.w * 2);
++		for (i = 0; i < 3; i++)
++		{
++			const int cx = dots.place[DOTS_X] + (i - 1) * dots.place[DOTS_STEP], rx = dots.place[DOTS_RX], ry = dots.place[DOTS_RY];
++			const int dy = (py - dots.place[DOTS_Y] + up[i]) * 96 / ry;
++			int first = ((cx - rx) >> 4) - 1 - dots.left, last = ((cx + rx) >> 4) + 1 - dots.left;
++			if (dy < -110 || dy > 110)
++				continue;
++			first = first < 0 ? 0 : first & ~1;
++			last = last >= dots.w ? dots.w - 1 : last;
++			for (x = first; x <= last; x += 2)
++			{
++				int k, cover[2];
++				for (k = 0; k < 2; k++)
++				{
++					const int dx = (((dots.left + x + k) << 4) + 8 - cx) * 96 / rx;
++					const int c = (10816 - dx * dx - dy * dy) / 12;	// half a pixel soft
++					cover[k] = c < 0 ? 0 : c > 256 ? 256 : c;
++				}
++				u8 *p = line + x * 2;
++				p[0] += (color[0] - p[0]) * cover[0] / 256;
++				p[2] += (color[0] - p[2]) * cover[1] / 256;
++				p[1] += (color[1] - p[1]) * (cover[0] + cover[1]) / 512;
++				p[3] += (color[2] - p[3]) * (cover[0] + cover[1]) / 512;
++			}
++		}
++		memcpy(dots.at + y * 1280, line, dots.w * 2);
++	}
++	DCFlushRangeNoSync(dots.at, dots.h * 1280);
++}
++
++/* picture: its cached address, without dots in it */
++__attribute__((unused)) static void Dots_Begin(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
++{
++	const int rx = place[DOTS_RX], ry = place[DOTS_RY];
++	int y, bottom;
++	dots.at = NULL;
++	if (rx < 16 || ry < 16 || height < 240 || height > 576)
++		return;
++	memcpy(dots.place, place, sizeof(dots.place));
++	dots.left = (((place[DOTS_X] - place[DOTS_STEP] - rx) >> 4) - 2) & ~1;
++	dots.w = (((place[DOTS_X] + place[DOTS_STEP] + rx) >> 4) + 4 - dots.left) & ~1;
++	dots.top = ((place[DOTS_Y] - ry * 5 / 2) >> 4) * height / 480 - 2;
++	bottom = ((place[DOTS_Y] + ry) >> 4) * height / 480 + 4;
++	dots.h = bottom - dots.top;
++	if (dots.left < 0 || dots.left + dots.w > 640 || dots.w > DOTS_W || dots.top < 0 || bottom > height || dots.h > DOTS_H)
++		return;
++	dots.height = height;
++	dots.from = from;
++	for (y = 0; y < dots.h; y++)
++		memcpy(dots.below[y], picture + (dots.top + y) * 1280 + dots.left * 2, dots.w * 2);
++	__sync_synchronize();
++	dots.at = picture + dots.top * 1280 + dots.left * 2;
++	VIDEO_SetPostRetraceCallback(Dots_Draw);
++}
++
++/* The picture is left without them. */
++__attribute__((unused)) static void Dots_End(void)
++{
++	u8 *const at = dots.at;
++	int y;
++	if (at == NULL)
++		return;
++	VIDEO_SetPostRetraceCallback(NULL);
++	dots.at = NULL;
++	for (y = 0; y < dots.h; y++)
++		memcpy(at + y * 1280, dots.below[y], dots.w * 2);
++	DCFlushRange(at, dots.h * 1280);
++}
++#endif
+diff --git a/source/booter/Config.h b/source/booter/Config.h
+index 1f230118..48c1f287 100644
+--- a/source/booter/Config.h
++++ b/source/booter/Config.h
+@@ -21,6 +21,9 @@
+ #include "loader/frag.h"
+ #include "loader/wip.h"
+ 
++#define HOME_CFG	0x41474831
++#define TIMES_CFG	0x41475431
++
+ struct the_CFG {
+ 	/* needed for wii games */
+ 	char gameID[7];
+@@ -59,6 +62,16 @@ struct the_CFG {
+ 	u32 hooktype;
+ 	u32 returnTo;
+ 	bool use_led;
++	/* Afterglow, at the end: an older booter doesn't miss it, and a newer one sees by the magic that it is there */
++	u32 homeMagic;// HOME_CFG
++	bool homeMenu;
++	char playPath[256];
++	u32 timesMagic;// TIMES_CFG: ms from the press to here, see boot_times.hpp
++	u16 times[6];
++	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black. See waitdots.h
++	int pictureLines;
++	s16 dots[5];
++	u32 dotsFrom;
+ } ATTRIBUTE_PACKED;
+ 
+ #endif /* _CFG_HPP_ */
 diff --git a/source/booter/external_booter.cpp b/source/booter/external_booter.cpp
-index f85595f..b57fcb2 100644
+index f85595f5..cc03f396 100644
 --- a/source/booter/external_booter.cpp
 +++ b/source/booter/external_booter.cpp
-@@ -94,8 +94,9 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+@@ -21,6 +21,10 @@
+ #include <ogc/cache.h>
+ #include "external_booter.hpp"
+ #include "Config.h"
++#include "menu/boot_times.hpp"
++#include "menu/home.hpp"
++#include "gui/video.hpp"
++#include <ogc/lwp_watchdog.h>
+ #include "channel/nand.hpp"
+ #include "devicemounter/DeviceHandler.hpp"
+ #include "fileOps/fileOps.h"
+@@ -94,18 +98,39 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
  	DCFlushRange(&normalCFG, sizeof(the_CFG));
  	the_CFG *lowCFG = (the_CFG*)MEM1_lo_alloc(sizeof(the_CFG));
  	memcpy(lowCFG, &normalCFG, sizeof(the_CFG));
@@ -182,10 +2002,32 @@ index f85595f..b57fcb2 100644
 +	DCFlushRange(lowCFG, sizeof(the_CFG));
  	*EXT_ADDR_CFG = ((u32)lowCFG);
 +	DCFlushRange((void*)EXT_ADDR_CFG, 32);
++	BootTimes::part(4);
  	/* Unmount devices etc */
  	ShutdownBeforeExit();// before launching wii game or channel via external booter
++	BootTimes::part(5);
++	if(BootTimes::parts() != NULL)
++	{
++		lowCFG->timesMagic = TIMES_CFG;
++		memcpy(lowCFG->times, BootTimes::parts(), sizeof(lowCFG->times));
++	}
++	lowCFG->picture = m_vid.still();
++	lowCFG->pictureLines = lowCFG->picture != NULL ? m_vid.lines() : 0;
++	if(Home::holds())
++	{
++		u32 at;
++		Home::holdPlace(lowCFG->dots, at);
++		lowCFG->dotsFrom = (u32)ticks_to_millisecs(gettime()) - at;// so far; the clock is set below
++		Home::stop();
++	}
  	/* Set proper time */
-@@ -106,6 +107,7 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+ 	settime(secs_to_ticks(time(NULL) - 946684800));
++	if(Home::holds())
++		lowCFG->dotsFrom = (u32)ticks_to_millisecs(gettime()) - lowCFG->dotsFrom;
++	DCFlushRange(lowCFG, sizeof(the_CFG));
+ 	/* Copy in booter */
+ 	memcpy(EXT_ADDR, booter_ptr, booter_size);
+ 	DCFlushRange(EXT_ADDR, booter_size);
  	/* Loader just for the booter */
  	memcpy(LDR_ADDR, extldr_ptr, extldr_size);
  	DCFlushRange(LDR_ADDR, extldr_size);
@@ -193,8 +2035,125 @@ index f85595f..b57fcb2 100644
  	/* Boot it */
  	JumpToEntry(LDR_ENTRY);
  }
+@@ -141,6 +166,13 @@ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool Jus
+ 	normalCFG.patchregion = patchregion;
+ }
+ 
++void ExternalBooter_HomeMenu(bool on, const char *path)
++{
++	normalCFG.homeMagic = HOME_CFG;
++	normalCFG.homeMenu = on;
++	strncpy(normalCFG.playPath, path, sizeof(normalCFG.playPath) - 1);
++}
++
+ void ExternalBooter_ChannelSetup(u64 title, bool dol)
+ {
+ 	memset(&normalCFG, 0, sizeof(the_CFG));
+diff --git a/source/booter/external_booter.hpp b/source/booter/external_booter.hpp
+index dcfa7812..1d02159f 100644
+--- a/source/booter/external_booter.hpp
++++ b/source/booter/external_booter.hpp
+@@ -33,6 +33,8 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+ bool ExternalBooter_LoadBins(const char *binDir);
+ void ExternalBooter_ChannelSetup(u64 title, bool dol);
+ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool JustDanceGame, const char *ID);
++/* after ExternalBooter_WiiGameSetup(): Afterglow's menu on the HOME button, and what its "Restart" starts */
++void ExternalBooter_HomeMenu(bool on, const char *path);
+ void ShutdownBeforeExit(void);
+ 
+ #endif
+diff --git a/source/config/config.cpp b/source/config/config.cpp
+index 059a035b..f065622b 100644
+--- a/source/config/config.cpp
++++ b/source/config/config.cpp
+@@ -202,6 +202,15 @@ void Config::unload(void)
+ 	m_groupCustomTitles.clear();
+ }
+ 
++/* the same value again is no reason to write the file: that takes time at every start of a game */
++void Config::put(std::string &data, const std::string &val)
++{
++	if(data == val)
++		return;
++	data = val;
++	m_changed = true;
++}
++
+ void Config::save(bool unload)
+ {
+ 	if (m_changed)
+@@ -253,24 +262,22 @@ void Config::setString(const std::string &domain, const std::string &key, const
+ {
+ 	if (domain.empty() || key.empty()) return;
+ 	//gprintf("setString %s\n", val.c_str());
+-	m_changed = true;
+-	m_domains[upperCase(domain)][lowerCase(key)] = val;
++	put(m_domains[upperCase(domain)][lowerCase(key)], val);
+ }
+ 
+ void Config::setBool(const std::string &domain, const std::string &key, bool val)
+ {
+ 	if (domain.empty() || key.empty()) return;
+ 	//gprintf("setBool %d\n", val);
+-	m_changed = true;
+-	m_domains[upperCase(domain)][lowerCase(key)] = val ? "yes" : "no";
++	put(m_domains[upperCase(domain)][lowerCase(key)], val ? "yes" : "no");
+ }
+ 
+ void Config::remove(const std::string &domain, const std::string &key)
+ {
+ 	if (domain.empty() || key.empty()) return;
+ 	//gprintf("remove %s\n", key.c_str());
+-	m_changed = true;
+-	m_domains[upperCase(domain)].erase(lowerCase(key));
++	if(m_domains[upperCase(domain)].erase(lowerCase(key)) > 0)
++		m_changed = true;
+ }
+ 
+ void Config::removeCustomTitles(const std::string &domain, const std::string &key)
+@@ -305,16 +312,14 @@ void Config::setInt(const std::string &domain, const std::string &key, int val)
+ {
+ 	if (domain.empty() || key.empty()) return;
+ 	//gprintf("setInt %i\n", val);
+-	m_changed = true;
+-	m_domains[upperCase(domain)][lowerCase(key)] = sfmt("%i", val);
++	put(m_domains[upperCase(domain)][lowerCase(key)], sfmt("%i", val));
+ }
+ 
+ void Config::setUInt(const std::string &domain, const std::string &key, unsigned int val)
+ {
+ 	if (domain.empty() || key.empty()) return;
+ 	//gprintf("setUInt %u\n", val);
+-	m_changed = true;
+-	m_domains[upperCase(domain)][lowerCase(key)] = sfmt("%u", val);
++	put(m_domains[upperCase(domain)][lowerCase(key)], sfmt("%u", val));
+ }
+ 
+ void Config::setFloat(const std::string &domain, const std::string &key, float val)
+@@ -366,7 +371,8 @@ std::string Config::getString(const std::string &domain, const std::string &key,
+ 	{
+ 		data = defVal;
+ 		//gprintf("setString %s\n", defVal.c_str());
+-		m_changed = true;
++		if(!defVal.empty())// an empty one stays empty
++			m_changed = true;
+ 	}
+ 	return data;
+ }
+diff --git a/source/config/config.hpp b/source/config/config.hpp
+index a499d866..d1f7ddb7 100644
+--- a/source/config/config.hpp
++++ b/source/config/config.hpp
+@@ -60,6 +60,7 @@ private:
+ private:
+ 	bool m_loaded;
+ 	bool m_changed;
++	void put(std::string &data, const std::string &val);
+ 	DomainMap m_domains;
+ 	std::string m_filename;
+ 	DomainMap::iterator m_iter;
 diff --git a/source/devicemounter/DeviceHandler.cpp b/source/devicemounter/DeviceHandler.cpp
-index c1ceeef..3a372ac 100644
+index c1ceeef9..f2ffaf61 100644
 --- a/source/devicemounter/DeviceHandler.cpp
 +++ b/source/devicemounter/DeviceHandler.cpp
 @@ -107,7 +107,7 @@ bool DeviceHandler::MountUSB(int pos)
@@ -231,7 +2190,7 @@ index c1ceeef..3a372ac 100644
  int DeviceHandler::PathToDriveType(const char *path)
  {
  	if(!path)
-@@ -266,13 +275,13 @@ s32 DeviceHandler::OpenWBFS(int dev)
+@@ -266,17 +275,17 @@ s32 DeviceHandler::OpenWBFS(int dev)
  	return WBFS_Init(GetWbfsHandle(dev), part_fs, part_idx, part_lba, partition);
  }
  
@@ -248,8 +2207,13 @@ index c1ceeef..3a372ac 100644
  	{
  		if(Handle->startup() && Handle->isInserted())
  			return true;
+-		usleep(50000);
++		usleep(10000);
+ 	}
+ 	return false;
+ }
 diff --git a/source/devicemounter/DeviceHandler.hpp b/source/devicemounter/DeviceHandler.hpp
-index 6726ea5..91e1f8b 100644
+index 6726ea53..91e1f8b6 100644
 --- a/source/devicemounter/DeviceHandler.hpp
 +++ b/source/devicemounter/DeviceHandler.hpp
 @@ -75,14 +75,14 @@ public:
@@ -278,7 +2242,7 @@ index 6726ea5..91e1f8b 100644
  	int GetFSType(int dev);
  	u16 GetUSBPartitionCount();
 diff --git a/source/gc/gc.cpp b/source/gc/gc.cpp
-index 1397c43..0236442 100644
+index 1397c435..02364425 100644
 --- a/source/gc/gc.cpp
 +++ b/source/gc/gc.cpp
 @@ -74,6 +74,56 @@ u8 get_wii_language()
@@ -440,7 +2404,7 @@ index 1397c43..0236442 100644
  {
  	for(u8 i = SD; i < MAXDEVICES; ++i)
 diff --git a/source/gc/gc.hpp b/source/gc/gc.hpp
-index 7225492..a814121 100644
+index 7225492d..a8141219 100644
 --- a/source/gc/gc.hpp
 +++ b/source/gc/gc.hpp
 @@ -24,6 +24,8 @@
@@ -453,21 +2417,22 @@ index 7225492..a814121 100644
  bool Nintendont_GetLoader(bool use_slippi);
  void Nintendont_SetOptions(const char *gamePath, const char *gameID, const char *CheatPath, u8 lang, u32 n_cfg, 
 diff --git a/source/gui/video.cpp b/source/gui/video.cpp
-index 458dfba..c79be90 100644
+index 458dfba5..96416089 100644
 --- a/source/gui/video.cpp
 +++ b/source/gui/video.cpp
-@@ -4,6 +4,10 @@
+@@ -4,6 +4,11 @@
  #include <malloc.h>
  #include <ogc/machine/processor.h>
  #include <algorithm>
 +#include <ogc/lwp_watchdog.h>
 +#include "menu/home.hpp"
++#include "../resources/wiiflow_game_booter/source/waitdots.h"
 +#include "menu/calm.h"
 +#include "menu/pipes_draw.h"
  #include "memory/mem2.hpp"
  #include "video.hpp"
  #include "pngu.h"
-@@ -14,6 +18,8 @@
+@@ -14,6 +19,8 @@
  #include "loader/utils.h"
  #include "list/ListGenerator.hpp"
  #include "text.hpp"
@@ -476,16 +2441,16 @@ index 458dfba..c79be90 100644
  #include "fileOps/fileOps.h"
  
  #define DEFAULT_FIFO_SIZE	(256 * 1024)
-@@ -106,7 +112,7 @@ CVideo::CVideo(void) :
+@@ -106,7 +113,7 @@ CVideo::CVideo(void) :
  	m_yScale(0.0f), m_xfbHeight(0), m_wide(false),
  	m_width2D(640), m_height2D(480), m_x2D(0), m_y2D(0), m_aa(0), m_aaAlpha(false),
  	m_aaWidth(0), m_aaHeight(0), m_screensaver_alpha(0), m_showWaitMessage(false), 
 -	m_WaitThreadRunning(false), m_showingWaitMessages(false)
-+	m_WaitThreadRunning(false), m_showingWaitMessages(false), m_keepPicture(false)
++	m_WaitThreadRunning(false), m_showingWaitMessages(false), m_keepPicture(false), m_still(NULL)
  {
  	memset(m_frameBuf, 0, sizeof m_frameBuf);
  }
-@@ -124,25 +130,16 @@ void CVideo::init(void)
+@@ -124,25 +131,16 @@ void CVideo::init(void)
  		m_rmode= &TVPal574IntDfScale;
  		m_50hz = true;
  	}
@@ -521,7 +2486,27 @@ index 458dfba..c79be90 100644
  
  	/* Widescreen Fix by tueidj, WiiU Check by crediar, thanks alot */
  	if(m_wide && AHBPROT_Patched() && IsOnWiiU())
-@@ -211,10 +208,31 @@ void CVideo::cleanup(void)
+@@ -198,7 +196,18 @@ void CVideo::init(void)
+ 
+ 	/* Configure Video */
+ 	VIDEO_Configure(m_rmode);
+-	_clearScreen();
++	if(Home::holds())
++	{
++		u8 *const first = (u8*)MEM_K1_TO_K0(m_frameBuf[0]);
++		const u32 size = m_rmode->fbWidth * 2 * std::min(Home::holds(), (int)m_rmode->xfbHeight);
++		memcpy(first, HELD_PICTURE, size);
++		DCFlushRange(first, size);
++		VIDEO_SetNextFramebuffer(m_frameBuf[0]);
++		m_curFB = 1;
++		Home::holdOn(first, m_rmode->xfbHeight);
++	}
++	else
++		_clearScreen();
+ 	VIDEO_SetBlack(FALSE);
+ 	VIDEO_Flush();
+ 	VIDEO_WaitVSync();
+@@ -211,10 +220,40 @@ void CVideo::cleanup(void)
  	//gprintf("Cleaning up video...\n");
  
  	hideWaitMessage();
@@ -535,14 +2520,23 @@ index 458dfba..c79be90 100644
 +		if(m_keepPicture)
 +			still = MEM2_alloc(stillSize);// never freed on purpose
 +	}
++	else if(Home::quick())
++	{
++		Home::stop();// what moves in the picture on the screen
++		still = MEM2_alloc(stillSize);
++	}
 +	if(still != NULL)
 +	{
-+		VIDEO_WaitVSync();
++		if(!Home::quick())// drawn by the GPU, past the cache
++			DCInvalidateRange(MEM_K1_TO_K0(m_frameBuf[m_curFB ^ 1]), stillSize);
 +		memcpy(still, MEM_K1_TO_K0(m_frameBuf[m_curFB ^ 1]), stillSize);
 +		DCFlushRange(still, stillSize);
 +		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(still));
 +		VIDEO_Flush();
 +		VIDEO_WaitVSync();
++		m_still = (u8*)still;
++		if(Home::holds())
++			Home::holdOn(m_still, m_rmode->xfbHeight);
 +	}
 +	else
 +	{
@@ -556,25 +2550,25 @@ index 458dfba..c79be90 100644
  
  	GX_DrawDone();
  	GX_AbortFrame();
-@@ -514,6 +532,8 @@ void CVideo::setCustomWaitImgs(const char *path, bool wait_loop)
+@@ -514,6 +553,8 @@ void CVideo::setCustomWaitImgs(const char *path, bool wait_loop)
  
  void CVideo::waitMessage(float delay)// set wait images from custom or internal
  {
-+	if(Home::running())// the home screen shows its own progress
++	if(Home::running() || Home::quick())// the home screen shows its own progress
 +		return;
  	if(m_defaultWaitMessages.size() == 0)
  	{
  		if(custom)
-@@ -548,6 +568,8 @@ void CVideo::waitMessage(float delay)// set wait images from custom or internal
+@@ -548,6 +589,8 @@ void CVideo::waitMessage(float delay)// set wait images from custom or internal
  
  void CVideo::waitMessage(const vector<TexData> &tex, float delay)// start wait images and wii slot light threads
  {
-+	if(Home::running())
++	if(Home::running() || Home::quick())
 +		return;
  	hideWaitMessage();
  
  	if(tex.size() == 0)
-@@ -818,19 +840,70 @@ void DrawRectangle(f32 x, f32 y, f32 width, f32 height, GXColor color)
+@@ -818,19 +861,70 @@ void DrawRectangle(f32 x, f32 y, f32 width, f32 height, GXColor color)
  	GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
  }
  
@@ -653,30 +2647,33 @@ index 458dfba..c79be90 100644
  
  /* misc settings */
 diff --git a/source/gui/video.hpp b/source/gui/video.hpp
-index 7ea95e7..7fa3a5c 100644
+index 7ea95e71..56f2d9af 100644
 --- a/source/gui/video.hpp
 +++ b/source/gui/video.hpp
-@@ -55,8 +55,9 @@ public:
+@@ -55,8 +55,11 @@ public:
  	void drawAAScene(bool fs = true);
  	void renderToTexture(TexData &tex, bool clear);
  	void cleanup(void);
 +	void keepPicture(void) { m_keepPicture = true; }
++	u8 *still(void) const { return m_still; }	// what stays on the screen after cleanup(); NULL: black
++	int lines(void) const { return m_rmode->xfbHeight; }
  	void setup2DProjection(bool setViewPort = true, bool noScale = false);
 -	void screensaver(u32 no_input, u32 max_no_input);
 +	bool screensaver(u32 no_input, u32 max_no_input);
  	u32 width(void) const { return m_rmode->fbWidth; }
  	u32 height(void) const { return m_rmode->efbHeight; }
  	GXRModeObj *vid_mode(void) const { return m_rmode; }
-@@ -106,6 +107,7 @@ private:
+@@ -106,6 +109,8 @@ private:
  	volatile bool m_showWaitMessage;
  	volatile bool m_WaitThreadRunning;
  	volatile bool m_showingWaitMessages;
 +	bool m_keepPicture;
++	u8 *m_still;
  	vector<TexData> m_waitMessages;
  	// 
  	static const int _stencilWidth;
 diff --git a/source/homebrew/homebrew.cpp b/source/homebrew/homebrew.cpp
-index cc7f0f8..2f6cd61 100644
+index cc7f0f84..2f6cd611 100644
 --- a/source/homebrew/homebrew.cpp
 +++ b/source/homebrew/homebrew.cpp
 @@ -12,6 +12,7 @@
@@ -890,7 +2887,7 @@ index cc7f0f8..2f6cd61 100644
  	DCFlushRange(BOOTER_ADDR, appbooter_size);
  	ICInvalidateRange(BOOTER_ADDR, appbooter_size);
 diff --git a/source/homebrew/homebrew.h b/source/homebrew/homebrew.h
-index 90e90d2..b865f6b 100644
+index 90e90d20..b865f6bf 100644
 --- a/source/homebrew/homebrew.h
 +++ b/source/homebrew/homebrew.h
 @@ -8,6 +8,8 @@ void BootHomebrew();
@@ -904,7 +2901,7 @@ index 90e90d2..b865f6b 100644
  void JumpToEntry(entry EntryPoint);
 diff --git a/source/homebrew/power_late.h b/source/homebrew/power_late.h
 new file mode 100644
-index 0000000..05418cf
+index 00000000..05418cfe
 --- /dev/null
 +++ b/source/homebrew/power_late.h
 @@ -0,0 +1,23 @@
@@ -932,7 +2929,7 @@ index 0000000..05418cf
 +	0x7C00506C, 0x7C0004AC, 0x7C0057AC, 0x394A0020, 0x4BFFFED0,
 +};
 diff --git a/source/loader/alt_ios.cpp b/source/loader/alt_ios.cpp
-index 3f7cd3c..906faff 100644
+index 3f7cd3ce..906faff0 100644
 --- a/source/loader/alt_ios.cpp
 +++ b/source/loader/alt_ios.cpp
 @@ -49,12 +49,12 @@ void load_dip_249()
@@ -960,7 +2957,7 @@ index 3f7cd3c..906faff 100644
  
  	return ret;
 diff --git a/source/loader/alt_ios.h b/source/loader/alt_ios.h
-index 9205ed5..fc282ce 100644
+index 9205ed5f..fc282ce7 100644
 --- a/source/loader/alt_ios.h
 +++ b/source/loader/alt_ios.h
 @@ -7,7 +7,9 @@
@@ -976,7 +2973,7 @@ index 9205ed5..fc282ce 100644
  
 diff --git a/source/loader/fpswitch.c b/source/loader/fpswitch.c
 new file mode 100644
-index 0000000..8ebe963
+index 00000000..8ebe963b
 --- /dev/null
 +++ b/source/loader/fpswitch.c
 @@ -0,0 +1,35 @@
@@ -1016,16 +3013,18 @@ index 0000000..8ebe963
 +	__real__cpu_context_switch(from, to);
 +}
 diff --git a/source/loader/sys.c b/source/loader/sys.c
-index 0df2b19..311f1b1 100644
+index 0df2b19f..2b6161eb 100644
 --- a/source/loader/sys.c
 +++ b/source/loader/sys.c
-@@ -30,13 +30,12 @@ void __Wpad_PowerCallback()
+@@ -30,13 +30,14 @@ void __Wpad_PowerCallback()
  	shutdown = 1;
  }
  
 -void Open_Inputs(void)
++static bool opened = false;
 +void Open_Pads(void)
  {
++	opened = true;
  	/* Initialize controllers - wiiu drc is inited only once in main.cpp */
  	PAD_Init();
  	WUPC_Init();
@@ -1034,7 +3033,7 @@ index 0df2b19..311f1b1 100644
  	
  	/* Set wiimote power button callback */
  	WPAD_SetPowerButtonCallback(__Wpad_PowerCallback);
-@@ -44,6 +43,12 @@ void Open_Inputs(void)
+@@ -44,8 +45,16 @@ void Open_Inputs(void)
  	WPAD_SetIdleTimeout(60 * 2); // idle after 2 minutes
  }
  
@@ -1046,9 +3045,13 @@ index 0df2b19..311f1b1 100644
 +
  void Close_Inputs(void)
  {
++	if(!opened)// a game that the start menu picked
++		return;
  	WUPC_Shutdown();
+ 
+ 	/* Disconnect Wiimotes */
 diff --git a/source/loader/sys.h b/source/loader/sys.h
-index afcd2d6..688f676 100644
+index afcd2d68..688f676f 100644
 --- a/source/loader/sys.h
 +++ b/source/loader/sys.h
 @@ -43,6 +43,7 @@ int Sys_GetExitTo(void);
@@ -1060,22 +3063,23 @@ index afcd2d6..688f676 100644
  
  bool AHBPROT_Patched(void);
 diff --git a/source/main.cpp b/source/main.cpp
-index e8bfd29..13ad0ff 100644
+index e8bfd29b..de0fab48 100644
 --- a/source/main.cpp
 +++ b/source/main.cpp
-@@ -19,8 +19,11 @@
+@@ -19,8 +19,12 @@
  #include "loader/wbfs.h"
  #include "loader/cios.h"
  #include "loader/nk.h"
 +#include "menu/boot_times.hpp"
 +#include "menu/home.hpp"
++#include "../resources/wiiflow_game_booter/source/waitdots.h"
  #include "menu/menu.hpp"
  #include "memory/memory.h"
 +#include "sicksaxis-wrapper/sicksaxis-wrapper.h"
  
  bool isWiiVC = false;
  bool useMainIOS = true;
-@@ -28,9 +31,20 @@ bool sdOnly = false;
+@@ -28,9 +32,24 @@ bool sdOnly = false;
  volatile bool NANDemuView = false;
  volatile bool networkInit = false;
  
@@ -1091,21 +3095,36 @@ index e8bfd29..13ad0ff 100644
 +
  int main(int argc, char **argv)
  {
- 	MEM_init(); //Inits both mem1lo and mem2
+-	MEM_init(); //Inits both mem1lo and mem2
++	/* the start menu's last picture, see waitdots.h */
++	bool keep = false;
++	for(int i = 0; i < argc; i++)
++		keep = keep || (argv[i] != NULL && strncmp(argv[i], "held=", 5) == 0);
++	MEM_init(keep ? (u8*)HELD_PICTURE : NULL, HELD_SIZE); //Inits both mem1lo and mem2
 +	BootTimes::mark("menu program starts");
  	mainIOS = DOL_MAIN_IOS;// 249
  	__exception_setreload(10);
  	Gecko_Init(); //USB Gecko and SD/WiFi buffer
-@@ -43,6 +57,8 @@ int main(int argc, char **argv)
+@@ -43,6 +62,10 @@ int main(int argc, char **argv)
  	char gameid[6];
  	memset(&gameid, 0, sizeof(gameid));
  	bool wait_loop = false;
-+	const char *page = "", *back = "", *play = "", *choose = "";
++	u32 pickedAt = 0;
++	const char *held = "", *page = "", *back = "", *play = "", *choose = "";
 +	bool playPM = false, noUSB = false;
++	int askedIOS = 0;
  	char wait_dir[256];
  	memset(&wait_dir, 0, sizeof(wait_dir));
  
-@@ -60,6 +76,21 @@ int main(int argc, char **argv)
+@@ -53,13 +76,34 @@ int main(int argc, char **argv)
+ 			while(argv[i][0] && !isdigit(argv[i][0]))
+ 				argv[i]++;
+ 			if(atoi(argv[i]) < 254 && atoi(argv[i]) > 0)
+-				mainIOS = atoi(argv[i]);
++				mainIOS = askedIOS = atoi(argv[i]);
+ 		}
+ 		else if(strcasestr(argv[i], "waitdir=") != NULL)
+ 		{
  			char *ptr = strcasestr(argv[i], "waitdir=");
  			strncpy(wait_dir, ptr+strlen("waitdir="), sizeof(wait_dir) - 1);
  		}
@@ -1120,6 +3139,12 @@ index e8bfd29..13ad0ff 100644
 +			play = argv[i] + 7;
 +			playPM = true;
 +		}
++		else if(strncmp(argv[i], "t0=", 3) == 0)
++			BootTimes::picked(pickedAt = strtoul(argv[i] + 3, NULL, 16));
++		else if(strncmp(argv[i], "wide=", 5) == 0)
++			Home::shape(argv[i][5] == '1');
++		else if(strncmp(argv[i], "held=", 5) == 0)
++			held = argv[i] + 5;
 +		else if(strncmp(argv[i], "select=", 7) == 0)
 +			choose = argv[i] + 7;
 +		else if(strcmp(argv[i], "nousb") == 0)// the start menu looked already
@@ -1127,13 +3152,15 @@ index e8bfd29..13ad0ff 100644
  		else if(strcasestr(argv[i], "Waitloop") != NULL)
  			wait_loop = true;
  		else if(strlen(argv[i]) == 6 || strlen(argv[i]) == 4)
-@@ -76,9 +107,17 @@ int main(int argc, char **argv)
+@@ -76,9 +120,20 @@ int main(int argc, char **argv)
  		}
  			
  	}
 +	Home::opened(page, back);
 +	if(play[0] != 0)
 +		Home::play(deviceName(play), playPM);
++	if(strchr(held, ',') != NULL)// the lines, and where the dots are
++		Home::held(atoi(held), strchr(held, ',') + 1, pickedAt);
 +	if(choose[0] != 0)
 +		Home::select(deviceName(choose));
  	/* Init video */
@@ -1142,24 +3169,42 @@ index e8bfd29..13ad0ff 100644
 +		Home::splash();// the drives and controllers take a few seconds more
  
 +	BootTimes::mark("loading circle shown");
++	MEM_kept();
  	/* check if WiiVC */
  	WiiDRC_Init();
  	isWiiVC = WiiDRC_Inited();
-@@ -138,27 +177,35 @@ int main(int argc, char **argv)
+@@ -115,6 +170,12 @@ int main(int argc, char **argv)
+ 		/* load and check wiiflow save for possible new IOS and Port settings */
+ 		if(InternalSave.CheckSave())
+ 			InternalSave.LoadSettings();
++		/* the one that this game ended up with the last time, so that it isn't started twice */
++		if(askedIOS > 0 && useMainIOS && Home::quick() && CustomIOS(IOS_GetType(askedIOS)))
++			mainIOS = askedIOS;
++		else
++			askedIOS = 0;
++		Home::askedIOS = askedIOS;
+ 			
+ 		/* Handle (c)IOS Loading */
+ 		if(useMainIOS && CustomIOS(IOS_GetType(mainIOS)))// load cios
+@@ -138,27 +199,43 @@ int main(int argc, char **argv)
  		WDVD_Init();
  	}
  		
 +	BootTimes::mark("IOS ready");
++	BootTimes::part(1);
  	/* mount SD */
  	DeviceHandle.MountSD();// mount SD before calling isUsingUSB() duh!	
  
 +	BootTimes::mark("SD card ready");
++	BootTimes::part(2);
 +	/* sys inits */
 +	Sys_Init();// set reset and power button callbacks
 +
 +	/* the home screen takes over here, and stays usable while the rest loads. not when autobooting a wii game */
-+	Open_Pads();// WPAD_SetVRes() is called later in mainMenu.init() during cursor init which gets the theme pointer images
-+	if(strlen(gameid) == 0)
++	/* one Wii game needs no controllers and no home screen: only the circle turns until it starts */
++	if(!Home::quick())
++		Open_Pads();// WPAD_SetVRes() is called later in mainMenu.init() during cursor init which gets the theme pointer images
++	if(strlen(gameid) == 0 && !Home::quick())
 +		Home::start();
 +	BootTimes::mark("home screen shown");
 +
@@ -1169,9 +3214,12 @@ index e8bfd29..13ad0ff 100644
 +	Home::status("Looking for your USB drive");
 +	/* one game from the card doesn't need the drive */
 +	const bool fromCard = strncmp(play, "sd:", 3) == 0 && strlen(gameid) == 0;
++	if(fromCard && Home::quick())
++		DeviceHandle.SetMountUSB(false);// also not when the game's IOS is another one: that would wait for a drive again
 +	bool usb_mounted = !fromCard && DeviceHandle.MountAllUSB(noUSB ? 2 : back[0] != 0 ? 6 : 12);// a drive had time to spin up while the start menu was shown. only mounts any USB if !sdOnly
 +	Home::status("Loading your games");
 +	BootTimes::mark("USB drive ready");
++	BootTimes::part(3);
  	
 -	/* init wait images and show wait animation */
 -	if(strlen(gameid) == 0)// dont show if autobooting a wii game.
@@ -1179,12 +3227,13 @@ index e8bfd29..13ad0ff 100644
 -		m_vid.setCustomWaitImgs(wait_dir, wait_loop);
 -		m_vid.waitMessage(0.15f);
 -	}
--
++	m_vid.setCustomWaitImgs(wait_dir, wait_loop);
++	if(!Home::quick())
++		DS3_Init();// usb controller
+ 
 -	/* init controllers for input */
 -	Open_Inputs();// WPAD_SetVRes() is called later in mainMenu.init() during cursor init which gets the theme pointer images
-+	m_vid.setCustomWaitImgs(wait_dir, wait_loop);
-+	DS3_Init();// usb controller
- 
+-
 -	/* sys inits */
 -	Sys_Init();// set reset and power button callbacks
 -	
@@ -1194,7 +3243,7 @@ index e8bfd29..13ad0ff 100644
  	/* init configs, folders, coverflow, gui and more */
  	if(mainMenu.init(usb_mounted))
  	{
-@@ -170,6 +217,7 @@ int main(int argc, char **argv)
+@@ -170,6 +247,7 @@ int main(int argc, char **argv)
  		else
  			mainMenu.main();// start wiiflow with main menu displayed
  	}
@@ -1204,7 +3253,7 @@ index e8bfd29..13ad0ff 100644
  	if(startup_successful)// use wiiflow's exit choice
 diff --git a/source/memory/heap.c b/source/memory/heap.c
 new file mode 100644
-index 0000000..738d29b
+index 00000000..738d29b6
 --- /dev/null
 +++ b/source/memory/heap.c
 @@ -0,0 +1,18 @@
@@ -1226,12 +3275,67 @@ index 0000000..738d29b
 +	}
 +	return __real__sbrk_r(r, n);
 +}
+diff --git a/source/memory/mem2.cpp b/source/memory/mem2.cpp
+index dc2d2069..eba15ea0 100644
+--- a/source/memory/mem2.cpp
++++ b/source/memory/mem2.cpp
+@@ -44,8 +44,13 @@ extern __typeof(memalign) __real_memalign;
+ extern __typeof(free) __real_free;
+ extern __typeof(malloc_usable_size) __real_malloc_usable_size;
+ 
+-void MEM_init()
++/* keep: a part of the big heap that still holds something for a moment. Nothing is allocated there before MEM_kept(). */
++static u8 *kept = NULL;
++static u32 keptSize = 0;
++void MEM_init(unsigned char *keep, unsigned int keepSize)
+ {
++	kept = keep;
++	keptSize = keepSize;
+ 	g_mem1lo.Init(MEM1_lo_start, MEM1_lo_list, (u32)(MEM1_lo_end-MEM1_lo_start)); //about 6mb
+ 	g_mem1lo.ClearMem();
+ 
+@@ -53,7 +58,20 @@ void MEM_init()
+ 	g_mem2lo.ClearMem();
+ 
+ 	g_mem2gp.Init(MEM2_start, MEM2_list, (u32)(MEM2_end-MEM2_start)); //about 45mb
+-	g_mem2gp.ClearMem();
++	if(kept == NULL)
++		g_mem2gp.ClearMem();
++	else
++	{
++		memset(MEM2_start, 0, kept - MEM2_start);
++		memset(kept + keptSize, 0, MEM2_end - kept - keptSize);
++	}
++}
++
++void MEM_kept(void)
++{
++	if(kept != NULL)
++		memset(kept, 0, keptSize);
++	kept = NULL;
+ }
+ 
+ void *MEM1_lo_alloc(unsigned int s)
+diff --git a/source/memory/mem2.hpp b/source/memory/mem2.hpp
+index 50693953..57739f9f 100644
+--- a/source/memory/mem2.hpp
++++ b/source/memory/mem2.hpp
+@@ -7,7 +7,8 @@ extern "C"
+ {
+ #endif
+ 
+-void MEM_init();
++void MEM_init(unsigned char *keep, unsigned int keepSize);
++void MEM_kept(void);
+ 
+ void *MEM1_lo_alloc(unsigned int s);
+ void MEM1_lo_free(void *p);
 diff --git a/source/menu/boot_times.cpp b/source/menu/boot_times.cpp
 new file mode 100644
-index 0000000..fe9c029
+index 00000000..ee415101
 --- /dev/null
 +++ b/source/menu/boot_times.cpp
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,72 @@
 +#include <gccore.h>
 +#include <ogc/lwp_watchdog.h>
 +#include <stdio.h>
@@ -1262,6 +3366,32 @@ index 0000000..fe9c029
 +		fprintf(f, "%6u ms  +%5u  %s\n", (u32)ticks_to_millisecs(marks[i].at), i == 0 ? 0 : (u32)ticks_to_millisecs(marks[i].at - marks[i - 1].at), marks[i].what);
 +	fclose(f);
 +}
++static u32 from = 0;
++static u16 took[PARTS];
++static int next = PARTS;
++static u32 now(void)
++{
++	return (u32)ticks_to_millisecs(gettime());
++}
++void picked(u32 at)
++{
++	from = now();
++	next = from - at < 60000 ? 1 : PARTS + 1; // both programs have the same clock
++	took[0] = from - at;
++}
++void part(int n)
++{
++	if(next != n)
++		return;
++	const u32 t = now(), ms = t - from;
++	took[n] = ms > 0xFFFF ? 0xFFFF : ms;
++	from = t;
++	next = n + 1;
++}
++const u16 *parts(void)
++{
++	return next == PARTS && from != 0 ? took : NULL;
++}
 +void save(const char *what)
 +{
 +	if(saved)
@@ -1280,10 +3410,10 @@ index 0000000..fe9c029
 +}
 diff --git a/source/menu/boot_times.hpp b/source/menu/boot_times.hpp
 new file mode 100644
-index 0000000..def6246
+index 00000000..3d803a19
 --- /dev/null
 +++ b/source/menu/boot_times.hpp
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,16 @@
 +/* How long the parts of a start take on the console, written to sd:/wiiflow/boot_times.txt */
 +#ifndef __BOOT_TIMES_HPP
 +#define __BOOT_TIMES_HPP
@@ -1291,15 +3421,21 @@ index 0000000..def6246
 +{
 +	void mark(const char *what); // the name has to stay in memory
 +	void save(const char *what);  // once, when the menu has nothing left to load
++	/* One Wii game, from the press in the start menu to the booter. The booter adds its own part and leaves them all in
++	   memory, and the start menu shows them when it is back (wiitimes.c there). */
++	enum { PARTS = 6 };
++	void picked(u32 at);         // ms, when the button was pressed
++	void part(int n);            // the end of the part n
++	const u16 *parts(void);      // ms for each: menu, IOS, card, drive, settings, handing over; NULL if they aren't known
 +	void launch(const char *what); // adds the way from the button to here; the card must still be mounted
 +}
 +#endif
 diff --git a/source/menu/calm.h b/source/menu/calm.h
 new file mode 100644
-index 0000000..156c28a
+index 00000000..7583d2a2
 --- /dev/null
 +++ b/source/menu/calm.h
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,148 @@
 +/* Keeps a TV from burning in: the layout drifts slowly while the menu is in use, and
 + * after three minutes without input the logo bounces around a black screen, like on old
 + * DVD players: straight lines, and another color each time it hits an edge. After five minutes of that the
@@ -1312,7 +3448,7 @@ index 0000000..156c28a
 +#include <math.h>
 +#include <stdbool.h>
 +
-+#define CALM_AFTER	180.f	// seconds without input
++#define CALM_AFTER	180.f	// seconds without input, unless Calm.after is changed
 +#define CALM_TURN	300.f	// then the logo and the pipes take turns, this many seconds each
 +#define CALM_SWITCH	1.f	// seconds to fade out and to fade in between them
 +#define CALM_FADE	1.f	// seconds to black
@@ -1338,6 +3474,8 @@ index 0000000..156c28a
 +	float w, h;	// the logo's size
 +	int color;	// which color it has now, see Calm_Color()
 +	unsigned int seed;
++	float after;	// seconds without input until the screen saver
++	int which;	// 0: they take turns, 1: only the logo, 2: only the pipes
 +} Calm;
 +
 +static inline float Calm_Random(Calm *c)
@@ -1348,7 +3486,7 @@ index 0000000..156c28a
 +
 +static inline void Calm_Init(Calm *c, unsigned int seed, float w, float h)
 +{
-+	const Calm start = { .tint = 1, .w = w, .h = h, .seed = seed };
++	const Calm start = { .tint = 1, .w = w, .h = h, .seed = seed, .after = CALM_AFTER };
 +	*c = start;
 +}
 +
@@ -1382,7 +3520,7 @@ index 0000000..156c28a
 +static inline bool Calm_Step(Calm *c, float dt, bool input)
 +{
 +	const float right = 640 - CALM_EDGE - c->w, bottom = 480 - CALM_EDGE - c->h;
-+	const bool resting = c->idle >= CALM_AFTER;
++	const bool resting = c->idle >= c->after;
 +
 +	if (dt < 0 || dt > .25f)	// a long wait for the drive is no reason to jump
 +		dt = .25f;
@@ -1396,7 +3534,7 @@ index 0000000..156c28a
 +		c->idle = 0;
 +	else
 +		c->idle += dt;
-+	if (c->idle >= CALM_AFTER)
++	if (c->idle >= c->after)
 +	{
 +		if (!resting && c->dark <= 0)
 +		{
@@ -1415,16 +3553,22 @@ index 0000000..156c28a
 +		if (c->dark < 0)
 +			c->dark = 0;
 +	}
-+	if (c->idle >= CALM_AFTER)
++	if (c->idle >= c->after)
 +	{
 +		float turn;
-+		while (c->idle >= CALM_AFTER + 2 * CALM_TURN)	// both had their turn: the logo again
++		while (c->idle >= c->after + 2 * CALM_TURN)	// both had their turn: the logo again
 +			c->idle -= 2 * CALM_TURN;
-+		turn = c->idle - CALM_AFTER;
++		turn = c->idle - c->after;
 +		c->pipes = turn >= CALM_TURN;
 +		if (c->pipes)
 +			turn -= CALM_TURN;
-+		c->show = turn < CALM_SWITCH ? turn / CALM_SWITCH : turn > CALM_TURN - CALM_SWITCH ? (CALM_TURN - turn) / CALM_SWITCH : 1;
++		if (c->which != 0)	// always the same one: it only fades in
++		{
++			c->pipes = c->which == 2;
++			c->show = turn < CALM_SWITCH && c->show < 1 ? turn / CALM_SWITCH : 1;
++		}
++		else
++			c->show = turn < CALM_SWITCH ? turn / CALM_SWITCH : turn > CALM_TURN - CALM_SWITCH ? (CALM_TURN - turn) / CALM_SWITCH : 1;
 +	}
 +	if (c->dark > 0)
 +	{
@@ -1442,10 +3586,10 @@ index 0000000..156c28a
 +#endif
 diff --git a/source/menu/home.cpp b/source/menu/home.cpp
 new file mode 100644
-index 0000000..120d91d
+index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1355 @@
+@@ -0,0 +1,1461 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -1465,6 +3609,7 @@ index 0000000..120d91d
 +#include "sky.h"
 +#include "calm.h"
 +#include "pipes_draw.h"
++#include "../resources/wiiflow_game_booter/source/waitdots.h"
 +#include "music/sound.h"
 +#include "fileOps/fileOps.h"
 +#include "memory/mem2.hpp"
@@ -1481,6 +3626,40 @@ index 0000000..120d91d
 +struct Color { u8 r, g, b, a; };
 +static Fav fav;
 +static bool startingFav = false;
++
++/* what the start menu's Settings page keeps, as far as it shows here; without the file, or for a wrong line, nothing changes */
++static struct { int wide, saver, minutes, sky, edge; } chosen = { -1, 0, 3, 0, 0 }; // wide -1: what the Wii is set to
++static float zoom(void) { return 1.f - chosen.edge / 100.f; } // the layout gets this much smaller, around the middle; the sky never does
++static bool tvWide(void) { return chosen.wide < 0 ? m_vid.wide() : chosen.wide != 0; }
++static void readChosen(void)
++{
++	FILE *f = fopen("sd:/wiiflow/settings.txt", "rb");
++	if(f == NULL)
++		return;
++	char line[64];
++	while(fgets(line, sizeof(line), f) != NULL)
++	{
++		line[strcspn(line, "\r\n")] = 0;
++		if(strcmp(line, "screen=4:3") == 0) chosen.wide = 0;
++		else if(strcmp(line, "screen=16:9") == 0) chosen.wide = 1;
++		else if(strcmp(line, "saver=logo") == 0) chosen.saver = 1;
++		else if(strcmp(line, "saver=pipes") == 0) chosen.saver = 2;
++		else if(strcmp(line, "background=lights") == 0) chosen.sky = 1;
++		else if(strncmp(line, "saver_minutes=", 14) == 0)
++		{
++			const int m = atoi(line + 14);
++			if(m == 1 || m == 3 || m == 5 || m == 10)
++				chosen.minutes = m;
++		}
++		else if(strncmp(line, "edge=", 5) == 0)
++		{
++			const int e = atoi(line + 5);
++			if(e >= 0 && e <= 10)
++				chosen.edge = e;
++		}
++	}
++	fclose(f);
++}
 +enum { UP = 1, DOWN = 2, LEFT = 4, RIGHT = 8, OK = 16, BACK = 32, OPT = 64, ZOOM = 128, PREV = 256, NEXT = 512, FAV = 1024, TWO = 2048 };
 +
 +static const char *sysName[SYS_COUNT] = { "GameCube", "Wii", "SNES", "NES", "N64", "GBA", "Extras" };
@@ -1496,6 +3675,7 @@ index 0000000..120d91d
 +static volatile int picked = NONE, pickedIndex = 0;
 +static char noteText[96], busyText[96];
 +static volatile int noteTimer = 0;
++static volatile bool tellIt = false; // why the list comes instead of the game
 +static std::vector<Item> items;
 +
 +static TexData bgTex, onTex[TILES], fontTex, glowTex, shadowTex, pillTex, handTex, nameTex, saverTex;
@@ -1505,7 +3685,7 @@ index 0000000..120d91d
 +static bool straight = false, wantDisc = false; // straight: only the loading circle until the list is there
 +static char from[128] = "";
 +static char selectIt[256] = ""; // begin on this game
-+static char playIt[256] = ""; static bool playPM = false; static volatile bool wantPlay = false; // a game to start without showing the list
++static char playIt[256] = ""; static bool playPM = false; static volatile bool wantPlay = false, quickPlay = false; // a game to start without showing the list
 +static float onAlpha[TILES] = { 1 }, shelfT = 0, scroll = 0, scrollTo = 0, contentH = 0;
 +static volatile float busyT = 0;
 +static volatile bool shelfReady = false;
@@ -1548,10 +3728,11 @@ index 0000000..120d91d
 +	GX_LoadTexObj(&o, GX_TEXMAP0);
 +}
 +/* the layout drifts a few pixels; the sky behind it reaches far enough beyond the edges */
-+static void shift(float x, float y)
++static void shift(float x, float y, float size = 1.f)
 +{
 +	Mtx m;
-+	guMtxTrans(m, x, y, 0);
++	guMtxScale(m, size, size, 1);
++	guMtxTransApply(m, m, 320 - 320 * size + x * size, 240 - 240 * size + y * size, 0);
 +	GX_LoadPosMtxImm(m, GX_PNMTX0);
 +}
 +static void strip(const SkyCorner *c, int n, bool add)
@@ -1574,11 +3755,11 @@ index 0000000..120d91d
 +	GX_SetNumTexGens(0);
 +	GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
 +	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-+	sky_round = m_vid.wide() ? .75f : 1.f;
++	sky_round = tvWide() ? .75f : 1.f;
 +	Sky_Draw(skyFrom + calm.time, light * calm.tint, strip);
 +	begin2D();
 +}
-+static float wx(float x) { return m_vid.wide() ? 320.f + (x - 320.f) * .75f : x; } // keeps shapes round on a widescreen TV
++static float wx(float x) { return tvWide() ? 320.f + (x - 320.f) * .75f : x; } // keeps shapes round on a widescreen TV
 +static void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color c)
 +{
 +	u8 a = (u8)(c.a * ga);
@@ -1623,7 +3804,7 @@ index 0000000..120d91d
 +	{
 +		const u8 *c = rgb[row[i]];
 +		const float light = (256 - ((step - i) & 7) * 30) / 256.f;
-+		quad(wx(320 + at[i][0] - 4), 240 + at[i][1] - 4, m_vid.wide() ? 6 : 8, 8, 0, 0, 1, 1, (Color){ c[0], c[1], c[2], (u8)(255 * light * alpha) });
++		quad(320 + at[i][0] - 4, 240 + at[i][1] - 4, 8, 8, 0, 0, 1, 1, (Color){ c[0], c[1], c[2], (u8)(255 * light * alpha) });
 +	}
 +}
 +/* one plain color across the whole screen, also on a widescreen TV */
@@ -1632,7 +3813,7 @@ index 0000000..120d91d
 +	if(pillTex.data == NULL)
 +		return;
 +	bind(pillTex);
-+	quad(-120, y, 880, h, .5f, .5f, .5f, .5f, c);
++	quad(-240, y, 1120, h, .5f, .5f, .5f, .5f, c);
 +}
 +static int glyph(char c)
 +{
@@ -1805,8 +3986,10 @@ index 0000000..120d91d
 +			hand = true;
 +			handX = d->ir.x * 640.f / d->ir.vres[0];
 +			handY = d->ir.y * 480.f / d->ir.vres[1];
-+			if(m_vid.wide())
++			if(tvWide())
 +				handX = 320.f + (handX - 320.f) / .75f;
++			handX = 320.f + (handX - 320.f) / zoom();
++			handY = 240.f + (handY - 240.f) / zoom();
 +			handX -= calm.dx; // the layout has moved, the hand has not
 +			handY -= calm.dy;
 +			wii = true;
@@ -2150,7 +4333,8 @@ index 0000000..120d91d
 +		{
 +			wantShelf = false;
 +			shelf = true;
-+			noteTimer = 0;
++			noteTimer = tellIt ? 480 : 0;
++			tellIt = false;
 +		}
 +		return;
 +	}
@@ -2228,7 +4412,7 @@ index 0000000..120d91d
 +{
 +	if(nameTex.data != NULL)
 +	{
-+		const float w = nameTex.width * (m_vid.wide() ? .75f : 1.f);
++		const float w = nameTex.width * (tvWide() ? .75f : 1.f);
 +		image(nameTex, 320.f - w / 2, 276, w, nameTex.height, alpha);
 +	}
 +}
@@ -2307,7 +4491,7 @@ index 0000000..120d91d
 +{
 +	scroll = fabsf(scrollTo - scroll) < .5f ? scrollTo : scroll + (scrollTo - scroll) * .22f;
 +	const float k = m_vid.height() / 480.f;
-+	GX_SetScissor(0, (u32)((TOP + 1 + calm.dy) * k), m_vid.width(), (u32)((BOTTOM - TOP - 1) * k));
++	GX_SetScissor(0, (u32)((240 + (TOP + 1 + calm.dy - 240) * zoom()) * k), m_vid.width(), (u32)((BOTTOM - TOP - 1) * zoom() * k));
 +	int sys = -1;
 +	const float w = coverW(), h = coverH(), o = TOP - scroll;
 +	for(u32 i = 0; i < items.size(); ++i)
@@ -2333,10 +4517,10 @@ index 0000000..120d91d
 +
 +	/* smoked glass behind the lines at the top and the bottom */
 +	const Color glass = { 12, 6, 26, 150 }, line = { 255, 214, 236, 60 };
-+	band(-10, TOP + 10, glass);
++	band(-60, TOP + 60, glass);
 +	band(TOP, 1, line);
 +	band(BOTTOM, 1, line);
-+	band(BOTTOM + 1, 480 + 10 - BOTTOM, glass);
++	band(BOTTOM + 1, 480 + 60 - BOTTOM, glass);
 +
 +	/* the systems along the top, with the current one lit */
 +	bool has[SYS_COUNT] = { false };
@@ -2374,7 +4558,7 @@ index 0000000..120d91d
 +	band(-10, 500, (Color){ 0, 0, 0, (u8)(calm.dark * 255.f) });
 +	if(calm.pipes)
 +	{
-+		if(calm.dark < 1.f || Pipes_Draw(&pipes, dt, calm.show, 1000.f, m_vid.wide() ? .75f : 1.f))
++		if(calm.dark < 1.f || Pipes_Draw(&pipes, dt, calm.show, 1000.f, tvWide() ? .75f : 1.f))
 +			return;
 +		begin2D(); // no memory for them: the logo stays
 +	}
@@ -2396,7 +4580,7 @@ index 0000000..120d91d
 +	shift(calm.dx, calm.dy);
 +	if(!covered)
 +		sky(1.f - .34f * shelfT); // darker behind the covers and their names
-+	shift(calm.dx, calm.dy);
++	shift(calm.dx, calm.dy, zoom());
 +	ga = 1.f - shelfT;
 +	if(!covered && (shelfT < 1.f || !shelfReady))
 +		drawHome();
@@ -2451,7 +4635,7 @@ index 0000000..120d91d
 +	}
 +	m_vid.render();
 +	++frame;
-+	if(noteTimer > 0)
++	if(noteTimer > 0 && !straight)
 +		--noteTimer;
 +}
 +/* the same sounds as on the start menu, for what the last press did */
@@ -2474,6 +4658,9 @@ index 0000000..120d91d
 +	if(calm.w <= 0)
 +	{
 +		Calm_Init(&calm, (u32)last, SAVER_W, SAVER_H);
++		calm.after = chosen.minutes * 60.f;
++		calm.which = chosen.saver;
++		sky_which = chosen.sky;
 +		skyFrom = Calm_Random(&calm) * 1000.f;
 +	}
 +	calm.idle = 0;
@@ -2537,7 +4724,7 @@ index 0000000..120d91d
 +		{8,8,8,8,8,8,8,8}, {6,8,8,8,8,8,8,6}, {2,8,8,8,8,8,8,2}, {0,2,6,8,8,6,2,0} };
 +	static const u8 color[5][3] = { {193,81,158}, {166,87,178}, {142,107,190}, {120,132,186}, {112,167,152} };	/* Y, Cb, Cr */
 +	static const u8 row[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
-+	const int w = m_vid.wide() ? 6 : 8;	/* the same shape and place as circle() */
++	const int w = tvWide() ? 6 : 8;	/* the same shape and place as circle() */
 +	int i, x, y;
 +	for (i = 0; i < 8; i++) {
 +		const u8 *c = color[row[i]];
@@ -2547,7 +4734,7 @@ index 0000000..120d91d
 +			u8 *d = fb + ((240 + at[i][1] - 4 + y) * 640 + first) * 2;
 +			for (x = first; x < left + w; x += 2, d += 4) {
 +				const int l = x - left, r = l + 1;
-+				const int a = l >= 0 ? light * dot[y][l * 8 / w] : 0, b = r < w ? light * dot[y][r * 8 / w] : 0;
++				const int a = l >= 0 ? light * dot[y][(2 * l + 1) * 4 / w] : 0, b = r < w ? light * dot[y][(2 * r + 1) * 4 / w] : 0;
 +				d[0] = (u8)(16 + (c[0] - 16) * a / 2048);
 +				d[1] = (u8)(128 + (c[1] - 128) * (a + b) / 4096);
 +				d[2] = (u8)(16 + (c[0] - 16) * b / 2048);
@@ -2571,6 +4758,7 @@ index 0000000..120d91d
 +}
 +static void stopSpin(void)
 +{
++	Dots_End();
 +	VIDEO_SetPostRetraceCallback(NULL);
 +}
 +/* a black screen with the same loading circle as the power-on screen before it */
@@ -2586,11 +4774,52 @@ index 0000000..120d91d
 +	strlcpy(playIt, path, sizeof(playIt));
 +	playPM = projectM;
 +	straight = wantShelf = wantPlay = true;
++	const char *dot = strrchr(path, '.');
++	quickPlay = strstr(path, ":/wbfs/") != NULL && dot != NULL && (strcasecmp(dot, ".wbfs") == 0 || strcasecmp(dot, ".iso") == 0);
 +}
 +const char *playPath(bool &projectM)
 +{
 +	projectM = playPM;
 +	return wantPlay ? playIt : "";
++}
++int askedIOS = 0;
++static s16 place[DOTS_PLACE];
++static u32 pickedAt = 0;
++static int heldLines = 0;
++void shape(bool wide)
++{
++	chosen.wide = wide ? 1 : 0;
++}
++void held(int lines, const char *where, u32 at)
++{
++	int v[DOTS_PLACE];
++	if(sscanf(where, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]) != DOTS_PLACE)
++		return;
++	for(int i = 0; i < DOTS_PLACE; ++i)
++		place[i] = v[i];
++	heldLines = lines;
++	pickedAt = at;
++}
++int holds(void)
++{
++	return quickPlay ? heldLines : 0;
++}
++void holdOn(u8 *picture, int lines)
++{
++	Dots_Begin(picture, lines, place, pickedAt);
++}
++void holdPlace(s16 to[DOTS_PLACE], u32 &at)
++{
++	memcpy(to, place, sizeof(place));
++	at = pickedAt;
++}
++bool quick(void)
++{
++	return quickPlay;
++}
++void quickOff(void)
++{
++	quickPlay = false;
 +}
 +void playNot(void)
 +{
@@ -2616,6 +4845,8 @@ index 0000000..120d91d
 +}
 +void splash(void)
 +{
++	if(holds())
++		return;// the start menu's picture stays
 +	TexHandle.fromPNG(pillTex, ui_pill_png);
 +	m_vid.prepare();
 +	m_vid.setup2DProjection();
@@ -2639,7 +4870,10 @@ index 0000000..120d91d
 +	TexHandle.fromPNG(handTex, player1_point_png);
 +	static bool favRead = false;
 +	if(!favRead)
++	{
 +		loadFavorite();
++		readChosen();
++	}
 +	favRead = true;
 +	quit = isBusy = shelfReady = false;
 +	picked = NONE;
@@ -2657,7 +4891,11 @@ index 0000000..120d91d
 +void stop(void)
 +{
 +	if(!alive)
++	{
++		if(quickPlay)
++			stopSpin();
 +		return;
++	}
 +	for(int i = 0; i < 30 && isBusy && !straight && busyT < 1.f; ++i) // let the last picture finish
 +		usleep(16000);
 +	quit = true;
@@ -2783,8 +5021,20 @@ index 0000000..120d91d
 +	note(s);
 +	idle();
 +}
++void playFailed(void)
++{
++	if(noteTimer <= 0)
++		note("That game could not be started from the main menu");
++	tellIt = true;
++	playNot();
++}
 +void fail(const char *s)
 +{
++	if(straight)// only the loading circle is shown: the list comes next, and says it
++	{
++		message(s);
++		return;
++	}
 +	picked = NONE;
 +	busy(s);
 +	sleep(4);
@@ -2803,10 +5053,10 @@ index 0000000..120d91d
 +}
 diff --git a/source/menu/home.hpp b/source/menu/home.hpp
 new file mode 100644
-index 0000000..f6678e3
+index 00000000..649fef1f
 --- /dev/null
 +++ b/source/menu/home.hpp
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,62 @@
 +/* Home screen and game shelf. They draw and read the controllers in their own thread,
 +   so the screen stays usable while the main thread mounts drives and loads the game list. */
 +#ifndef __HOME_HPP
@@ -2822,6 +5072,16 @@ index 0000000..f6678e3
 +	void opened(const char *page, const char *from); // by the quick menu: "games" or "disc", and the program B goes back to
 +	void play(const char *path, bool projectM); // by the start menu: start this game at once, only the loading circle shows
 +	const char *playPath(bool &projectM);       // that game, or ""
++	extern int askedIOS;                        // the IOS that the start menu knows for this game, or 0
++	/* The start menu's last picture stays on the screen until the game has it, with the dots in it: see waitdots.h */
++	void shape(bool wide);
++	void held(int lines, const char *where, u32 at);
++	int holds(void);	// its lines; 0: there is none
++	void holdOn(u8 *picture, int lines);
++	void holdPlace(s16 to[5], u32 &at);
++	void playFailed(void);	// the list comes instead of the game
++	bool quick(void);                           // that is a Wii game, and only what its start needs is there: no home screen, no controllers
++	void quickOff(void);
 +	void playNot(void);                         // it can't be started: the list instead
 +	void select(const char *path);              // by the start menu: begin on this game
 +	const char *selectPath(void);               // that game, or ""
@@ -2861,7 +5121,7 @@ index 0000000..f6678e3
 +#endif
 diff --git a/source/menu/home_art.h b/source/menu/home_art.h
 new file mode 100644
-index 0000000..ff46347
+index 00000000..ff463477
 --- /dev/null
 +++ b/source/menu/home_art.h
 @@ -0,0 +1,11 @@
@@ -2877,7 +5137,7 @@ index 0000000..ff46347
 +#define TILES 7
 +static const short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,112,124},{152,264,112,124},{264,264,112,124},{376,264,112,124},{488,264,112,124}};
 diff --git a/source/menu/menu.cpp b/source/menu/menu.cpp
-index 980f5bc..5fbdc86 100644
+index 980f5bc4..a4ad1722 100644
 --- a/source/menu/menu.cpp
 +++ b/source/menu/menu.cpp
 @@ -8,6 +8,8 @@
@@ -2897,14 +5157,30 @@ index 980f5bc..5fbdc86 100644
  #include "network/gcard.h"
  #include "unzip/U8Archive.h"
  #include "network/proxysettings.h"
-@@ -288,37 +291,45 @@ bool CMenu::init(bool usb_mounted)
+@@ -55,6 +58,7 @@ CMenu::CMenu()
+ 	m_soundThrdBusy = false;
+ 	m_numCFVersions = 0;
+ 	m_bgCrossFade = 0;
++	m_quick = false;
+ 	m_bnrSndVol = 0;
+ 	m_directLaunch = false;
+ 	m_exit = false;
+@@ -288,37 +292,53 @@ bool CMenu::init(bool usb_mounted)
  	m_cartDir = m_cfg.getString("GENERAL", "dir_cart", fmt("%s/cart_disk", m_dataDir.c_str()));
  	m_snapDir = m_cfg.getString("GENERAL", "dir_snap", fmt("%s/snapshots", m_dataDir.c_str()));
  
 +	/* the start menu asked for one game: what only the classic view needs is left out, and made in _loadClassic() if
 +	   the game can't start */
 +	bool pm;
-+	m_classicReady = Home::playPath(pm)[0] == 0;
++	const char *play = Home::playPath(pm);
++	m_classicReady = play[0] == 0;
++	m_quick = Home::quick() && _homeOne(play, pm);
++	if(Home::quick() && !m_quick)// not one that is known: the longer way, with everything
++	{
++		Home::quickOff();
++		Open_Inputs();
++		Home::start();
++	}
 +
  	/* Create our Folder Structure */
 -	fsop_MakeFolder(m_dataDir.c_str()); //D'OH!
@@ -2973,7 +5249,7 @@ index 980f5bc..5fbdc86 100644
  	
  	if(!isWiiVC)
  	{
-@@ -340,15 +351,8 @@ bool CMenu::init(bool usb_mounted)
+@@ -340,15 +360,8 @@ bool CMenu::init(bool usb_mounted)
  	}
  	
  	/* misc. setup */
@@ -2989,25 +5265,115 @@ index 980f5bc..5fbdc86 100644
  	/* Check if wiiflow is parental locked */
  	m_locked = m_cfg.getString("GENERAL", "parent_code", "").size() >= 4;
  	
-@@ -440,12 +444,49 @@ bool CMenu::init(bool usb_mounted)
- 	m_cacheList.Init(m_settingsDir.c_str(), m_loc.getString(m_curLanguage, "gametdb_code", "EN").c_str(), m_pluginDataDir.c_str(),
- 			 m_cfg.getString(CONFIG_FILENAME_SKIP_DOMAIN, CONFIG_FILENAME_SKIP_KEY, CONFIG_FILENAME_SKIP_DEFAULT));
+@@ -362,34 +375,12 @@ bool CMenu::init(bool usb_mounted)
+ 	Sys_ExitTo(exit_to);
+ 
+ 	/* load misc config files */
+-	m_cat.load(fmt("%s/" CAT_FILENAME, m_settingsDir.c_str()));
++	if(!m_quick)
++		m_cat.load(fmt("%s/" CAT_FILENAME, m_settingsDir.c_str()));
+ 	m_gcfg1.load(fmt("%s/" GAME_SETTINGS1_FILENAME, m_settingsDir.c_str()));
+-	m_platform.load(fmt("%s/platform.ini", m_pluginDataDir.c_str()));
+-	
+-	/* Init plugins */
+-	m_plugin.init(m_pluginsDir);
+-	vector<string> magics = m_cfg.getStrings(PLUGIN_DOMAIN, "enabled_plugins", ',');
+-	if(magics.size() > 0)
+-	{
+-		enabledPluginsCount = 0;
+-		string enabledMagics;
+-		for(u8 i = 0; i < magics.size(); i++)
+-		{
+-			u8 pos = m_plugin.GetPluginPosition(strtoul(magics[i].c_str(), NULL, 16));
+-			if(pos < 255)
+-			{
+-				enabledPluginsCount++;
+-				m_plugin.SetEnablePlugin(pos, 2);
+-				if(enabledPluginsCount == 1)
+-					enabledMagics = magics[i];
+-				else
+-					enabledMagics.append(',' + magics[i]);
+-			}
+-		}
+-		m_cfg.setString(PLUGIN_DOMAIN, "enabled_plugins", enabledMagics);
+-		magics.clear();
+-	}
+-	
++	if(!m_quick)
++		_loadPlugins();
++
+ 	/* Set wiiflow language */
+ 	const char *defLang = "Default";
+ 	switch (CONF_GetLanguage())
+@@ -436,16 +427,93 @@ bool CMenu::init(bool usb_mounted)
+ 		m_loc.unload();
+ 	}
  
 +	/* the home screen only needs the list and the small covers; the rest is for the classic view and the game settings,
 +	   and loads while the person looks around */
 +	BootTimes::mark("settings loaded");
++	if(!m_quick)
++		_loadNames();
 +	if(Home::running())
 +		_homeList();
 +
 +	SoundHandle.Init();
 +	m_gameSound.SetVoice(1);
-+	_loadDefaultFont();// load default font
++	if(!m_quick)
++		_loadDefaultFont();// load default font
 +	BootTimes::mark("sound and font ready");
 +	/* Load cIOS Map */
 +	_installed_cios.clear();
 +	_load_installed_cioses();
 +	
 +	BootTimes::mark("cIOS list ready");
++	if(!m_quick)
++		_loadOthers();
++	BootTimes::mark("music ready");
++	if(m_classicReady)
++		_buildMenus();
++
++	return true;
++}
++
++void CMenu::_loadPlugins(void)
++{
++	m_platform.load(fmt("%s/platform.ini", m_pluginDataDir.c_str()));
++	
++	/* Init plugins */
++	m_plugin.init(m_pluginsDir);
++	vector<string> magics = m_cfg.getStrings(PLUGIN_DOMAIN, "enabled_plugins", ',');
++	if(magics.size() > 0)
++	{
++		enabledPluginsCount = 0;
++		string enabledMagics;
++		for(u8 i = 0; i < magics.size(); i++)
++		{
++			u8 pos = m_plugin.GetPluginPosition(strtoul(magics[i].c_str(), NULL, 16));
++			if(pos < 255)
++			{
++				enabledPluginsCount++;
++				m_plugin.SetEnablePlugin(pos, 2);
++				if(enabledPluginsCount == 1)
++					enabledMagics = magics[i];
++				else
++					enabledMagics.append(',' + magics[i]);
++			}
++		}
++		m_cfg.setString(PLUGIN_DOMAIN, "enabled_plugins", enabledMagics);
++		magics.clear();
++	}
++}
++
++void CMenu::_loadNames(void)
++{
+ 	/* Init gametdb and custom titles for game list making */
+ 	m_cacheList.Init(m_settingsDir.c_str(), m_loc.getString(m_curLanguage, "gametdb_code", "EN").c_str(), m_pluginDataDir.c_str(),
+ 			 m_cfg.getString(CONFIG_FILENAME_SKIP_DOMAIN, CONFIG_FILENAME_SKIP_KEY, CONFIG_FILENAME_SKIP_DEFAULT));
++}
+ 
++void CMenu::_loadOthers(void)
++{
  	/* Coverflow init */
  	CoverFlow.init(m_base_font, m_base_font_size, m_vid.vid_50hz());
  
@@ -3026,12 +5392,6 @@ index 980f5bc..5fbdc86 100644
 +	CoverFlow.setSoundVolume(m_cfg.getInt("GENERAL", "sound_volume_coverflow", 255));
 +	m_bnrSndVol = m_cfg.getInt("GENERAL", "sound_volume_bnr", 255);
 +	m_bnr_settings = m_cfg.getBool("GENERAL", "banner_in_settings", true);
-+
-+	BootTimes::mark("music ready");
-+	if(m_classicReady)
-+		_buildMenus();
-+
-+	return true;
 +}
 +
 +void CMenu::_loadTheme(void)
@@ -3039,7 +5399,7 @@ index 980f5bc..5fbdc86 100644
  	m_theme.load(fmt("%s.ini", m_themeDataDir.c_str()));
  	m_coverflow.load(fmt("%s/%s.ini", m_coverflowsDir.c_str(), m_themeName.c_str()));
  	if(!m_coverflow.loaded())
-@@ -465,20 +506,16 @@ bool CMenu::init(bool usb_mounted)
+@@ -465,20 +533,43 @@ bool CMenu::init(bool usb_mounted)
  		WPAD_SetVRes(chan, m_vid.width() + m_cursor[chan].width(), m_vid.height() + m_cursor[chan].height());
  	}
  
@@ -3061,14 +5421,40 @@ index 980f5bc..5fbdc86 100644
 +	if(m_classicReady)
 +		return;
 +	m_classicReady = true;
++	if(m_quick)
++	{
++		m_quick = false;
++		/* they were saved and put away for the game */
++		m_cfg.load(fmt("%s/" CFG_FILENAME, m_appDir.c_str()));
++		m_gcfg1.load(fmt("%s/" GAME_SETTINGS1_FILENAME, m_settingsDir.c_str()));
++		m_cat.load(fmt("%s/" CAT_FILENAME, m_settingsDir.c_str()));
++		_loadPlugins();
++		_loadNames();
++		_loadDefaultFont();
++		_loadOthers();
++	}
 +	_loadTheme();
  	_buildMenus();
--
++}
+ 
 -	return true;
++/* The one game doesn't start after all: the home screen and the controllers, for saying why and for the list */
++void CMenu::_quickFailed(void)
++{
++	if(!Home::quick())
++		return;
++	Home::stop();
++	Home::quickOff();
++	Open_Inputs();
++	Home::start();
++	/* the list has the games on the drive too */
++	DeviceHandle.SetMountUSB(!sdOnly && !isWiiVC);
++	if(!DeviceHandle.IsInserted(USB1))
++		DeviceHandle.MountAllUSB(4);
  }
  
  bool cleaned_up = false;
-@@ -488,6 +525,7 @@ void CMenu::cleanup()
+@@ -488,10 +579,12 @@ void CMenu::cleanup()
  		return;
  	//gprintf("MEM1_freesize(): %i\nMEM2_freesize(): %i\n", MEM1_freesize(), MEM2_freesize());
  	m_btnMgr.hide(m_mainLblCurMusic);
@@ -3076,7 +5462,13 @@ index 980f5bc..5fbdc86 100644
  	_stopSounds();
  	MusicPlayer.Cleanup();
  	_cleanupDefaultFont();
-@@ -1791,8 +1829,11 @@ void CMenu::_mainLoopCommon(bool withCF, bool adjusting)
+-	CoverFlow.shutdown(); /* possibly plugin flow crash so cleanup early */
++	if(!m_quick)
++		CoverFlow.shutdown(); /* possibly plugin flow crash so cleanup early */
+ 	m_banner.DeleteBanner();
+ 	m_plugin.Cleanup();
+ 	m_source.save(true);
+@@ -1791,8 +1884,11 @@ void CMenu::_mainLoopCommon(bool withCF, bool adjusting)
  	ScanInput();
  	
  	/* check if we want screensaver and if its idle long enuff, if so draw full screen black square with mild alpha */
@@ -3090,7 +5482,7 @@ index 980f5bc..5fbdc86 100644
  
  	/* render everything on screen */
  	m_vid.render();
-@@ -1827,6 +1868,10 @@ void CMenu::_mainLoopCommon(bool withCF, bool adjusting)
+@@ -1827,6 +1923,10 @@ void CMenu::_mainLoopCommon(bool withCF, bool adjusting)
  		game/banner sound is loaded and ready to play or||
  		gamesound hasn't finished - when finishes music volume back to normal - some gamesounds don't loop continuously
  		also this switches to next song if current song is done */
@@ -3101,7 +5493,7 @@ index 980f5bc..5fbdc86 100644
  	MusicPlayer.Tick((withCF && (m_video_playing || (m_gameSelected && m_soundThrdBusy) || 
  						(m_gameSelected && m_gamesound_changed))) ||  m_gameSound.IsPlaying());
  
-@@ -2430,6 +2475,37 @@ bool CMenu::_loadList(void)
+@@ -2430,6 +2530,37 @@ bool CMenu::_loadList(void)
  	return m_gameList.size() > 0 ? true : false;
  }
  
@@ -3139,7 +5531,7 @@ index 980f5bc..5fbdc86 100644
  bool CMenu::_loadWiiList(void)
  {
  	gprintf("Adding wii list\n");
-@@ -2452,6 +2528,7 @@ bool CMenu::_loadWiiList(void)
+@@ -2452,6 +2583,7 @@ bool CMenu::_loadWiiList(void)
  		DeviceHandle.OpenWBFS(currentPartition);
  		string gameDir(fmt(wii_games_dir, DeviceName[currentPartition]));
  		string cacheDir(fmt("%s/%s_wii.db", m_listCacheDir.c_str(), DeviceName[currentPartition]));
@@ -3147,7 +5539,7 @@ index 980f5bc..5fbdc86 100644
  		bool preCachedList = fsop_FileExist(cacheDir.c_str());
  		m_cacheList.CreateList(COVERFLOW_WII, gameDir, stringToVector(".wbfs|.iso", '|'), cacheDir, updateCache);
  		WBFS_Close();
-@@ -2472,6 +2549,7 @@ bool CMenu::_loadHomebrewList(const char *HB_Dir)
+@@ -2472,6 +2604,7 @@ bool CMenu::_loadHomebrewList(const char *HB_Dir)
  	gprintf("Adding homebrew list\n");
  	string gameDir(fmt("%s:/%s", DeviceName[currentPartition], HB_Dir));
  	string cacheDir(fmt("%s/%s_%s.db", m_listCacheDir.c_str(), DeviceName[currentPartition], HB_Dir));
@@ -3155,7 +5547,7 @@ index 980f5bc..5fbdc86 100644
  	bool updateCache = m_cfg.getBool(HOMEBREW_DOMAIN, "update_cache");
  	bool preCachedList = fsop_FileExist(cacheDir.c_str());
  	m_cacheList.CreateList(COVERFLOW_HOMEBREW, gameDir, stringToVector(".dol|.elf", '|'), cacheDir, updateCache);
-@@ -2504,6 +2582,7 @@ bool CMenu::_loadGamecubeList()
+@@ -2504,6 +2637,7 @@ bool CMenu::_loadGamecubeList()
  
  		string gameDir(fmt(gc_games_dir, DeviceName[currentPartition]));
  		string cacheDir(fmt("%s/%s_gamecube.db", m_listCacheDir.c_str(), DeviceName[currentPartition]));
@@ -3163,7 +5555,7 @@ index 980f5bc..5fbdc86 100644
  		bool preCachedList = fsop_FileExist(cacheDir.c_str());
  		m_cacheList.CreateList(COVERFLOW_GAMECUBE, gameDir, stringToVector(".iso|.gcm|.ciso|root", '|'), cacheDir, updateCache);
  		for(vector<dir_discHdr>::iterator tmp_itr = m_cacheList.begin(); tmp_itr != m_cacheList.end(); tmp_itr++)
-@@ -2572,7 +2651,7 @@ bool CMenu::_loadPluginList()
+@@ -2572,7 +2706,7 @@ bool CMenu::_loadPluginList()
  		if(romsPartition < 0)
  			romsPartition = m_cfg.getInt(PLUGIN_DOMAIN, "partition", 0);
  		currentPartition = romsPartition;
@@ -3172,7 +5564,7 @@ index 980f5bc..5fbdc86 100644
  			continue;
  		strncpy(m_plugin.PluginMagicWord, fmt("%08x", m_plugin.GetPluginMagic(i)), 8);
  		const char *romDir = m_plugin.GetRomDir(i);
-@@ -2605,10 +2684,6 @@ bool CMenu::_loadPluginList()
+@@ -2605,10 +2739,6 @@ bool CMenu::_loadPluginList()
  			}
  			else
  			{
@@ -3183,7 +5575,7 @@ index 980f5bc..5fbdc86 100644
  				vector<string> FileTypes = stringToVector(m_plugin.GetFileTypes(i), '|');
  				m_cacheList.Color = m_plugin.GetCaseColor(i);
  				m_cacheList.Magic = m_plugin.GetPluginMagic(i);
-@@ -2627,12 +2702,39 @@ bool CMenu::_loadPluginList()
+@@ -2627,12 +2757,39 @@ bool CMenu::_loadPluginList()
  						platformName = newName;
  				}
  				
@@ -3229,21 +5621,55 @@ index 980f5bc..5fbdc86 100644
  			}
  		}
  		else
+@@ -2695,8 +2852,25 @@ void CMenu::_load_installed_cioses()
+ 	gprintf("Loading cIOS map\n");
+ 	_installed_cios[0] = 1;
+ 
++	/* the slots that hold anything; asking for each of the others takes time */
++	static u8 there[256];
++	memset(there, 1, sizeof(there));
++	u32 count = 0;
++	u64 *titles = ES_GetNumTitles(&count) >= 0 && count > 0 ? (u64*)MEM2_memalign(32, ALIGN32(count * sizeof(u64))) : NULL;
++	if(titles != NULL && ES_GetTitles(titles, count) >= 0)
++	{
++		memset(there, 0, sizeof(there));
++		for(u32 i = 0; i < count; ++i)
++			if(titles[i] >> 32 == 1 && (titles[i] & 0xFFFFFFFF) < 256)
++				there[titles[i] & 0xFF] = 1;
++	}
++	if(titles != NULL)
++		MEM2_free(titles);
++
+ 	for(u8 slot = 200; slot < 254; slot++)
+ 	{
++		if(!there[slot])
++			continue;
+ 		u8 base = 1;
+ 		if(IOS_D2X(slot, &base))
+ 		{
 diff --git a/source/menu/menu.hpp b/source/menu/menu.hpp
-index bca84f4..c5d5aab 100644
+index bca84f48..c000583d 100644
 --- a/source/menu/menu.hpp
 +++ b/source/menu/menu.hpp
-@@ -675,6 +675,9 @@ private:
+@@ -675,6 +675,17 @@ private:
  	SThemeData theme;
  	
  	void _buildMenus(void);
 +	void _loadTheme(void);
 +	void _loadClassic(void);
 +	bool m_classicReady;
++	void _quickFailed(void);
++	void _loadPlugins(void);
++	void _loadNames(void);
++	void _loadOthers(void);
++	bool _homeOne(const char *path, bool projectM);
++	void _askThisIOS(const char *id);
++	bool m_quick;// one Wii game for the start menu, and what it doesn't need isn't loaded
++	dir_discHdr m_quickHdr;
  	SFont _dfltFont(u32 fontSize, u32 lineSpacing, u32 weight, u32 index, const char *genKey);
  	SFont _font(const char *domain, const char *key, SFont def_font);
  	TexData _texture(const char *domain, const char *key, TexData &def, bool freeDef = true);
-@@ -1000,12 +1003,28 @@ private:
+@@ -1000,12 +1011,28 @@ private:
  
  //game boot functions
  	void _launch(const dir_discHdr *hdr);
@@ -3274,7 +5700,7 @@ index bca84f4..c5d5aab 100644
  	int _loadGameIOS(u8 ios, int userIOS, const char *id, bool RealNAND_Channels = false);
  	bool _loadFile(u8 * &buffer, u32 &size, const char *path, const char *file);// gameconfig.txt and cheats.gct
 diff --git a/source/menu/menu_error.cpp b/source/menu/menu_error.cpp
-index 635db26..1a9fa79 100644
+index 635db263..b4fb353f 100644
 --- a/source/menu/menu_error.cpp
 +++ b/source/menu/menu_error.cpp
 @@ -1,5 +1,6 @@
@@ -3284,10 +5710,11 @@ index 635db26..1a9fa79 100644
  
  s16 m_errorLblMessage;
  s16 m_errorLblIcon;
-@@ -26,6 +27,11 @@ void CMenu::_showError(void)
+@@ -26,6 +27,12 @@ void CMenu::_showError(void)
  
  void CMenu::_error(const wstringEx &msg)
  {
++	_quickFailed();
 +	if(Home::running())
 +	{
 +		Home::fail(msg.toUTF8().c_str());
@@ -3297,7 +5724,7 @@ index 635db26..1a9fa79 100644
  	_hideAbout();
  	_hideCode();
 diff --git a/source/menu/menu_game_boot.cpp b/source/menu/menu_game_boot.cpp
-index 07b8cf1..a02c78c 100644
+index 07b8cf1c..95e4498d 100644
 --- a/source/menu/menu_game_boot.cpp
 +++ b/source/menu/menu_game_boot.cpp
 @@ -4,6 +4,11 @@
@@ -3320,14 +5747,16 @@ index 07b8cf1..a02c78c 100644
  #include "loader/alt_ios.h"
  #include "loader/wdvd.h"
  #include "loader/playlog.h"
-@@ -94,11 +100,13 @@ void CMenu::directlaunch(const char *GameID)// from boot arg for wii game only
+@@ -94,11 +100,14 @@ void CMenu::directlaunch(const char *GameID)// from boot arg for wii game only
  	_error(wfmt(_fmt("errgame1", L"Cannot find the game with ID: %s"), GameID));
  }
  
 -void CMenu::_launchShutdown()
 +void CMenu::_launchShutdown(bool keepPicture)
  {
- 	CoverFlow.clear();
+-	CoverFlow.clear();
++	if(!m_quick)
++		CoverFlow.clear();
  	if(!m_directLaunch)
  		_showWaitMessage();
 +	if(keepPicture)
@@ -3335,7 +5764,7 @@ index 07b8cf1..a02c78c 100644
  	exitHandler(PRIILOADER_DEF); //Making wiiflow ready to boot something
  }
  
-@@ -108,6 +116,7 @@ void CMenu::_launch(const dir_discHdr *hdr)
+@@ -108,6 +117,7 @@ void CMenu::_launch(const dir_discHdr *hdr)
  	memcpy(&launchHdr, hdr, sizeof(dir_discHdr));
  	m_gameList.clear();// we no longer need entire gamelist now that we got the header that we need.
  	
@@ -3343,7 +5772,7 @@ index 07b8cf1..a02c78c 100644
  	MusicPlayer.Stop();
  	m_cfg.setInt("GENERAL", "cat_startpage", m_catStartPage);
  	m_gcfg2.load(fmt("%s/" GAME_SETTINGS2_FILENAME, m_settingsDir.c_str()));
-@@ -136,6 +145,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
+@@ -136,6 +146,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
  			break;
  	}
  
@@ -3358,7 +5787,7 @@ index 07b8cf1..a02c78c 100644
  	/* Get Banner Title for Playlog */
  	if(launchHdr.type == TYPE_WII_GAME || launchHdr.type == TYPE_CHANNEL || launchHdr.type == TYPE_EMUCHANNEL)
  	{
-@@ -146,10 +163,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
+@@ -146,10 +164,14 @@ void CMenu::_launch(const dir_discHdr *hdr)
  			u64 chantitle = TITLE_ID(launchHdr.settings[0],launchHdr.settings[1]);
  			ChannelHandle.GetBanner(chantitle);
  		}
@@ -3375,10 +5804,14 @@ index 07b8cf1..a02c78c 100644
  		if(CurrentBanner.IsValid())
  			CurrentBanner.GetName(banner_title, GetLanguage(m_loc.getString(m_curLanguage, "gametdb_code", "EN").c_str()));
  		if(Playlog_Update(launchHdr.id, banner_title) < 0)
-@@ -186,39 +207,21 @@ void CMenu::_launch(const dir_discHdr *hdr)
+@@ -186,39 +208,25 @@ void CMenu::_launch(const dir_discHdr *hdr)
  		}
  	}
  	// if we make it here it means the launch failed.
++	_quickFailed();
++	bool pm;
++	if(Home::playPath(pm)[0] != 0 && Home::running() && !Sys_Exiting())// picked in the start menu: the list, with the reason
++		m_exit = false;
 +	if(Home::running() && !m_exit)
 +		return;// the home screen showed why
  	//Exit WiiFlow, no game booted...
@@ -3422,7 +5855,7 @@ index 07b8cf1..a02c78c 100644
  	/* get title from hdr */
  	u32 title_len_no_ext = 0;
  	const char *title = CoverFlow.getFilenameId(hdr);// with extension
-@@ -229,6 +232,9 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
+@@ -229,6 +237,9 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
  	const char *path = NULL;
  	if(strchr(hdr->path, ':') != NULL)//it's a rom path
  	{
@@ -3432,7 +5865,7 @@ index 07b8cf1..a02c78c 100644
  		// if there's extension get length of title without extension
  		if(strchr(hdr->path, '.') != NULL)
  			title_len_no_ext = strlen(title) - strlen(strrchr(title, '.'));
-@@ -240,7 +246,7 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
+@@ -240,7 +251,7 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
  		path = hdr->path;// kq1-coco3
  
  	/* get device */
@@ -3441,7 +5874,7 @@ index 07b8cf1..a02c78c 100644
  	
  	/* get loader */
  	// the loader arg was used and added to plugin mods that fix94 made.
-@@ -249,7 +255,22 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
+@@ -249,7 +260,22 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
  	const char *loader = fmt("%s:/%s/WiiFlowLoader.dol", device, strchr(m_pluginsDir.c_str(), '/') + 1);
  
  	/* set arguments */
@@ -3465,7 +5898,7 @@ index 07b8cf1..a02c78c 100644
  	
  	/* find plugin dol - it does not have to be in dev:/wiiflow/plugins */
  	const char *plugin_file = plugin_dol_name; // try full path
-@@ -266,19 +287,106 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
+@@ -266,19 +292,106 @@ void CMenu::_launchPlugin(dir_discHdr *hdr)
  			}
  		}
  	}
@@ -3573,7 +6006,7 @@ index 07b8cf1..a02c78c 100644
  	_launchShutdown();
  	m_gcfg1.save(true);
  	m_gcfg2.save(true);
-@@ -294,6 +402,7 @@ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
+@@ -294,6 +407,7 @@ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
  		_error(_t("errgame14", L"app_booter.bin not found!"));
  		return;
  	}
@@ -3581,7 +6014,7 @@ index 07b8cf1..a02c78c 100644
  	/* no more error msgs - remove btns and sounds */
  	cleanup(); 
  
-@@ -306,8 +415,9 @@ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
+@@ -306,8 +420,9 @@ void CMenu::_launchHomebrew(const char *filepath, vector<string> arguments)
  
  	ShutdownBeforeExit();// before launching homebrew or plugin dol
  	NandHandle.Patch_AHB();
@@ -3592,13 +6025,16 @@ index 07b8cf1..a02c78c 100644
  	BootHomebrew();
  	Sys_Exit();
  }
-@@ -396,6 +506,157 @@ vector<string> CMenu::_getMetaXML(const char *bootpath)
+@@ -396,6 +511,168 @@ vector<string> CMenu::_getMetaXML(const char *bootpath)
  	return args;
  }
  
 +/* how Nintendont is told to run this game */
 +void CMenu::_gcOptions(const char *id, const char *path, GCOptions &o)
 +{
++	/* Melee has settings of its own, so what is set for all GameCube games leaves it alone */
++	const bool all = strncasecmp(id, "GAL", 3) != 0;
++
 +	/* Get game settings */
 +	u8 GClanguage = min(m_gcfg2.getUInt(id, "language", 0), ARRAY_SIZE(CMenu::_GClanguages) - 1u);
 +	GClanguage = (GClanguage == 0) ? min(m_cfg.getUInt(GC_DOMAIN, "game_language", 0), ARRAY_SIZE(CMenu::_GlobalGClanguages) - 1u) : GClanguage-1;
@@ -3607,17 +6043,21 @@ index 07b8cf1..a02c78c 100644
 +		GClanguage = 1; //=english
 +		
 +	u8 videoMode = min(m_gcfg2.getUInt(id, "video_mode", 0), ARRAY_SIZE(CMenu::_GCvideoModes) - 1u);
-+	videoMode = (videoMode == 0) ? min(m_cfg.getUInt(GC_DOMAIN, "video_mode", 0), ARRAY_SIZE(CMenu::_GlobalGCvideoModes) - 1u) : videoMode-1;
++	videoMode = (videoMode == 0) ? (all ? min(m_cfg.getUInt(GC_DOMAIN, "video_mode", 0), ARRAY_SIZE(CMenu::_GlobalGCvideoModes) - 1u) : 0) : videoMode-1;
 +
++	/* "no" is also written for every game that was only looked at, so it means the setting for all games;
++	 * a game that was set to off in the start menu has "off" (gameopts.c there) */
 +	bool widescreen = m_gcfg2.getBool(id, "widescreen", false);
++	if(all && !widescreen && m_gcfg2.getString(id, "widescreen", "no") != "off")
++		widescreen = m_cfg.getBool(GC_DOMAIN, "widescreen", false);
 +	bool activity_led = m_gcfg2.getBool(id, "led", false);
 +
 +	u8 emuMC = min(m_gcfg2.getUInt(id, "emu_memcard", 0), ARRAY_SIZE(CMenu::_NinEmuCard) - 1u);
-+	emuMC = (emuMC == 0) ? m_cfg.getUInt(GC_DOMAIN, "emu_memcard", 1) : emuMC - 1;
++	emuMC = (emuMC == 0) ? (all ? m_cfg.getUInt(GC_DOMAIN, "emu_memcard", 1) : 1) : emuMC - 1;
 +	
 +	// these 3 settings have global defaults in wfl main config
-+	bool cc_rumble = m_gcfg2.testOptBool(id, "cc_rumble", m_cfg.getBool(GC_DOMAIN, "cc_rumble", false));
-+	bool native_ctl = m_gcfg2.testOptBool(id, "native_ctl", m_cfg.getBool(GC_DOMAIN, "native_ctl", false));
++	bool cc_rumble = m_gcfg2.testOptBool(id, "cc_rumble", all && m_cfg.getBool(GC_DOMAIN, "cc_rumble", false));
++	bool native_ctl = m_gcfg2.testOptBool(id, "native_ctl", all && m_cfg.getBool(GC_DOMAIN, "native_ctl", false));
 +	bool wiiu_widescreen = m_gcfg2.testOptBool(id, "wiiu_widescreen", m_cfg.getBool(GC_DOMAIN, "wiiu_widescreen", false));
 +
 +	bool deflicker = m_gcfg2.getBool(id, "deflicker", false);
@@ -3630,7 +6070,7 @@ index 07b8cf1..a02c78c 100644
 +	
 +	s8 vidscale = m_gcfg2.getInt(id, "nin_width", 127);
 +	if(vidscale == 127)
-+		vidscale = m_cfg.getInt(GC_DOMAIN, "nin_width", 0);
++		vidscale = all ? m_cfg.getInt(GC_DOMAIN, "nin_width", 0) : 0;
 +	s8 vidoffset = m_gcfg2.getInt(id, "nin_pos", 127);
 +	if(vidoffset == 127)
 +		vidoffset = m_cfg.getInt(GC_DOMAIN, "nin_pos", 0);
@@ -3640,6 +6080,10 @@ index 07b8cf1..a02c78c 100644
 +	// project slippi is a mod of nintendont to play patched version of smash bros melee
 +	bool use_slippi = (m_cfg.getBool(GC_DOMAIN, "use_slippi", false) && strncasecmp(id, "GAL", 3) == 0);
 +	gprintf("use slippi %s\n", use_slippi ? "yes" : "no");
++
++	/* without the component cable there would be no picture at all */
++	if(videoMode == 5 && !IsOnWiiU() && !VIDEO_HaveComponentCable())
++		videoMode = 0;
 +
 +	/* set nintendont conifg options */
 +	u32 n_config = 0;
@@ -3750,7 +6194,7 @@ index 07b8cf1..a02c78c 100644
  void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  {
  	/* note for a disc boot hdr->id is set to the disc id before _launchGC is called */
-@@ -423,6 +684,7 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -423,6 +700,7 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  		strcpy(path, hdr->path);
  	path[255] = '\0';
  		
@@ -3758,7 +6202,7 @@ index 07b8cf1..a02c78c 100644
  	if(loader == NINTENDONT && !disc)// Check if game has multi Discs
  	{
  		char disc2Path[256];
-@@ -431,8 +693,10 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -431,8 +709,10 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  		*strrchr(disc2Path, '/') = '\0';
  		strcat(disc2Path, "/disc2.iso");
  		// note fst extracted /boot.bin paths will not have disc2.iso
@@ -3770,7 +6214,7 @@ index 07b8cf1..a02c78c 100644
  			SetupInput();
  			_setBg(m_promptBg, m_promptBg);
  			m_btnMgr.show(m_promptLblQuestion);
-@@ -498,34 +762,8 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -498,34 +778,8 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  	if(loader == NINTENDONT)
  	{
  		/* might add here - if not a disc use path to check for disc2.iso - if so then we need to prompt disc 1 or disc 2? */
@@ -3807,7 +6251,7 @@ index 07b8cf1..a02c78c 100644
  
  		/* configs no longer needed */
  		m_gcfg1.save(true);
-@@ -533,7 +771,7 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -533,7 +787,7 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  		m_cat.save(true);
  		m_cfg.save(true);
  
@@ -3816,7 +6260,7 @@ index 07b8cf1..a02c78c 100644
  		if(ret == false)
  		{
  			_error(_t("errgame14", L"app_booter.bin not found!"));
-@@ -547,20 +785,10 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -547,20 +801,10 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  		memcpy((u8*)Disc_ID, id, 6);
  		DCFlushRange((u8*)Disc_ID, 6);
  		
@@ -3838,7 +6282,7 @@ index 07b8cf1..a02c78c 100644
  			//use wiiflow cheat folder if is a disc or is on same partition as game folder
  			if(disc || strncasecmp(m_cheatDir.c_str(), DeviceName[currentPartition], strlen(DeviceName[currentPartition])) == 0)
  				snprintf(CheatPath, sizeof(CheatPath), "%s/%s", m_cheatDir.c_str(), fmt("%s.gct", id));
-@@ -586,93 +814,13 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
+@@ -586,93 +830,13 @@ void CMenu::_launchGC(dir_discHdr *hdr, bool disc)
  			}
  		}
  
@@ -3881,19 +6325,14 @@ index 07b8cf1..a02c78c 100644
 -		
 -		/* if video is not already forced and patch pal50 or deflicker are on then force to game video mode */
 -		if(videoMode == 0 && (patch_pal50 || deflicker))
-+		Nintendont_SetOptions(path, id, CheatPath, opt.language, opt.config, opt.videoMode, opt.scale, opt.offset, opt.net);
-+		if(!disc)
- 		{
+-		{
 -			if(id[3] == 'E' || id[3] == 'J')
 -				videoMode = 2; //NTSC 480i
 -			else if (CONF_GetEuRGB60() > 0)
 -				videoMode = 3; //PAL 480i
 -			else
 -				videoMode = 1; //PAL 576i
-+			const char *how = Nintendont_Start(opt.slippi);
-+			BootTimes::launch("handing over to Nintendont");
-+			Home::started(opt.cheats || strcmp(path, hdr->path) != 0 || twoDiscs ? _viaThisMenu(hdr).c_str() : how);
- 		}
+-		}
 -		
 -		/* auto or forced */
 -		if(videoMode == 0)
@@ -3911,7 +6350,9 @@ index 07b8cf1..a02c78c 100644
 -			
 -		// progressive only works with NTSC - Nintendont auto forces to NTSC if progressive on
 -		if(videoMode == 5)
--		{
++		Nintendont_SetOptions(path, id, CheatPath, opt.language, opt.config, opt.videoMode, opt.scale, opt.offset, opt.net);
++		if(!disc)
+ 		{
 -			n_config |= NIN_CFG_FORCE_PROG;
 -			n_videomode |= NIN_VID_PROG;
 -		}
@@ -3931,13 +6372,16 @@ index 07b8cf1..a02c78c 100644
 -			case 4:// MPAL
 -				n_videomode |= NIN_VID_FORCE_MPAL;
 -				break;
--		}
++			const char *how = Nintendont_Start(opt.slippi);
++			BootTimes::launch("handing over to Nintendont");
++			Home::started(opt.cheats || strcmp(path, hdr->path) != 0 || twoDiscs ? _viaThisMenu(hdr).c_str() : how);
+ 		}
 -
 -		Nintendont_SetOptions(path, id, CheatPath, GClanguage, n_config, n_videomode, vidscale, vidoffset, netprofile);
  		ShutdownBeforeExit();// before launching nintendont
  		NandHandle.Patch_AHB();
  		IOS_ReloadIOS(58);
-@@ -789,9 +937,12 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
+@@ -789,9 +953,12 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
  	gprintf("cIOS slot %d chosen.\n", slot);
  
  	// now we reload to this cios slot if we need to
@@ -3952,7 +6396,7 @@ index 07b8cf1..a02c78c 100644
  		if(has_enabled_providers() || m_use_wifi_gecko)
  			_initAsyncNetwork();// always seem to do netinit after changing IOS
  		if(ret == false)
-@@ -807,7 +958,7 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
+@@ -807,7 +974,7 @@ int CMenu::_loadGameIOS(u8 gameIOS, int userIOS, const char *id, bool RealNAND_C
  void CMenu::_launchChannel(dir_discHdr *hdr)
  {
  	/* clear coverflow, start wiiflow wait animation, set exit handler */	
@@ -3961,7 +6405,17 @@ index 07b8cf1..a02c78c 100644
  
  	NANDemuView = hdr->type == TYPE_EMUCHANNEL;
  	string id = string(hdr->id);
-@@ -1026,6 +1177,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -847,6 +1014,9 @@ void CMenu::_launchChannel(dir_discHdr *hdr)
+ 
+ 	u8 videoMode = min(m_gcfg2.getUInt(id, "video_mode", 0), ARRAY_SIZE(CMenu::_VideoModes) - 1u);
+ 	videoMode = (videoMode == 0) ? min(m_cfg.getUInt("GENERAL", "video_mode", 0), ARRAY_SIZE(CMenu::_GlobalVideoModes) - 1u) : videoMode - 1;
++	/* without the component cable there would be no picture at all */
++	if(videoMode == 5 && !IsOnWiiU() && !VIDEO_HaveComponentCable())
++		videoMode = 0;
+ 	
+ 	u8 patchVidMode = min(m_gcfg2.getUInt(id, "patch_video_modes", 0), ARRAY_SIZE(CMenu::_vidModePatch) - 1u);
+ 
+@@ -1026,6 +1196,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  		if(Disc_Open(true) < 0)
  		{
  			_error(_t("wbfsoperr2", L"Disc_Open failed"));
@@ -3970,7 +6424,7 @@ index 07b8cf1..a02c78c 100644
  			Sys_Exit();
  		}
  		/* Check disc */
-@@ -1034,6 +1187,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1034,6 +1206,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  			if(Disc_IsGC() < 0) 
  			{
  				_error(_t("errgame9", L"This is not a Wii or GC disc"));
@@ -3979,7 +6433,7 @@ index 07b8cf1..a02c78c 100644
  				Sys_Exit();
  			}
  			else // GC disc
-@@ -1089,7 +1244,7 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1089,7 +1263,7 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  	}
  	
  	/* clear coverflow, start wiiflow wait animation, set exit handler */	
@@ -3988,7 +6442,25 @@ index 07b8cf1..a02c78c 100644
  	string id(hdr->id);
  	string path(hdr->path);// empty if a dvd
  	m_gcfg1.setInt("PLAYCOUNT", id, m_gcfg1.getInt("PLAYCOUNT", id, 0) + 1);
-@@ -1133,7 +1288,10 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1111,7 +1285,16 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 
+ 	u8 patchVidMode = min(m_gcfg2.getUInt(id, "patch_video_modes", 0), ARRAY_SIZE(CMenu::_vidModePatch) - 1u);
+ 
+-	s8 aspectRatio = min(m_gcfg2.getUInt(id, "aspect_ratio", 0), ARRAY_SIZE(CMenu::_AspectRatio) - 1u) - 1;
++	/* 0: as set for all games, "wii": as the Wii whatever is set for all games (from the start menu). It is a word because
++	 * the original WiiFlow reads that as 0, which is as the Wii there; a number above 2 would be 16:9 */
++	u32 aspect = m_gcfg2.getUInt(id, "aspect_ratio", 0);
++	if(aspect == 0 && m_gcfg2.getString(id, "aspect_ratio", "0") != "wii")
++		aspect = m_cfg.getUInt(WII_DOMAIN, "aspect_ratio", 0);
++	s8 aspectRatio = aspect == 1 || aspect == 2 ? aspect - 1 : -1;
++
++	/* without the component cable there would be no picture at all */
++	if(videoMode == 5 && !IsOnWiiU() && !VIDEO_HaveComponentCable())
++		videoMode = 0;
+ 
+ 	int fix480pVal = m_gcfg2.getOptBool(id, "fix480p", 2);
+ 	bool fix480p = fix480pVal == 0 ? false : (fix480pVal == 1 ? true : m_cfg.getBool(WII_DOMAIN, "fix480p", false));
+@@ -1133,7 +1316,10 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  	}
  
  	u32 returnTo = 0;
@@ -4000,7 +6472,30 @@ index 07b8cf1..a02c78c 100644
  	if(strlen(rtrn) == 4)
  		returnTo = rtrn[0] << 24 | rtrn[1] << 16 | rtrn[2] << 8 | rtrn[3];
  	
-@@ -1279,8 +1437,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1154,6 +1340,8 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 	else if(!cheat && debuggerselect != 1)
+ 		hooktype = 0;
+ 
++	const bool homeMenu = m_cfg.getBool("HOME", "home_button", true) && m_gcfg2.getBool(id, "home_menu", true);
++
+ 	load_wip_patches((u8 *)m_wipDir.c_str(), (u8 *) &id);
+ 
+ 	u8 *cheatFile = NULL;
+@@ -1267,11 +1455,13 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 	/* load selected cIOS if necessary */
+ 	if(!dvd)
+ 	{
++		_askThisIOS(id.c_str());
+ 		if(_loadGameIOS(gameIOS, userIOS, id.c_str()) == LOAD_IOS_FAILED)
+ 		{
+ 			/* error message already shown */
+ 			return;
+ 		}
++		_askThisIOS(id.c_str());
+ 	}
+ 
+ 	/* if d2x cios patch returnto and enable emu nand */
+@@ -1279,8 +1469,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  	/* waninkoko cios have some nand emulation support */
  	if(CurrentIOS.Type == IOS_TYPE_D2X)
  	{
@@ -4012,12 +6507,22 @@ index 07b8cf1..a02c78c 100644
  		
  		if(emulate_mode)
  		{
+@@ -1338,6 +1529,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 	}
+ 	
+ 	ExternalBooter_WiiGameSetup(wbfs_partition, dvd, patchregion, JustDanceGame, id.c_str());
++	/* home_button=no in wiiflow_lite.ini under [HOME], or home_menu=no for one game in gameconfig2.ini: the game's own menu.
++	 * The booter leaves it out when there are cheats, which Project M is too. A disc has no "Restart". */
++	ExternalBooter_HomeMenu(homeMenu, dvd ? "" : path.c_str());
+ 	WiiFlow_ExternalBooter(videoMode, vipatch, countryPatch, patchVidMode, aspectRatio, private_server, server_addr.c_str(), 
+ 							videoWidth, fix480p, deflicker, returnTo, TYPE_WII_GAME, use_led);
+ 
 diff --git a/source/menu/menu_homescreen.cpp b/source/menu/menu_homescreen.cpp
 new file mode 100644
-index 0000000..f3998a2
+index 00000000..0a03d736
 --- /dev/null
 +++ b/source/menu/menu_homescreen.cpp
-@@ -0,0 +1,683 @@
+@@ -0,0 +1,791 @@
 +/* The main thread's side of the home screen: it loads the list, prepares the small covers
 +   and does what the person picked. home.cpp draws and reads the controllers. */
 +#include <ogc/lwp_watchdog.h>
@@ -4035,6 +6540,7 @@ index 0000000..f3998a2
 +#include "gui/pngu.h"
 +#include "homebrew/homebrew.h"
 +#include "loader/wdvd.h"
++#include "loader/cios.h"
 +#include "memory/mem2.hpp"
 +#include "music/sound.h"
 +
@@ -4052,6 +6558,7 @@ index 0000000..f3998a2
 +static const u32 PROJECT_M = 0x504D3336; // PM36, in settings[1] of its entry
 +static const char *BRAWL_ID = "RSBE01";
 +static const u32 HOOK_AXNEXTFRAME = 7;
++static const char SHELF[] = "sd:/wiiflow/shelf.txt", SHELF_NEW[] = "sd:/wiiflow/shelf.new";
 +static const char WII_STARTER[] = "sd:/apps/wiiflow/boot_prev.dol";
 +static const char OLD_STARTS[] = "sd:/wiiflow/old_start.txt";
 +static const u32 THUMB_SIZE = Home::THUMB_W * Home::THUMB_H * 2;
@@ -4224,6 +6731,86 @@ index 0000000..f3998a2
 +	Home::setThumb(i, thumb, cache.c_str());
 +}
 +
++/* false: not a Wii game, or not all of it. Folders with .ciso and the like count as fine. */
++static bool _wiiHeader(const char *path, discHdr &head)
++{
++	const char *dot = strrchr(path, '.');
++	const bool wbfs = dot != NULL && strcasecmp(dot, ".wbfs") == 0;
++	if(!wbfs && (dot == NULL || strcasecmp(dot, ".iso") != 0))
++		return true;
++	FILE *f = fopen(path, "rb");
++	if(f == NULL)
++		return false;
++	const bool ok = fseek(f, wbfs ? 512 : 0, SEEK_SET) == 0 && fread(&head, sizeof(head), 1, f) == 1 && head.magic == WII_MAGIC;
++	fclose(f);
++	return ok;
++}
++
++/* The Wii game at this path, without making the list. Its title is the one that the list had, some starts depend on it. */
++bool CMenu::_homeOne(const char *path, bool projectM)
++{
++	static discHdr head ATTRIBUTE_ALIGN(32);
++	if(!_wiiHeader(path, head))
++		return false;
++	memset(&m_quickHdr, 0, sizeof(m_quickHdr));
++	memcpy(m_quickHdr.id, head.id, 6);
++	strlcpy(m_quickHdr.path, path, sizeof(m_quickHdr.path));
++	m_quickHdr.type = TYPE_WII_GAME;
++	if(projectM)
++		m_quickHdr.settings[1] = PROJECT_M;
++
++	char title[65] = "";
++	u32 size = 0;
++	u8 *file = fsop_ReadFile(SHELF, &size);
++	const string shelf(file == NULL ? "" : (const char*)file, file == NULL ? 0 : size);
++	free(file);
++	for(size_t at = 0, end; at < shelf.size() && title[0] == 0; at = end + 1)
++	{
++		/* system, ID, title, path, and more */
++		end = shelf.find('\n', at);
++		if(end == string::npos)
++			end = shelf.size();
++		if(shelf.compare(at, 4, "WII\t") != 0 || shelf.compare(at + 4, 6, m_quickHdr.id) != 0)
++			continue;
++		const size_t from = shelf.find('\t', at + 4) + 1, to = shelf.find('\t', from);
++		if(from != 0 && to != string::npos && to < end)
++			strlcpy(title, shelf.substr(from, to - from).c_str(), sizeof(title));
++	}
++	if(title[0] == 0)
++		strlcpy(title, (const char*)head.title, sizeof(title));
++	mbstowcs(m_quickHdr.title, title, 63);
++	Asciify(m_quickHdr.title);
++	return true;
++}
++
++/* The start menu asks for this IOS the next time, when the game isn't happy with the usual one: starting IOS twice, and
++   finding the drives again, takes seconds. */
++static const char GAME_IOS[] = "sd:/wiiflow/wii_ios.txt";
++void CMenu::_askThisIOS(const char *id)
++{
++	static int usual = -1;
++	if(usual < 0)// the first call, before the game's IOS is loaded
++	{
++		usual = CurrentIOS.Version;
++		return;
++	}
++	if(!m_quick || CurrentIOS.Version == usual)
++		return;
++	u32 size = 0;
++	u8 *file = fsop_ReadFile(GAME_IOS, &size);
++	string text(file == NULL ? "" : (const char*)file, file == NULL ? 0 : size);
++	free(file);
++	const string name(id, 6);
++	const size_t at = text.find(name);
++	if(at != string::npos)
++	{
++		const size_t end = text.find('\n', at);
++		text.erase(at, end == string::npos ? string::npos : end + 1 - at);
++	}
++	text += sfmt("%s %d\n", name.c_str(), (int)CurrentIOS.Version);
++	fsop_WriteFile(GAME_IOS, text.data(), text.size());
++}
++
 +void CMenu::_homeOptions(const dir_discHdr *item)
 +{
 +	dir_discHdr hdr;
@@ -4272,6 +6859,7 @@ index 0000000..f3998a2
 +	return "";
 +}
 +
++static bool _wiiHeader(const char *path, discHdr &head);
 +void CMenu::_homeLaunch(const dir_discHdr *hdr)
 +{
 +	if(strchr(hdr->path, ':') != NULL && hdr->type != TYPE_HOMEBREW)
@@ -4283,7 +6871,15 @@ index 0000000..f3998a2
 +			return;
 +		}
 +	}
-+	m_cfg.setString("HOME", "last", hdr->path);
++	/* it would only be noticed when there is no picture any more for saying so */
++	static discHdr head ATTRIBUTE_ALIGN(32);
++	if(hdr->type == TYPE_WII_GAME && strstr(hdr->path, ":/wbfs/") != NULL && !_wiiHeader(hdr->path, head))
++	{
++		Home::message("That game's file is damaged");
++		return;
++	}
++	if(!m_quick)// picked in the start menu, which has its own list
++		m_cfg.setString("HOME", "last", hdr->path);
 +	if(hdr->type == TYPE_WII_GAME && memcmp(hdr->id, BRAWL_ID, 6) == 0)
 +	{
 +		/* with the codes it is Project M, without them the original game */
@@ -4333,7 +6929,7 @@ index 0000000..f3998a2
 +}
 +
 +/* ---------------------------------------------------------------- the list for the start menu */
-+static const char SHELF[] = "sd:/wiiflow/shelf.txt", SHELF_NEW[] = "sd:/wiiflow/shelf.new";
++
 +static const char THIS_MENU[] = "sd:/apps/wiiflow/games.dol", START_MENU[] = "sd:/apps/wiiflow/boot.dol";
 +
 +/* for games that need something done here first: this menu starts them without showing itself */
@@ -4514,15 +7110,33 @@ index 0000000..f3998a2
 +{
 +	bool listed = Home::count() > 0, preloaded = false, shelfDone = false;
 +	BootTimes::mark("everything loaded");
-+	sound_open();
++	if(!m_quick)
++		sound_open();
 +	int ahead = -1;
-+	if(!isWiiVC)
++	if(!isWiiVC && !m_quick)
 +		if(m_cfg.getBool("HOME", "wifi_signal", false)) // off until Wii games are known to start after a scan
 +			WifiSignal::start();
 +	/* the start menu asked for one game */
 +	bool pm = false;
 +	const string play = Home::playPath(pm);
-+	if(!play.empty())
++	if(!play.empty() && m_quick)
++	{
++		if(Sys_Exiting())
++		{
++			exitHandler(m_cfg.getBool("GENERAL", "idle_standby", false) ? SHUTDOWN_IDLE : SHUTDOWN_STANDBY);
++			return;
++		}
++		_homeLaunch(&m_quickHdr);
++		if(m_exit)
++			return;
++		_quickFailed();
++		_loadClassic();
++		sound_open();
++		_homeList();
++		listed = true;
++		Home::playFailed();
++	}
++	else if(!play.empty())
 +	{
 +		if(!listed)
 +			_homeList();
@@ -4537,8 +7151,7 @@ index 0000000..f3998a2
 +		if(m_exit)
 +			return;
 +		_loadClassic();
-+		Home::playNot();
-+		Home::note("That game could not be started from the main menu");
++		Home::playFailed();
 +	}
 +	const string select = Home::selectPath();
 +	bool selecting = !select.empty();
@@ -4702,7 +7315,7 @@ index 0000000..f3998a2
 +	}
 +}
 diff --git a/source/menu/menu_main.cpp b/source/menu/menu_main.cpp
-index bc15b2f..32aa680 100644
+index bc15b2f3..285ee4a3 100644
 --- a/source/menu/menu_main.cpp
 +++ b/source/menu/menu_main.cpp
 @@ -3,6 +3,7 @@
@@ -4717,7 +7330,7 @@ index bc15b2f..32aa680 100644
  
  	gprintf("Bootup completed!\n");
  
-+	bool home = Home::running();
++	bool home = Home::running() || Home::quick();
 +	if(home)
 +	{
 +		_home();
@@ -4758,7 +7371,7 @@ index bc15b2f..32aa680 100644
  		if(BTN_HOME_PRESSED || (BTN_A_PRESSED && m_btnMgr.selected(m_mainBtnHome)))
 diff --git a/source/menu/pipes.h b/source/menu/pipes.h
 new file mode 100644
-index 0000000..eac52c8
+index 00000000..eac52c81
 --- /dev/null
 +++ b/source/menu/pipes.h
 @@ -0,0 +1,386 @@
@@ -5150,7 +7763,7 @@ index 0000000..eac52c8
 +#endif
 diff --git a/source/menu/pipes_draw.h b/source/menu/pipes_draw.h
 new file mode 100644
-index 0000000..034b1c8
+index 00000000..034b1c8e
 --- /dev/null
 +++ b/source/menu/pipes_draw.h
 @@ -0,0 +1,59 @@
@@ -5215,7 +7828,7 @@ index 0000000..034b1c8
 +#endif
 diff --git a/source/menu/shelf_sig.c b/source/menu/shelf_sig.c
 new file mode 100644
-index 0000000..0b62630
+index 00000000..0b626303
 --- /dev/null
 +++ b/source/menu/shelf_sig.c
 @@ -0,0 +1,40 @@
@@ -5261,7 +7874,7 @@ index 0000000..0b62630
 +}
 diff --git a/source/menu/shelf_sig.h b/source/menu/shelf_sig.h
 new file mode 100644
-index 0000000..ea93656
+index 00000000..ea93656f
 --- /dev/null
 +++ b/source/menu/shelf_sig.h
 @@ -0,0 +1,21 @@
@@ -5288,10 +7901,10 @@ index 0000000..ea93656
 +#endif
 diff --git a/source/menu/sky.h b/source/menu/sky.h
 new file mode 100644
-index 0000000..f89aea7
+index 00000000..ad1d1e3e
 --- /dev/null
 +++ b/source/menu/sky.h
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,357 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -5314,6 +7927,8 @@ index 0000000..f89aea7
 +static float sky_sun = 1;	// 0 to 1: how much of the sun there is; the opening has its own
 +static float sky_round = 1;	// .75 where the TV makes the picture wider: round things are drawn that much narrower
 +static SkyOut sky_out;
++enum { SKY_HORIZON, SKY_AURORA };	// Sunset coast, Northern lights
++static int sky_which = SKY_HORIZON;
 +
 +/* sinf() from a table: the picture has some 2000 corners, 60 times a second, and the library's takes many times as long */
 +#define SKY_SINES	512
@@ -5556,6 +8171,82 @@ index 0000000..f89aea7
 +	}
 +}
 +
++/* ------------------------------------------------------- 2: northern lights in the colors of the sunset */
++static inline void Sky_Aurora(double time)
++{
++	static const float rows[5] = { -8, 120, 250, 380, 490 };
++	static const SkyColor sky[5] = { { 9, 8, 30 }, { 20, 12, 52 }, { 38, 17, 68 }, { 62, 24, 78 }, { 92, 34, 78 } };
++	static const struct { float y, sway, tall, seconds, strength; SkyColor low, high; } curtain[4] = {
++		{ 212, 38, 190, 23, .34f, { 84, 120, 255 }, { 120, 50, 220 } },
++		{ 292, 46, 210, -17, .42f, { 240, 70, 190 }, { 110, 50, 230 } },
++		{ 372, 40, 200, 13, .42f, { 255, 96, 120 }, { 210, 50, 180 } },
++		{ 456, 30, 170, -11, .36f, { 255, 170, 90 }, { 255, 70, 130 } } };
++	static const SkyColor white = { 255, 236, 226 }, orb[3] = { { 255, 150, 90 }, { 240, 80, 170 }, { 130, 100, 255 } };
++	int i, k, n;
++
++	Sky_Back(rows, sky, 5, time, 14);
++	Sky_Stars(time, 60, 330);
++	for (n = 0; n < 4; n++)
++	{
++		const float a = Sky_Turn(time, curtain[n].seconds), b = Sky_Turn(time, curtain[n].seconds * -.61f), c = Sky_Turn(time, 3.7f + n * .9f), d = Sky_Turn(time, -5.3f - n);
++		float x[49], y[49], h[49], s[49];
++		for (i = 0; i < 49; i++)
++		{
++			const float u = i / 48.f;
++			// folds: the curtain runs back and forth, so that it gets denser and thinner
++			x[i] = -40 + u * 720 + 30 * Sky_Sin(u * 17 + a * 2 + n) + 12 * Sky_Sin(u * 41 + c);
++			y[i] = curtain[n].y + curtain[n].sway * (Sky_Sin(u * 6.5f + a + n * 1.7f) + .5f * Sky_Sin(u * 13 + b));
++			h[i] = curtain[n].tall * (.72f + .28f * Sky_Sin(u * 9 + b * 2 + n));
++			s[i] = (.52f + .48f * Sky_Sin(u * 5 - a + n)) * (.62f + .38f * Sky_Sin(u * 52 + c * 2) * Sky_Sin(u * 23 + d));
++			s[i] *= curtain[n].strength;
++		}
++		for (k = 0; k < 3; k++)
++		{
++			for (i = 0; i < 49; i++)
++			{
++				const float tilt = 26 * Sky_Sin(a + n);
++				if (k == 0)	// the lower edge
++				{
++					Sky_At(x[i], y[i], curtain[n].low, s[i]);
++					Sky_At(x[i], y[i] + 14, curtain[n].low, 0);
++				}
++				else if (k == 1)
++				{
++					Sky_At(x[i], y[i], curtain[n].low, s[i]);
++					Sky_At(x[i] + tilt * .35f, y[i] - h[i] * .35f, curtain[n].high, s[i] * .5f);
++				}
++				else
++				{
++					Sky_At(x[i] + tilt * .35f, y[i] - h[i] * .35f, curtain[n].high, s[i] * .5f);
++					Sky_At(x[i] + tilt, y[i] - h[i], curtain[n].high, 0);
++				}
++			}
++			Sky_End(true);
++		}
++	}
++	// soft lights that float up
++	for (n = 0; n < 9; n++)
++	{
++		const float p = Sky_Part(Sky_Any(n + 20) + time * (.028f + .03f * Sky_Any(n + 30)));
++		const float x = Sky_Any(n + 45) * 640 + 40 * Sky_Sin(p * 7 + n), y = 520 - 560 * p;
++		Sky_Glow(x, y, 16 + 34 * Sky_Any(n + 55), 1, orb[n % 3], .26f * Sky_Sin(p * 3.1416f));
++	}
++	// now and then a shooting star
++	{
++		const double turn = time / 5.5;
++		const int which = (int)fmod(floor(turn), 9973);
++		const float p = Sky_Part(turn) * 6;
++		if (p < 1)
++		{
++			const float x = 120 + 520 * Sky_Any(which + 7) - 300 * p, y = 20 + 90 * Sky_Any(which + 17) + 120 * p, show = Sky_Sin(p * 3.1416f);
++			Sky_At(x, y - 1.3f, white, show);
++			Sky_At(x, y + 1.3f, white, show);
++			Sky_At(x + 90, y - 36, white, 0);
++			Sky_End(true);
++		}
++	}
++}
++
 +static inline void Sky_Draw(double time, float light, SkyOut out)
 +{
 +	int i;
@@ -5565,12 +8256,15 @@ index 0000000..f89aea7
 +	sky_out = out;
 +	sky_light = light;
 +	sky_n = 0;
-+	Sky_Horizon(time);
++	if (sky_which == SKY_AURORA)
++		Sky_Aurora(time);
++	else
++		Sky_Horizon(time);
 +}
 +#endif
 diff --git a/source/menu/wifi_signal.cpp b/source/menu/wifi_signal.cpp
 new file mode 100644
-index 0000000..3ddafc2
+index 00000000..3ddafc2a
 --- /dev/null
 +++ b/source/menu/wifi_signal.cpp
 @@ -0,0 +1,197 @@
@@ -5773,7 +8467,7 @@ index 0000000..3ddafc2
 +}
 diff --git a/source/menu/wifi_signal.hpp b/source/menu/wifi_signal.hpp
 new file mode 100644
-index 0000000..410db12
+index 00000000..410db121
 --- /dev/null
 +++ b/source/menu/wifi_signal.hpp
 @@ -0,0 +1,14 @@
@@ -5793,7 +8487,7 @@ index 0000000..410db12
 +#endif
 diff --git a/source/music/agband.c b/source/music/agband.c
 new file mode 100644
-index 0000000..59b0a5c
+index 00000000..59b0a5c7
 --- /dev/null
 +++ b/source/music/agband.c
 @@ -0,0 +1,467 @@
@@ -6266,7 +8960,7 @@ index 0000000..59b0a5c
 +}
 diff --git a/source/music/agband.h b/source/music/agband.h
 new file mode 100644
-index 0000000..d84fd39
+index 00000000..d84fd396
 --- /dev/null
 +++ b/source/music/agband.h
 @@ -0,0 +1,19 @@
@@ -6291,7 +8985,7 @@ index 0000000..d84fd39
 +#endif
 diff --git a/source/music/agsound.c b/source/music/agsound.c
 new file mode 100644
-index 0000000..a4e5d89
+index 00000000..a4e5d89f
 --- /dev/null
 +++ b/source/music/agsound.c
 @@ -0,0 +1,387 @@
@@ -6684,7 +9378,7 @@ index 0000000..a4e5d89
 +#endif
 diff --git a/source/music/agsound.h b/source/music/agsound.h
 new file mode 100644
-index 0000000..c9bca19
+index 00000000..c9bca19c
 --- /dev/null
 +++ b/source/music/agsound.h
 @@ -0,0 +1,33 @@
@@ -6722,7 +9416,7 @@ index 0000000..c9bca19
 +unsigned int AgSound_Longest(void);
 +#endif
 diff --git a/source/music/gui_sound.cpp b/source/music/gui_sound.cpp
-index 2c69dc8..8751dac 100644
+index 2c69dc8a..8751dac0 100644
 --- a/source/music/gui_sound.cpp
 +++ b/source/music/gui_sound.cpp
 @@ -46,7 +46,7 @@ static bool VoiceUsed[MAX_SND_VOICES] =
@@ -6745,7 +9439,7 @@ index 2c69dc8..8751dac 100644
  		free(sound);
 diff --git a/source/music/sound.c b/source/music/sound.c
 new file mode 100644
-index 0000000..f2e7231
+index 00000000..f2e7231d
 --- /dev/null
 +++ b/source/music/sound.c
 @@ -0,0 +1,128 @@
@@ -6879,7 +9573,7 @@ index 0000000..f2e7231
 +}
 diff --git a/source/music/sound.h b/source/music/sound.h
 new file mode 100644
-index 0000000..2e49c15
+index 00000000..2e49c156
 --- /dev/null
 +++ b/source/music/sound.h
 @@ -0,0 +1,19 @@
@@ -6902,16 +9596,43 @@ index 0000000..2e49c15
 +}
 +#endif
 +#endif
+diff --git a/source/sicksaxis-wrapper/sicksaxis-wrapper.c b/source/sicksaxis-wrapper/sicksaxis-wrapper.c
+index 97c73c68..71a923e1 100644
+--- a/source/sicksaxis-wrapper/sicksaxis-wrapper.c
++++ b/source/sicksaxis-wrapper/sicksaxis-wrapper.c
+@@ -8,11 +8,13 @@
+ static DS3 Controller1;
+ static bool psPressed = false;
+ 
++static bool opened = false;
+ bool DS3_Init()// does not check for and connect controller
+ {
+ 	USB_Initialize();
+ 	ss_init();// add controller to ios heap
+ 	ss_initialize(&Controller1);// set all values to initial states
++	opened = true;
+ 	return true;
+ }
+ 
+@@ -28,6 +30,8 @@ void DS3_Rumble()
+ void DS3_Cleanup()
+ {
+ 	psPressed = false;
++	if(!opened)
++		return;
+ 	ss_close(&Controller1);
+ 	//USB_Deinitialize();
+ }
 diff --git a/tools/power_late/l.ld b/tools/power_late/l.ld
 new file mode 100644
-index 0000000..0d10e60
+index 00000000..0d10e607
 --- /dev/null
 +++ b/tools/power_late/l.ld
 @@ -0,0 +1 @@
 +SECTIONS { . = 0x2A00; .text : { *(.text.a) *(.text*) *(.rodata*) *(.data*) } .bss : { *(.bss*) } /DISCARD/ : { *(.comment) *(.eh_frame) *(.gnu*) } }
 diff --git a/tools/power_late/late.c b/tools/power_late/late.c
 new file mode 100644
-index 0000000..37de644
+index 00000000..37de6443
 --- /dev/null
 +++ b/tools/power_late/late.c
 @@ -0,0 +1,59 @@
@@ -6976,7 +9697,7 @@ index 0000000..37de644
 +}
 diff --git a/tools/power_late/late.s b/tools/power_late/late.s
 new file mode 100644
-index 0000000..cfc8808
+index 00000000..cfc8808d
 --- /dev/null
 +++ b/tools/power_late/late.s
 @@ -0,0 +1,8 @@

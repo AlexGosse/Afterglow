@@ -1,6 +1,6 @@
 # Separate pages
 
-Small programs for Wi-Fi (`main.c`), updates from a PC (`update/`), the Updates page (`updates/`) and Afterglow AI (`ai/`). The start menu has all of these built in, so these are spares that also start from the Homebrew Channel. `ai-helper/build.py` shows how each one is compiled.
+Small programs for Wi-Fi (`main.c`), updates from a PC (`update/`), undoing an update (`updates/`) and Afterglow AI (`ai/`). The start menu has all of these built in, so these are spares that also start from the Homebrew Channel. `ai-helper/build.py` shows how each one is compiled.
 
 `update/sdsend.py` sends files from a PC to the `update/` program. The Homebrew Channel starts that program over the network with an access word that you choose:
 

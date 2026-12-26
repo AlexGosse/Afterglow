@@ -10,14 +10,14 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define CALM_AFTER	180.f	// seconds without input
+#define CALM_AFTER	180.f	// seconds without input, unless Calm.after is changed
 #define CALM_TURN	300.f	// then the logo and the pipes take turns, this many seconds each
 #define CALM_SWITCH	1.f	// seconds to fade out and to fade in between them
 #define CALM_FADE	1.f	// seconds to black
 #define CALM_WAKE	.3f	// seconds back to the menu
 #define CALM_SPEED_X	66.f	// pixels a second; not the same, so that it doesn't keep to one path
 #define CALM_SPEED_Y	54.f
-#define CALM_EDGE	16.f	// it turns this far from the picture's edge, where a TV cuts off a little
+#define CALM_EDGE	32.f	// it turns this far from the picture's edge, where a TV cuts off a little
 #define CALM_LIGHT	.8f	// brightness of the logo
 #define CALM_COLORS	6
 #define CALM_SHIFT	4.f	// the layout moves by this many pixels at most
@@ -36,6 +36,8 @@ typedef struct
 	float w, h;	// the logo's size
 	int color;	// which color it has now, see Calm_Color()
 	unsigned int seed;
+	float after;	// seconds without input until the screen saver
+	int which;	// 0: they take turns, 1: only the logo, 2: only the pipes
 } Calm;
 
 static inline float Calm_Random(Calm *c)
@@ -46,7 +48,7 @@ static inline float Calm_Random(Calm *c)
 
 static inline void Calm_Init(Calm *c, unsigned int seed, float w, float h)
 {
-	const Calm start = { .tint = 1, .w = w, .h = h, .seed = seed };
+	const Calm start = { .tint = 1, .w = w, .h = h, .seed = seed, .after = CALM_AFTER };
 	*c = start;
 }
 
@@ -80,7 +82,7 @@ static inline void Calm_Bounce(float *at, float *speed, float low, float high, b
 static inline bool Calm_Step(Calm *c, float dt, bool input)
 {
 	const float right = 640 - CALM_EDGE - c->w, bottom = 480 - CALM_EDGE - c->h;
-	const bool resting = c->idle >= CALM_AFTER;
+	const bool resting = c->idle >= c->after;
 
 	if (dt < 0 || dt > .25f)	// a long wait for the drive is no reason to jump
 		dt = .25f;
@@ -94,7 +96,7 @@ static inline bool Calm_Step(Calm *c, float dt, bool input)
 		c->idle = 0;
 	else
 		c->idle += dt;
-	if (c->idle >= CALM_AFTER)
+	if (c->idle >= c->after)
 	{
 		if (!resting && c->dark <= 0)
 		{
@@ -113,16 +115,22 @@ static inline bool Calm_Step(Calm *c, float dt, bool input)
 		if (c->dark < 0)
 			c->dark = 0;
 	}
-	if (c->idle >= CALM_AFTER)
+	if (c->idle >= c->after)
 	{
 		float turn;
-		while (c->idle >= CALM_AFTER + 2 * CALM_TURN)	// both had their turn: the logo again
+		while (c->idle >= c->after + 2 * CALM_TURN)	// both had their turn: the logo again
 			c->idle -= 2 * CALM_TURN;
-		turn = c->idle - CALM_AFTER;
+		turn = c->idle - c->after;
 		c->pipes = turn >= CALM_TURN;
 		if (c->pipes)
 			turn -= CALM_TURN;
-		c->show = turn < CALM_SWITCH ? turn / CALM_SWITCH : turn > CALM_TURN - CALM_SWITCH ? (CALM_TURN - turn) / CALM_SWITCH : 1;
+		if (c->which != 0)	// always the same one: it only fades in
+		{
+			c->pipes = c->which == 2;
+			c->show = turn < CALM_SWITCH && c->show < 1 ? turn / CALM_SWITCH : 1;
+		}
+		else
+			c->show = turn < CALM_SWITCH ? turn / CALM_SWITCH : turn > CALM_TURN - CALM_SWITCH ? (CALM_TURN - turn) / CALM_SWITCH : 1;
 	}
 	if (c->dark > 0)
 	{

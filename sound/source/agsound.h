@@ -25,6 +25,8 @@ int  AgSound_Intro(const void *agband, unsigned int size);	// music for the open
 void AgSound_IntroLand(void);				// the opening was skipped or is over: the landing comes now, if it hasn't yet
 void AgSound_MusicLevel(int percent, int ms);			// 25 for the screen saver, 100 to come back, 0 before a game
 int  AgSound_Effect(const void *agsnd, unsigned int size);	// plays at once; the oldest effect gives way to a fifth
+/* A game in the menu (play.c): more() adds its next frames, 32 kHz stereo, to sum. Called from an interrupt; NULL ends it. */
+void AgSound_Stream(int (*more)(int *sum, int frames));
 void AgSound_Stop(void);					// silent at once, returns within a few ms; call before any other program or game starts
 
 void AgSound_Mix(short *out, int frames);			// fills in stereo at 32 kHz; only for tests

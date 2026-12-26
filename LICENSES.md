@@ -8,6 +8,10 @@ Notices in individual files come first. Full texts are in `LICENSES/` and in the
 | `menu/` | The terms of WiiFlow Lite: GPL, with files under version 2 and files under version 3 or later | WiiFlow and WiiFlow Lite authors, including FIX94 and Fledge68 |
 | `nintendont/` | GPL version 2 | crediar, FIX94, Project Slippi and other Nintendont authors |
 | `loader/source/ipc.c` in `start-menu.patch` | zlib license, in the file. Changed from libogc 2.13.0 | Michael Wiedenbauer, Dave Murphy, Hector Martin |
+| `loader/bearssl/` in `start-menu.patch` | MIT, in the files | Thomas Pornin (BearSSL) |
+| `nintendont/cores/` | GPL version 2, or a later version for some parts. See its `LICENSES.md` and `COPYING` | FCE Ultra and FCEUX, VBA-M, Wii64, Mupen64 and Mupen64Plus authors, and the makers of their Wii versions |
+| `nintendont/cores/snes/` | GPL version 2. Notices of the projects it learned from are in `THANKS.md` | Afterglow, and ZSNES for `dsp1.h` |
+| `nintendont/cores/n64/gc_memory/n64_cic_nus_6105.*` | BSD style, in the files | X-Scale |
 | `sound/files/`, `menu/effects/` and the `snd_` files | Music and effects: as original work. Recorded notes: MIT, see `sound/instruments-license.txt` | Afterglow, and the MuseScore_General authors named there |
 | `pages/ai/crypt.c`, and `up_crypt.c` in `start-menu.patch` | GPL version 2 or later, after public domain code | TweetNaCl authors |
 | `power-on/` | GPL version 2, see `COPYING` | Haxx Enterprises, Segher Boessenkool, Sven Peter, Nuke and others named in the files |

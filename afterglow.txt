@@ -1,14 +1,14 @@
 AFTERGLOW 1
-update 26
+update 27
 needs 21
-news All of Melee's settings in one place
-news New: L-cancel flash, off until you turn it on
-news Melee's start is not yet tried on a real Wii
-file 1102304 ae665be670877b7ba3dcd3e47f9c44ed79d14355d2136a00e3324777c4909050 nes.core /apps/wiiflow/cores/nes.core
-file 529152 b33dee23a3bff1a1c01ee38b6e1a232daa676f9cebd5e01db68bec643e516098 snes.core /apps/wiiflow/cores/snes.core
-file 1052448 5b20b070329ef25ad583c0c5873d0ac6f476afede10c8259d4753daa908322e3 gba.core /apps/wiiflow/cores/gba.core
-file 519360 8a1ce1dee1a93e8e5e84232490c5c3e5d7baf768235fb7bf5a8c0a0b1b12e87f n64.core /apps/wiiflow/cores/n64.core
+news Wii Remotes switch off with the Wii
+news Only when you turn it off in Afterglow
+news Not yet tried on a real Wii
+file 1102304 f3b526512b97e321ab047cd60ec420fdd20d3edca35901e9d03a4449a121b90a nes.core /apps/wiiflow/cores/nes.core
+file 529152 3bc779aa448e756a37f3d379caa29e15732a56f4a95a23cf522d5cf671c9f69f snes.core /apps/wiiflow/cores/snes.core
+file 1052448 bfc1a4caa4bb17a397fed73d859b60fa0df9da3faf1b6a54bf3b48bfd6129443 gba.core /apps/wiiflow/cores/gba.core
+file 519360 659f3ab3924014d11db9fdcde924a867262a16f28136e40a5aa30f05169af5f0 n64.core /apps/wiiflow/cores/n64.core
 file 291104 b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
 file 5060576 bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b games.dol /apps/wiiflow/games.dol
-file 3222816 cb2aa538c9158236ee5be8867245cf4b763eb4e40a30b37bf06c27b1136aaf42 start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIF13MHTVGvgSpZpuzCoqNOINVy0G+8Ru8bT+8bFVIZcJAiEAjwk62x6sldoAgMi1+GszFS8y8vfEVD2Qy1YiiNkh+ZA=
+file 3223200 5cf180a81effbe3533175419a466b9577c6acd14e0932ac9c64142b1ab682f00 start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIQCntWDv/mzmsFGn4WNjCIpqAQ2aPIYbV1yYBNwEPBCYNgIgLNz2vxBUxOJlXCcqrZhY6xeNW9rsqQGszlvXm6QyPl8=

@@ -1,8 +1,9 @@
 {
- "version": "update 22",
+ "version": "update 23",
  "files": {
   "/apps/wiiflow/boot.dol": [
-   "1d4eeed91bb580b49051f814d37cf4e01f89d4bb9c9eb87cf47fbae9578ba442"
+   "2dfd080c37155f8aaa0863f381bb047db9cd505657ce731e26fed55c019d3d69",
+   "136b8160611c6707acd08a83f24f7afaaeb06356d15308567784e115aae4da2f"
   ],
   "/apps/wiiflow/games.dol": [
    "bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b"
@@ -14,16 +15,20 @@
    "9e4265a0d691dc1b3d8f67d042fc4e3f8440fc5cd6b0d2e0df2ad907bf56392d"
   ],
   "/apps/wiiflow/cores/nes.core": [
-   "03adaf422811a2e3040327e6477acb629c39b9e357ae2c5dd0af08b8a9725fed"
+   "bdbb2dc517ad0e8705e07d04c6d302f95bcc7dc1b1a0f27b5e0cc3602781c284",
+   "3a1108bcb7f16437fd5bbc819e09938aab7b473bbc7f6ca9a375c5f37038a4fa"
   ],
   "/apps/wiiflow/cores/snes.core": [
-   "1e76467c578303eaadac22f74fdc0b6e2ba961a62cfbe3459050aabefa552650"
+   "fccf21e935dd938969e79467410e415dd779061a42dd19af55d31d04112615a5",
+   "b7719da50c445a98626e134bc82e5f9a5f8a78204e3234f3a41d15a8a681a459"
   ],
   "/apps/wiiflow/cores/gba.core": [
-   "e7545e45a8996ed318e57bfce19d50e1647ac517c1ef6a20eacb6d85e1333434"
+   "b7f713b7ebf46e96ab8851e55db86c62042a24d348731344765a1adc701a1898",
+   "07159d8fe1c87a9157441d9c1495839feb23411d1c897f5b65bfd062bddd727d"
   ],
   "/apps/wiiflow/cores/n64.core": [
-   "125fdea975e9d3360ab4b9ac3695ff3ea908ec4267d94d952bdb94527aad278a"
+   "daf59859b9034c419a4c92fc14a22812feb14f73d10eed62bc962a60d7931412",
+   "2f8c93b784f55f8217ee1db2540cf3a1c7fee393be9c8397cff8041a62b4a44d"
   ]
  }
 }

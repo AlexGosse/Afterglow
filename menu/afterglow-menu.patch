@@ -26,16 +26,16 @@ index a5c1341e..2b9ff7b9 100644
  SHA = $(GITHUB_SHA)
 diff --git a/resources/wiiflow_game_booter/homemenu/art.h b/resources/wiiflow_game_booter/homemenu/art.h
 new file mode 100644
-index 00000000..9a473d4d
+index 00000000..6cc78b51
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/art.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,45 @@
 +/* made by art.py */
-+enum { SIGN_SUN, SIGN_PLAY, SIGN_AGAIN };
-+enum { TEXT_PAUSED = 0, TEXT_CONTINUE = 7, TEXT_RESTART = 16, TEXT_LEAVE = 24 };
++enum { SIGN_SUN, SIGN_PLAY, SIGN_AGAIN, SIGN_ONE = 4 };
++enum { TEXT_PAUSED = 0, TEXT_CONTINUE = 7, TEXT_ORDER = 16, TEXT_RESTART = 29, TEXT_LEAVE = 37, TEXT_PRESS = 55 };
 +#define TEXT_END 255
 +/* where it begins in art_bits (in bits), width, height, space above, step to the next letter */
-+static const unsigned int arts[] = { 0x00031800, 0x0C21F200, 0x11867300, 0x00000003, 0x19754B5B, 0x1C450B5A, 0x1E414B5B, 0x20CD0B5A, 0x22C92B5A, 0x25510889, 0x26D8E888, 0x283D0C49, 0x2A750889, 0x2BECEC47, 0x2DCD0B89, 0x30084B54, 0x3088EC48, 0x32C84C44, 0x332CE889, 0x347D0889, 0x3604C887, 0x3728E887, 0x38A8CB56, 0x3A28E888, 0x3B85888C };
++static const unsigned int arts[] = { 0x00031800, 0x0C41F200, 0x11D27300, 0x00000003, 0x19E88B56, 0x1AE50B59, 0x1D110B59, 0x1F5D4B5A, 0x21ED4B5B, 0x24C10B5A, 0x26B54B5B, 0x29510B5A, 0x2B3D2B5A, 0x2DAD0889, 0x2F40E888, 0x30B50C49, 0x32E90889, 0x3474EC47, 0x363D0B89, 0x38804B54, 0x3900EC48, 0x3B244C44, 0x3B89888E, 0x3DBCE889, 0x3F010889, 0x4094C887, 0x41A8E887, 0x4340CB56, 0x4498E888, 0x45E1888C };
 +#define C_WARM	0x9261B8
 +#define C_ROSE	0x668CC2
 +#define C_GLASS	0x2D9085
@@ -46,37 +46,41 @@ index 00000000..9a473d4d
 +#define C_GOLD	0xBD4AA1
 +#define C_SIGN	0xBA63A4
 +#define MARK	0x768D768C
-+static const unsigned char order[] = { 108, 156, 99, 75 };
-+static const unsigned char texts[] = { 7,9,23,21,12,11,255,6,19,18,22,15,18,23,12,255,8,12,21,22,9,20,22,255,5,9,10,16,3,22,19,3,4,13,22,12,20,14,17,19,24,255 };
++static const unsigned char order[] = { 156, 156, 99, 99 };
++static const unsigned char texts[] = { 11,13,28,26,16,15,255,10,24,23,27,19,23,28,16,255,12,16,22,24,27,16,3,24,25,15,16,25,255,12,16,26,27,13,25,27,255,9,13,14,20,3,27,24,3,8,17,27,16,25,18,21,24,29,255,11,25,16,26,26,3,8,3,19,23,3,24,25,15,16,25,3,3,3,9,3,27,24,3,16,23,15,255 };
 +static const unsigned char art_bits[] = {
-+	0,127,182,248,0,15,192,46,0,48,0,80,6,0,1,128,192,0,12,24,0,0,163,192,
-+	0,3,152,0,0,41,0,0,3,232,0,0,31,128,0,1,96,0,0,44,0,0,5,254,
-+	219,109,182,219,109,182,219,109,0,0,0,125,182,219,109,182,219,109,182,198,0,0,10,120,
-+	0,0,112,0,0,0,112,0,56,6,0,1,192,48,0,80,1,248,5,192,0,251,237,190,
-+	0,112,0,101,192,6,20,0,192,224,24,11,129,128,40,48,2,227,0,11,176,0,63,0,
-+	7,224,2,236,0,113,128,40,48,23,3,3,128,97,64,12,184,0,112,0,0,125,128,218,
-+	12,5,25,71,128,30,41,226,251,110,5,120,224,96,86,56,24,7,148,15,0,140,1,254,
-+	9,64,1,254,202,0,1,140,0,3,24,0,7,148,0,3,28,0,7,142,7,252,15,23,
-+	219,113,128,240,3,128,48,20,0,31,96,0,76,7,156,12,80,122,206,25,245,66,100,199,
-+	169,156,128,111,45,177,251,135,163,2,64,168,8,199,134,60,1,224,60,198,70,16,199,128,
-+	60,14,24,92,240,29,40,254,202,2,96,19,0,152,6,80,9,71,243,192,81,133,208,93,
-+	1,230,60,48,134,50,1,224,186,96,76,9,129,48,32,114,3,166,60,211,30,104,10,129,
-+	201,231,19,121,137,153,73,137,83,30,119,228,120,9,76,24,67,9,41,143,1,191,32,197,
-+	208,89,78,152,38,12,167,32,166,46,4,192,152,19,2,111,200,240,18,152,48,134,18,83,
-+	30,3,126,65,139,144,63,83,32,0,9,79,136,24,197,195,20,193,147,132,196,8,14,76,
-+	19,4,193,48,76,19,15,207,60,4,166,12,33,132,148,199,128,223,158,110,50,192,119,139,
-+	182,218,64,0,38,9,130,96,152,38,122,55,154,105,210,114,74,77,58,111,60,207,32,0,
-+	0,19,202,129,29,225,136,98,24,134,33,136,98,136,27,41,145,132,48,146,153,80,49,138,
-+	72,240,121,196,194,97,48,152,76,12,83,5,78,230,46,63,43,226,120,43,242,137,132,194,
-+	100,0,50,97,48,152,76,38,19,38,33,136,98,24,134,33,222,120,59,199,103,51,19,212,
-+	157,234,155,202,206,207,198,169,233,122,113,29,24,121,153,65,83,220,
++	0,111,182,248,0,13,192,55,0,28,0,52,1,192,0,64,112,0,4,28,0,0,209,160,
++	0,1,206,0,0,26,64,0,0,250,0,0,7,224,0,0,108,0,0,6,192,0,0,111,
++	246,219,109,182,219,109,182,219,104,0,0,3,109,182,219,109,182,219,109,182,56,0,0,105,
++	160,0,1,192,0,0,1,128,0,192,28,0,7,0,224,1,160,3,112,13,192,0,219,237,
++	190,0,96,0,118,224,3,141,0,56,56,7,3,112,56,6,131,128,55,28,0,110,224,0,
++	252,0,31,128,13,220,0,227,128,104,56,27,129,193,192,56,208,3,183,0,12,0,0,13,
++	176,31,65,192,209,218,52,0,241,166,141,246,220,13,104,224,112,107,156,14,3,205,3,64,
++	49,0,111,131,52,0,27,236,208,0,14,64,0,57,0,0,211,64,0,57,192,0,104,224,
++	111,192,209,190,219,136,13,0,56,3,129,160,0,219,0,32,18,73,36,146,73,36,146,55,
++	55,104,31,185,165,130,65,173,13,56,211,141,56,231,16,0,4,5,3,67,180,53,161,166,
++	227,124,112,105,2,95,157,188,14,220,220,29,160,105,1,56,29,173,130,73,29,164,154,54,
++	55,224,26,4,128,72,4,129,32,52,224,115,65,173,156,59,235,66,73,26,211,185,0,180,
++	219,99,247,13,98,4,129,168,12,70,132,104,3,192,121,29,136,66,52,1,224,112,227,115,
++	64,116,209,189,218,2,64,36,2,64,59,64,38,141,230,128,209,198,232,55,64,121,26,16,
++	132,118,1,224,221,32,72,18,4,129,3,144,29,35,74,70,148,6,160,114,121,196,180,137,
++	59,73,19,82,52,237,204,120,12,211,132,33,9,154,115,192,91,152,57,186,13,154,100,130,
++	65,218,98,13,57,184,18,4,129,32,75,115,30,3,52,225,8,66,102,156,240,22,230,14,
++	110,64,253,167,96,0,12,211,98,4,115,112,230,156,36,225,34,6,3,146,9,4,130,65,
++	32,144,220,243,192,102,156,33,8,76,211,158,2,220,242,195,182,3,180,110,251,105,0,0,
++	144,72,36,18,9,53,139,74,83,166,114,102,146,157,45,60,154,64,0,0,39,154,230,160,
++	3,29,167,104,68,136,68,136,68,136,68,136,68,137,60,212,12,118,132,66,33,16,136,68,
++	57,162,5,218,118,33,8,76,211,181,2,57,164,199,131,206,36,36,36,36,36,14,105,195,
++	83,177,205,198,230,182,39,131,91,154,36,36,36,128,4,144,144,144,144,144,146,68,34,17,
++	8,132,67,180,240,118,142,238,116,79,105,59,90,150,154,238,239,197,105,172,222,206,35,162,
++	26,78,208,90,107,128,
 +};
 diff --git a/resources/wiiflow_game_booter/homemenu/art.py b/resources/wiiflow_game_booter/homemenu/art.py
 new file mode 100644
-index 00000000..715b0758
+index 00000000..34a6c1bb
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/art.py
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,73 @@
 +# art.py menu/loader : art.h, the few words and symbols of payload.c, out of the start menu's own font and symbols
 +import sys, re
 +from PIL import Image
@@ -103,9 +107,10 @@ index 00000000..715b0758
 +    im = signs.crop((x, y, x + 48, y + 48)).resize((size, size), Image.LANCZOS).point(lambda v: v if v > 42 else 0)
 +    return im.crop(im.getbbox()), 0
 +# single letters, and texts made of them
-+T = [('PAUSED', 'Paused'), ('CONTINUE', 'Continue'), ('RESTART', 'Restart'), ('LEAVE', 'Back to Afterglow')]
++T = [('PAUSED', 'Paused'), ('CONTINUE', 'Continue'), ('ORDER', 'Remote order'), ('RESTART', 'Restart'), ('LEAVE', 'Back to Afterglow'),
++     ('PRESS', 'Press A in order   B to end')]
 +signs_ = [('SUN', sign(5, 28)[0]), ('PLAY', sign(17, 24)[0]), ('AGAIN', sign(18, 24)[0])]
-+letters = sorted(set(''.join(t for _, t in T)))
++letters = sorted(set('1234' + ''.join(t for _, t in T)))
 +images = []; table = []; pixels = []
 +def pack(im):
 +    pixels.append([(v * 3 + 127) // 255 for v in im.tobytes()]); return len(pixels) - 1
@@ -139,7 +144,7 @@ index 00000000..715b0758
 +C = dict(WARM=(0xF0, 0x76, 0x58), ROSE=(0xCE, 0x2A, 0x7C), GLASS=(0x2A, 0x17, 0x42), RING=(0x8A, 0x68, 0x92), CREAM=(255, 244, 226), SOFT=(0xEC, 0xD0, 0xDC),
 +         INK=(0x18, 0x0E, 0x26), GOLD=(0xFF, 0xC4, 0x5C), SIGN=(0xFF, 0xB4, 0x8C))
 +with open('art.h', 'w') as o:
-+    o.write('/* made by art.py */\nenum { ' + ', '.join('SIGN_' + n for n, _ in signs_) + ' };\n')
++    o.write('/* made by art.py */\nenum { ' + ', '.join('SIGN_' + n for n, _ in signs_) + ', SIGN_ONE = %d };' % (len(signs_) + letters.index('1')) + '\n')
 +    o.write('enum { ' + ', '.join('TEXT_%s = %d' % x for x in where) + ' };\n#define TEXT_END 255\n')
 +    o.write('/* where it begins in art_bits (in bits), width, height, space above, step to the next letter */\n')
 +    o.write('static const unsigned int arts[] = { ' + ', '.join('0x%08X' % x for x in table) + ' };\n')
@@ -151,10 +156,10 @@ index 00000000..715b0758
 +print(len(b), len(table) * 4, len(texts))
 diff --git a/resources/wiiflow_game_booter/homemenu/homemenu.h b/resources/wiiflow_game_booter/homemenu/homemenu.h
 new file mode 100644
-index 00000000..ecf053a0
+index 00000000..2a834592
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/homemenu.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +/* Afterglow's own menu for the HOME button in Wii games. The booter copies a small program (payload.c) to where cheat
 + * engines usually sit, 0x80001800 to 0x80003000, which games leave alone, and leads some of the game's own functions
 + * through it. GPLv3 like the rest. */
@@ -188,18 +193,20 @@ index 00000000..ecf053a0
 +	const char *path;			/* for Again; NULL: no "Restart" */
 +	void *black;				/* what leave() leads to: the TV goes black first */
 +	unsigned (*callLeave)[2];
++	void *motor;				/* what WPADControlMotor() leads to, so that the right remote shakes */
++	unsigned (*callMotor)[2];
 +};
 +#endif
 diff --git a/resources/wiiflow_game_booter/homemenu/make.sh b/resources/wiiflow_game_booter/homemenu/make.sh
 new file mode 100644
-index 00000000..a51afc4b
+index 00000000..99cbaabd
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/make.sh
 @@ -0,0 +1,9 @@
 +#!/bin/bash
 +# make.sh : payload.c -> ../source/homemenu_bin.h. art.h comes from art.py, only when the words change.
 +cd "$(dirname "$0")"; P=$DEVKITPPC/bin/powerpc-eabi-
-+${P}gcc -Os -mcpu=750 -meabi -msdata=none -G0 -msoft-float -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-jump-tables -ffixed-r13 -ffixed-r2 -fno-common -fsection-anchors -fno-align-functions -fomit-frame-pointer -mmultiple -Wall -Wextra -Werror -nostdlib -Wl,-T,payload.ld -Wl,--build-id=none payload.c -lgcc -o payload.elf || exit 1
++${P}gcc -Os -fno-tree-loop-optimize -fno-tree-loop-im -mcpu=750 -meabi -msdata=none -G0 -msoft-float -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns -fno-jump-tables -ffixed-r13 -ffixed-r2 -fno-common -fsection-anchors -fno-align-functions -fomit-frame-pointer -mmultiple -Wall -Wextra -Werror -nostdlib -Wl,-T,payload.ld -Wl,--build-id=none payload.c -lgcc -o payload.elf || exit 1
 +${P}objcopy -O binary payload.elf payload.bin; ${P}nm -n payload.elf > payload.sym; ls -l payload.bin
 +python3 -c "
 +b=open('payload.bin','rb').read(); b+=bytes(-len(b)%4)
@@ -207,92 +214,103 @@ index 00000000..a51afc4b
 +print('\n'.join('\t'+' '.join('0x%08X,'%int.from_bytes(b[i+j:i+j+4],'big') for j in range(0,min(32,len(b)-i),4)) for i in range(0,len(b),32))+'\n};')" > ../source/homemenu_bin.h
 diff --git a/resources/wiiflow_game_booter/homemenu/payload.bin b/resources/wiiflow_game_booter/homemenu/payload.bin
 new file mode 100755
-index 0000000000000000000000000000000000000000..60bd362518dda96b4391390b6786da62a105fc72
+index 0000000000000000000000000000000000000000..db6a0bd7cba0086f0292f64fc682eb1f8433af9d
 GIT binary patch
-literal 5060
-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
+literal 5804
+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
+XYr`XT#2F2gXwJNuI0L--|L5~xAt);f
 
 literal 0
 HcmV?d00001
 
 diff --git a/resources/wiiflow_game_booter/homemenu/payload.c b/resources/wiiflow_game_booter/homemenu/payload.c
 new file mode 100644
-index 00000000..49bc1bb9
+index 00000000..3009ab75
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/payload.c
-@@ -0,0 +1,539 @@
+@@ -0,0 +1,618 @@
 +/* Runs inside the game: the HOME button (or L + R + Start on a GameCube controller) stops everything and shows a
 + * small Afterglow menu, drawn by the processor right into the picture that the TV shows. See homemenu.h.
 + *
@@ -323,20 +341,21 @@ index 00000000..49bc1bb9
 +static void homeDraw(void);
 +static int homeOpen(const char *path, u32 mode);
 +static void homeLeave(int how);
++static void homeMotor(int chan, u32 how);
 +
 +static u32 callKpad[2] __attribute__((section(".call"))), callPad[2] __attribute__((section(".call"))),
 +	callDraw[2] __attribute__((section(".call"))), callOpen[2] __attribute__((section(".call"))),
-+	callLeave[2] __attribute__((section(".call")));
++	callLeave[2] __attribute__((section(".call"))), callMotor[2] __attribute__((section(".call")));
 +
 +/* volatile: the booter writes into it */
 +volatile struct HomeHead head __attribute__((section(".head"), used)) = { HOME_MAGIC, homeKpad, homePad, homeDraw, homeOpen,
 +	&callKpad, &callPad, &callDraw, &callOpen, 0, 0, 0, 0, 0,
-+	homeLeave, &callLeave };
++	homeLeave, &callLeave, homeMotor, &callMotor };
 +
 +#define KPAD(a, b, c, d, e)	((int (*)(int, u32*, u32, void*, int))callKpad)(a, b, c, d, e)
 +
 +enum { UP = 1, DOWN = 2, PICK = 4, BACK = 8 };
-+enum { CONTINUE, RESTART, LEAVE, ROWS };
++enum { CONTINUE, ORDER, RESTART, LEAVE, ROWS };
 +
 +static volatile u8 online, open, given;	/* given: this game can't be stopped, so its own menu is left alone */
 +static volatile u8 wanted, seen[4], padSeen, combo;
@@ -344,6 +363,13 @@ index 00000000..49bc1bb9
 +static volatile u8 keysPad;		/* what is held on the GameCube controllers */
 +static u8 keysRemote[4], heard[4];	/* heard: a remote is there, for that many pictures more */
 +static u8 fresh[4];			/* it has just come: what is held since before doesn't count */
++
++#define SAME	0x00010203
++/* "Remote order": which remote the game gets when it asks for a player's. Only in here: the game's and the Wii's own
++ * list of remotes stays as it is, and nothing of the game is called for it but what it calls itself. */
++static volatile union { u32 all; u8 of[4]; } remote = { SAME };
++static volatile u8 shaking;		/* the remotes that may still shake for somebody else */
++static int place;			/* the next one to be given to a remote that presses A */
 +
 +
 +
@@ -518,8 +544,8 @@ index 00000000..49bc1bb9
 +
 +static void drawRow(int r, int on)
 +{
-+	static const u8 word[ROWS] = { TEXT_CONTINUE, TEXT_RESTART, TEXT_LEAVE };
-+	static const u8 sign[ROWS] = { SIGN_PLAY, SIGN_AGAIN, SIGN_SUN };
++	static const u8 word[ROWS] = { TEXT_CONTINUE, TEXT_ORDER, TEXT_RESTART, TEXT_LEAVE };
++	static const u8 sign[ROWS] = { SIGN_PLAY, SIGN_ONE, SIGN_AGAIN, SIGN_SUN };
 +	const int y = rowY(r);
 +	if (!has(r))
 +		return;
@@ -528,14 +554,30 @@ index 00000000..49bc1bb9
 +	text(word[r], X + 46, y + 6, on ? C_INK : C_SOFT);
 +}
 +
++/* the order of the remotes: which players are there already */
++static void drawRemotes(void)
++{
++	int i;
++	text(TEXT_PRESS, X + 14, Y + 54, C_CREAM);
++	for (i = 0; i < 4; i++)
++	{
++		const int on = i < place;
++		button(X + 14 + i * 58, Y + 86, 52, on);
++		art(SIGN_ONE + i, X + 36 + i * 58, Y + 92, on ? C_INK : C_CREAM);
++	}
++}
++
 +static void drawAll(int row)
 +{
 +	const int h = rowY(ROWS) + 6 - ROW + 32 - (Y + 42);
 +	int r;
 +	box(X - 2, Y + 40, W + 4, h + 4, C_RING, C_RING);
 +	box(X, Y + 42, W, h, C_GLASS, C_GLASS);
-+	for (r = 0; r < ROWS; r++)
-+		drawRow(r, r == row);
++	if (row == ROWS)
++		drawRemotes();
++	else
++		for (r = 0; r < ROWS; r++)
++			drawRow(r, r == row);
 +}
 +
 +/* ------------------------------------------------------------ the controllers */
@@ -594,6 +636,34 @@ index 00000000..49bc1bb9
 +		lookPads(padStatus);
 +	}
 +	return keysPad | keysRemote[0] | keysRemote[1] | keysRemote[2] | keysRemote[3];
++}
++
++/* what it holds counts again once it was let go */
++static void drop(int i)
++{
++	fresh[i] = 1;
++	keysRemote[i] = 0;
++}
++
++/* A remote that presses A changes places with the one that had the next place. Only places that have a remote are given
++ * out: a game doesn't ask where it knows of none. Returns 1 when one pressed that was in already: all are there. */
++static int join(void)
++{
++	int i, k;
++	for (i = 0; i < 4; i++)
++	{
++		if (!(keysRemote[i] & PICK))
++			continue;
++		drop(i);
++		while (place < 3 && !heard[place])
++			place++;
++		for (k = 0; remote.of[k] != i; k++);
++		if (k < place)
++			return 1;
++		remote.of[k] = remote.of[place];
++		remote.of[place++] = i;
++	}
++	return 0;
 +}
 +
 +/* ------------------------------------------------------------ the menu */
@@ -663,6 +733,14 @@ index 00000000..49bc1bb9
 +
 +		nextFrame();
 +		k = keys();
++		if (row == ROWS)
++		{
++			const int before = place;
++			k &= BACK;
++			if (join())
++				k = BACK, was = 0;
++			change = place != before;
++		}
 +		p = k & ~was;
 +		was = k;
 +		if (p & (UP | DOWN))
@@ -675,7 +753,18 @@ index 00000000..49bc1bb9
 +		if (p & BACK)
 +			row = CONTINUE, done = 1;
 +		if (p & PICK)
-+			done = 1;
++		{
++			done = row != ORDER;
++			if (!done)
++			{
++				for (i = 0; i < 4; i++)
++					drop(i);
++				remote.all = SAME;
++				place = 0;
++				row = ROWS;
++				change = 1;
++			}
++		}
 +	}
 +	if (row != CONTINUE)
 +	{
@@ -695,6 +784,7 @@ index 00000000..49bc1bb9
 +	SOUND = sound;
 +	wanted = 0;
 +	combo = 1;
++	shaking = 4;
 +	head.go();
 +	open = 0;
 +}
@@ -729,7 +819,7 @@ index 00000000..49bc1bb9
 +	int n, i, home;
 +	for (;;)
 +	{
-+		n = KPAD(chan, buf, count, more, ex);
++		n = KPAD((u32)chan < 4 ? remote.of[chan] : chan, buf, count, more, ex);
 +		if (buf == 0 || n <= 0 || n > 120 || (u32)n > count || online || given || head.stride == 0 || (u32)chan > 3)
 +			break;
 +		if (open)	/* from an interrupt, while the menu reads for itself */
@@ -758,6 +848,13 @@ index 00000000..49bc1bb9
 +		seen[chan] = 0;
 +	}
 +	return n;
++}
++
++static void homeMotor(int chan, u32 how)
++{
++	while (shaking != 0)
++		((void (*)(int, u32))callMotor)(--shaking, 0);
++	((void (*)(int, u32))callMotor)(remote.of[chan & 3], how);
 +}
 +
 +static u32 homePad(u8 *status)
@@ -848,73 +945,79 @@ index 00000000..003afac0
 +}
 diff --git a/resources/wiiflow_game_booter/homemenu/payload.sym b/resources/wiiflow_game_booter/homemenu/payload.sym
 new file mode 100644
-index 00000000..c07ea5ea
+index 00000000..bf7adf93
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/payload.sym
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,69 @@
 +80001820 T head
-+80001860 t callKpad
-+80001868 t callPad
-+80001870 t callOpen
-+80001878 t callLeave
-+80001880 t callDraw
-+80001888 t at
-+800018dc t box
-+80001a04 t art
-+80001b74 t lookPads
-+80001c08 t keys
-+80001da4 t nextFrame
-+80001dd4 t homeOpen
-+80001e28 t homeLeave
-+80001e98 t may
-+800025c4 t homeKpad
-+80002748 t homePad
-+80002870 t homeDraw
-+800028a0 T _restgpr_14_x
-+800028a4 T _restgpr_15_x
-+800028a8 T _restgpr_16_x
-+800028ac T _restgpr_17_x
-+800028b0 T _restgpr_18_x
-+800028b4 T _restgpr_19_x
-+800028b8 T _restgpr_20_x
-+800028bc T _restgpr_21_x
-+800028c0 T _restgpr_22_x
-+800028c4 T _restgpr_23_x
-+800028c8 T _restgpr_24_x
-+800028cc T _restgpr_25_x
-+800028d0 T _restgpr_26_x
-+800028d4 T _restgpr_27_x
-+800028d8 T _restgpr_28_x
-+800028dc T _restgpr_29_x
-+800028e0 T _restgpr_30_x
-+800028e4 T _restgpr_31_x
-+800028f8 t round.2
-+80002900 t arts
-+80002964 t art_bits
-+80002b58 t order
-+80002b5c t net.3
-+80002b6c t texts
-+80002b98 t word.0
-+80002b9c t sign.1
-+80002ba0 t half
-+80002ba4 t lines
-+80002ba8 t fb
-+80002bac t stride
-+80002bb0 t keysPad
-+80002bb4 t keysRemote
-+80002bb8 t fresh
-+80002bbc t heard
-+80002bc0 t padSeen
-+80002bc4 t last
-+80002bc8 t online
-+80002bc9 t wanted
-+80002bca t open
-+80002bcc t wantedAt
-+80002bd0 t given
-+80002bd4 t wide
-+80002bd8 t combo
-+80002bdc t seen
-+80002be4 T _end
++80001868 t callKpad
++80001870 t callPad
++80001878 t callMotor
++80001880 t callOpen
++80001888 t callLeave
++80001890 t callDraw
++80001898 t at
++800018ec t box
++80001a14 t art
++80001b54 t text
++80001bb0 t lookPads
++80001c44 t keys
++80001ddc t nextFrame
++80001e0c t homeMotor
++80001e9c t homeOpen
++80001ef8 t homeLeave
++80001f68 t may
++800027ec t homeKpad
++8000298c t homePad
++80002ac0 t homeDraw
++80002af0 T _restgpr_14_x
++80002af4 T _restgpr_15_x
++80002af8 T _restgpr_16_x
++80002afc T _restgpr_17_x
++80002b00 T _restgpr_18_x
++80002b04 T _restgpr_19_x
++80002b08 T _restgpr_20_x
++80002b0c T _restgpr_21_x
++80002b10 T _restgpr_22_x
++80002b14 T _restgpr_23_x
++80002b18 T _restgpr_24_x
++80002b1c T _restgpr_25_x
++80002b20 T _restgpr_26_x
++80002b24 T _restgpr_27_x
++80002b28 T _restgpr_28_x
++80002b2c T _restgpr_29_x
++80002b30 T _restgpr_30_x
++80002b34 T _restgpr_31_x
++80002b48 t round.2
++80002b50 t arts
++80002bc8 t art_bits
++80002e10 t order
++80002e14 t texts
++80002e68 t net.3
++80002e78 t sign.1
++80002e7c t word.0
++80002e80 t remote
++80002e84 t half
++80002e88 t lines
++80002e8c t fb
++80002e90 t stride
++80002e94 t keysPad
++80002e98 t heard
++80002e9c t keysRemote
++80002ea0 t fresh
++80002ea4 t padSeen
++80002ea8 t last
++80002eac t shaking
++80002ead t online
++80002eae t wanted
++80002eaf t open
++80002eb0 t wantedAt
++80002eb4 t given
++80002eb8 t wide
++80002ebc t place
++80002ec0 t combo
++80002ec4 t seen
++80002ecc T _end
 diff --git a/resources/wiiflow_game_booter/source/ChannelHandler.cpp b/resources/wiiflow_game_booter/source/ChannelHandler.cpp
 index f94f63e7..f8de5d63 100644
 --- a/resources/wiiflow_game_booter/source/ChannelHandler.cpp
@@ -1088,10 +1191,10 @@ index 3b815a6f..c8a6a372 100644
  	*Video_Mode = rmode_reg;
 diff --git a/resources/wiiflow_game_booter/source/homemenu.c b/resources/wiiflow_game_booter/source/homemenu.c
 new file mode 100644
-index 00000000..4ae8a667
+index 00000000..73241aac
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/source/homemenu.c
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,229 @@
 +/* Finds the game's functions that homemenu/payload.c goes into, and puts it there. Whatever isn't found exactly once and
 + * with every sign of being the right one leaves the game as it is, with its own HOME menu. */
 +#include <string.h>
@@ -1105,7 +1208,7 @@ index 00000000..4ae8a667
 +#define HEAD	((struct HomeHead*)HOME_AT)
 +
 +struct Found { u32 *at; int count; };
-+static struct Found kpad, pad, draw, ios;
++static struct Found kpad, pad, draw, ios, motor;
 +static bool network = false;
 +static u32 stride = 0;
 +static char again[AGAIN_PATH];
@@ -1177,6 +1280,35 @@ index 00000000..4ae8a667
 +	return p - from >= 0xC0 && same && steps >= 2 && none >= 2 && err && valid ? size : 0;
 +}
 +
++/* WPADControlMotor(chan, how): finds the remote's block by its number (* 4), looks whether it is there (-1: no), and
++ * keeps how != 0 as a number, all within a few lines. */
++static bool isMotor(const u32 *p, const u32 *end)
++{
++	const u32 *const from = p;
++	bool block = false, none = false, one = false, sign = false, kept = false;
++	int calls = 0, zero = 0;
++	for(p += 2; p < end && p < from + 0x40 && *p != BLR; p++)
++	{
++		if(isStart(p))
++			return false;
++		if(*p == 0x5460103A)				/* slwi r0,r3,2 */
++			block = calls == 0;
++		else if((*p & 0xFFE0FFFF) == 0x2C00FFFF)	/* cmpwi rX,-1 */
++			none = calls == 1;
++		else if((*p & 0xFFE0FFFF) == 0x2C000000)	/* cmpwi rX,0 */
++			zero++;
++		else if((*p & 0xFFE0FFFF) == 0x28000001)	/* cmplwi rX,1 */
++			one = true;
++		else if((*p & 0xFC00FFFF) == 0x7C0000D0)	/* neg */
++			sign = one;
++		else if((*p & 0xFC00FFFF) == 0x54000FFE && sign)	/* srwi rX,rY,31 */
++			kept = true;
++		else if((*p & 0xFC000003) == 0x48000001)
++			calls++;
++	}
++	return p < end && *p == BLR && p - from >= 0x28 && block && none && zero >= 3 && kept && calls == 5;
++}
++
 +void HomeMenu_Path(const char *path)
 +{
 +	strlcpy(again, path, sizeof(again));
@@ -1224,6 +1356,8 @@ index 00000000..4ae8a667
 +				stride = size;
 +				add(&kpad, p);
 +			}
++			else if(isMotor(p, end))
++				add(&motor, p);
 +			else if(memcmp(p, openWords, sizeof(openWords)) == 0)
 +			{
 +				/* it sends the command 1; IOS_Close() and the others send another one */
@@ -1257,8 +1391,8 @@ index 00000000..4ae8a667
 +{
 +	struct HomeHead *const h = HEAD;
 +	const char *s;
-+	gprintf("HOME menu: KPADRead %d (%x), PADRead %d, GXDrawDone %d, IOS_Open %d, network %d, way back %d\n", kpad.count,
-+		(unsigned)stride, pad.count, draw.count, ios.count, network, leave != NULL);
++	gprintf("HOME menu: KPADRead %d (%x), PADRead %d, GXDrawDone %d, IOS_Open %d, WPADControlMotor %d, network %d, way back %d\n", kpad.count,
++		(unsigned)stride, pad.count, draw.count, ios.count, motor.count, network, leave != NULL);
 +	if(leave == NULL || stop == NULL || go == NULL || kpad.count != 1)
 +		return false;
 +	if(network && ios.count != 1)	/* couldn't tell when a match online begins */
@@ -1280,6 +1414,8 @@ index 00000000..4ae8a667
 +		lead(pad.at, h->pad, *h->callPad);
 +	if(draw.count == 1)
 +		lead(draw.at, h->draw, *h->callDraw);
++	if(motor.count == 1)
++		lead(motor.at, h->motor, *h->callMotor);
 +	if(network)
 +		lead(ios.at, h->open, *h->callOpen);
 +	if(isStart(leave))
@@ -1314,171 +1450,194 @@ index 00000000..b3ae03bc
 +#endif
 diff --git a/resources/wiiflow_game_booter/source/homemenu_bin.h b/resources/wiiflow_game_booter/source/homemenu_bin.h
 new file mode 100644
-index 00000000..5aca11f7
+index 00000000..d722bc29
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/source/homemenu_bin.h
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,185 @@
 +/* made by homemenu/make.sh */
 +static const unsigned int homemenu_bin[] = {
-+	0x41474857, 0x800025C4, 0x80002748, 0x80002870, 0x80001DD4, 0x80001860, 0x80001868, 0x80001880,
-+	0x80001870, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x80001E28, 0x80001878,
++	0x41474857, 0x800027EC, 0x8000298C, 0x80002AC0, 0x80001E9C, 0x80001868, 0x80001870, 0x80001890,
++	0x80001880, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x80001EF8, 0x80001888,
++	0x80001E0C, 0x80001878, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
++	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x3D208000, 0x7C6A1B78,
++	0x81092E84, 0x2C080000, 0x41820014, 0x70880001, 0x38600000, 0x4C820020, 0x7C840E70, 0x39292E84,
++	0x38600000, 0x81090004, 0x7C082000, 0x4C810020, 0x8109000C, 0x554A083A, 0x80690008, 0x7C8441D6,
++	0x7C845214, 0x7C632214, 0x4E800020, 0x9421FFC0, 0x7C0802A6, 0xBE61000C, 0x3E8000FF, 0x629400FF,
++	0x3F608000, 0x90010044, 0x7C7D1B78, 0x7C9C2378, 0x7CB52B78, 0x7CD63378, 0x3AE00000, 0x3B46FFFF,
++	0x3B7B2B48, 0x7CF9A038, 0x7D18A038, 0x54FF042E, 0x551E042E, 0x7C17B000, 0x41A0000C, 0x39610040,
++	0x480011C4, 0x7D37D050, 0x7C09B800, 0x40810008, 0x7EE9BB78, 0x2C090005, 0x3A600000, 0x41810008,
++	0x7E7B48AE, 0x7C97E214, 0x7FA3EB78, 0x4BFFFF2D, 0x2C030000, 0x41820040, 0x7D53A850, 0x7D335050,
++	0x39290001, 0x5529F87E, 0x39290001, 0x7D2903A6, 0x392A0001, 0x7C134800, 0x41810010, 0x3D208000,
++	0x7C0A4800, 0x40A2000C, 0x39200001, 0x7D2903A6, 0x4200000C, 0x3AF70001, 0x4BFFFF7C, 0x5668402E,
++	0x5665083A, 0x7D08ABD6, 0x3A730002, 0x21280100, 0x7CD841D6, 0x7D5949D6, 0x7D1E41D6, 0x7D4A3214,
++	0x554AC23E, 0x7D46A038, 0x554A063E, 0x7D3F49D6, 0x7D294214, 0x5529021E, 0x7D295378, 0x54CAC23E,
++	0x7D295378, 0x54C6400E, 0x7D293378, 0x7D23292E, 0x4BFFFFA0, 0x9421FFC8, 0x5463103A, 0x7C0802A6,
++	0xBE810008, 0x3FA08000, 0x3BBD2B48, 0x9001003C, 0x7C7D1A14, 0x7C9C2378, 0x82E30008, 0x7CD53378,
++	0x54DB843E, 0x3BC00000, 0x56F6E73E, 0x56FF74BE, 0x56FA9EFE, 0x56F4C6FE, 0x7ED62A14, 0x3B200003,
++	0x54D8C23E, 0x2C140000, 0x40A20010, 0x39610038, 0x56E3073E, 0x48001094, 0x7EC4B378, 0x38600000,
++	0x4BFFFE19, 0x38C00000, 0x2F830000, 0x7C06D040, 0x41A00010, 0x3A94FFFF, 0x3AD60001, 0x4BFFFFC8,
++	0x57E9E8FE, 0x57EA077E, 0x7D3D4A14, 0x89290080, 0x7D295030, 0x71290080, 0x41820034, 0x39200000,
++	0x39290001, 0x3BFF0001, 0x2C090003, 0x41820024, 0x57EAE8FE, 0x57E8077E, 0x7D5D5214, 0x894A0080,
++	0x7D4A4030, 0x714A0080, 0x4082FFD8, 0x3BFF0001, 0x7FDDF214, 0x5529083C, 0x891E02C8, 0x7D084E30,
++	0x551E07BE, 0x419E0048, 0x2C1E0000, 0x41820040, 0x7CFC3214, 0x20BE0003, 0x54EA083A, 0x54E70FBC,
++	0x7D435214, 0x71080002, 0x7D2A38AE, 0x7D2929D6, 0x7CBED9D6, 0x7D292A14, 0x7D29CB96, 0x7D2A39AE,
++	0x4182000C, 0x9B0A0001, 0x9AAA0003, 0x38C60001, 0x4BFFFF3C, 0x9421FFE0, 0x7C0802A6, 0xBF61000C,
++	0x3FA08000, 0x90010024, 0x7C7F1B78, 0x7C9E2378, 0x7CBC2B78, 0x7CDB3378, 0x3BBD2B48, 0x7D3DFA14,
++	0x886902CC, 0x2C0300FF, 0x40A2000C, 0x39610020, 0x48000F94, 0x7FC4F378, 0x7F66DB78, 0x7F85E378,
++	0x3BFF0001, 0x4BFFFE71, 0x7FDE1A14, 0x4BFFFFD0, 0x39400004, 0x39000000, 0x39200000, 0x7D4903A6,
++	0x88E3000A, 0xA1430000, 0x2C070000, 0x40820058, 0x71480008, 0x40820014, 0x89030003, 0x7D080774,
++	0x2C080032, 0x40810008, 0x61290001, 0x71480004, 0x40820014, 0x89030003, 0x7D080774, 0x2C08FFCE,
++	0x40800008, 0x61290002, 0x71480100, 0x41820008, 0x61290004, 0x714A1200, 0x39000001, 0x41820008,
++	0x61290008, 0x3863000C, 0x4200FF98, 0x2C080000, 0x4D820020, 0x3D408000, 0x394A2E84, 0x992A0010,
++	0x4E800020, 0x9421FEB0, 0x7C0802A6, 0xBF410138, 0x3FA08000, 0x3FE08000, 0x90010154, 0x3BC00000,
++	0x3BBD1820, 0x3BFF2E84, 0x3B800000, 0x3B600001, 0x3B40001E, 0x813D0030, 0x2C090000, 0x4182005C,
++	0x38E00000, 0x38C00000, 0x38A00001, 0x38810008, 0x7FC3F378, 0x4BFFFBD5, 0x2C030000, 0x40810010,
++	0x89210065, 0x2C090000, 0x41A20084, 0x7D5FF214, 0x892A0014, 0x5528063E, 0x2C080000, 0x40820058,
++	0x7D3FF214, 0x9B890018, 0x9B69001C, 0x3BDE0001, 0x2C1E0004, 0x4082FFA0, 0x893F0020, 0x2C090000,
++	0x408200D8, 0x893F0010, 0x887F0018, 0x7C634B78, 0x893F0019, 0x7C634B78, 0x893F001A, 0x7C634B78,
++	0x893F001B, 0x39610150, 0x7C634B78, 0x5463063E, 0x48000E10, 0x3929FFFF, 0x992A0014, 0x5529063E,
++	0x2C090000, 0x41A2FF9C, 0x4BFFFFA4, 0x81010008, 0x7CFFF214, 0x9B470014, 0x71060005, 0x710A000A,
++	0x2E860000, 0x71060900, 0x312AFFFF, 0x71088600, 0x2F860000, 0x7D295110, 0x41960030, 0x61290002,
++	0x409E002C, 0x40820034, 0x7D5FF214, 0x894A001C, 0x2C0A0000, 0x41820008, 0x39200000, 0x7D5FF214,
++	0x992A0018, 0x4BFFFF48, 0x419E000C, 0x61290004, 0x4BFFFFD4, 0x4182000C, 0x61290008, 0x4BFFFFCC,
++	0x2C0A0000, 0x39200001, 0x40A2FFC0, 0x9947001C, 0x39200000, 0x4BFFFFB4, 0x3D208000, 0x38610108,
++	0x39291868, 0x39290008, 0x7D2903A6, 0x4E800421, 0x38610108, 0x4BFFFDDD, 0x4BFFFF0C, 0x3D208000,
++	0x3D00000F, 0x39292E84, 0x61087313, 0x7CEC42E6, 0x81490024, 0x7D4A3850, 0x7C0A4040, 0x4081FFF0,
++	0x7D4C42E6, 0x91490024, 0x4E800020, 0x9421FFE8, 0x7C0802A6, 0xBF810008, 0x3FE08000, 0x3FA08000,
++	0x3BFF1868, 0x9001001C, 0x7C7E1B78, 0x7C9C2378, 0x3BBD2E84, 0x3BFF0010, 0x893D0028, 0x2C090000,
++	0x40A2003C, 0x8001001C, 0x3D208000, 0x57DE07BE, 0x39292E80, 0x7C69F0AE, 0x7F84E378, 0x83A1000C,
++	0x7FE903A6, 0x83810008, 0x7C0803A6, 0x83C10010, 0x83E10014, 0x38210018, 0x4E800420, 0x887D0028,
++	0x38800000, 0x7FE903A6, 0x3863FFFF, 0x987D0028, 0x5463063E, 0x4E800421, 0x4BFFFFA0, 0x3D008000,
++	0x39200000, 0x39082B48, 0x7CE84A14, 0x7D4348AE, 0x88E70320, 0x7C0A3800, 0x4082000C, 0x2C0A0000,
++	0x40A20030, 0x7C0A3800, 0x40A20014, 0x3D208000, 0x39400001, 0x39292E84, 0x99490029, 0x3D208000,
++	0x39291868, 0x39290018, 0x7D2903A6, 0x4E800420, 0x39290001, 0x4BFFFFB4, 0x3D400008, 0x3D20CC00,
++	0x7D4903A6, 0x61292000, 0xA149002C, 0x280A0004, 0x40810008, 0x4200FFF4, 0xA1490000, 0x554AE13F,
++	0x41820034, 0xA1090000, 0x554A083C, 0x3D4A0002, 0x5508073E, 0x394AFFFE, 0xB1090000, 0x8109000C,
++	0x7D085214, 0x9109000C, 0x81090010, 0x7D485214, 0x91490010, 0x3D208000, 0x39291868, 0x39290020,
++	0x7D2903A6, 0x4E800420, 0x9421FF98, 0x7D800026, 0x7C0802A6, 0xBDC10020, 0x3FE08000, 0x9001006C,
++	0x3BFF2E84, 0x9181001C, 0x893F002A, 0x2C090000, 0x41820038, 0x895F002B, 0x2C0A0000, 0x4082002C,
++	0x7D0C42E6, 0x813F002C, 0x7D294050, 0x3D00039E, 0x6108F8B0, 0x7C094040, 0x40A10024, 0x39200001,
++	0x995F002A, 0x993F0030, 0x38600000, 0x8181001C, 0x39610068, 0x7D808120, 0x48000B18, 0x7D2000A6,
++	0x71298000, 0x41A2FFE4, 0x3D208000, 0x612900E4, 0x81290000, 0x2C090000, 0x41A2FFD0, 0x3FC0CC00,
++	0x39200001, 0x63DE5036, 0x3F808000, 0xA25E0000, 0x3B9C1820, 0x993F002B, 0x3A210008, 0x813C0024,
++	0x7D2903A6, 0x4E800421, 0x5649047E, 0xB13E0000, 0x39200004, 0x39400000, 0x7D2903A6, 0x1D0A000C,
++	0x5547103A, 0x3D08CD00, 0x81286400, 0x7D31392E, 0x5527C23E, 0x2C074003, 0x40A20014, 0x71270001,
++	0x4182000C, 0x5529003A, 0x91286400, 0x394A0001, 0x4200FFCC, 0x3D20CD00, 0x3D408000, 0x61296438,
++	0x3EE0002D, 0x3E608000, 0x3E000092, 0x3DE00066, 0x3F008000, 0x91490000, 0x3BA000FF, 0x3BC00000,
++	0x39000000, 0x3A800000, 0x3AC00000, 0x3B600000, 0x62F79085, 0x3A732B48, 0x621061B8, 0x61EF8CC2,
++	0x3B182E80, 0x3D20CC00, 0x6129201C, 0x81490000, 0xA0C9002C, 0x75451000, 0xA089002C, 0x54C62536,
++	0x80E90008, 0x5484E576, 0x41820008, 0x38A00005, 0x554A023E, 0x54E7023E, 0x3D20CC00, 0x7D4A2830,
++	0x7CE72830, 0x61292000, 0x54C5083C, 0xA1290000, 0x90BF000C, 0x38A00000, 0x90BF0000, 0x3CA0CC00,
++	0x60A52002, 0x5529E5BE, 0xA0A50000, 0x7F8A3840, 0x913F0004, 0x70A50004, 0x40820014, 0x409C0074,
++	0x7CAA3850, 0x7C062840, 0x41820070, 0x2129012B, 0x7CC63110, 0x38C60001, 0x90DF0000, 0x2C0402D0,
++	0x40810008, 0x388002D0, 0x909F0034, 0x419C0010, 0x2C070000, 0x64F98000, 0x40820008, 0x65598000,
++	0x2F9B0000, 0x933F0008, 0x7C0AA040, 0x7F35CB78, 0x40BE0038, 0x40A20050, 0x28160002, 0x41A102C8,
++	0x38800001, 0x48000058, 0x7CFD3B78, 0x4BFFFF18, 0x7CA75050, 0x4BFFFF90, 0x5529083C, 0x90DF000C,
++	0x913F0004, 0x4BFFFF98, 0x7C00DBAC, 0x7C0004AC, 0x40A20014, 0x80FB0000, 0x6CE9768D, 0x2C09768C,
++	0x4182FFB8, 0x2C140000, 0x38800003, 0x40820008, 0x38800001, 0x3AC4FFFF, 0x7D545378, 0x3AD60001,
++	0x39000000, 0x813F0004, 0x815F000C, 0x7C084840, 0x41A00170, 0x3CC000BD, 0x38A00097, 0x60C64AA1,
++	0x3880002E, 0x38600000, 0x4BFFF7ED, 0x3CC000E3, 0x60C67686, 0x38A0009A, 0x38800052, 0x38600000,
++	0x4BFFF915, 0x39400004, 0x3B6000C2, 0x39200003, 0x7D4903A6, 0x2C090002, 0x40A20010, 0x815C0034,
++	0x2C0A0000, 0x41820008, 0x3B7B0026, 0x3929FFFF, 0x4200FFE4, 0x3D000076, 0x38DBFF48, 0x61088D8C,
++	0x38A00104, 0x7D074378, 0x388000BA, 0x3860002A, 0x4BFFF65D, 0x3CE0002D, 0x38DBFF44, 0x7EE8BB78,
++	0x60E79085, 0x38A00100, 0x388000BC, 0x3860002C, 0x4BFFF63D, 0x2C1E0004, 0x3B600000, 0x40A202EC,
++	0x3CC000E3, 0x38A000C8, 0x60C67686, 0x3880003A, 0x38600037, 0x4BFFF881, 0x80DF0038, 0x7F7ADB78,
++	0x3B7B0001, 0x7E078378, 0x7E06D000, 0x1DDB003A, 0x7DE87B78, 0x4191000C, 0x7EE7BB78, 0x7EE8BB78,
++	0x388000E8, 0x7DC37378, 0x38C00020, 0x38A00034, 0x4BFFF5DD, 0x387A0004, 0x388E0016, 0x409101D4,
++	0x3CC00021, 0x60C68983, 0x38A000EE, 0x4BFFF6E9, 0x2C1B0004, 0x4082FFA4, 0x815F000C, 0x813F0004,
++	0x7D2951D6, 0x7D594A14, 0x3929001F, 0x5529D97E, 0x39290001, 0x7D2903A6, 0x392A001F, 0x7C194840,
++	0x4181000C, 0x2C0A0000, 0x40A2000C, 0x39200001, 0x7D2903A6, 0x42000268, 0x7C0004AC, 0x480000F0,
++	0x1CC80016, 0x2C0A0000, 0x1CA80018, 0x38600000, 0x7CC64B96, 0x7CA54B96, 0x392A001F, 0x5529D97E,
++	0x39290001, 0x20C60098, 0x7D2903A6, 0x7CE851D6, 0x38A5008A, 0x7CF93A14, 0x40A2000C, 0x39200001,
++	0x7D2903A6, 0x42000020, 0x39600000, 0x813F0034, 0x5529F87E, 0x7C0B4840, 0x41A0001C, 0x39080001,
++	0x4BFFFE24, 0x7D271A14, 0x7C004BAC, 0x38630020, 0x4BFFFFD4, 0x5560103A, 0x7C9A2378, 0x7F67002E,
++	0x5769463E, 0x576AC63E, 0x5763863E, 0x577B063E, 0x1D290005, 0x375AFFFF, 0x1D4A0005, 0x7C661A14,
++	0x5529E8FE, 0x7F65DA14, 0x554AE8FE, 0x39290006, 0x394A0006, 0x5463F87E, 0x577BF87E, 0x4082FFD4,
++	0x5529C00E, 0x5463801E, 0x7D291B78, 0x554A402E, 0x7D29DB78, 0x396B0001, 0x7D295378, 0x7D27012E,
++	0x4BFFFF6C, 0x2C080000, 0x40A2FDDC, 0x388000BA, 0x3860004C, 0x4BFFF425, 0x3D20768D, 0x547B0034,
++	0x6129768C, 0x913B0000, 0x7C00D8AC, 0x7C0004AC, 0x4BFFF94D, 0x4BFFF7B1, 0x2C1E0004, 0x7C671B78,
++	0x39000000, 0x40A201A8, 0x80DF0038, 0x38E00001, 0x38A00000, 0x7D3F4214, 0x89490018, 0x714A0004,
++	0x41A20160, 0x98E9001C, 0x98A90018, 0x813F0038, 0x2C090002, 0x41810014, 0x7D5F4A14, 0x894A0014,
++	0x2C0A0000, 0x41A20104, 0x39400000, 0x4800010C, 0x3CC000E3, 0x60C67686, 0x4BFFFE30, 0x2C090002,
++	0x40A20010, 0x815C0034, 0x2C0A0000, 0x41820008, 0x3B5A0026, 0x3929FFFF, 0x4200FFE4, 0x2C1B0002,
++	0x40A20010, 0x813C0034, 0x2C090000, 0x41820070, 0x7E1ED800, 0x7E078378, 0x7DE87B78, 0x4192000C,
++	0x7EE7BB78, 0x7EE8BB78, 0x7F44D378, 0x38600032, 0x38C00020, 0x38A000F4, 0x4BFFF395, 0x7D33DA14,
++	0x88690330, 0x3B5A0006, 0x89C90334, 0x41920050, 0x3CC000BA, 0x7F45D378, 0x60C663A4, 0x3880003C,
++	0x4BFFF495, 0x3CC000CB, 0x60C6818B, 0x7F45D378, 0x3880005A, 0x7DC37378, 0x4BFFF5BD, 0x3B7B0001,
++	0x2C1B0004, 0x41A2FD94, 0x395B0001, 0x7F69DB78, 0x3B4000C2, 0x7D4903A6, 0x4BFFFF5C, 0x3CC00021,
++	0x7F45D378, 0x60C68983, 0x3880003C, 0x4BFFF449, 0x3CC00021, 0x60C68983, 0x4BFFFFB4, 0x7C00A8AC,
++	0x3AB50020, 0x4BFFFD90, 0x39290001, 0x913F0038, 0x4BFFFEDC, 0x394A0001, 0x7C9850AE, 0x7C044000,
++	0x4082FFF4, 0x7C095000, 0x4181002C, 0x7C9848AE, 0x7C9851AE, 0x39490001, 0x915F0038, 0x7D1849AE,
++	0x39080001, 0x2C080004, 0x4082FE8C, 0x54670738, 0x4800000C, 0x38E00008, 0x3BA00000, 0x813F0038,
++	0x7D293278, 0x3109FFFF, 0x7D084910, 0x7CFDE878, 0x73A90003, 0x41A2004C, 0x73A90001, 0x4182002C,
++	0x2F9E0000, 0x419E0034, 0x3BDEFFFF, 0x2F9E0002, 0x409E0010, 0x813C0034, 0x2F890000, 0x41BEFFE0,
++	0x39000001, 0x4800001C, 0x2F9E0003, 0x419E00B8, 0x3BDE0001, 0x4BFFFFD8, 0x39000001, 0x3BC00003,
++	0x73A60008, 0x418200AC, 0x3BC00000, 0x4BFFF599, 0x2C030000, 0x41820014, 0x3BDE0001, 0x4BFFF721,
++	0x281E003C, 0x4082FFE8, 0x39400004, 0x39200000, 0x7D4903A6, 0x552A103A, 0x7D11502E, 0x550AC23E,
++	0x2C0A4003, 0x40A20010, 0x1D49000C, 0x3D4ACD00, 0x910A6400, 0x39290001, 0x4200FFDC, 0x3D40CD00,
++	0x3D008000, 0x614A6438, 0x3BC00000, 0x910A0000, 0x3D40CC00, 0x614A5036, 0xB24A0000, 0x39400001,
++	0x9BDF002A, 0x995F003C, 0x993F0028, 0x813C0028, 0x7D2903A6, 0x4E800421, 0x9BDF002B, 0x38600001,
++	0x4BFFF88C, 0x39000001, 0x3BC00000, 0x4BFFFF54, 0x73BD0004, 0x41A2FA54, 0x2C1E0001, 0x6BCA0001,
++	0x312AFFFF, 0x7D295110, 0x40A20030, 0x3D400101, 0x3D000001, 0x614A0101, 0x61080203, 0x915F001C,
++	0x3D408000, 0x90DF0018, 0x3BC00004, 0x90DF0038, 0x910A2E80, 0x39000001, 0x2C090000, 0x4182FA0C,
++	0x2C1E0000, 0x41A2FF04, 0x2C1E0002, 0x40A20020, 0x3D208000, 0x3D404147, 0x61292EE0, 0x614A4149,
++	0x91490000, 0x7C00486C, 0x7C0004AC, 0x813C0028, 0x7D2903A6, 0x4E800421, 0x813C002C, 0x38600000,
++	0x7D2903A6, 0x4E800421, 0x48000000, 0x9421FFC8, 0x7D800026, 0x7C0802A6, 0xBEA1000C, 0x3FA08000,
++	0x91810008, 0x3F008000, 0x3EA08000, 0x3BBD2E84, 0x3F608000, 0x9001003C, 0x2A030003, 0x2D840000,
++	0x7C7C1B78, 0x7CBA2B78, 0x7CD73378, 0x7CF63B78, 0x3B181868, 0x3AB52E80, 0x7C9F2378, 0x3B7B1820,
++	0x7F3D1A14, 0x7F83E378, 0x41910008, 0x7C75E0AE, 0x7EC7B378, 0x7EE6BB78, 0x7F45D378, 0x7FE4FB78,
++	0x7F0903A6, 0x4E800421, 0x7C7E1B78, 0x418E008C, 0x3923FFFF, 0x28090077, 0x41810080, 0x7C03D040,
++	0x41810078, 0x895D0029, 0x2C0A0000, 0x4082006C, 0x895D0030, 0x2C0A0000, 0x40820060, 0x815B0030,
++	0x2C0A0000, 0x41820054, 0x41910050, 0x895D002B, 0x2C0A0000, 0x41A20058, 0x2C030000, 0x39000000,
++	0x38E00000, 0x7C691B78, 0x41A10008, 0x39200001, 0x815B0030, 0x2C090001, 0x3929FFFF, 0x7D4851D6,
++	0x39080001, 0x7CDF5214, 0x90E60008, 0x90E60004, 0x7CFF512E, 0x4082FFDC, 0x81810008, 0x39610038,
++	0x7FC3F378, 0x7D818120, 0x48000204, 0x38C00001, 0x7C6903A6, 0x815B0030, 0x7D4951D6, 0x7CBF502E,
++	0x7D1F5214, 0x54A58FFF, 0x4182001C, 0x88F90040, 0x2C070000, 0x40A20010, 0x98DD002A, 0x7CEC42E6,
++	0x90FD002C, 0x98B90040, 0x3929FFFF, 0x7CFF502E, 0x54E7045E, 0x7CFF512E, 0x81480004, 0x554A045E,
++	0x91480004, 0x81480008, 0x554A045E, 0x91480008, 0x4200FFA4, 0x4BFFF5F5, 0x2C030000, 0x41A2FF7C,
++	0x39200000, 0x99390040, 0x4BFFFEBC, 0x9421FFE0, 0x7C0802A6, 0xBF61000C, 0x3FA08000, 0x3BBD1868,
++	0x3FE08000, 0x90010024, 0x7C7E1B78, 0x3BBD0008, 0x3BFF2E84, 0x3B600001, 0x7FC3F378, 0x7FA903A6,
++	0x4E800421, 0x9B7F0020, 0x7C7C1B78, 0x893F0029, 0x2C090000, 0x40820060, 0x893F0030, 0x2C090000,
++	0x40820054, 0x893F002B, 0x2C090000, 0x41A20054, 0x7FC3F378, 0x4BFFF1BD, 0x39400000, 0x38E00000,
++	0x1D2A000C, 0x7D3E4A14, 0x8909000A, 0x2C080000, 0x40A20018, 0x39000008, 0x7D0903A6, 0x98E90000,
++	0x39290001, 0x4200FFF8, 0x394A0001, 0x2C0A0004, 0x4082FFD0, 0x39610020, 0x7F83E378, 0x480000E8,
++	0x39200004, 0x39400000, 0x39000000, 0x7D2903A6, 0x1D28000C, 0x7CFE4A14, 0x88E7000A, 0x2C070000,
++	0x40820024, 0x7CFE4A2E, 0x70E71160, 0x2C071060, 0x40A20014, 0x7D5E48AE, 0x554A0734, 0x7D5E49AE,
++	0x39400001, 0x39080001, 0x4200FFC8, 0x2C0A0000, 0x4182001C, 0x893F003C, 0x2C090000, 0x40A20010,
++	0x9B7F002A, 0x7D2C42E6, 0x913F002C, 0x995F003C, 0x4BFFF4B9, 0x2C030000, 0x4082FF00, 0x4BFFFF78,
++	0x9421FFF8, 0x7C0802A6, 0x9001000C, 0x4BFFF49D, 0x3D208000, 0x8001000C, 0x39291868, 0x38210008,
++	0x39290028, 0x7C0803A6, 0x7D2903A6, 0x4E800420, 0x81CBFFB8, 0x81EBFFBC, 0x820BFFC0, 0x822BFFC4,
++	0x824BFFC8, 0x826BFFCC, 0x828BFFD0, 0x82ABFFD4, 0x82CBFFD8, 0x82EBFFDC, 0x830BFFE0, 0x832BFFE4,
++	0x834BFFE8, 0x836BFFEC, 0x838BFFF0, 0x83ABFFF4, 0x83CBFFF8, 0x800B0004, 0x83EBFFFC, 0x7C0803A6,
++	0x7D615B78, 0x4E800020, 0x08060402, 0x02020000, 0x00031800, 0x0C41F200, 0x11D27300, 0x00000003,
++	0x19E88B56, 0x1AE50B59, 0x1D110B59, 0x1F5D4B5A, 0x21ED4B5B, 0x24C10B5A, 0x26B54B5B, 0x29510B5A,
++	0x2B3D2B5A, 0x2DAD0889, 0x2F40E888, 0x30B50C49, 0x32E90889, 0x3474EC47, 0x363D0B89, 0x38804B54,
++	0x3900EC48, 0x3B244C44, 0x3B89888E, 0x3DBCE889, 0x3F010889, 0x4094C887, 0x41A8E887, 0x4340CB56,
++	0x4498E888, 0x45E1888C, 0x006FB6F8, 0x000DC037, 0x001C0034, 0x01C00040, 0x7000041C, 0x0000D1A0,
++	0x0001CE00, 0x001A4000, 0x00FA0000, 0x07E00000, 0x6C000006, 0xC000006F, 0xF6DB6DB6, 0xDB6DB6DB,
++	0x68000003, 0x6DB6DB6D, 0xB6DB6DB6, 0x38000069, 0xA00001C0, 0x00000180, 0x00C01C00, 0x0700E001,
++	0xA003700D, 0xC000DBED, 0xBE006000, 0x76E0038D, 0x00383807, 0x03703806, 0x8380371C, 0x006EE000,
++	0xFC001F80, 0x0DDC00E3, 0x8068381B, 0x81C1C038, 0xD003B700, 0x0C00000D, 0xB01F41C0, 0xD1DA3400,
++	0xF1A68DF6, 0xDC0D68E0, 0x706B9C0E, 0x03CD0340, 0x31006F83, 0x34001BEC, 0xD0000E40, 0x00390000,
++	0xD3400039, 0xC00068E0, 0x6FC0D1BE, 0xDB880D00, 0x380381A0, 0x00DB0020, 0x12492492, 0x49249237,
++	0x37681FB9, 0xA58241AD, 0x0D38D38D, 0x38E71000, 0x04050343, 0xB435A1A6, 0xE37C7069, 0x025F9DBC,
++	0x0EDCDC1D, 0xA0690138, 0x1DAD8249, 0x1DA49A36, 0x37E01A04, 0x80480481, 0x2034E073, 0x41AD9C3B,
++	0xEB42491A, 0xD3B900B4, 0xDB63F70D, 0x620481A8, 0x0C468468, 0x03C0791D, 0x88423401, 0xE070E373,
++	0x4074D1BD, 0xDA024024, 0x02403B40, 0x268DE680, 0xD1C6E837, 0x40791A10, 0x847601E0, 0xDD204812,
++	0x04810390, 0x1D234A46, 0x9406A072, 0x79C4B489, 0x3B491352, 0x34EDCC78, 0x0CD38421, 0x099A73C0,
++	0x5B9839BA, 0x0D9A6482, 0x41DA620D, 0x39B81204, 0x81204B73, 0x1E0334E1, 0x0842669C, 0xF016E60E,
++	0x6E40FDA7, 0x60000CD3, 0x62047370, 0xE69C24E1, 0x22060392, 0x09048241, 0x2090DCF3, 0xC0669C21,
++	0x084CD39E, 0x02DCF2C3, 0xB603B46E, 0xFB690000, 0x90482412, 0x09358B4A, 0x53A67266, 0x929D2D3C,
++	0x9A400000, 0x279AE6A0, 0x031DA768, 0x44884488, 0x44884488, 0x44893CD4, 0x0C768442, 0x21108844,
++	0x39A205DA, 0x7621084C, 0xD3B50239, 0xA4C783CE, 0x24242424, 0x240E69C3, 0x53B1CDC6, 0xE6B62783,
++	0x5B9A2424, 0x24800490, 0x90909090, 0x92442211, 0x088443B4, 0xF0768EEE, 0x744F693B, 0x5A969AEE,
++	0xEFC569AC, 0xDECE23A2, 0x1A4ED05A, 0x6B800000, 0x9C9C6363, 0x0B0D1C1A, 0x100FFF0A, 0x18171B13,
++	0x171C10FF, 0x0C101618, 0x1B100318, 0x190F1019, 0xFF0C101A, 0x1B0D191B, 0xFF090D0E, 0x14031B18,
++	0x0308111B, 0x10191215, 0x181DFF0B, 0x19101A1A, 0x03080313, 0x17031819, 0x0F101903, 0x03030903,
++	0x1B180310, 0x170FFF00, 0x2F646576, 0x2F6E6574, 0x2F69702F, 0x746F7000, 0x01040200, 0x07101D25,
++	0x00010203, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
 +	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
-+	0x00000000, 0x00000000, 0x3D208000, 0x7C6A1B78, 0x81092BA0, 0x2C080000, 0x41820014, 0x70880001,
-+	0x38600000, 0x4C820020, 0x7C840E70, 0x39292BA0, 0x38600000, 0x81090004, 0x7C082000, 0x4C810020,
-+	0x8109000C, 0x554A083A, 0x80690008, 0x7C8441D6, 0x7C845214, 0x7C632214, 0x4E800020, 0x9421FFC0,
-+	0x7C0802A6, 0xBE61000C, 0x3E8000FF, 0x629400FF, 0x3F608000, 0x90010044, 0x7C7D1B78, 0x7C9C2378,
-+	0x7CB52B78, 0x7CD63378, 0x3AE00000, 0x3B46FFFF, 0x3B7B28F8, 0x7CF9A038, 0x7D18A038, 0x54FF042E,
-+	0x551E042E, 0x7C17B000, 0x41A0000C, 0x39610040, 0x48000F84, 0x7D37D050, 0x7C09B800, 0x40810008,
-+	0x7EE9BB78, 0x2C090005, 0x3A600000, 0x41810008, 0x7E7B48AE, 0x7C9CBA14, 0x7FA3EB78, 0x4BFFFF2D,
-+	0x2C030000, 0x41820040, 0x7D53A850, 0x7D335050, 0x39290001, 0x5529F87E, 0x39290001, 0x7D2903A6,
-+	0x392A0001, 0x7C134800, 0x41810010, 0x3D208000, 0x7C0A4800, 0x40A2000C, 0x39200001, 0x7D2903A6,
-+	0x4200000C, 0x3AF70001, 0x4BFFFF7C, 0x5668402E, 0x5665083A, 0x7D08ABD6, 0x3A730002, 0x21280100,
-+	0x7CD841D6, 0x7D5949D6, 0x7D1E41D6, 0x7D4A3214, 0x554AC23E, 0x7D46A038, 0x554A063E, 0x7D3F49D6,
-+	0x7D294214, 0x5529021E, 0x7D295378, 0x54CAC23E, 0x7D295378, 0x54C6400E, 0x7D293378, 0x7D23292E,
-+	0x4BFFFFA0, 0x9421FFC8, 0x5463103A, 0x7C0802A6, 0xBE810008, 0x3F808000, 0x3B9C28F8, 0x9001003C,
-+	0x7C7C1A14, 0x7C9A2378, 0x82A30008, 0x7CD43378, 0x54D8843E, 0x54D9C63E, 0x56BEE73E, 0x56BBC6FE,
-+	0x7FDE2A14, 0x56BF74BE, 0x56B79EFE, 0x7F7BF214, 0x3BA00000, 0x3AC00003, 0x7C1BF000, 0x40A20010,
-+	0x39610038, 0x56A3073E, 0x48000E50, 0x7FC4F378, 0x38600000, 0x4BFFFE15, 0x39370001, 0x2F830000,
-+	0x38C00000, 0x7D2903A6, 0x4200000C, 0x3BDE0001, 0x4BFFFFC8, 0x57E9E8FE, 0x57EA077E, 0x7D3C4A14,
-+	0x8929006C, 0x7D295030, 0x71290080, 0x418200B8, 0x395F0001, 0x5549E8FE, 0x5548077E, 0x7D3C4A14,
-+	0x8929006C, 0x7D294030, 0x71290080, 0x41820090, 0x395F0002, 0x5549E8FE, 0x5548077E, 0x7D3C4A14,
-+	0x8929006C, 0x7D294030, 0x71290080, 0x41820080, 0x3BFF0003, 0x39200003, 0x7FBCEA14, 0x5529083C,
-+	0x891D0260, 0x7D084E30, 0x551D07BE, 0x419E0048, 0x2C1D0000, 0x41820040, 0x7CFA3214, 0x20BD0003,
-+	0x54EA083A, 0x54E70FBC, 0x7D435214, 0x71080002, 0x7D2A38AE, 0x7D2929D6, 0x7CBDC1D6, 0x7D292A14,
-+	0x7D29B396, 0x7D2A39AE, 0x4182000C, 0x9B2A0001, 0x9A8A0003, 0x38C60001, 0x4BFFFF30, 0x39200001,
-+	0x7D5F5378, 0x3BFF0001, 0x4BFFFF90, 0x39200002, 0x4BFFFFF0, 0x39400004, 0x39000000, 0x39200000,
-+	0x7D4903A6, 0x88E3000A, 0xA1430000, 0x2C070000, 0x40820058, 0x71480008, 0x40820014, 0x89030003,
-+	0x7D080774, 0x2C080032, 0x40810008, 0x61290001, 0x71480004, 0x40820014, 0x89030003, 0x7D080774,
-+	0x2C08FFCE, 0x40800008, 0x61290002, 0x71480100, 0x41820008, 0x61290004, 0x714A1200, 0x39000001,
-+	0x41820008, 0x61290008, 0x3863000C, 0x4200FF98, 0x2C080000, 0x4D820020, 0x3D408000, 0x394A2BA0,
-+	0x992A0010, 0x4E800020, 0x9421FEA0, 0x7C0802A6, 0xBEE1013C, 0x3FE08000, 0x3BFF2BA0, 0x3F408000,
-+	0x90010164, 0x3B9F0014, 0x3BDF0018, 0x3BBF001C, 0x3B600000, 0x3B5A1820, 0x3B200000, 0x3B000001,
-+	0x3AE0001E, 0x813A0030, 0x2C090000, 0x41820060, 0x38E00000, 0x38C00000, 0x38A00001, 0x38810008,
-+	0x7F63DB78, 0x4BFFFBFD, 0x2C030000, 0x40810010, 0x89210065, 0x2C090000, 0x41A20088, 0x893D0000,
-+	0x552A063E, 0x2C0A0000, 0x40820060, 0x9B3C0000, 0x9B1E0000, 0x3B7B0001, 0x3B9C0001, 0x2C1B0004,
-+	0x3BDE0001, 0x3BBD0001, 0x4082FF9C, 0x893F0020, 0x2C090000, 0x408200CC, 0x893F0010, 0x887F0014,
-+	0x7C634B78, 0x893F0015, 0x7C634B78, 0x893F0016, 0x7C634B78, 0x893F0017, 0x39610160, 0x7C634B78,
-+	0x5463063E, 0x48000BE0, 0x3929FFFF, 0x993D0000, 0x5529063E, 0x2C090000, 0x41A2FF94, 0x4BFFFF98,
-+	0x81010008, 0x9AFD0000, 0x71070005, 0x710A000A, 0x2E870000, 0x71070900, 0x312AFFFF, 0x71088600,
-+	0x2F870000, 0x7D295110, 0x41960028, 0x61290002, 0x409E0024, 0x4082002C, 0x895E0000, 0x2C0A0000,
-+	0x41820008, 0x39200000, 0x993C0000, 0x4BFFFF48, 0x419E000C, 0x61290004, 0x4BFFFFDC, 0x4182000C,
-+	0x61290008, 0x4BFFFFD4, 0x2C0A0000, 0x39200001, 0x40A2FFC8, 0x995E0000, 0x39200000, 0x4BFFFFBC,
-+	0x3D208000, 0x38610108, 0x39291860, 0x39290008, 0x7D2903A6, 0x4E800421, 0x38610108, 0x4BFFFDD9,
-+	0x4BFFFF18, 0x3D208000, 0x3D00000F, 0x39292BA0, 0x61087313, 0x80E90024, 0x7D4C42E6, 0x7D475050,
-+	0x7C0A4040, 0x4081FFF4, 0x7D4C42E6, 0x91490024, 0x4E800020, 0x3D208000, 0x39400000, 0x392928F8,
-+	0x39290264, 0x7D0350AE, 0x7CE950AE, 0x7C083800, 0x4082001C, 0x2C080000, 0x40A20028, 0x3D208000,
-+	0x39400001, 0x39292BA0, 0x99490028, 0x3D208000, 0x39291860, 0x39290010, 0x7D2903A6, 0x4E800420,
-+	0x394A0001, 0x4BFFFFC0, 0x3D400008, 0x3D20CC00, 0x7D4903A6, 0x61292000, 0xA149002C, 0x280A0004,
-+	0x40810008, 0x4200FFF4, 0xA1490000, 0x554AE13F, 0x41820034, 0xA1090000, 0x554A083C, 0x3D4A0002,
-+	0x5508073E, 0x394AFFFE, 0xB1090000, 0x8109000C, 0x7D085214, 0x9109000C, 0x81090010, 0x7D485214,
-+	0x91490010, 0x3D208000, 0x39291860, 0x39290018, 0x7D2903A6, 0x4E800420, 0x9421FF98, 0x7D800026,
-+	0x7C0802A6, 0xBDC10020, 0x3FE08000, 0x9001006C, 0x3BFF2BA0, 0x9181001C, 0x893F0029, 0x2C090000,
-+	0x41820038, 0x895F002A, 0x2C0A0000, 0x4082002C, 0x7D0C42E6, 0x813F002C, 0x7D294050, 0x3D00039E,
-+	0x6108F8B0, 0x7C094040, 0x40A10024, 0x39200001, 0x995F0029, 0x993F0030, 0x38600000, 0x8181001C,
-+	0x39610068, 0x7D808120, 0x48000998, 0x7D2000A6, 0x71298000, 0x41A2FFE4, 0x3D208000, 0x612900E4,
-+	0x81290000, 0x2C090000, 0x41A2FFD0, 0x3FC0CC00, 0x39200001, 0x63DE5036, 0x3FA08000, 0xA27E0000,
-+	0x3BBD1820, 0x993F002A, 0x3A810004, 0x813D0024, 0x7D2903A6, 0x4E800421, 0x5669047E, 0xB13E0000,
-+	0x3D40CD00, 0x39200004, 0x7E88A378, 0x614A6400, 0x7D2903A6, 0x812A0000, 0x5527C23E, 0x95280004,
-+	0x2C074003, 0x40A20014, 0x71270001, 0x4182000C, 0x5529003A, 0x912A0000, 0x394A000C, 0x4200FFD8,
-+	0x3D20CD00, 0x3D408000, 0x61296438, 0x3E40CC00, 0x3F208000, 0x91490000, 0x3B8000FF, 0x3BC00000,
-+	0x38E00000, 0x3AA00000, 0x3AC00000, 0x3B600000, 0x62522048, 0x3B3928F8, 0x3D20CC00, 0x3D40CC00,
-+	0x6129201C, 0x614A2024, 0x81290000, 0xA0D20000, 0x75251000, 0xA0920000, 0x54C62536, 0x814A0000,
-+	0x5484E576, 0x41820008, 0x38A00005, 0x5529023E, 0x554A023E, 0x3D00CC00, 0x7D292830, 0x7D4A2830,
-+	0x61082000, 0x54C5083C, 0xA1080000, 0x90BF000C, 0x38A00000, 0x90BF0000, 0x3CA0CC00, 0x60A52002,
-+	0x5508E5BE, 0xA0A50000, 0x7F895040, 0x911F0004, 0x70A50004, 0x40820014, 0x409C0074, 0x7CA95050,
-+	0x7C062840, 0x41820070, 0x2108012B, 0x7CC63110, 0x38C60001, 0x90DF0000, 0x2C0402D0, 0x40810008,
-+	0x388002D0, 0x909F0034, 0x419C0010, 0x2C0A0000, 0x65488000, 0x40820008, 0x65288000, 0x2F9B0000,
-+	0x911F0008, 0x7C09A840, 0x7D174378, 0x40BE0038, 0x40A20050, 0x28160002, 0x41A102A8, 0x38A00001,
-+	0x48000058, 0x7C7C1B78, 0x4BFFFF10, 0x7CAA4850, 0x4BFFFF90, 0x5508083C, 0x90DF000C, 0x911F0004,
-+	0x4BFFFF98, 0x7C00DBAC, 0x7C0004AC, 0x40A20014, 0x80DB0000, 0x6CCA768D, 0x2C0A768C, 0x4182FFB8,
-+	0x2C150000, 0x38A00003, 0x40820008, 0x38A00001, 0x3AC5FFFF, 0x7D354B78, 0x817F0034, 0x3AD60001,
-+	0x809F0004, 0x39400000, 0x807F000C, 0x556BF87E, 0x7C0A2040, 0x40A2013C, 0x3CC000BD, 0x38A00097,
-+	0x60C64AA1, 0x3880002E, 0x38600000, 0x3F4000E3, 0x4BFFF8B5, 0x3B190273, 0x3B600052, 0x635A7686,
-+	0x8C780001, 0x2C0300FF, 0x40A201E0, 0x813D0034, 0x3B600134, 0x2C090000, 0x40A20008, 0x3B60010E,
-+	0x3D000076, 0x38DBFF48, 0x61088D8C, 0x38A00104, 0x7D074378, 0x388000BA, 0x3860002A, 0x3E20002D,
-+	0x4BFFF73D, 0x3D00002D, 0x61089085, 0x38DBFF44, 0x7D074378, 0x38A00100, 0x388000BC, 0x3860002C,
-+	0x4BFFF71D, 0x3B1902A0, 0x3B600000, 0x3B4000C2, 0x62319085, 0x7E1BF000, 0x3CE00092, 0x3D000066,
-+	0x60E761B8, 0x61088CC2, 0x4192000C, 0x7E278B78, 0x7E288B78, 0x7F44D378, 0x38600032, 0x38C00020,
-+	0x38A000F4, 0x4BFFF6D9, 0x3D208000, 0x39292B9C, 0x3B5A0006, 0x7C7B48AE, 0x41920268, 0x3CC000BA,
-+	0x7F45D378, 0x60C663A4, 0x3880003C, 0x4BFFF7D9, 0x3DE000CB, 0x89380000, 0x61EF818B, 0x3D408000,
-+	0x3929FFFF, 0x394A2B6C, 0x39C0005A, 0x7E0A4A14, 0x8C700001, 0x2C0300FF, 0x40A2024C, 0x3B7B0001,
-+	0x2C1B0003, 0x41820258, 0x3B180001, 0x48000204, 0x1CEA0016, 0x2C030000, 0x1CCA0018, 0x3923001F,
-+	0x7CE72396, 0x5529D97E, 0x39290001, 0x3B600000, 0x7D2903A6, 0x7CC62396, 0x20E70098, 0x38C6008A,
-+	0x40A2000C, 0x39200001, 0x7D2903A6, 0x42000020, 0x3B48FFFC, 0x3B600000, 0x7C1B5840, 0x40A20020,
-+	0x394A0001, 0x7D081A14, 0x4BFFFE68, 0x7D3B4214, 0x7C004BAC, 0x3B7B0020, 0x4BFFFFD4, 0x823A0004,
-+	0x7CAE2B78, 0x5629463E, 0x5620C63E, 0x5638863E, 0x5631063E, 0x1C000005, 0x35CEFFFF, 0x1D290005,
-+	0x7F07C214, 0x540CE8FE, 0x7E268A14, 0x5529E8FE, 0x380C0006, 0x39290006, 0x5718F87E, 0x5631F87E,
-+	0x4082FFD4, 0x5529C00E, 0x5718801E, 0x7D29C378, 0x5400402E, 0x7D298B78, 0x3B7B0001, 0x7D290378,
-+	0x953A0004, 0x4BFFFF74, 0x7F64DB78, 0x7F46D378, 0x38A0009A, 0x4BFFF6B1, 0x7F7B1A14, 0x4BFFFE04,
-+	0x2C070000, 0x40A2FE08, 0x388000BA, 0x3860004C, 0x4BFFF519, 0x3D20768D, 0x547B0034, 0x6129768C,
-+	0x913B0000, 0x7C00D8AC, 0x7C0004AC, 0x4BFFFA19, 0x4BFFF879, 0x38E00000, 0x7C7CE078, 0x73890003,
-+	0x41A2003C, 0x73890001, 0x41820168, 0x2C1E0000, 0x41A20170, 0x3BDEFFFF, 0x2C1E0001, 0x38E00001,
-+	0x4082001C, 0x815D0034, 0x2C0A0000, 0x40A20010, 0x7D290034, 0x5529D97E, 0x553E083C, 0x73890008,
-+	0x40820158, 0x739C0004, 0x4182FCDC, 0x2C1E0000, 0x41820148, 0x2C1E0001, 0x40A20020, 0x3D208000,
-+	0x3D404147, 0x61292EE0, 0x614A4149, 0x91490000, 0x7C00486C, 0x7C0004AC, 0x813D0028, 0x7D2903A6,
-+	0x4E800421, 0x813D002C, 0x38600000, 0x7D2903A6, 0x4E800421, 0x48000000, 0x815D0034, 0x312AFFFF,
-+	0x7D295110, 0x2C090000, 0x3B4000E8, 0x41820008, 0x3B40010E, 0x2C1B0001, 0x4082FD7C, 0x813D0034,
-+	0x2C090000, 0x4082FD70, 0x3B180001, 0x3B600002, 0x2C1B0002, 0x393BFFFF, 0x4182FFC0, 0x4BFFFFC8,
-+	0x3CC00021, 0x7F45D378, 0x60C68983, 0x3880003C, 0x3DE00021, 0x4BFFF571, 0x61EF8983, 0x89380000,
-+	0x4BFFFD9C, 0x7DC47378, 0x7DE67B78, 0x7F45D378, 0x4BFFF555, 0x7DCE1A14, 0x4BFFFD98, 0x815F000C,
-+	0x813F0004, 0x7D2951D6, 0x7D574A14, 0x3929001F, 0x5529D97E, 0x39290001, 0x7D2903A6, 0x392A001F,
-+	0x7C174840, 0x4181000C, 0x2C0A0000, 0x40A2000C, 0x39200001, 0x7D2903A6, 0x4200000C, 0x7C0004AC,
-+	0x4BFFFE68, 0x7C00B8AC, 0x3AF70020, 0x4BFFFFEC, 0x2C1E0002, 0x41820018, 0x3BDE0001, 0x4BFFFE9C,
-+	0x38E00001, 0x3BC00002, 0x4BFFFEB4, 0x38E00001, 0x3BC00000, 0x4BFFFEA8, 0x3BC0003C, 0x4BFFF6CD,
-+	0x2C030000, 0x41820010, 0x4BFFF85D, 0x37DEFFFF, 0x4082FFEC, 0x3D20CD00, 0x39400004, 0x61296400,
-+	0x7D4903A6, 0x85540004, 0x5548C23E, 0x2C084003, 0x40A20008, 0x91490000, 0x3929000C, 0x4200FFE8,
-+	0x3D20CD00, 0x3D408000, 0x61296438, 0x3BC00000, 0x91490000, 0x3D20CC00, 0x61295036, 0xB2690000,
-+	0x39200001, 0x9BDF0029, 0x993F0038, 0x813D0028, 0x7D2903A6, 0x4E800421, 0x9BDF002A, 0x38600001,
-+	0x4BFFF93C, 0x9421FFC8, 0x7D800026, 0x7C0802A6, 0xBEA1000C, 0x3FA08000, 0x91810008, 0x3BBD2BA0,
-+	0x3F608000, 0x9001003C, 0x2E040000, 0x29830003, 0x7C7C1B78, 0x7CBA2B78, 0x7CD83378, 0x7CF73B78,
-+	0x7C9F2378, 0x3B7B1820, 0x7F3D1A14, 0x3AA00001, 0x3AC00000, 0x7EE7BB78, 0x7F06C378, 0x7F45D378,
-+	0x7FE4FB78, 0x7F83E378, 0x4BFFF239, 0x7C7E1B78, 0x4192008C, 0x3923FFFF, 0x28090077, 0x41810080,
-+	0x7C03D040, 0x41810078, 0x895D0028, 0x2C0A0000, 0x4082006C, 0x895D0030, 0x2C0A0000, 0x40820060,
-+	0x815B0030, 0x2C0A0000, 0x41820054, 0x418D0050, 0x895D002A, 0x2C0A0000, 0x41A20058, 0x2C030000,
-+	0x39000000, 0x38E00000, 0x7C691B78, 0x41A10008, 0x39200001, 0x815B0030, 0x2C090001, 0x3929FFFF,
-+	0x7D4851D6, 0x39080001, 0x7CDF5214, 0x90E60008, 0x90E60004, 0x7CFF512E, 0x4082FFDC, 0x81810008,
-+	0x39610038, 0x7FC3F378, 0x7D818120, 0x480001F0, 0x7C6903A6, 0x815B0030, 0x7D4951D6, 0x7CBF502E,
-+	0x7D1F5214, 0x54A58FFF, 0x4182001C, 0x88F9003C, 0x2C070000, 0x40A20010, 0x9ABD0029, 0x7CEC42E6,
-+	0x90FD002C, 0x98B9003C, 0x3929FFFF, 0x7CFF502E, 0x54E7045E, 0x7CFF512E, 0x81480004, 0x554A045E,
-+	0x91480004, 0x81480008, 0x554A045E, 0x91480008, 0x4200FFA4, 0x4BFFF765, 0x2C030000, 0x41A2FF80,
-+	0x9AD9003C, 0x4BFFFED0, 0x9421FFE0, 0x7C0802A6, 0xBF61000C, 0x3FA08000, 0x3BBD1860, 0x3FE08000,
-+	0x90010024, 0x7C7E1B78, 0x3BBD0008, 0x3BFF2BA0, 0x3B600001, 0x7FC3F378, 0x7FA903A6, 0x4E800421,
-+	0x9B7F0020, 0x7C7C1B78, 0x893F0028, 0x2C090000, 0x4082005C, 0x893F0030, 0x2C090000, 0x40820050,
-+	0x893F002A, 0x2C090000, 0x41A20050, 0x7FC3F378, 0x4BFFF3C5, 0x38FE0030, 0x38C00000, 0x891E000A,
-+	0x7FCAF378, 0x2C080000, 0x40A20018, 0x39200008, 0x7D2903A6, 0x98CA0000, 0x394A0001, 0x4200FFF8,
-+	0x3BDE000C, 0x7C07F040, 0x4082FFD4, 0x39610020, 0x7F83E378, 0x480000E0, 0x39000004, 0x7FC9F378,
-+	0x39400000, 0x7D0903A6, 0x8909000A, 0x2C080000, 0x40820024, 0xA1090000, 0x71081160, 0x2C081060,
-+	0x40A20014, 0x89490000, 0x554A0734, 0x99490000, 0x39400001, 0x3929000C, 0x4200FFD0, 0x2C0A0000,
-+	0x4182001C, 0x893F0038, 0x2C090000, 0x40A20010, 0x9B7F0029, 0x7D2C42E6, 0x913F002C, 0x995F0038,
-+	0x4BFFF639, 0x2C030000, 0x4082FF0C, 0x4BFFFF80, 0x9421FFF8, 0x7C0802A6, 0x9001000C, 0x4BFFF61D,
-+	0x3D208000, 0x8001000C, 0x39291860, 0x38210008, 0x39290020, 0x7C0803A6, 0x7D2903A6, 0x4E800420,
-+	0x81CBFFB8, 0x81EBFFBC, 0x820BFFC0, 0x822BFFC4, 0x824BFFC8, 0x826BFFCC, 0x828BFFD0, 0x82ABFFD4,
-+	0x82CBFFD8, 0x82EBFFDC, 0x830BFFE0, 0x832BFFE4, 0x834BFFE8, 0x836BFFEC, 0x838BFFF0, 0x83ABFFF4,
-+	0x83CBFFF8, 0x800B0004, 0x83EBFFFC, 0x7C0803A6, 0x7D615B78, 0x4E800020, 0x08060402, 0x02020000,
-+	0x00031800, 0x0C21F200, 0x11867300, 0x00000003, 0x19754B5B, 0x1C450B5A, 0x1E414B5B, 0x20CD0B5A,
-+	0x22C92B5A, 0x25510889, 0x26D8E888, 0x283D0C49, 0x2A750889, 0x2BECEC47, 0x2DCD0B89, 0x30084B54,
-+	0x3088EC48, 0x32C84C44, 0x332CE889, 0x347D0889, 0x3604C887, 0x3728E887, 0x38A8CB56, 0x3A28E888,
-+	0x3B85888C, 0x007FB6F8, 0x000FC02E, 0x00300050, 0x06000180, 0xC0000C18, 0x0000A3C0, 0x00039800,
-+	0x00290000, 0x03E80000, 0x1F800001, 0x6000002C, 0x000005FE, 0xDB6DB6DB, 0x6DB6DB6D, 0x0000007D,
-+	0xB6DB6DB6, 0xDB6DB6C6, 0x00000A78, 0x00007000, 0x00007000, 0x38060001, 0xC0300050, 0x01F805C0,
-+	0x00FBEDBE, 0x00700065, 0xC0061400, 0xC0E0180B, 0x81802830, 0x02E3000B, 0xB0003F00, 0x07E002EC,
-+	0x00718028, 0x30170303, 0x8061400C, 0xB8007000, 0x007D80DA, 0x0C051947, 0x801E29E2, 0xFB6E0578,
-+	0xE0605638, 0x1807940F, 0x008C01FE, 0x094001FE, 0xCA00018C, 0x00031800, 0x07940003, 0x1C00078E,
-+	0x07FC0F17, 0xDB7180F0, 0x03803014, 0x001F6000, 0x4C079C0C, 0x507ACE19, 0xF54264C7, 0xA99C806F,
-+	0x2DB1FB87, 0xA30240A8, 0x08C7863C, 0x01E03CC6, 0x4610C780, 0x3C0E185C, 0xF01D28FE, 0xCA026013,
-+	0x00980650, 0x0947F3C0, 0x5185D05D, 0x01E63C30, 0x863201E0, 0xBA604C09, 0x81302072, 0x03A63CD3,
-+	0x1E680A81, 0xC9E71379, 0x89994989, 0x531E77E4, 0x78094C18, 0x4309298F, 0x01BF20C5, 0xD0594E98,
-+	0x260CA720, 0xA62E04C0, 0x9813026F, 0xC8F01298, 0x30861253, 0x1E037E41, 0x8B903F53, 0x2000094F,
-+	0x8818C5C3, 0x14C19384, 0xC4080E4C, 0x1304C130, 0x4C130FCF, 0x3C04A60C, 0x218494C7, 0x80DF9E6E,
-+	0x32C0778B, 0xB6DA4000, 0x26098260, 0x98267A37, 0x9A69D272, 0x4A4D3A6F, 0x3CCF2000, 0x0013CA81,
-+	0x1DE18862, 0x18862188, 0x62881B29, 0x91843092, 0x9950318A, 0x48F079C4, 0xC2613098, 0x4C0C5305,
-+	0x4EE62E3F, 0x2BE2782B, 0xF28984C2, 0x64003261, 0x30984C26, 0x13262188, 0x62188621, 0xDE783BC7,
-+	0x673313D4, 0x9DEA9BCA, 0xCECFC6A9, 0xE97A711D, 0x18799941, 0x53DC0000, 0x6C9C634B, 0x2F646576,
-+	0x2F6E6574, 0x2F69702F, 0x746F7000, 0x07091715, 0x0C0BFF06, 0x1312160F, 0x12170CFF, 0x080C1516,
-+	0x091416FF, 0x05090A10, 0x03161303, 0x040D160C, 0x140E1113, 0x18FF0000, 0x07101800, 0x01020000,
-+	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
-+	0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
-+	0x00000000,
++	0x00000000, 0x00000000, 0x00000000,
 +};
 diff --git a/resources/wiiflow_game_booter/source/main.cpp b/resources/wiiflow_game_booter/source/main.cpp
 index 50dd96a5..e6f1775a 100644

@@ -4,13 +4,13 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**In development.** The current version is update 23. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Update 22 ran on one Wii, but don't use it: "Remote order" in its HOME menu can freeze the console. Update 23 leaves that out.
+**In development.** The current version is update 24. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Its "Remote order" (HOME menu of Wii games) is new and untested on a real Wii: the one in update 22, made in a different way, could freeze the console, so don't use update 22.
 
 ## Updates
 
-The files in [Releases](../../releases) are for a Wii that already has Afterglow, update 21 or newer: open Settings, Updates, "Get an update from GitHub". The Wii checks a signature and every file before it changes anything, and "Undo the last change" brings the version from before back.
+For a Wii that already has Afterglow, update 21 or newer: open Settings, Updates, "Get an update from GitHub". Since update 23 the Wii reads the branch [`updates`](../../tree/updates). Older versions only look at [Releases](../../releases), so they get update 23 first. The Wii checks a signature and every file before it changes anything, and "Undo the last change" brings the version from before back.
 
-There is no installer for a Wii without Afterglow yet. A release holds only the programs, not everything a new card needs.
+There is no installer for a Wii without Afterglow yet. An update holds only the programs, not everything a new card needs.
 
 ## What is here
 

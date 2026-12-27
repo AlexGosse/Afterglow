@@ -31427,7 +31427,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..80fe2b5
+index 0000000..bb255e6
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31437,7 +31437,7 @@ index 0000000..80fe2b5
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"23"
++#define UPDATE_NUMBER	"24"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -45875,7 +45875,7 @@ index 0000000..d7579da
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..b1c8d97
+index 0000000..f5ccdbe
 --- /dev/null
 +++ b/loader/source/play.c
 @@ -0,0 +1,2106 @@
@@ -47584,7 +47584,7 @@ index 0000000..b1c8d97
 +	Draw_Text(1, "Players", 90, 54, CREAM, 0);
 +	Draw_Text(0, setFor > 0 ? "The new order is set" : "Who is player 1?", 90, 80, setFor > 0 ? GOLD : SOFT, 0);
 +	drawPlayers(196, 110, 1, in->dt);
-+	Draw_Text(0, "Wii games keep the Wii's own order.", 320, 416, SOFT, .5f);
++	Draw_Text(0, "In Wii games: HOME, then Remote order.", 320, 416, SOFT, .5f);
 +	return PAGE_STAY;
 +}
 +

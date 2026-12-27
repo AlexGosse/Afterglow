@@ -27,4 +27,4 @@ The music is read from `sd:/wiiflow/sounds/music.agband`, see `sound/`.
 
 ## Updates from GitHub
 
-The Updates page reads a signed list, `afterglow.txt`, in the newest release of this repository. It loads only the files that differ and checks each one before anything is replaced. `make-release.py` makes that list. The public key is in `loader/pages/up_github_key.h` of the patch. If you publish your own version, put your own key there and your own address in `up_github.c`.
+The Updates page reads a signed list, `afterglow.txt`, on the branch `updates` of this repository, and in the newest release when the branch has nothing newer or can't be read. It loads only the files that differ and checks each one before anything is replaced. `make-release.py` makes that list. The public key is in `loader/pages/up_github_key.h` of the patch. If you publish your own version, put your own key there and your own address in `up_github.c`.

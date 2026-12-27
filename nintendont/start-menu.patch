@@ -31427,7 +31427,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..bb255e6
+index 0000000..b8b73d3
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31437,7 +31437,7 @@ index 0000000..bb255e6
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"24"
++#define UPDATE_NUMBER	"25"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -35589,13 +35589,14 @@ index 0000000..879c97d
 +#endif
 diff --git a/loader/pages/up_github.c b/loader/pages/up_github.c
 new file mode 100644
-index 0000000..7e3c009
+index 0000000..7f3a8cd
 --- /dev/null
 +++ b/loader/pages/up_github.c
-@@ -0,0 +1,283 @@
+@@ -0,0 +1,313 @@
 +/* See up_github.h. Updates are on the branch "updates" of the repository: afterglow.txt in its top folder is the list, and a folder
-+ * with the update's number holds the changed programs as single files. When there is nothing new, the newest release is asked too; it
-+ * has the same list and the files beside it. The list:
++ * with the update's number holds the changed programs as single files. The branch is read from raw.githubusercontent.com or, when that
++ * doesn't give it, from api.github.com. When there is nothing new, or neither works, the newest release is asked too; it has the same
++ * list and the files beside it. The list:
 + *
 + *   AFTERGLOW 1
 + *   update 21
@@ -35628,8 +35629,14 @@ index 0000000..7e3c009
 +#define GH_RAW_HOST "raw.githubusercontent.com"
 +#endif
 +#define GH_RAW "/" GH_PLACE "/updates/"
++#ifndef GH_API_HOST
++#define GH_API_HOST "api.github.com"
++#endif
++#define GH_API "/repos/" GH_PLACE "/contents/"
++#define GH_BRANCH "?ref=updates"
 +#define LIST_MAX 8000
 +#define TRIES 3
++#define LOADS 6                         /* times a file is asked for, in turns from the two ways to the branch */
 +
 +Github up_gh;
 +volatile int up_gh_visit, up_gh_want;
@@ -35637,7 +35644,9 @@ index 0000000..7e3c009
 +static GhList list;
 +static char text[LIST_MAX + 1];
 +static int text_have;
-+static int release;                      /* the list came from a release, not from the branch */
++enum { FROM_RAW, FROM_API, FROM_RELEASE };
++static int from;                         /* where the list came from */
++static const char *const hosts[] = { GH_RAW_HOST, GH_API_HOST, GH_HOST };
 +
 +int up_gh_busy(void) { return busy || up_gh_want; }
 +static void state(int st) { up_link_lock(); up_gh.state = st; up_link_now.changed = 1; up_link_unlock(); }
@@ -35707,7 +35716,12 @@ index 0000000..7e3c009
 +static void trouble(int r)
 +{
 +	if (r == WEB_NO_HOST) failed("GitHub can't be found.", "Is this Wi-Fi connected to the internet?");
-+	else if (r == WEB_REFUSED) failed("GitHub gave an answer that this Wii doesn't understand.", "Try again later, or load the update from a PC.");
++	else if (r == WEB_REFUSED) {
++		char t[72];
++		if (up_https_code == 200 || up_https_code == 0) snprintf(t, sizeof t, "GitHub gave an answer that this Wii doesn't understand.");
++		else snprintf(t, sizeof t, "GitHub didn't give the update to this Wii (answer %d).", up_https_code);
++		failed(t, up_https_code == 429 || up_https_code == 403 ? "It may be asked too often. Try again in an hour." : "Try again later, or load the update from a PC.");
++	}
 +	else failed("The connection to GitHub was lost.", "Nothing was changed. You can try again.");
 +}
 +/* what of it isn't on the card yet; 0 when the card can't be read, or over() */
@@ -35739,8 +35753,8 @@ index 0000000..7e3c009
 +	int r = WEB_LOST, i;
 +	for (i = 0; i < TRIES && !over(); i++) {
 +		text_have = 0; text[0] = 0;
-+		if (release) r = up_https_get(GH_HOST, "/" GH_PLACE "/releases/latest/download/afterglow.txt", keep_text, NULL, over);
-+		else r = up_https_get(GH_RAW_HOST, GH_RAW "afterglow.txt", keep_text, NULL, over);
++		r = up_https_get(hosts[from], from == FROM_RAW ? GH_RAW "afterglow.txt" : from == FROM_API ? GH_API "afterglow.txt" GH_BRANCH
++			: "/" GH_PLACE "/releases/latest/download/afterglow.txt", keep_text, NULL, over);
 +		if (r != WEB_LOST && r != WEB_NO_HOST) break;
 +		usleep(1000000);
 +	}
@@ -35748,18 +35762,22 @@ index 0000000..7e3c009
 +}
 +static int look(void)
 +{
-+	int r, same = 0;
++	int r, same = 0, branch = 0, bad = WEB_OK, code = 0;
 +	state(GH_LOOKING);
-+	for (release = 0; ; release = 1) {
++	for (from = FROM_RAW; ; from++) {
++		if (from == FROM_API && branch) continue;		/* the branch was read */
 +		r = fetch();
 +		if (over()) return 0;
-+		if (r != WEB_MISSING) {
-+			if (r != WEB_OK && r != WEB_SINK) { trouble(r); return 0; }
-+			if (r == WEB_SINK || !up_gh_read(text, text_have, &list)) { failed("What is on GitHub isn't signed by Afterglow's makers.", "It was not loaded, and nothing was changed."); return 0; }
-+			if (up_gh_newer(list.number, UPDATE_NUMBER)) break;
-+			same = 1;
-+		}
-+		if (release) { state(same ? GH_SAME : GH_NONE); return 0; }
++		if (r == WEB_SINK || (r == WEB_OK && !up_gh_read(text, text_have, &list))) { failed("What is on GitHub isn't signed by Afterglow's makers.", "It was not loaded, and nothing was changed."); return 0; }
++		if (r == WEB_OK && up_gh_newer(list.number, UPDATE_NUMBER)) break;
++		if (from < FROM_RELEASE && (r == WEB_OK || r == WEB_MISSING)) branch = 1;
++		if (r == WEB_OK) same = 1;
++		else if (r != WEB_MISSING && bad == WEB_OK) { bad = r; code = up_https_code; }	/* the first one says most */
++		if (from < FROM_RELEASE) continue;
++		/* "the newest" is only true when the branch could be read */
++		if (bad != WEB_OK && !branch) { up_https_code = code; trouble(bad); }
++		else state(same ? GH_SAME : GH_NONE);
++		return 0;
 +	}
 +	up_link_lock();
 +	strcpy(up_gh.number, list.number); memcpy(up_gh.news, list.news, sizeof up_gh.news);
@@ -35776,7 +35794,7 @@ index 0000000..7e3c009
 +{
 +	const GhFile *f = c;
 +	int percent;
-+	if ((int)size != f->size) return 0;
++	if ((size && (int)size != f->size) || in.got + n > f->size) return 0;
 +	if (!up_write(in.f, d, n)) { in.bad = 1; return 0; }
 +	sha_add(&in.sha, d, n);
 +	in.got += n;
@@ -35790,22 +35808,30 @@ index 0000000..7e3c009
 +	snprintf(t, sizeof t, "sd:%s", path);
 +	for (p = t + 4; (p = strchr(p, '/')) != NULL; *p++ = '/') { *p = 0; up_mkdir(t); }
 +}
++static int keep;                        /* the files that arrived whole stay for the next try */
 +static int load(const GhFile *f)
 +{
 +	char fresh[140], path[200], hex[65], back[65];
 +	unsigned char m[32];
-+	int i, r = WEB_LOST, size;
++	unsigned there;
++	int i, r = WEB_LOST, size, hurt = 0;
 +	snprintf(fresh, sizeof fresh, "sd:%s.new", f->path);
-+	/* the number is in the address, so an update that appears meanwhile doesn't get mixed in */
-+	if (release) snprintf(path, sizeof path, "/" GH_PLACE "/releases/download/update-%s/%s", list.number, f->name);
-+	else snprintf(path, sizeof path, GH_RAW "%s/%s", list.number, f->name);
 +	up_link_lock(); up_gh.file++; up_link_now.changed = 1; up_link_unlock();
-+	for (i = 0; i < TRIES && !over(); i++) {
++	/* whole from an earlier try */
++	if (up_stat(fresh, &there) == 1 && (int)there == f->size && up_file_sum(fresh, back, &size) && !strcmp(back, f->sum)) {
++		in.done += f->size;
++		up_link_lock(); up_gh.percent = in.total ? (int)((unsigned long long)in.done * 100 / in.total) : 0; up_link_now.changed = 1; up_link_unlock();
++		return 1;
++	}
++	for (i = 0; i < LOADS && !over(); i++) {
++		/* the number is in the address, so an update that appears meanwhile doesn't get mixed in */
++		if (from == FROM_RELEASE) snprintf(path, sizeof path, "/" GH_PLACE "/releases/download/update-%s/%s", list.number, f->name);
++		else snprintf(path, sizeof path, "%s%s/%s%s", from == FROM_API ? GH_API : GH_RAW, list.number, f->name, from == FROM_API ? GH_BRANCH : "");
 +		in.got = in.bad = 0;
 +		sha_start(&in.sha);
 +		if ((in.f = up_open(fresh, 1)) < 0) { folders(f->path); in.f = up_open(fresh, 1); }
 +		if (in.f < 0) { failed("The SD card could not be written.", "Nothing was changed."); return 0; }
-+		r = up_https_get(release ? GH_HOST : GH_RAW_HOST, path, keep_file, (void *)f, over);
++		r = up_https_get(hosts[from], path, keep_file, (void *)f, over);
 +		if (!up_close(in.f)) in.bad = 1;
 +		if (in.bad) { failed("The update could not be saved; the card may be full.", "Nothing was changed."); return 0; }
 +		if (r == WEB_OK) {
@@ -35815,9 +35841,12 @@ index 0000000..7e3c009
 +			if (over()) break;
 +			r = WEB_SINK;
 +		}
-+		if (r == WEB_MISSING || r == WEB_STOPPED) break;
++		if (r == WEB_MISSING || r == WEB_STOPPED || (r == WEB_SINK && ++hurt == TRIES)) break;
++		if (r != WEB_SINK && from != FROM_RELEASE) from ^= 1;	/* the other way to the branch */
 +		usleep(1000000);
 +	}
++	up_remove(fresh);
++	keep = r == WEB_LOST || r == WEB_REFUSED || r == WEB_NO_HOST;
 +	if (over()) failed("The update was stopped.", "Nothing was changed.");
 +	else if (r == WEB_SINK) failed("A file arrived damaged three times.", "Nothing was changed. You can try again.");
 +	else if (r == WEB_MISSING) failed("A file of this update is missing on GitHub.", "Nothing was changed.");
@@ -35834,6 +35863,7 @@ index 0000000..7e3c009
 +	state(GH_LOADING);
 +	memset(&in, 0, sizeof in);
 +	in.total = up_gh.size;
++	keep = 0;
 +	for (i = 0; ok && i < list.count; i++) if (!list.file[i].skip) ok = load(&list.file[i]);
 +	if (ok && over()) { failed("The update was stopped.", "Nothing was changed."); ok = 0; }
 +	if (ok) {
@@ -35853,7 +35883,7 @@ index 0000000..7e3c009
 +		if (!ok) failed("The SD card could not be written.", extra ? "The programs are as they were." : "Nothing was changed.");
 +	}
 +	if (!ok) {
-+		for (i = 0; i < list.count; i++) if (!list.file[i].skip) { snprintf(b, sizeof b, "sd:%s.new", list.file[i].path); up_remove(b); }
++		if (!keep) for (i = 0; i < list.count; i++) if (!list.file[i].skip) { snprintf(b, sizeof b, "sd:%s.new", list.file[i].path); up_remove(b); }
 +		return;
 +	}
 +	up_new_files = 1;
@@ -35916,10 +35946,10 @@ index 0000000..6bcfe5c
 +#define GH_KEY { 0x04, 0x89, 0x25, 0xbe, 0xc7, 0x52, 0x72, 0xe5, 0x44, 0x3b, 0xad, 0xf6, 0x14, 0x1c, 0xdf, 0xc4, 0x2a, 0xc6, 0x63, 0x7e, 0xcc, 0x7d, 0x95, 0xb7, 0x10, 0xae, 0xf4, 0x5f, 0xa1, 0x4a, 0x3b, 0x1c, 0xb8, 0x6a, 0x76, 0x4d, 0x1e, 0x34, 0xd8, 0xa1, 0x4e, 0xd1, 0x30, 0xe8, 0x8d, 0x99, 0xc6, 0x09, 0x1d, 0x66, 0x89, 0x92, 0x8a, 0x8e, 0xfd, 0x2c, 0x38, 0xb6, 0x08, 0x63, 0xe4, 0x99, 0xfa, 0xa7, 0x8a }
 diff --git a/loader/pages/up_https.c b/loader/pages/up_https.c
 new file mode 100644
-index 0000000..7f6ef24
+index 0000000..73e10fc
 --- /dev/null
 +++ b/loader/pages/up_https.c
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,305 @@
 +/* See up_https.h. TLS 1.2 is BearSSL's (../bearssl). GPL v2 or later. */
 +#include <gccore.h>
 +#include <network.h>
@@ -35962,6 +35992,7 @@ index 0000000..7f6ef24
 +	int (*over)(void);
 +} Web;
 +
++int up_https_code;
 +static int waited(Web *w) { return !w->over() && ticks_to_secs(gettime() - w->last) < QUIET; }
 +static int ready(int s, int ev)
 +{
@@ -36095,18 +36126,53 @@ index 0000000..7f6ef24
 +	}
 +	return NULL;
 +}
++/* Takes the sizes out of a body that comes in chunks. at: what comes next. Gives how much is left in b, or -1 when it makes no sense. */
++enum { C_SIZE, C_MORE, C_DATA, C_AFTER, C_END };
++typedef struct { int at, digits; unsigned left; } Chunks;
++static int chunks(Chunks *k, unsigned char *b, int n)
++{
++	int i, out = 0;
++	for (i = 0; i < n && k->at != C_END;) {
++		const int c = b[i];
++		if (k->at == C_DATA) {
++			const int m = k->left < (unsigned)(n - i) ? (int)k->left : n - i;
++			memmove(b + out, b + i, m);
++			out += m; i += m; k->left -= m;
++			if (k->left == 0) k->at = C_AFTER;
++			continue;
++		}
++		i++;
++		if (k->at == C_AFTER) { if (c == '\n') k->at = C_SIZE, k->digits = 0; else if (c != '\r') return -1; continue; }
++		if (c == '\n') {
++			if (k->digits == 0) return -1;
++			k->at = k->left ? C_DATA : C_END;
++		}
++		else if (k->at == C_SIZE) {
++			const int v = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
++			if (v < 0) { if (k->digits == 0) return -1; k->at = C_MORE; continue; }
++			if (k->digits == 0) k->left = 0;
++			if (++k->digits > 7) return -1;
++			k->left = k->left << 4 | v;
++		}
++	}
++	return out;
++}
 +static int ends(const char *s, const char *with) { const int a = strlen(s), b = strlen(with); return a >= b && !strcasecmp(s + a - b, with); }
 +/* one address; WEB_OK, WEB_... or 2: go on at the new host and path */
 +static int once(Web *w, int (*sink)(void *, const void *, int, unsigned), void *c)
 +{
 +	int r, have = 0, code, fill;
-+	unsigned size, got = 0;
++	unsigned size = 0, got = 0;
 +	char *end, *v;
++	Chunks part = { C_SIZE, 0, 0 };
++	int split;
 +	if ((r = reach(w)) != WEB_OK) return r;
 +	w->last = gettime();
 +	begin(w);
 +	if (!give(w, "GET ") || !give(w, w->path) || !give(w, " HTTP/1.1\r\nHost: ") || !give(w, w->host)
-+		|| !give(w, "\r\nUser-Agent: Afterglow\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")) return WEB_LOST;
++		|| !give(w, "\r\nUser-Agent: Afterglow\r\nAccept: ")
++		|| !give(w, strcasecmp(w->host, "api.github.com") ? "*/*" : "application/vnd.github.raw+json")	/* the file itself */
++		|| !give(w, "\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n")) return WEB_LOST;
 +	for (;;) {
 +		if (have >= HEAD - 1) return WEB_REFUSED;
 +		if ((r = take(w, w->head + have, HEAD - 1 - have)) <= 0) return WEB_LOST;
@@ -36116,6 +36182,7 @@ index 0000000..7f6ef24
 +	}
 +	*end = 0; end += 4;
 +	if (sscanf(w->head, "HTTP/1.%*d %d", &code) != 1) return WEB_REFUSED;
++	up_https_code = code;
 +	if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
 +		int n;
 +		if ((v = line(w->head, "Location")) == NULL) return WEB_REFUSED;
@@ -36133,11 +36200,27 @@ index 0000000..7f6ef24
 +		return 2;
 +	}
 +	if (code == 404) return WEB_MISSING;
-+	if (code != 200 || (v = line(w->head, "Content-Length")) == NULL) return WEB_REFUSED;
-+	size = strtoul(v, NULL, 10);
++	if (code != 200) return WEB_REFUSED;
++	split = (v = line(w->head, "Transfer-Encoding")) != NULL && !strncasecmp(v, "chunked", 7);
++	if (!split) {
++		if ((v = line(w->head, "Content-Length")) == NULL) return WEB_REFUSED;
++		size = strtoul(v, NULL, 10);
++	}
 +	/* what came along with the answer's head goes first */
 +	fill = have - (int)(end - w->head);
 +	memcpy(w->piece, end, fill);
++	if (split) {
++		int n = chunks(&part, w->piece, fill);
++		for (fill = n; n >= 0;) {
++			if (fill == PIECE || (part.at == C_END && fill)) { if (!sink(c, w->piece, fill, 0)) return WEB_SINK; fill = 0; }
++			if (part.at == C_END) return WEB_OK;
++			if (w->over()) return WEB_STOPPED;
++			if ((r = take(w, w->piece + fill, PIECE - fill)) <= 0) return WEB_LOST;
++			n = chunks(&part, w->piece + fill, r);
++			fill += n;
++		}
++		return WEB_REFUSED;
++	}
 +	while (got < size) {
 +		while (fill < PIECE && got + fill < size) {
 +			if (w->over()) return WEB_STOPPED;
@@ -36156,6 +36239,7 @@ index 0000000..7f6ef24
 +	int r = WEB_REFUSED, hop;
 +	if (w == NULL) return WEB_LOST;
 +	w->over = over;
++	up_https_code = 0;
 +	snprintf(w->host, sizeof w->host, "%s", host);
 +	snprintf(w->path, sizeof w->path, "%s", path);
 +	for (hop = 0; hop < HOPS; hop++) {
@@ -36173,17 +36257,18 @@ index 0000000..7f6ef24
 +}
 diff --git a/loader/pages/up_https.h b/loader/pages/up_https.h
 new file mode 100644
-index 0000000..739a974
+index 0000000..120cb28
 --- /dev/null
 +++ b/loader/pages/up_https.h
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,11 @@
 +/* Loads one file over HTTPS. The connection is encrypted, but it doesn't check who is at the other end: the certificates that
 + * servers have change over the years and the Wii's clock is often wrong. So whoever calls this has to check what arrived
 + * (up_github.c: a signature, then a check value for each file). GPL v2 or later. */
 +#ifndef UP_HTTPS_H
 +#define UP_HTTPS_H
 +enum { WEB_OK = 1, WEB_STOPPED = 0, WEB_NO_HOST = -1, WEB_LOST = -2, WEB_MISSING = -3, WEB_REFUSED = -4, WEB_SINK = -5 };
-+/* sink gets the pieces, at most 32 KB each, and says 0 to end it. size: what the server says, for the first call too.
++extern int up_https_code;		/* what the last server answered: 200, 404, 429 and so on; 0 when it said nothing */
++/* sink gets the pieces, at most 32 KB each, and says 0 to end it. size: what the server says, for the first call too; 0 when it doesn't.
 + * over() is asked often; not 0 ends it. host and path: without "https://". */
 +int up_https_get(const char *host, const char *path, int (*sink)(void *c, const void *d, int n, unsigned size), void *c, int (*over)(void));
 +#endif
@@ -48130,10 +48215,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..3aae089
+index 0000000..ade9558
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2910 @@
+@@ -0,0 +1,2924 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -48249,6 +48334,7 @@ index 0000000..3aae089
 +static volatile u32 drawn = 0;	// pictures so far
 +static volatile int listed = -1, listAt = -1, wantFavorite = -1;	// places in the games list
 +static char startText[100] = "";	// shown on a page after something was picked there
++static bool listedBack = false;	// that is a GameCube game, see comesBack()
 +static u32 marks[QUICK_PICKED + 1];
 +static const char *volatile status = "Getting it ready";
 +static GRRLIB_texImg *bg, *on[TILES], *font, *glow, *shadow, *pill, *saver, *word, *symbols, *hand[4];
@@ -48684,6 +48770,12 @@ index 0000000..3aae089
 +	beginQuads((void*)pixels, w, h, GX_TF_RGB565);
 +	quad(x, y, width, height, 0, 0, 1, 1, 0xFFFFFFFF);
 +	endQuads();
++}
++
++/* A GameCube game from a drive, not a program: Nintendont comes back here at a tap of the power button. */
++static bool comesBack(const Favorite *f)
++{
++	return strcmp(f->sys, "GC") == 0 && f->id[0] != 0;
 +}
 +
 +static void drawFavorite(float x, float y, float w, float h, float light, u32 frame)
@@ -49317,7 +49409,10 @@ index 0000000..3aae089
 +	if (now == NOTHING)
 +	{
 +		char s[100];
-+		snprintf(s, sizeof(s), "%s%sX or 2: players", tile == FAVORITE ? status : !haveSettings || musicState == MUSIC_NONE ? "" :
++		if (tile == FAVORITE && favKnown && comesBack(&fav))
++			snprintf(s, sizeof(s), "%s      In the game, tap the Wii's power button to come back", status);
++		else
++			snprintf(s, sizeof(s), "%s%sX or 2: players", tile == FAVORITE ? status : !haveSettings || musicState == MUSIC_NONE ? "" :
 +			musicVolume ? "Y or 1: music off" : "Y or 1: music on", tile == FAVORITE || (haveSettings && musicState != MUSIC_NONE) ? "      " : "");
 +		text(0, s, 424, SOFT);
 +	}
@@ -49619,6 +49714,9 @@ index 0000000..3aae089
 +		game = true;
 +	}
 +	textLine(line, game ? 326 : 216, CREAM);
++	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
++		: now == LISTED && listedBack)
++		text(0, "Tap the Wii's power button to come back to Afterglow", 416, SOFT);
 +	if (startDots)
 +		for (i = 0; i < 3; i++)
 +		{
@@ -50022,6 +50120,7 @@ index 0000000..3aae089
 +	if (playHere(&f, i))
 +		return;
 +	listed = i;
++	listedBack = comesBack(&f);
 +	switchStart = oldWayHeld;
 +	AgSound_MusicLevel(0, 150);
 +	pick(LISTED);

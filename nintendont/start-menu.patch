@@ -92,6 +92,34 @@ index 0000000..c37fbd8
 +}
 +
 +#endif
+diff --git a/common/include/CommonConfig.h b/common/include/CommonConfig.h
+index d960141..376dd71 100644
+--- a/common/include/CommonConfig.h
++++ b/common/include/CommonConfig.h
+@@ -22,12 +22,22 @@ typedef struct NIN_CFG
+ 	unsigned char		MemCardBlocks;
+ 	signed char			VideoScale;
+ 	signed char			VideoOffset;
+-	unsigned char		Unused;
++	unsigned char		LCancel;		// Afterglow: 0xA0 and a value of nincancelflash; anything else is off (it was unused)
+ 	unsigned int		UseUSB;			// 0 for SD, 1 for USB
+ 	unsigned int		MeleeCodeOptions[MELEE_CODES_MAX_ID + 1]; // IDs are 0 indexed so add 1
+ 	unsigned int		ReplaysLED; // 0: On, 1: Off
+ } NIN_CFG;
+ 
++enum nincancelflash
++{
++	NIN_LCANCEL_OFF,
++	NIN_LCANCEL_HIT,	// white when an L-cancel worked
++	NIN_LCANCEL_MISS,	// red when it didn't
++	NIN_LCANCEL_BOTH,
++};
++#define NIN_LCANCEL(c)		(((c)->LCancel & 0xFC) == 0xA0 ? (c)->LCancel & 3 : NIN_LCANCEL_OFF)
++#define NIN_LCANCEL_SET(v)	((v) == NIN_LCANCEL_OFF ? 0 : 0xA0 | (v))
++
+ enum ninconfigbitpos
+ {
+ 	NIN_CFG_BIT_CHEATS		= (0),
 diff --git a/common/include/Preload.h b/common/include/Preload.h
 new file mode 100644
 index 0000000..3b5f349
@@ -150,6 +178,22 @@ index 1b74247..6a74ff1 100644
  	{
  		BTUpdateRegisters();
  		udelay(200);
+diff --git a/kernel/Config.h b/kernel/Config.h
+index efbfd47..aa87e21 100644
+--- a/kernel/Config.h
++++ b/kernel/Config.h
+@@ -118,6 +118,11 @@ static inline u32 ConfigGetMeleeCodeValue(int identifier)
+ 	return ncfg->MeleeCodeOptions[identifier];
+ }
+ 
++static inline int ConfigGetLCancel(void)
++{
++	return NIN_LCANCEL(ncfg);
++}
++
+ static inline u32 ConfigGetReplaysLED(void)
+ {
+ 	return ncfg->ReplaysLED;
 diff --git a/kernel/ISO.c b/kernel/ISO.c
 index 56a7a19..9438b9c 100644
 --- a/kernel/ISO.c
@@ -283,21 +327,24 @@ index 56a7a19..9438b9c 100644
  	{
  		if (*Length > DI_READ_BUFFER_LENGTH)
 diff --git a/kernel/Patch.c b/kernel/Patch.c
-index 220fd55..a01b0e1 100644
+index 220fd55..338d03f 100644
 --- a/kernel/Patch.c
 +++ b/kernel/Patch.c
-@@ -122,6 +122,10 @@ u32 IsN64Emu = 0;
+@@ -121,6 +121,13 @@ u32 IsN64Emu = 0;
+ #include "gecko/g_core.h"	// Core Slippi codeset
  #include "gecko/g_core_porta.h"
  #include "gecko/g_crash_output.h"
- 
++#include "gecko/g_lcancel_hit.h"	// Afterglow: a flash for L-cancels, see gecko/lcancel
++#include "gecko/g_lcancel_miss.h"
++#include "gecko/g_lcancel_both.h"
++
 +// Last code in g_lag_pdhalfvb.bin: C2 at 0x801A4570 with six lines, turns 480p on
 +#define FORCE_480P_CODE_SIZE	0x38
 +static const u8 Force480pCode[8] = { 0xC2, 0x1A, 0x45, 0x70, 0x00, 0x00, 0x00, 0x06 };
-+
+ 
  // Boundaries of the tournament mode region in NTSC-U v1.02
  #define CODELIST_TOURNAMENT_BASE	0x001910E0
- #define CODELIST_TOURNAMENT_END		0x0019AF4C
-@@ -3412,10 +3416,25 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
+@@ -3412,10 +3419,37 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
  				continue;
  			}
  
@@ -323,6 +370,18 @@ index 220fd55..a01b0e1 100644
 +			memcpy((void*)gct_cursor, selectedOption->code, codeLen);
 +			sync_after_write((void*)gct_cursor, codeLen);
 +			gct_cursor += codeLen;
++		}
++
++		// The flash for L-cancels is no line item: there is no room for its value among theirs.
++		// Its addresses are those of 1.02.
++		const int flash = ConfigGetLCancel();
++		if (flash != NIN_LCANCEL_OFF && MeleeVersion == MELEE_VERSION_NTSC_2)
++		{
++			const u32 flashLen = flash == NIN_LCANCEL_HIT ? g_lcancel_hit_size : flash == NIN_LCANCEL_MISS ? g_lcancel_miss_size : g_lcancel_both_size;
++			dbgprintf("Patch:Applying L-cancel flash %d at 0x%08x\r\n", flash, gct_cursor);
++			memcpy((void*)gct_cursor, flash == NIN_LCANCEL_HIT ? g_lcancel_hit : flash == NIN_LCANCEL_MISS ? g_lcancel_miss : g_lcancel_both, flashLen);
++			sync_after_write((void*)gct_cursor, flashLen);
++			gct_cursor += flashLen;
  		}
  
  		dbgprintf("Patch:Apply GCT footer 0x%08x\r\n", gct_cursor);
@@ -564,6 +623,123 @@ index 17683d2..592d0de 100644
  
  /*
   * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/gecko/g_lcancel_both.bin b/kernel/gecko/g_lcancel_both.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..106f5fbf382478a3759a82c0028b02b58f24f569
+GIT binary patch
+literal 184
+zcmX@aacu$v0|RT#8tsaXHEi`dtPJdq4GaR72@F?e=CHDOFfi}{**8FJpgM*_Jd8jg
+z27%7`tSmrr1|1%TD~?SJB0&0vMLkQ0LlZ-aZGv;XZG&_D#Q7{cCf2j;0pbHdej1Q}
+z#J1rO1CYLA*}wpzCjjvVAl?GRCxG}25MKbwaRBKaAl)z%Xpe0}15aWPV?b>u^D@5%
+J76qXF3;>!1IvoH2
+
+literal 0
+HcmV?d00001
+
+diff --git a/kernel/gecko/g_lcancel_hit.bin b/kernel/gecko/g_lcancel_hit.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..4012a51d9b9ab1a8ef7801f29b5a3001c3327073
+GIT binary patch
+literal 176
+zcmX@aacu$v0|QIV8tsaXHEi`dtPJdq4GbI}3=BM$2@E%8=CHB=<rxm~Fam`b1Ul!l
+zvH-;yba)u9I5she0O=bR^(-9@O$;fv3C{Jl4bJrw=d<jXSkJNthz|hyX+ZuF+lE67
+zK>CVh0|SVj0K^-Bcnc7p0OB)1d;uuO0i=6?bi+)bJ+=)EJc&Jw0kxgX%lsNx6oB?K
+F007w(H<<tc
+
+literal 0
+HcmV?d00001
+
+diff --git a/kernel/gecko/g_lcancel_miss.bin b/kernel/gecko/g_lcancel_miss.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..70e1c7c45809f179e73b437739517a1de3c61327
+GIT binary patch
+literal 176
+zcmX@aacu$v0|QIV8tsaXHEi`dtPJdq4GaR72@F?e=CHDO0Of%442O6aflLO0&iSk?
+zKsg2-9)>H9O$;JH`i4b4ONT=fLyB#JbG>bYbN$5mEITIFv+M!l13-QnkblIs;Sd9m
+zzGB(H0HP-V@dhB?0>meP_zVzV0LpOy=^h~6FcWBxZ9@Z3Vh>|LZ71_GzXlcsp#2O0
+D-h4Ne
+
+literal 0
+HcmV?d00001
+
+diff --git a/kernel/gecko/lcancel/README b/kernel/gecko/lcancel/README
+new file mode 100644
+index 0000000..a3947b6
+--- /dev/null
++++ b/kernel/gecko/lcancel/README
+@@ -0,0 +1,4 @@
++A flash when a fighter lands from an aerial: white for an L-cancel, red for a missed one (Melee 1.02, only the picture).
++mark.S (HIT and MISS set to 0 or 1) and color.S become the two C2 codes in g_lcancel_hit.bin, g_lcancel_miss.bin and
++g_lcancel_both.bin. Based on "Flash Red on Failed L-Cancel" by Achilles1515 and Fizzi from project-slippi/slippi-ssbm-asm
++(GPLv3), rewritten for Afterglow: the white one, one fade that ends by itself, and the fighter's own data as the address.
+diff --git a/kernel/gecko/lcancel/color.S b/kernel/gecko/lcancel/color.S
+new file mode 100644
+index 0000000..d4a1d49
+--- /dev/null
++++ b/kernel/gecko/lcancel/color.S
+@@ -0,0 +1,36 @@
++// At 0x800C0148, in ftCo_800C0134, which clears that overlay when a motion state begins or the overlay is over.
++// r31: the fighter. addi r3, r31, 0x488 was here, for the function that clears it.
++// With a mark the overlay begins instead: white or red that fades within 7 frames. Only the picture, nothing the game counts with.
++	lbz	12, 0x504(31)
++	li	11, 0
++	cmpwi	12, 0xD4
++	beq	1f
++	cmpwi	12, 0xD8
++	addi	3, 31, 0x488
++	bne	2f
++	lis	11, 0x437F	// 255
++1:
++	lis	12, 0x437F
++	stw	12, 0x4B8(31)	// red
++	stw	11, 0x4BC(31)	// green
++	stw	11, 0x4C0(31)	// blue
++	lis	12, 0x4366	// 230
++	stw	12, 0x4C4(31)	// how much of it
++	lis	12, 0xC200	// -32 with each frame
++	stw	12, 0x4D4(31)
++	li	12, 0
++	stw	12, 0x490(31)	// no script
++	stw	12, 0x4B0(31)
++	stw	12, 0x4B4(31)
++	stw	12, 0x4C8(31)
++	stw	12, 0x4CC(31)
++	stw	12, 0x4D0(31)
++	li	12, 8		// then it is cleared
++	stw	12, 0x48C(31)
++	li	12, 0x80	// a color, no light
++	stb	12, 0x504(31)
++	lis	12, 0x800C	// past the clearing
++	ori	12, 12, 0x0150
++	mtctr	12
++	bctr
++2:
+diff --git a/kernel/gecko/lcancel/mark.S b/kernel/gecko/lcancel/mark.S
+new file mode 100644
+index 0000000..3d1f67b
+--- /dev/null
++++ b/kernel/gecko/lcancel/mark.S
+@@ -0,0 +1,20 @@
++// At 0x8008D690, in ftCo_LandingAir_EnterWithLag, the landing out of an aerial that has landing lag. r5: the fighter.
++// lbz r5, 0x67F(r5) was here: how many frames ago L, R or Z was pressed; below 7 it is an L-cancel.
++// The mark goes into the flags of the fighter's own color overlay (0x488); the change of motion state right after it
++// finds it there, see color.S. The game never sets the lowest five of its bits.
++// From "Flash Red on Failed L-Cancel" [Achilles1515, Fizzi], slippi-ssbm-asm.
++	mr	12, 5
++	lbz	5, 0x67F(12)
++	cmpwi	5, 7
++	blt	1f
++.if MISS
++	li	11, 0xD4
++	stb	11, 0x504(12)
++.endif
++	b	2f
++1:
++.if HIT
++	li	11, 0xD8
++	stb	11, 0x504(12)
++.endif
++2:
 diff --git a/kernel/global.h b/kernel/global.h
 index 2a35c2b..09f6e5d 100644
 --- a/kernel/global.h
@@ -31427,7 +31603,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..b8b73d3
+index 0000000..3b37dad
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31437,7 +31613,7 @@ index 0000000..b8b73d3
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"25"
++#define UPDATE_NUMBER	"26"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31898,7 +32074,7 @@ index 0000000..f7204cd
 +#endif
 diff --git a/loader/include/gamepanel.h b/loader/include/gamepanel.h
 new file mode 100644
-index 0000000..4fb7235
+index 0000000..c4b7992
 --- /dev/null
 +++ b/loader/include/gamepanel.h
 @@ -0,0 +1,12 @@
@@ -31908,7 +32084,7 @@ index 0000000..4fb7235
 +#include "page.h"
 +
 +/* at: the game's place in the list, and line its line there; the box: where its cover is now. NONE: a program, which has
-+ * nothing to set. LATER: Melee, before it was started for the first time. MORE: only the games list program knows its settings. */
++ * nothing to set. LATER: Melee or Slippi Online, before it was started for the first time. MORE: only the games list program knows its settings. */
 +enum { GAMEPANEL_OPEN, GAMEPANEL_CLOSED, GAMEPANEL_MORE, GAMEPANEL_HOME, GAMEPANEL_NONE, GAMEPANEL_LATER };
 +int GamePanel_Open(int at, const char *line, float x, float y, float w, float h);
 +/* Draws it over the list and takes the buttons. MORE: the games list program is wanted, for all the others. */
@@ -32742,10 +32918,10 @@ index 0000000..05c6180
 +#endif
 diff --git a/loader/include/settings.h b/loader/include/settings.h
 new file mode 100644
-index 0000000..15bf4af
+index 0000000..1c81472
 --- /dev/null
 +++ b/loader/include/settings.h
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,103 @@
 +/* What the Settings page changes, and where it is kept. GPLv2. */
 +#ifndef __SETTINGS_H__
 +#define __SETTINGS_H__
@@ -32788,6 +32964,50 @@ index 0000000..15bf4af
 +int Settings_Melee(int id);
 +void Settings_SetMelee(int id, int value);
 +
++/* Slippi Nintendont's other settings, in the same file; a value is 0 up to one less than what is named here. */
++enum
++{
++	MELEE_SIGNAL,		/* 4: as the Wii, NTSC, PAL60, PAL-M */
++	MELEE_FILTER,		/* 2: against flicker as Melee does it, none. None needs a signal: automatic becomes NTSC */
++	MELEE_480P,		/* 2 */
++	MELEE_WIDTH,		/* MELEE_WIDTHS: automatic, then 640 to 720 */
++	MELEE_PLACE,		/* MELEE_PLACES: the middle one is 0 */
++	MELEE_FLASH,		/* 4: nincancelflash, when an L-cancel worked, or didn't */
++	MELEE_REPLAYS,		/* 2, and so are all below */
++	MELEE_REPLAYLIGHT,
++	MELEE_NETWORK,
++	MELEE_CHEATS,
++	MELEE_DISCLIGHT,
++	MELEE_PORTA,
++	MELEE_OPTIONS
++};
++#define MELEE_WIDTHS	42
++#define MELEE_PLACES	41
++int Settings_MeleeOption(int what);
++void Settings_SetMeleeOption(int what, int value);
++/* MAIN THREAD, right before this menu starts Melee: leaves out, only for this start, what would leave the screen black
++ * (480p without the cable) or stop the start (replays without both drives). */
++void Settings_MeleeSafe(bool cable);
++
++/* Slippi Online's (SlippWii): only what changes nothing for the other player, in SlippWii's own slippwii_nincfg.bin.
++ * What its game has buttons for (delay, rumble, ping) and the account stay there. */
++enum
++{
++	ONLINE_CHAT,		/* 3: off, in Direct only, on */
++	ONLINE_MUSIC,		/* 2, and so are all below */
++	ONLINE_TAGS,
++	ONLINE_FLASH,
++	ONLINE_SHAKE,
++	ONLINE_HUD,
++	ONLINE_FREEZE,
++	ONLINE_REPLAYS,
++	ONLINE_480P,
++	ONLINE_OPTIONS
++};
++bool Settings_OnlineKnown(void);	/* the file was there, from a version whose settings are known */
++int Settings_Online(int what);
++void Settings_SetOnline(int what, int value);
++
 +/* ---- given by quickmenu.c for the page; DRAWING THREAD */
 +bool Quick_GetSound(int *music, int *effects);	/* 0 to 100; false: not read yet */
 +void Quick_SetSound(int music, int effects);	/* at once, and kept in sound.txt; music from 0 up starts it if needed */
@@ -32800,6 +33020,7 @@ index 0000000..15bf4af
 + * Call it at most once in a frame() and then return PAGE_STAY. */
 +void Quick_GoTo(int page, float x, float y, float w, float h);
 +/* ---- given by shelf.c; DRAWING THREAD */
++int Shelf_Own(void);				/* Slippi Nintendont's own screen, which isn't shown in the list; -1: not there */
 +int Shelf_Count(void);				/* 0: no list yet */
 +bool Shelf_Look(int i, const char **title, const void **pixels);	/* pixels NULL: not there (yet) */
 +void Shelf_Near(int i);				/* read the covers around this one first */
@@ -44290,10 +44511,10 @@ index 0000000..385154f
 +}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 0000000..434edb4
+index 0000000..80a1175
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1273 @@
+@@ -0,0 +1,1409 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -44315,20 +44536,20 @@ index 0000000..434edb4
 +#include "oldemu.h"
 +#include "play.h"
 +
-+enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_MELEE, S_GAMECUBE, S_WII, TILES,
-+	S_ONEGAME = TILES };	// no tile: it comes out of a game in the games list
++enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_GAMECUBE, S_WII, TILES,
++	S_ONEGAME = TILES, S_MELEE, S_ONLINE };	// no tiles: they come out of a game in the games list
 +typedef struct { float x, y, w, h; } Box;
 +static const Box place[TILES] = {
 +	{ 48, 60, 266, 92 }, { 326, 60, 266, 92 },
 +	{ 48, 164, 127, 104 }, { 187, 164, 127, 104 }, { 326, 164, 127, 104 }, { 465, 164, 127, 104 },
-+	{ 48, 280, 127, 104 }, { 187, 280, 127, 104 }, { 326, 280, 127, 104 }, { 465, 280, 127, 104 } };
++	{ 48, 280, 173, 104 }, { 233, 280, 174, 104 }, { 419, 280, 173, 104 } };
 +static const Box panelBox = { 48, 60, 544, 324 };
-+static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Background", "Screen saver", "Favorite", "Melee", "GameCube", "Wii games" };
++static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Background", "Screen saver", "Favorite", "GameCube", "Wii games" };
 +static const char *const about[TILES] = {
 +	"Connection, file sharing and online play", "Ask AI for a change, load one from a PC, or undo",
 +	"The shape of your TV, and how far its edges reach", "How loud the music and the effects are",
 +	"What moves behind the menus", "Protects your TV when nobody is playing",
-+	"The game on the main menu, ready to start", "Controller fix, frozen stages and other rules",
++	"The game on the main menu, ready to start",
 +	"Widescreen, memory cards and more, for every GameCube game", "Widescreen, language and more, for every Wii game" };
 +
 +#define WARM	0xFF8658FF
@@ -44346,6 +44567,8 @@ index 0000000..434edb4
 +static bool closing = false;
 +static int row = 0;		// in the panel
 +static float rowPop[MELEE_CODES_LINE_ITEM_COUNT + 2];
++static int leaf = 0;		// the page of Melee's panel
++static float turned = 0;	// 1 right after another one was chosen, then down to 0
 +static float noCable = 0;	// seconds that the answer to a choice of 480p stays
 +
 +static bool overList = false;	// the panel came out of a game in the games list, which is behind it
@@ -44432,14 +44655,53 @@ index 0000000..434edb4
 +	{ "Safety", MELEE_CODES_SAFETY_OPTION_COUNT, onOff, safeHelp },
 +	{ "Competitive standard", 1, standards, standardHelp } };
 +
++/* Melee's other pages: what Slippi Nintendont's own screen has besides the codes, see settings.h */
++static const char *const scans[] = { "Normal", "480p" };
++static const char *const scanHelp[] = { "Works with every cable. 480p needs the component cable", "Sharper. Only with the component cable" };
++enum { LEAF_RULES, LEAF_PICTURE, LEAF_SLIPPI, LEAVES };
++static const char *const leaves[LEAVES] = { "Rules", "Picture", "Slippi" };
++static const char *const signals[] = { "Auto", "NTSC", "PAL 60", "PAL-M" };
++static const char *const signalHelp[] = { "As your Wii is set. Right for almost every TV", "For TVs in North America and Japan", "For European TVs. Others may show no color, or nothing", "For Brazilian TVs. Others may show no color, or nothing" };
++static const char *const filters[] = { "Normal", "Sharper" };
++static const char *const filterHelp[] = { "Melee's own flicker filter", "No flicker filter. Thin lines can flicker on a CRT" };
++static const char *const meleeWidthHelp[] = { "How wide Melee's picture is. Auto is right for most TVs" };
++static const char *const placeHelp[] = { "Moves Melee's picture to the left or right" };
++static const char *const replayHelp[] = { "Matches aren't saved", "Saved on the drive without Melee. Needs SD card and USB drive" };
++static const char *const replayLightHelp[] = { "The disc slot stays dark", "The disc slot lights up while a replay is saved" };
++static const char *const networkHelp[] = { "Melee stays off your network", "Sends your matches live to Slippi on a computer" };
++static const char *const cheatHelp[] = { "Only the codes from these pages", "Also your cheat file for Melee. It can upset the other codes" };
++static const char *const discHelp[] = { "The disc slot stays dark", "The disc slot flickers while Melee loads" };
++static const char *const portHelpMelee[] = { "Slippi uses slot B, as it should be", "Only for testing with a USB Gecko in slot B" };
++static const char *const flashes[] = { "Off", "Success", "Missed", "Both" };
++static const char *const flashHelp[] = { "No flash when you land", "White when you L-cancel", "Red when you miss an L-cancel", "White when you L-cancel, red when you miss" };
++static const Row pictureRows[] = {
++	{ "TV signal", 4, signals, signalHelp }, { "Flicker filter", 2, filters, filterHelp }, { "Resolution", 2, scans, scanHelp },
++	{ "Width", MELEE_WIDTHS, NULL, meleeWidthHelp }, { "Position", MELEE_PLACES, NULL, placeHelp },
++	{ "L-cancel flash", 4, flashes, flashHelp } };
++static const Row slippiRows[] = {
++	{ "Save replays", 2, onOff, replayHelp }, { "Replay light", 2, onOff, replayLightHelp }, { "Live to a computer", 2, onOff, networkHelp },
++	{ "Your own cheats", 2, onOff, cheatHelp }, { "Disc light", 2, onOff, discHelp }, { "Slippi in slot A", 2, onOff, portHelpMelee } };
++/* Slippi Online's, by their numbers in settings.h */
++static const char *const chats[] = { "Off", "Direct only", "On" };
++static const char *const chatHelp[] = { "Your opponents see that chat is off", "Only in Direct matches", "Quick chat with the D-pad, in every kind of match" };
++static const char *const onlineMusicHelp[] = { "No music, but all the other sounds", "Melee's music plays" };
++static const char *const tagHelp[] = { "Only the usual name tags", "YOU above your character, and your teammates stay marked" };
++static const char *const missHelp[] = { "No flash when you land", "Red when you miss an L-cancel" };
++static const char *const shakeHelp[] = { "The picture stays still at hard hits", "The picture shakes at hard hits, as in the original game" };
++static const char *const hudHelp[] = { "The percents are where they always are", "With two players, the percents are in the middle" };
++static const char *const freezeHelp[] = { "Final Destination's background moves", "Final Destination's background stands still" };
++static const Row onlineRows[ONLINE_OPTIONS] = {
++	{ "Quick chat", 3, chats, chatHelp }, { "Music", 2, onOff, onlineMusicHelp }, { "Name tags for teams", 2, onOff, tagHelp },
++	{ "Red flash on a missed L-cancel", 2, onOff, missHelp }, { "Screen shake", 2, onOff, shakeHelp }, { "Percents in the middle", 2, onOff, hudHelp },
++	{ "Frozen Final Destination", 2, onOff, freezeHelp }, { "Save replays", 2, onOff, replayHelp }, { "Resolution", 2, scans, scanHelp } };
++#define ROWS(of)	((int)(sizeof(of) / sizeof((of)[0])))
++
 +/* The games', see gameopts.h. For all of them; and for one, where the first value is "as all games" and a place
 + * without a name is left out. */
 +static const char *const offOnOne[] = { "Same", "Off", "On" };
 +static const char *const wideHelp[] = { "In the shape the game was made in", "Fills a widescreen TV. Most games can, a few look wrong" };
 +static const char *const wideHelpOne[] = { "", "In the shape the game was made in", "Fills a widescreen TV. A few games look wrong" };
-+static const char *const scans[] = { "Normal", "480p" };
 +static const char *const scansOne[] = { "Same", "Normal", "480p" };
-+static const char *const scanHelp[] = { "Works with every cable. 480p needs the component cable", "Sharper. Only with the component cable" };
 +static const char *const scanHelpOne[] = { "", "Works with every cable. 480p needs the component cable", "Sharper. Only with the component cable" };
 +static const char *const widths[] = { "Normal", "Full" };
 +static const char *const widthsOne[] = { "Same", "Normal", "Full" };
@@ -44496,6 +44758,21 @@ index 0000000..434edb4
 +#define WII_ROWS	(OPTIONS - OPT_WII)
 +#define PICKER(of)	((of)->n > 5)	// too many for a button each: one with arrows
 +
++static bool onRules(void)	// Melee's first page: its codes, and little room
++{
++	return panel == S_MELEE && leaf == LEAF_RULES;
++}
++
++static bool nineRows(void)	// little room for each
++{
++	return onRules() || panel == S_ONLINE;
++}
++
++static int meleeOption(int r)	// of the other two
++{
++	return (leaf == LEAF_PICTURE ? MELEE_SIGNAL : MELEE_REPLAYS) + r;
++}
++
 +static bool ofGames(void)	// one of the three panels with them
 +{
 +	return panel == S_GAMECUBE || panel == S_WII || panel == S_ONEGAME;
@@ -44525,7 +44802,10 @@ index 0000000..434edb4
 +		case S_SOUND: return soundRows;
 +		case S_LOOK: return lookRows;
 +		case S_SAVER: return saverRows;
-+		case S_MELEE: *count = Settings_MeleeKnown() ? STANDARD + 1 : 0; return meleeRows;
++		case S_MELEE:
++			*count = !Settings_MeleeKnown() ? 0 : leaf == LEAF_RULES ? STANDARD + 1 : leaf == LEAF_PICTURE ? ROWS(pictureRows) : ROWS(slippiRows);
++			return leaf == LEAF_RULES ? meleeRows : leaf == LEAF_PICTURE ? pictureRows : slippiRows;
++		case S_ONLINE: *count = ONLINE_OPTIONS; return onlineRows;
 +		case S_GAMECUBE: *count = Options_Known() ? GC_ROWS : 0; return gameRows + OPT_GC;
 +		case S_WII: *count = Options_Known() ? WII_ROWS : 0; return gameRows + OPT_WII;
 +		case S_ONEGAME:
@@ -44567,10 +44847,13 @@ index 0000000..434edb4
 +			for (i = 0; i < 3 && minutes[i] < settings.minutes; i++);
 +			return i;
 +		case S_MELEE:
++			if (leaf != LEAF_RULES)
++				return Settings_MeleeOption(meleeOption(r));
 +			if (r == STANDARD)
 +				return 0;
 +			i = Settings_Melee(r) - 1;
 +			return i < 0 || i >= meleeRows[r].n ? 0 : i;
++		case S_ONLINE: return Settings_Online(r);
 +		case S_GAMECUBE: case S_WII: return Options_Get(NULL, optionOf(r));
 +		case S_ONEGAME:
 +			i = optionOf(r);
@@ -44584,6 +44867,10 @@ index 0000000..434edb4
 +static bool is480p(int r, int v)
 +{
 +	const int o = ofGames() ? optionOf(r) : -1;
++	if (panel == S_MELEE)
++		return leaf != LEAF_RULES && meleeOption(r) == MELEE_480P && v == 1;
++	if (panel == S_ONLINE)
++		return r == ONLINE_480P && v == 1;
 +	return (o == OPT_GC_PROG || o == OPT_WII_PROG) && v == (panel == S_ONEGAME ? 2 : 1);
 +}
 +
@@ -44591,7 +44878,7 @@ index 0000000..434edb4
 +{
 +	int i;
 +	for (i = 0; i < STANDARD && Settings_Melee(i) == standard[i]; i++);
-+	return i == STANDARD;
++	return i == STANDARD && Settings_MeleeOption(MELEE_FLASH) == 0;
 +}
 +
 +static void setStandard(void)
@@ -44602,6 +44889,8 @@ index 0000000..434edb4
 +	for (i = 0; i < STANDARD; i++)
 +		if (Settings_Melee(i) != standard[i])
 +			Settings_SetMelee(i, standard[i]);
++	if (Settings_MeleeOption(MELEE_FLASH) != 0)
++		Settings_SetMeleeOption(MELEE_FLASH, 0);
 +	Page_Sound(PAGE_SND_PICK);
 +}
 +
@@ -44627,7 +44916,13 @@ index 0000000..434edb4
 +			break;
 +		case S_LOOK: if (r == 0) settings.sky = v; else settings.opening = v; break;
 +		case S_SAVER: if (r == 0) settings.saver = v; else settings.minutes = minutes[v]; break;
-+		case S_MELEE: Settings_SetMelee(r, v + 1); break;
++		case S_MELEE:
++			if (leaf == LEAF_RULES)
++				Settings_SetMelee(r, v + 1);
++			else
++				Settings_SetMeleeOption(meleeOption(r), v);
++			break;
++		case S_ONLINE: Settings_SetOnline(r, v); break;
 +		case S_GAMECUBE: case S_WII: Options_Set(NULL, optionOf(r), v); break;
 +		case S_ONEGAME:
 +			if (optionOf(r) == ROW_START)
@@ -44649,7 +44944,7 @@ index 0000000..434edb4
 +				Options_Set(one.id, optionOf(r), v);
 +			break;
 +	}
-+	if (panel != S_SOUND && panel != S_MELEE && !ofGames())
++	if (panel != S_SOUND && panel != S_MELEE && panel != S_ONLINE && !ofGames())
 +		Settings_Changed();
 +	Page_Sound(PAGE_SND_MOVE);	// after the volume has changed
 +}
@@ -44658,8 +44953,10 @@ index 0000000..434edb4
 +static float rowTop(int r)
 +{
 +	int count = GC_ROWS;
-+	if (panel == S_MELEE)
-+		return 72 + r * 33.5f;
++	if (panel == S_MELEE && leaf != LEAF_RULES)
++		return 78 + r * 48.5f + turned * turned * (8 + 2 * r);	// they come up one after the other
++	if (nineRows())
++		return 72 + r * 33.5f + turned * turned * (4 + r);
 +	if (!ofGames())
 +		return 270 + r * 50;
 +	if (panel == S_ONEGAME)
@@ -44672,7 +44969,7 @@ index 0000000..434edb4
 +
 +static float rowHeight(void)
 +{
-+	return panel == S_MELEE ? 31.5f : panel == S_ONEGAME ? 38 : 44;
++	return nineRows() ? 31.5f : panel == S_ONEGAME ? 38 : 44;
 +}
 +
 +static float rowLeft(void)
@@ -44687,8 +44984,8 @@ index 0000000..434edb4
 +static Box chip(const Row *of, int r, int k)	// a value's button; they end at the right
 +{
 +	const int font = 0;
-+	Box b = { ROW_END, rowTop(r) + (panel == S_MELEE ? 3 : 4), 0, rowHeight() - (panel == S_MELEE ? 6 : 8) };
-+	const bool tight = panel == S_MELEE || panel == S_ONEGAME;
++	Box b = { ROW_END, rowTop(r) + (nineRows() ? 3 : 4), 0, rowHeight() - (nineRows() ? 6 : 8) };
++	const bool tight = panel == S_MELEE || panel == S_ONEGAME || panel == S_ONLINE;
 +	int i;
 +	if (PICKER(of))
 +	{
@@ -44702,6 +44999,33 @@ index 0000000..434edb4
 +		b.x -= b.w + (i < of->n - 1 ? 4 : 0);
 +	}
 +	return b;
++}
++
++/* the names of Melee's pages, at the upper right */
++static Box leafTab(int k)
++{
++	Box b = { 592, 18, 0, 30 };
++	int i;
++	for (i = LEAVES - 1; i >= k; i--)
++	{
++		b.w = Draw_Width(0, leaves[i]) + 26;
++		b.x -= b.w + (i < LEAVES - 1 ? 4 : 0);
++	}
++	return b;
++}
++
++static void drawTabs(float e)
++{
++	int k;
++	for (k = 0; k < LEAVES; k++)
++	{
++		const Box b = leafTab(k);
++		if (k == leaf)
++			Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, FADE(WARM, e), FADE(ROSE, e));
++		else
++			Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, FADE(0x0C041800, .5f * e), FADE(0x0C041800, .5f * e));
++		Draw_Text(0, leaves[k], b.x + b.w / 2, b.y + b.h / 2 - 11, k == leaf ? FADE(ON_ROSE, e) : FADE(SOFT, e), .5f);
++	}
 +}
 +
 +static bool inside(Box b, float x, float y)
@@ -44821,17 +45145,6 @@ index 0000000..434edb4
 +	Draw_Ring(x - 1.5f, y - 1.5f, w + 3, h + 3, 6, FADE(CREAM, .7f));
 +}
 +
-+static void slidersArt(float x, float y, float h, float on)
-+{
-+	int i;
-+	for (i = 0; i < 3; i++)
-+	{
-+		const float cx = x + (i - 1) * h * .42f, at = .2f + .6f * wave(.9f + on * .9f, i * 2.2f), cy = y - h / 2 + h * at;
-+		Draw_Tile(cx - 2, y - h / 2, 4, h, 2, FADE(CREAM, .55f), FADE(CREAM, .55f));
-+		Draw_Icon(ICON_KNOB, cx, cy, h * .36f, i == 1 ? 0xFFC45CFF : CREAM);
-+	}
-+}
-+
 +/* the two consoles, as little pictures; size: their height */
 +static void cubeArt(float x, float y, float size, float on)
 +{
@@ -44890,7 +45203,7 @@ index 0000000..434edb4
 +			music = Options_Known() ? Options_Get(NULL, OPT_WII_SHAPE) : -1;
 +			return music < 0 ? "" : music == 0 ? "As your Wii" : music == 1 ? "4:3" : "Widescreen";
 +	}
-+	return !Settings_MeleeKnown() ? "Start it once first" : Settings_Melee(MELEE_CODES_CF_OPTION_ID) >= 2 ? "UCF is on" : "UCF is off";
++	return "";
 +}
 +
 +static void glass(float x, float y, float w, float h, float r, float on)
@@ -44940,7 +45253,6 @@ index 0000000..434edb4
 +			else
 +				Quick_DrawFavorite(cx - 17, art - 23, 34, 47, 0);
 +			break;
-+		case S_MELEE: slidersArt(cx, art, 42, on); break;
 +		case S_GAMECUBE: cubeArt(cx, art, 38, on); break;
 +		case S_WII: consoleArt(cx, art, 42, on); break;
 +	}
@@ -44951,14 +45263,21 @@ index 0000000..434edb4
 +/* ------------------------------------------------------------ the panels */
 +static void drawSlider(const Row *of, int r, float on)
 +{
-+	const float at = value(r) / (of->n - 1.f), y = rowTop(r) + rowHeight() / 2, end = SLIDER_X + SLIDER_W * at;
++	const bool middle = panel == S_MELEE && meleeOption(r) == MELEE_PLACE;	// goes both ways from there
++	const float at = value(r) / (of->n - 1.f), from = middle ? SLIDER_X + SLIDER_W / 2 : SLIDER_X, y = rowTop(r) + rowHeight() / 2, end = SLIDER_X + SLIDER_W * at;
 +	char s[12];
 +	Draw_Tile(SLIDER_X - 4, y - 4, SLIDER_W + 8, 8, 4, 0x0C0418C0, 0x0C0418C0);
-+	Draw_Tile(SLIDER_X - 4, y - 4, end - SLIDER_X + 8, 8, 4, 0xFFC45CFF, ROSE);
++	Draw_Tile((end < from ? end : from) - 4, y - 4, fabsf(end - from) + 8, 8, 4, 0xFFC45CFF, ROSE);
 +	Draw_Icon(ICON_KNOB, end, y + 1.5f, 28 + 5 * on, 0x10061C80);
 +	Draw_Icon(ICON_KNOB, end, y, 26 + 5 * on, CREAM);
 +	if (panel == S_SCREEN)
 +		snprintf(s, sizeof(s), "%d%%", value(r));
++	else if (middle)
++		snprintf(s, sizeof(s), value(r) == 20 ? "0" : "%+d", value(r) - 20);
++	else if (panel == S_MELEE && value(r) == 0)
++		strcpy(s, "Auto");
++	else if (panel == S_MELEE)
++		snprintf(s, sizeof(s), "%d", 638 + 2 * value(r));
 +	else if (value(r) == 0)
 +		strcpy(s, "Off");
 +	else
@@ -44971,7 +45290,7 @@ index 0000000..434edb4
 +	int count, r, k;
 +	const Row *of = rows(&count);
 +	const float left = rowLeft();
-+	const bool tight = panel == S_MELEE || panel == S_ONEGAME;
++	const bool tight = nineRows() || panel == S_ONEGAME;
 +	for (r = 0; r < count; r++)
 +	{
 +		const float top = rowTop(r), h = rowHeight(), on = rowPop[r];
@@ -44998,7 +45317,7 @@ index 0000000..434edb4
 +		for (k = 0; k < of[r].n; k++)
 +		{
 +			const Box b = chip(&of[r], r, k);
-+			const bool is = panel == S_MELEE && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? one.older && one.favorite : v == k;
++			const bool is = onRules() && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? one.older && one.favorite : v == k;
 +			const bool cannot = is480p(r, k) && !Quick_Cable();
 +			if (is)
 +				Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, WARM, ROSE);
@@ -45146,18 +45465,6 @@ index 0000000..434edb4
 +	}
 +}
 +
-+/* The program that shows Slippi Nintendont's own screen, for the settings that aren't here; as in the games list. */
-+static int ownScreen(void)
-+{
-+	const char *title;
-+	const void *pixels;
-+	int i;
-+	for (i = Shelf_Count() - 1; i >= 0; i--)
-+		if (Shelf_Look(i, &title, &pixels) && strcmp(title, "Melee Settings") == 0)
-+			break;
-+	return i;
-+}
-+
 +/* ------------------------------------------------------------ one picture */
 +static const char *helpNow(void)
 +{
@@ -45183,6 +45490,11 @@ index 0000000..434edb4
 +		}
 +		return of[row].help[PICKER(&of[row]) ? 0 : v];
 +	}
++	if (panel == S_MELEE && leaf == LEAF_PICTURE && Settings_Melee(MELEE_CODES_SCREEN_OPTION_ID) == 3 &&
++		(meleeOption(row) == MELEE_WIDTH || meleeOption(row) == MELEE_FILTER))
++		return "Decided by Picture: Wide, on the first page";
++	if (panel == S_MELEE && leaf == LEAF_SLIPPI && meleeOption(row) == MELEE_REPLAYLIGHT && !Settings_MeleeOption(MELEE_REPLAYS))
++		return "Only when replays are saved";
 +	if (panel == S_SCREEN && row == 0 && settings.shape == SHAPE_AUTO)
 +		return Quick_Wide() ? "As your Wii is set: widescreen" : "As your Wii is set: 4:3";
 +	return of[row].help[of[row].names != NULL ? value(row) : 0];
@@ -45208,8 +45520,10 @@ index 0000000..434edb4
 +	if (overList)	// the games list is behind it
 +		Draw_Box(-10, -10, 660, 500, FADE(GLASS, .985f * e));
 +	Draw_Icon(ICON_GEAR, 64, 31, 30, FADE(0xFFC45CFF, words));
-+	Draw_Text(1, panel == S_ONEGAME ? Draw_Fit(1, one.title, 480) : panel >= 0 ? name[panel] : "Settings", 88, 17, FADE(CREAM, words), 0);
-+	if (!overList)
++	Draw_Text(1, panel == S_ONEGAME ? Draw_Fit(1, one.title, 480) : panel == S_ONLINE ? "Slippi Online" : panel == S_MELEE ? "Melee" : panel >= 0 ? name[panel] : "Settings", 88, 17, FADE(CREAM, words), 0);
++	if (panel == S_MELEE)
++		drawTabs(e);
++	else if (!overList)
 +		Draw_Text(0, "Update " UPDATE_NUMBER, 590, 20, SOFT, 1);
 +
 +	if (e < 1 && !overList)
@@ -45233,17 +45547,19 @@ index 0000000..434edb4
 +		if (panel == S_SCREEN && row == 1 && e > .96f)
 +			drawCorners();
 +	}
-+	line = Settings_Failed() || Options_Failed() || OldEmu_Failed() ? "The SD card is full, so this couldn't be saved" : panel >= 0 ? helpNow() :
-+		sel == S_MELEE && !Settings_MeleeKnown() ? "Start Melee once, then you can change its rules here" : about[sel];
++	line = Settings_Failed() || Options_Failed() || OldEmu_Failed() ? "The SD card is full, so this couldn't be saved" : panel >= 0 ? helpNow() : about[sel];
 +	Draw_Text(Draw_Width(1, line) <= 590 ? 1 : 0, line, 320, 396, FADE(CREAM, words), .5f);
 +	if (panel < 0)
 +		keys = "A Open     B Back";
 +	else if (panel == S_FAVORITE)
 +		keys = "Left and right to look     A Choose     B Back";
-+	else if (panel == S_MELEE && row == STANDARD)
-+		keys = "A Set all     B Back";
-+	else if (panel == S_MELEE && moreAt >= 0)
-+		keys = in->remote ? "Left and right to change     1 All settings     B Back" : "Left and right to change     X All settings     B Back";
++	else if (panel == S_MELEE)
++	{
++		static char s[96];
++		snprintf(s, sizeof(s), "%s     %s Pages%s     B Back", onRules() && row == STANDARD ? "A Set all" : "Left, right Change",
++			in->remote ? "- +" : "L R", moreAt < 0 ? "" : in->remote ? "     1 All settings" : "     X All settings");
++		keys = s;
++	}
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
 +		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
@@ -45262,16 +45578,11 @@ index 0000000..434edb4
 +		Quick_GoTo(i == S_WIFI ? HOST_WIFI : HOST_UPDATES, place[i].x, place[i].y, place[i].w, place[i].h);
 +		return;
 +	}
-+	if (i == S_MELEE && !Settings_MeleeKnown())
-+	{
-+		// its own settings screen makes the file
-+		Page_Sound(PAGE_SND_ERROR);
-+		return;
-+	}
 +	Page_Sound(PAGE_SND_PICK);
 +	panel = i;
 +	closing = false;
-+	row = 0;
++	row = leaf = 0;
++	turned = 0;
 +	memset(rowPop, 0, sizeof(rowPop));
 +	rowPop[0] = 1;
 +	looked = false;
@@ -45285,9 +45596,9 @@ index 0000000..434edb4
 +	if ((p & IN_RIGHT) && sel != S_WII) sel++;
 +	if ((p & IN_LEFT) && sel != S_WIFI) sel--;
 +	if (p & IN_DOWN)
-+		sel = sel == S_WIFI ? S_SCREEN : sel == S_UPDATES ? S_LOOK : sel < S_FAVORITE ? sel + 4 : sel;
++		sel = sel == S_WIFI ? S_SCREEN : sel == S_UPDATES ? S_LOOK : sel == S_SCREEN ? S_FAVORITE : sel == S_SAVER ? S_WII : sel < S_FAVORITE ? S_GAMECUBE : sel;
 +	if (p & IN_UP)
-+		sel = sel >= S_FAVORITE ? sel - 4 : sel == S_LOOK || sel == S_SAVER ? S_UPDATES : S_WIFI == sel || sel == S_UPDATES ? sel : S_WIFI;
++		sel = sel == S_FAVORITE ? S_SCREEN : sel == S_GAMECUBE ? S_SOUND : sel == S_WII ? S_SAVER : sel == S_LOOK || sel == S_SAVER ? S_UPDATES : S_WIFI == sel || sel == S_UPDATES ? sel : S_WIFI;
 +	if (in->pointer && in->moved)
 +		for (i = 0; i < TILES; i++)
 +			if (inside(place[i], in->px, in->py))
@@ -45343,6 +45654,38 @@ index 0000000..434edb4
 +
 +static bool more = false;	// the older menu is wanted
 +
++static void turnTo(int k)
++{
++	if (k == leaf)
++		return;
++	leaf = k;
++	row = 0;
++	memset(rowPop, 0, sizeof(rowPop));
++	rowPop[0] = 1;
++	turned = 1;
++	noCable = 0;
++	Page_Sound(PAGE_SND_MOVE);
++}
++
++/* another page of Melee's panel; true: this press was for that */
++static bool leafButtons(const PageInput *in)
++{
++	int k;
++	if (in->down & (IN_PREV | IN_NEXT))
++	{
++		turnTo((leaf + (in->down & IN_NEXT ? 1 : LEAVES - 1)) % LEAVES);
++		return true;
++	}
++	if ((in->down & IN_A) && in->pointer && in->remote)
++		for (k = 0; k < LEAVES; k++)
++			if (inside(leafTab(k), in->px, in->py))
++			{
++				turnTo(k);
++				return true;
++			}
++	return false;
++}
++
 +static void rowButtons(const PageInput *in)
 +{
 +	const u32 p = in->down;
@@ -45359,7 +45702,7 @@ index 0000000..434edb4
 +				row = r;
 +	if (row != was)
 +		Page_Sound(PAGE_SND_MOVE);
-+	if (panel == S_MELEE && row == STANDARD)
++	if (onRules() && row == STANDARD)
 +	{
 +		if (p & IN_A)
 +			setStandard();
@@ -45439,6 +45782,7 @@ index 0000000..434edb4
 +	now += in->dt;
 +	chosen += in->dt;
 +	noCable -= in->dt;
++	turned = turned > in->dt / .22f ? turned - in->dt / .22f : 0;
 +	if (panel >= 0)
 +	{
 +		grown += in->dt / (closing ? -.16f : .2f);
@@ -45479,8 +45823,9 @@ index 0000000..434edb4
 +		gameButtons(in);
 +	else
 +	{
-+		moreAt = panel == S_MELEE ? ownScreen() : -1;
-+		rowButtons(in);
++		moreAt = panel == S_MELEE ? Shelf_Own() : -1;
++		if (panel != S_MELEE || !leafButtons(in))
++			rowButtons(in);
 +		if ((in->down & IN_X) && moreAt >= 0)
 +			Quick_PlayListed(moreAt);
 +	}
@@ -45501,6 +45846,20 @@ index 0000000..434edb4
 +}
 +
 +/* ------------------------------------------------------------ one game's, over the games list; see gamepanel.h */
++static void openOver(int which, float x, float y, float w, float h)
++{
++	oneFrom = (Box){ x, y, w, h };
++	overList = true;
++	panel = which;
++	grown = 0;
++	closing = more = false;
++	noCable = turned = 0;
++	row = leaf = 0;
++	memset(rowPop, 0, sizeof(rowPop));
++	rowPop[0] = 1;
++	Page_Sound(PAGE_SND_PICK);
++}
++
 +int GamePanel_Open(int at, const char *line, float x, float y, float w, float h)
 +{
 +	static char copy[2048];
@@ -45511,6 +45870,13 @@ index 0000000..434edb4
 +	one.wii = strcmp(f.sys, "WII") == 0;
 +	one.older = Play_Knows(f.sys);
 +	one.n64 = strcmp(f.sys, "N64") == 0;
++	if (f.id[0] == 0 && strcmp(f.title, "Slippi Online") == 0)	// a program, among the GameCube games
++	{
++		if (!Settings_OnlineKnown())
++			return GAMEPANEL_LATER;
++		openOver(S_ONLINE, x, y, w, h);
++		return GAMEPANEL_OPEN;
++	}
 +	if (!one.older && !one.wii && strcmp(f.sys, "GC") != 0)
 +		return strcmp(f.sys, "APP") == 0 ? GAMEPANEL_NONE : GAMEPANEL_MORE;
 +	if (!one.older && f.id[0] == 0)
@@ -45525,18 +45891,9 @@ index 0000000..434edb4
 +	strcpy(one.sys, f.sys);
 +	strcpy(one.id, f.id);
 +	strcpy(one.title, f.title);
-+	oneFrom = (Box){ x, y, w, h };
-+	overList = true;
 +	if (!one.older)
 +		OldStart_Look(f.sys, f.id);
-+	panel = Favorite_IsMelee(&f) ? S_MELEE : S_ONEGAME;	// Melee has its own, as in the settings
-+	grown = 0;
-+	closing = more = false;
-+	noCable = 0;
-+	row = 0;
-+	memset(rowPop, 0, sizeof(rowPop));
-+	rowPop[0] = 1;
-+	Page_Sound(PAGE_SND_PICK);
++	openOver(Favorite_IsMelee(&f) ? S_MELEE : S_ONEGAME, x, y, w, h);	// Melee has its own, as in the settings
 +	return GAMEPANEL_OPEN;
 +}
 +
@@ -48215,10 +48572,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..ade9558
+index 0000000..1cf90a3
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2924 @@
+@@ -0,0 +1,2925 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51136,6 +51493,7 @@ index 0000000..ade9558
 +		openGames(false, picked == LISTED ? Shelf_Line(listed) : NULL);
 +	Read_Finish();
 +	saveAll();	// also gives Melee its codes
++	Settings_MeleeSafe(Quick_Cable());
 +	Back_Leaving(true);
 +	Launch_AheadDrop();
 +	Launch_SetReturn();
@@ -51408,10 +51766,10 @@ index 0000000..7de6b42
 +}
 diff --git a/loader/source/settings.c b/loader/source/settings.c
 new file mode 100644
-index 0000000..5e55e93
+index 0000000..b3c919c
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,250 @@
+@@ -0,0 +1,443 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -51446,8 +51804,8 @@ index 0000000..5e55e93
 +
 +/* Changes come from the drawing thread. What is written is whatever is there at that moment; a change during it has
 + * another number and is written the next time. */
-+static volatile u32 changes = 0, codeChanges = 0, changedAt = 0;
-+static u32 written = 0, codesWritten = 0;	// the main thread's
++static volatile u32 changes = 0, codeChanges = 0, onlineChanges = 0, changedAt = 0;
++static u32 written = 0, codesWritten = 0, onlineWritten = 0;	// the main thread's
 +static volatile bool failed = false;
 +
 +static u32 now(void)
@@ -51523,9 +51881,34 @@ index 0000000..5e55e93
 +static int codes[CODES];
 +static volatile bool known = false;
 +
-+static bool isRight(const NIN_CFG *c, u32 size)
++/* The settings of NIN_CFG that aren't codes. own is the file with what was changed; of the bits and numbers only those
++ * that were touched go into the file or ncfg, so that everything else stays as it is there. */
++#define VIDEO_BITS	(NIN_VID_MASK | NIN_VID_FORCE_MASK)
++enum { TOUCHED_WIDTH = 1, TOUCHED_PLACE = 2, TOUCHED_LIGHT = 4, TOUCHED_VIDEO = 8, TOUCHED_FLASH = 16 };
++static NIN_CFG own;
++static volatile u32 bitsTouched = 0, touched = 0;
++static const u32 bitOf[MELEE_OPTIONS] = { [MELEE_480P] = NIN_CFG_FORCE_PROG, [MELEE_REPLAYS] = NIN_CFG_SLIPPI_REPLAYS,
++	[MELEE_NETWORK] = NIN_CFG_NETWORK, [MELEE_CHEATS] = NIN_CFG_CHEATS, [MELEE_DISCLIGHT] = NIN_CFG_LED, [MELEE_PORTA] = NIN_CFG_SLIPPI_PORT_A };
++
++static void giveOptions(NIN_CFG *c)
 +{
-+	return size == sizeof(NIN_CFG) && c->Magicbytes == 0x01070CF6 && c->Version == NIN_CFG_VERSION;
++	const u32 bits = bitsTouched, t = touched;
++	c->Config = (c->Config & ~bits) | (own.Config & bits);
++	if (t & TOUCHED_VIDEO)
++		c->VideoMode = (c->VideoMode & ~VIDEO_BITS) | (own.VideoMode & VIDEO_BITS);
++	if (t & TOUCHED_WIDTH)
++		c->VideoScale = own.VideoScale;
++	if (t & TOUCHED_PLACE)
++		c->VideoOffset = own.VideoOffset;
++	if (t & TOUCHED_FLASH)
++		c->LCancel = own.LCancel;
++	if (t & TOUCHED_LIGHT)
++		c->ReplaysLED = own.ReplaysLED;
++}
++
++static bool isRight(const NIN_CFG *c, u32 size, u32 version)
++{
++	return size == sizeof(NIN_CFG) && c->Magicbytes == 0x01070CF6 && c->Version == version;
 +}
 +
 +static void readCodes(void)
@@ -51533,27 +51916,29 @@ index 0000000..5e55e93
 +	u32 size;
 +	int i;
 +	NIN_CFG *c = (NIN_CFG*)Page_ReadFile(MELEE_FILE, &size);
-+	if (c != NULL && isRight(c, size))
++	if (c != NULL && isRight(c, size, NIN_CFG_VERSION))
 +	{
 +		for (i = 0; i < CODES; i++)
 +			codes[i] = c->MeleeCodeOptions[i];
++		own = *c;
 +		__sync_synchronize();
 +		known = true;
 +	}
 +	free(c);
 +}
 +
-+/* only the codes: the rest of ncfg may be changed for this start of the menu */
++/* only the codes and the touched settings: the rest of ncfg may be changed for this start of the menu */
 +static bool writeCodes(void)
 +{
 +	u32 size;
 +	int i;
 +	NIN_CFG *c = (NIN_CFG*)Page_ReadFile(MELEE_FILE, &size);
-+	bool ok = c != NULL && isRight(c, size);
++	bool ok = c != NULL && isRight(c, size, NIN_CFG_VERSION);
 +	if (ok)
 +	{
 +		for (i = 0; i < CODES; i++)
 +			c->MeleeCodeOptions[i] = codes[i];
++		giveOptions(c);
 +		ok = Page_WriteFile(MELEE_FILE, c, size);
 +	}
 +	free(c);
@@ -51595,6 +51980,157 @@ index 0000000..5e55e93
 +	codeChanges++;
 +}
 +
++int Settings_MeleeOption(int what)
++{
++	const bool forced = (own.VideoMode & NIN_VID_FORCE) != 0;
++	switch (what)
++	{
++		case MELEE_SIGNAL:
++			if (!forced)
++				return 0;
++			switch (own.VideoMode & NIN_VID_FORCE_MASK)
++			{
++				case NIN_VID_FORCE_NTSC: return 1;
++				case NIN_VID_FORCE_MPAL: return 3;
++			}
++			return 2;	// the kernel makes PAL60 of PAL50, too
++		case MELEE_FILTER: return forced && !(own.VideoMode & NIN_VID_FORCE_DF);
++		case MELEE_WIDTH: return own.VideoScale < 40 || own.VideoScale > 120 ? 0 : (own.VideoScale - 40) / 2 + 1;
++		case MELEE_PLACE: return own.VideoOffset < -20 || own.VideoOffset > 20 ? 20 : own.VideoOffset + 20;
++		case MELEE_FLASH: return NIN_LCANCEL(&own);
++		case MELEE_REPLAYLIGHT: return own.ReplaysLED == 0;
++	}
++	return what >= 0 && what < MELEE_OPTIONS && (own.Config & bitOf[what]) != 0;
++}
++
++void Settings_SetMeleeOption(int what, int value)
++{
++	static const u32 signals[] = { 0, NIN_VID_FORCE_NTSC, NIN_VID_FORCE_PAL60, NIN_VID_FORCE_MPAL };
++	const bool sharp = Settings_MeleeOption(MELEE_FILTER) == 1;
++	int i;
++	if (!known || what < 0 || what >= MELEE_OPTIONS)
++		return;
++	switch (what)
++	{
++		case MELEE_SIGNAL:
++			own.VideoMode &= ~VIDEO_BITS;
++			if (value != 0)
++				own.VideoMode |= signals[value] | NIN_VID_FORCE | (sharp ? 0 : NIN_VID_FORCE_DF);
++			touched |= TOUCHED_VIDEO;
++			break;
++		case MELEE_FILTER:
++			if (Settings_MeleeOption(MELEE_SIGNAL) == 0)
++				own.VideoMode = (own.VideoMode & ~VIDEO_BITS) | NIN_VID_FORCE | NIN_VID_FORCE_NTSC;
++			own.VideoMode = value == 0 ? own.VideoMode | NIN_VID_FORCE_DF : own.VideoMode & ~NIN_VID_FORCE_DF;
++			touched |= TOUCHED_VIDEO;
++			break;
++		case MELEE_WIDTH:
++			own.VideoScale = value == 0 ? 0 : 38 + 2 * value;
++			touched |= TOUCHED_WIDTH;
++			break;
++		case MELEE_PLACE:
++			own.VideoOffset = value - 20;
++			touched |= TOUCHED_PLACE;
++			break;
++		case MELEE_FLASH:
++			own.LCancel = NIN_LCANCEL_SET(value);
++			touched |= TOUCHED_FLASH;
++			break;
++		case MELEE_REPLAYLIGHT:
++			own.ReplaysLED = value == 0;
++			touched |= TOUCHED_LIGHT;
++			break;
++		default:
++			own.Config = value != 0 ? own.Config | bitOf[what] : own.Config & ~bitOf[what];
++			bitsTouched |= bitOf[what];
++	}
++	for (i = 0; i < CODES; i++)
++		codes[i] = Settings_Melee(i);	// they are written with it
++	__sync_synchronize();
++	changedAt = now();
++	codeChanges++;
++}
++
++void Settings_MeleeSafe(bool cable)
++{
++	if (!cable)
++		ncfg->Config &= ~NIN_CFG_FORCE_PROG;
++	if (devices[DEV_SD] == NULL || devices[DEV_USB] == NULL)
++		ncfg->Config &= ~NIN_CFG_SLIPPI_REPLAYS;
++}
++
++/* ------------------------------------------------------------ Slippi Online's settings
++ * SlippWii comes from the same Nintendont and has a file of the same kind, one version further and with bits of its own.
++ * With any other version nothing is shown and nothing written. */
++#define ONLINE_FILE	"sd:/slippwii_nincfg.bin"
++#define ONLINE_VERSION	0xF
++enum { SW_FLASH = 1 << 16, SW_NO_SHAKE = 1 << 17, SW_HUD = 1 << 18, SW_FREEZE = 1 << 19, SW_NO_MUSIC = 1 << 21,
++	SW_NO_CHAT = 1 << 22, SW_CHAT_DIRECT = 1 << 23, SW_TAGS = 1 << 24 };
++static const struct { u32 bit; bool off; } online[ONLINE_OPTIONS] = {	// off: the bit switches it off
++	[ONLINE_MUSIC] = { SW_NO_MUSIC, true }, [ONLINE_TAGS] = { SW_TAGS, false }, [ONLINE_FLASH] = { SW_FLASH, false },
++	[ONLINE_SHAKE] = { SW_NO_SHAKE, true }, [ONLINE_HUD] = { SW_HUD, false }, [ONLINE_FREEZE] = { SW_FREEZE, false },
++	[ONLINE_REPLAYS] = { NIN_CFG_SLIPPI_REPLAYS, false }, [ONLINE_480P] = { NIN_CFG_FORCE_PROG, false } };
++static volatile u32 onlineBits = 0, onlineTouched = 0;
++static volatile bool onlineKnown = false;
++static bool onlineRead = false;
++
++static void readOnline(void)
++{
++	u32 size;
++	NIN_CFG *c = (NIN_CFG*)Page_ReadFile(ONLINE_FILE, &size);
++	if (c != NULL && isRight(c, size, ONLINE_VERSION))
++	{
++		onlineBits = c->Config;
++		__sync_synchronize();
++		onlineKnown = true;
++	}
++	free(c);
++}
++
++static bool writeOnline(void)
++{
++	u32 size;
++	NIN_CFG *c = (NIN_CFG*)Page_ReadFile(ONLINE_FILE, &size);
++	bool ok = c != NULL && isRight(c, size, ONLINE_VERSION);
++	if (ok)
++	{
++		const u32 bits = onlineTouched;
++		c->Config = (c->Config & ~bits) | (onlineBits & bits);
++		ok = Page_WriteFile(ONLINE_FILE, c, size);
++	}
++	free(c);
++	return ok;
++}
++
++bool Settings_OnlineKnown(void)
++{
++	return onlineKnown;
++}
++
++int Settings_Online(int what)
++{
++	if (what == ONLINE_CHAT)
++		return onlineBits & SW_NO_CHAT ? 0 : onlineBits & SW_CHAT_DIRECT ? 1 : 2;
++	return ((onlineBits & online[what].bit) != 0) != online[what].off;
++}
++
++void Settings_SetOnline(int what, int value)
++{
++	const u32 mask = what == ONLINE_CHAT ? SW_NO_CHAT | SW_CHAT_DIRECT : online[what].bit;
++	u32 bits = 0;
++	if (!onlineKnown)
++		return;
++	if (what == ONLINE_CHAT)
++		bits = value == 0 ? SW_NO_CHAT : value == 1 ? SW_CHAT_DIRECT : 0;
++	else if ((value != 0) != online[what].off)
++		bits = mask;
++	onlineBits = (onlineBits & ~mask) | bits;
++	onlineTouched |= mask;
++	__sync_synchronize();
++	changedAt = now();
++	onlineChanges++;
++}
++
 +/* ------------------------------------------------------------ */
 +void Settings_Changed(void)
 +{
@@ -51628,10 +52164,10 @@ index 0000000..5e55e93
 +	readCodes();
 +}
 +
-+/* One of the two files. A card that is full is tried again with the next change. */
++/* One of the three files. A card that is full is tried again with the next change. */
 +static bool save(void)
 +{
-+	const u32 a = changes, b = codeChanges;
++	const u32 a = changes, b = codeChanges, o = onlineChanges;
 +	if (a != written)
 +	{
 +		written = a;
@@ -51644,11 +52180,23 @@ index 0000000..5e55e93
 +		failed = !writeCodes();
 +		return true;
 +	}
++	if (o != onlineWritten)
++	{
++		onlineWritten = o;
++		failed = !writeOnline();
++		return true;
++	}
 +	return false;
 +}
 +
 +bool Settings_Step(void)
 +{
++	if (!onlineRead)	// not while the menu starts
++	{
++		onlineRead = true;
++		readOnline();
++		return true;
++	}
 +	return now() - changedAt >= QUIET && save();
 +}
 +
@@ -51659,15 +52207,18 @@ index 0000000..5e55e93
 +		while (save());
 +	// for the Melee that this menu starts, also when it couldn't be saved
 +	if (codeChanges != 0)
++	{
 +		for (i = 0; i < CODES; i++)
 +			ncfg->MeleeCodeOptions[i] = codes[i];
++		giveOptions(ncfg);
++	}
 +}
 diff --git a/loader/source/shelf.c b/loader/source/shelf.c
 new file mode 100644
-index 0000000..1960d33
+index 0000000..bdf0d59
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,938 @@
+@@ -0,0 +1,983 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -51722,6 +52273,7 @@ index 0000000..1960d33
 +static char *text = NULL;	// the whole file; each line ends with a 0
 +static Item *items = NULL;
 +static int count = 0;
++static int own = -1;	// see hideOwn()
 +static volatile enum { NOT_READ, VALID, OUTDATED } state = NOT_READ;
 +
 +/* The list is shown as soon as it is read. Whether it still fits the drives is looked at behind it, and what changed
@@ -51730,7 +52282,7 @@ index 0000000..1960d33
 +static volatile bool stale = false;	// only the games list program can make the new one
 +
 +/* A new list, from the main thread to the drawing thread, which changes over between two pictures. */
-+typedef struct { char *text; Item *items; int count; } List;
++typedef struct { char *text; Item *items; int count, own; } List;
 +static List fresh;
 +static volatile bool offered = false, taken = false;
 +
@@ -51793,6 +52345,7 @@ index 0000000..1960d33
 +	items = NULL;
 +	text = NULL;
 +	count = 0;
++	own = -1;
 +	state = OUTDATED;
 +}
 +
@@ -51820,6 +52373,36 @@ index 0000000..1960d33
 +	return true;
 +}
 +
++/* Melee's settings are in Afterglow (X on Melee). The program with Slippi Nintendont's own screen, which its panel can still
++ * open, isn't shown next to them: it goes behind the last one, and l->own is its place in the file. Only with Melee in the
++ * list, or else there would be no way to it. */
++static void hideOwn(List *l)
++{
++	static char copy[2048];
++	static Favorite f;
++	bool melee = false;
++	Item it;
++	int i;
++	for (i = 0; i < l->count; i++)
++	{
++		if (l->items[i].sys == 0)
++		{
++			snprintf(copy, sizeof(copy), "%s", l->items[i].line);
++			melee = melee || (Favorite_Parse(copy, &f) && Favorite_IsMelee(&f));
++		}
++		else if (l->own < 0 && strcmp(code[l->items[i].sys], "APP") == 0 && strcmp(l->items[i].title, "Melee Settings") == 0)
++			l->own = i;
++	}
++	if (!melee)
++		l->own = -1;
++	if (l->own < 0)
++		return;
++	it = l->items[l->own];
++	l->count--;
++	memmove(l->items + l->own, l->items + l->own + 1, (l->count - l->own) * sizeof(Item));
++	l->items[l->count] = it;
++}
++
 +/* Takes l->text apart. Anything that isn't as it should be means: let the games list program make a new one. */
 +static bool readList(List *l, u32 size, bool withFolders)
 +{
@@ -51828,6 +52411,7 @@ index 0000000..1960d33
 +
 +	l->items = NULL;
 +	l->count = 0;
++	l->own = -1;
 +	if (l->text == NULL || size > SHELF_MAX || strlen(l->text) != size || strncmp(l->text, "#shelf 1\t", 9) != 0)
 +		return false;
 +	games = strtoul(l->text + 9, &end, 10);
@@ -51858,12 +52442,15 @@ index 0000000..1960d33
 +			if (l->count == games || !addGame(l, line))
 +				return false;
 +	}
-+	return l->count == games && folders > 0;
++	if (l->count != games || folders == 0)
++		return false;
++	hideOwn(l);
++	return true;
 +}
 +
 +bool Shelf_Read(void)
 +{
-+	List l = { NULL, NULL, 0 };
++	List l = { NULL, NULL, 0, -1 };
 +	u32 size = 0;
 +	bool ok;
 +	if (state != NOT_READ)
@@ -51874,6 +52461,7 @@ index 0000000..1960d33
 +	text = l.text;
 +	items = l.items;
 +	count = l.count;
++	own = l.own;
 +	__sync_synchronize();
 +	if (ok)
 +		state = VALID;
@@ -51886,7 +52474,7 @@ index 0000000..1960d33
 +static bool change(char *newText)
 +{
 +	static short to[COVERS_MAX];
-+	List old = { text, items, count };
++	List old = { text, items, count, own };
 +	int i, k;
 +
 +	fresh.text = newText;
@@ -51944,14 +52532,15 @@ index 0000000..1960d33
 +/* What is new or gone is put into the list here. False: something was picked, try again later. */
 +static bool fix(void)
 +{
-+	const char **line = malloc((count + 1) * sizeof(*line));
++	const int all = count + (own >= 0);
++	const char **line = malloc((all + 1) * sizeof(*line));
 +	char *newText = NULL;
 +	u32 size;
 +	int i, result = FIX_CANT;
-+	for (i = 0; line != NULL && i < count; i++)
-+		line[i] = items[i].line;
++	for (i = 0; line != NULL && i < all; i++)	// in the order of the file
++		line[i] = items[own < 0 || i < own ? i : i == own ? count : i - 1].line;
 +	if (line != NULL)
-+		result = ShelfFix(line, count, (const char *const*)folder, folders, hash, &newText);
++		result = ShelfFix(line, all, (const char *const*)folder, folders, hash, &newText);
 +	free(line);
 +	if (result == FIX_LATER)
 +	{
@@ -52021,7 +52610,7 @@ index 0000000..1960d33
 +
 +const char *Shelf_Line(int i)
 +{
-+	return state == VALID && i >= 0 && i < count ? items[i].line : NULL;
++	return state == VALID && i >= 0 && i < count + (own >= 0) ? items[i].line : NULL;
 +}
 +
 +/* ------------------------------------------------------------ the main thread: the covers */
@@ -52367,7 +52956,7 @@ index 0000000..1960d33
 +		if (is == GAMEPANEL_NONE || is == GAMEPANEL_LATER)
 +		{
 +			Page_Sound(PAGE_SND_ERROR);
-+			Shelf_Note(is == GAMEPANEL_NONE ? "There is nothing to set for this one" : "Start Melee once, then you can change its rules here");
++			Shelf_Note(is == GAMEPANEL_NONE ? "There is nothing to set for this one" : "Start it once, then you can change its settings here");
 +		}
 +		else if (!inPanel)
 +		{
@@ -52468,6 +53057,12 @@ index 0000000..1960d33
 +		320, 441, DIM, .5f);
 +}
 +
++/* The place of the program that isn't shown, for Shelf_Line() and Quick_PlayListed() only; -1: it isn't there. */
++int Shelf_Own(void)
++{
++	return state == VALID && own >= 0 ? count : -1;
++}
++
 +int Shelf_Count(void)
 +{
 +	return state == VALID ? count : 0;
@@ -52517,6 +53112,7 @@ index 0000000..1960d33
 +	text = fresh.text;
 +	items = fresh.items;
 +	count = fresh.count;
++	own = fresh.own;
 +	sel = at;
 +	if (laid)
 +	{

@@ -7,6 +7,7 @@ Notices in individual files come first. Full texts are in `LICENSES/` and in the
 | Original code, scripts and pictures, unless listed below | GPL version 2 or later | Afterglow |
 | `menu/` | The terms of WiiFlow Lite: GPL, with files under version 2 and files under version 3 or later | WiiFlow and WiiFlow Lite authors, including FIX94 and Fledge68 |
 | `nintendont/` | GPL version 2 | crediar, FIX94, Project Slippi and other Nintendont authors |
+| `kernel/gecko/lcancel/` and the `g_lcancel_` files in `start-menu.patch` (codes for Melee itself, the L-cancel flash) | GPL version 3, after "Flash Red on Failed L-Cancel" in [slippi-ssbm-asm](https://github.com/project-slippi/slippi-ssbm-asm) | Achilles1515 and Fizzi |
 | `loader/source/ipc.c` in `start-menu.patch` | zlib license, in the file. Changed from libogc 2.13.0 | Michael Wiedenbauer, Dave Murphy, Hector Martin |
 | `loader/bearssl/` in `start-menu.patch` | MIT, in the files | Thomas Pornin (BearSSL) |
 | `nintendont/cores/` | GPL version 2, or a later version for some parts. See its `LICENSES.md` and `COPYING` | FCE Ultra and FCEUX, VBA-M, Wii64, Mupen64 and Mupen64Plus authors, and the makers of their Wii versions |

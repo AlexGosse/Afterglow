@@ -23,7 +23,7 @@ OPEN = re.compile(r'shared/[^/]+|home/loader/source/(quickmenu|shelf)\.c|home/lo
                   r'games/source/(menu|gui)/.+')
 # a new line with one of these would reach the Wii's internal memory, the power-on files or Melee's settings
 DANGER = re.compile(r'ISFS_(Write|Delete|Create|Rename|SetAttr|Format)|\bES_(Add|Delete|Import|Install|Set)|\bNAND_|/dev/(flash|boot2|fs)|'
-                    r'bootmii|/shared[12]|/title/|/ticket/|/import/|slippi_nincfg|nintendont slippi|\bsystem\s*\(', re.I)
+                    r'bootmii|/shared[12]|/title/|/ticket/|/import/|slippi_nincfg|slippwii|NIN_LCANCEL|nintendont slippi|\bsystem\s*\(', re.I)
 
 
 def quiet(**k):

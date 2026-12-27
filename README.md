@@ -4,7 +4,7 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**In development.** The current version is update 26. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Melee can't be tested in the emulator at all, and this update changes the program that starts it, so Melee's start and the new L-cancel flash are untested. "Remote order" (HOME menu of Wii games) is untested on a real Wii too: the one in update 22, made in a different way, could freeze the console, so don't use update 22.
+**In development.** The current version is update 27. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Melee can't be tested in the emulator at all, and update 26 changed the program that starts it, so Melee's start and the new L-cancel flash are untested. "Remote order" (HOME menu of Wii games) is untested on a real Wii too: the one in update 22, made in a different way, could freeze the console, so don't use update 22.
 
 ## Updates
 

@@ -865,7 +865,7 @@ index f3f50b8..dd7ed25 100644
  			DIFinishAsync();
  			BTE_Shutdown();
 diff --git a/loader/Makefile b/loader/Makefile
-index 69d5a0e..2dd3eba 100644
+index 69d5a0e..770fbbd 100644
 --- a/loader/Makefile
 +++ b/loader/Makefile
 @@ -14,6 +14,8 @@ include $(DEVKITPPC)/wii_rules
@@ -904,7 +904,7 @@ index 69d5a0e..2dd3eba 100644
  
  # NOTE: Do NOT change to := - needed for proper expansion of $(CURDIR) later.
 -LDFLAGS	= -g $(MACHDEP) -Wl,-Map,$(notdir $@).map,-wrap,wiiuse_register
-+LDFLAGS	= -g $(MACHDEP) $(PROFWRAP) -Wl,-Map,$(notdir $@).map,-wrap,wiiuse_register,-wrap,kprintf,-wrap,_malloc_r,-wrap,_memalign_r,-wrap,_realloc_r,-wrap,_free_r,-wrap,_calloc_r,-wrap,_cpu_context_switch \
++LDFLAGS	= -g $(MACHDEP) $(PROFWRAP) -Wl,-Map,$(notdir $@).map,-wrap,wiiuse_register,-wrap,kprintf,-wrap,_malloc_r,-wrap,_memalign_r,-wrap,_realloc_r,-wrap,_free_r,-wrap,_calloc_r,-wrap,_cpu_context_switch,-wrap,CONF_SaveChanges \
 +	-Wl,--no-check-sections -T $(CURDIR)/cores.ld $(ENGINES:%=$(CORES)/build/%.o)
  
  #---------------------------------------------------------------------------------
@@ -31603,7 +31603,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..3b37dad
+index 0000000..04b6a63
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31613,7 +31613,7 @@ index 0000000..3b37dad
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"26"
++#define UPDATE_NUMBER	"27"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -33479,10 +33479,10 @@ index 0000000..aedf058
 +#endif
 diff --git a/loader/include/tap.h b/loader/include/tap.h
 new file mode 100644
-index 0000000..737b35d
+index 0000000..a9ed1c6
 --- /dev/null
 +++ b/loader/include/tap.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,31 @@
 +#ifndef __TAP_H__
 +#define __TAP_H__
 +#include <gctypes.h>
@@ -33507,6 +33507,11 @@ index 0000000..737b35d
 +void Tap_Off(void) __attribute__((noreturn));
 +/* Straight away, with nothing closed. Comes back if it didn't work. */
 +void Tap_Cut(void);
++
++/* remotes.c: switches the Wii Remotes off. They stay on without it: the Bluetooth chip has power while the Wii is off. */
++void Remotes_Off(void);
++/* The Wii's own settings are being written: not the moment to cut the power. */
++bool Remotes_Saving(void);
 +
 +#endif
 diff --git a/loader/include/waitdots.h b/loader/include/waitdots.h
@@ -51764,6 +51769,47 @@ index 0000000..7de6b42
 +	}
 +	return false;
 +}
+diff --git a/loader/source/remotes.c b/loader/source/remotes.c
+new file mode 100644
+index 0000000..5110b22
+--- /dev/null
++++ b/loader/source/remotes.c
+@@ -0,0 +1,35 @@
++/* What libogc does with the Wii Remotes besides reading them. GPLv2. */
++#include <gccore.h>
++#include <wiiuse/wpad.h>
++#include "global.h"
++#include "tap.h"
++
++/* Only what is connected takes time, and the whole of it stays under the limit of Tap_Off(). Not WPAD_Shutdown(): that
++ * resets the chip instead of saying goodbye to each remote. */
++void Remotes_Off(void)
++{
++	int i;
++	if (WPAD_GetStatus() != WPAD_STATE_ENABLED)
++		return;
++	for (i = 0; i < WPAD_MAX_DEVICES; i++)
++		WPAD_Disconnect(i);
++}
++
++/* libogc writes its list of remotes into the Wii's settings when it starts, when one connects and when it stops. The
++ * power must not go off in the middle of that. */
++s32 __real_CONF_SaveChanges(void);
++static volatile int saving = 0;
++
++s32 __wrap_CONF_SaveChanges(void)
++{
++	s32 r;
++	saving = 1;
++	r = __real_CONF_SaveChanges();
++	saving = 0;
++	return r;
++}
++
++bool Remotes_Saving(void)
++{
++	return saving != 0;
++}
 diff --git a/loader/source/settings.c b/loader/source/settings.c
 new file mode 100644
 index 0000000..b3c919c
@@ -54169,10 +54215,10 @@ index 0000000..cf47e44
 +}
 diff --git a/loader/source/tap.c b/loader/source/tap.c
 new file mode 100644
-index 0000000..96a0312
+index 0000000..75ae457
 --- /dev/null
 +++ b/loader/source/tap.c
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,176 @@
 +/* The power button. IOS tells libogc about it, but only until Nintendont's kernel runs: that gives the button's pin to
 + * this processor ("give power button to loader", kernel/main.c), and IOS doesn't see it any more. So a timer looks at
 + * the pin itself, whatever the threads are doing. GPLv2. */
@@ -54265,7 +54311,7 @@ index 0000000..96a0312
 +static void every(syswd_t t, void *unused)
 +{
 +	look();
-+	if (tapped && alone != 0 && ticks_to_millisecs(gettime() - tappedAt) >= alone)
++	if (tapped && alone != 0 && ticks_to_millisecs(gettime() - tappedAt) >= alone + (Remotes_Saving() ? 2000 : 0))
 +		Tap_Cut();
 +}
 +
@@ -54324,7 +54370,8 @@ index 0000000..96a0312
 +
 +void Tap_Off(void)
 +{
-+	// a drive that doesn't answer any more can't keep the Wii on
++	u64 closed;
++	// a drive or a remote that doesn't answer any more can't keep the Wii on
 +	alone = 0;
 +	tappedAt = gettime();
 +	tapped = true;
@@ -54332,7 +54379,11 @@ index 0000000..96a0312
 +	VIDEO_SetBlack(TRUE);
 +	VIDEO_Flush();
 +	CloseDevices();
-+	usleep(200000);	// for a card that still works on what it was given last
++	closed = gettime();
++	Remotes_Off();
++	// for a card that still works on what it was given last
++	while (ticks_to_millisecs(gettime() - closed) < 200 || Remotes_Saving())
++		usleep(1000);
 +	Tap_Cut();
 +	usleep(500000);
 +	// still on: through IOS, which the kernel has to give back first

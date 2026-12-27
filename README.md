@@ -4,7 +4,9 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**In development.** The current version is update 22. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Update 21 runs on one Wii.
+**In development.** The current version is update 22. It has been tested in an emulator and on a PC, but has hardly been tried on a real Wii. Update 21 runs on one Wii.
+
+**Known problem in update 22:** don't use "Remote order" in the HOME menu of a Wii game. It can freeze the console, and it makes the game save its list of remotes in the Wii's internal memory. Update 23 will leave it out.
 
 ## Updates
 

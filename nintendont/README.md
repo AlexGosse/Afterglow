@@ -11,7 +11,7 @@ Each patch is separate. Apply one per clean copy, with `git apply`.
 
 The start menu also needs these files in `loader/data/`:
 
-- everything in `start-menu-data/`. `cover_melee.png` is a drawn placeholder. `booter.bin` is built from `loader/booter/` in the patch. The one of update 22 was still built from update 21's `booter.c`, which is in this repository's commit `dbb80fb`.
+- everything in `start-menu-data/`. `booter.bin` is built from `loader/booter/` in the patch.
 - `menu_stub.bin`, which is `data/wfstub.bin` from WiiFlow Lite
 - `pointer1.png` to `pointer4.png`, which are `data/images/player1_point.png` to `player4_point.png` from WiiFlow Lite
 

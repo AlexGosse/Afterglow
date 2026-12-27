@@ -2,11 +2,10 @@
 """Makes the files of a GitHub release that the Updates page can load.
 
     make.py <card folder> <number> <key.pem> <out folder> --news "One line" [--news ...]
-            [--needs 21] --keep-out <the private cover_melee.png>
+            [--needs 21] [--keep-out <a private picture>]
 
 The card folder holds the programs as they lie on the SD card (apps/wiiflow/boot.dol and so on). Files that are missing there are
-left out. A core that contains Snes9x is refused. Build the menu for a release with
-nintendont/start-menu-data/cover_melee.png of the repository, all from the sources that the repository holds. The result is one file per program and afterglow.txt, the signed list. Upload all of
+left out. A core that contains Snes9x is refused. Build everything from the sources that the repository holds. The result is one file per program and afterglow.txt, the signed list. Upload all of
 them to a release with the tag update-<number>. The key is made once with
     openssl ecparam -name prime256v1 -genkey -noout -out key.pem
 and its public half goes into up_github_key.h. Never put key.pem into the repository.
@@ -38,7 +37,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('card', type=pathlib.Path); p.add_argument('number'); p.add_argument('key'); p.add_argument('out', type=pathlib.Path)
     p.add_argument('--news', action='append', default=[]); p.add_argument('--needs', default='21')
-    p.add_argument('--keep-out', action='append', type=pathlib.Path, required=True, help='a picture that must not be inside, such as the real cover_melee.png')
+    p.add_argument('--keep-out', action='append', default=[], type=pathlib.Path, help='a picture that must not be inside, such as box art')
     a = p.parse_args()
     if a.out.exists() and any(a.out.iterdir()):
         sys.exit(f'{a.out} is not empty')
@@ -51,7 +50,7 @@ def main():
     snes = a.card / 'apps/wiiflow/cores/snes.core'
     if b'sd:/apps/wiiflow/cores/snes.core' in boot and not snes.exists(): sys.exit('the menu was built with a SNES engine, but snes.core is missing')
     for k in a.keep_out:
-        if k.read_bytes() in boot: sys.exit(f'{k} is inside the menu; build it with the drawn placeholder')
+        if k.read_bytes() in boot: sys.exit(f'{k} is inside the menu')
     says = set(re.findall(rb'AFTERGLOW_UPDATE=([0-9.]+);', boot))
     if says != {a.number.encode()}: sys.exit(f'the menu says it is update {says}')
     text = f'AFTERGLOW 1\nupdate {a.number}\nneeds {a.needs}\n' + ''.join(f'news {n}\n' for n in a.news)

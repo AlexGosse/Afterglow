@@ -31177,6 +31177,21 @@ index 0000000..f059cd3
 +	}
 +	((void (*)(void))dol->entry)();
 +}
+diff --git a/loader/booter/build.sh b/loader/booter/build.sh
+new file mode 100755
+index 0000000..eb30630
+--- /dev/null
++++ b/loader/booter/build.sh
+@@ -0,0 +1,9 @@
++#!/bin/sh
++# Rebuilds ../data/booter.bin. The loader's Makefile doesn't: run this after changing booter.c.
++set -e
++cd "$(dirname "$0")"
++elf=$(mktemp)
++powerpc-eabi-gcc -mcpu=750 -meabi -mhard-float -ffreestanding -fno-builtin -Os -nostdlib -nostartfiles \
++	-T link.ld crt0.s booter.c -o "$elf"
++powerpc-eabi-objcopy -O binary "$elf" ../data/booter.bin
++rm -f "$elf"
 diff --git a/loader/booter/crt0.s b/loader/booter/crt0.s
 new file mode 100644
 index 0000000..535f816
@@ -31412,7 +31427,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..fcee8ae
+index 0000000..80fe2b5
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31422,7 +31437,7 @@ index 0000000..fcee8ae
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"22"
++#define UPDATE_NUMBER	"23"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -32152,7 +32167,7 @@ index 0000000..e7613dc
 +#endif
 diff --git a/loader/include/pagehost.h b/loader/include/pagehost.h
 new file mode 100644
-index 0000000..2f533a1
+index 0000000..c1dbd54
 --- /dev/null
 +++ b/loader/include/pagehost.h
 @@ -0,0 +1,36 @@
@@ -32163,7 +32178,7 @@ index 0000000..2f533a1
 +
 +bool Updates_Writing(void);	// a change to Afterglow is being installed or undone: don't turn the Wii off
 +
-+enum { HOST_NONE = -1, HOST_GAMES, HOST_WIFI, HOST_UPDATES, HOST_SETTINGS, HOST_PLAY, HOST_PAGES };
++enum { HOST_NONE = -1, HOST_GAMES, HOST_WIFI, HOST_UPDATES, HOST_SETTINGS, HOST_PLAYERS, HOST_PLAY, HOST_PAGES };
 +
 +void Host_Arguments(int argc, char **argv);	// before anything else can overwrite them
 +void Host_AddArgument(const char *name, const char *value);	// value may be NULL: then not
@@ -32586,7 +32601,7 @@ index 0000000..eac52c8
 +#endif
 diff --git a/loader/include/play.h b/loader/include/play.h
 new file mode 100644
-index 0000000..a7aae44
+index 0000000..247d518
 --- /dev/null
 +++ b/loader/include/play.h
 @@ -0,0 +1,34 @@
@@ -32601,7 +32616,7 @@ index 0000000..a7aae44
 +
 +#define PLAY_SAVES	"sd:/afterglow/saves"	/* never the other emulators' folders: from those it only reads */
 +
-+extern const Page page_play;
++extern const Page page_play, page_players;	/* the second one: who is player 1, on the home screen */
 +
 +/* any thread */
 +bool Play_Knows(const char *sys);	/* is there an engine for this system in this version of the menu? */
@@ -35574,11 +35589,13 @@ index 0000000..879c97d
 +#endif
 diff --git a/loader/pages/up_github.c b/loader/pages/up_github.c
 new file mode 100644
-index 0000000..5f63625
+index 0000000..7e3c009
 --- /dev/null
 +++ b/loader/pages/up_github.c
-@@ -0,0 +1,263 @@
-+/* See up_github.h. A release holds the changed programs as single files and afterglow.txt, the list of them:
+@@ -0,0 +1,283 @@
++/* See up_github.h. Updates are on the branch "updates" of the repository: afterglow.txt in its top folder is the list, and a folder
++ * with the update's number holds the changed programs as single files. When there is nothing new, the newest release is asked too; it
++ * has the same list and the files beside it. The list:
 + *
 + *   AFTERGLOW 1
 + *   update 21
@@ -35607,6 +35624,10 @@ index 0000000..5f63625
 +#ifndef GH_HOST
 +#define GH_HOST "github.com"
 +#endif
++#ifndef GH_RAW_HOST
++#define GH_RAW_HOST "raw.githubusercontent.com"
++#endif
++#define GH_RAW "/" GH_PLACE "/updates/"
 +#define LIST_MAX 8000
 +#define TRIES 3
 +
@@ -35616,6 +35637,7 @@ index 0000000..5f63625
 +static GhList list;
 +static char text[LIST_MAX + 1];
 +static int text_have;
++static int release;                      /* the list came from a release, not from the branch */
 +
 +int up_gh_busy(void) { return busy || up_gh_want; }
 +static void state(int st) { up_link_lock(); up_gh.state = st; up_link_now.changed = 1; up_link_unlock(); }
@@ -35712,24 +35734,36 @@ index 0000000..5f63625
 +	up_link_lock(); up_gh.size = size; up_gh.files = count; up_link_unlock();
 +	return 1;
 +}
-+static int look(void)
++static int fetch(void)
 +{
 +	int r = WEB_LOST, i;
-+	state(GH_LOOKING);
 +	for (i = 0; i < TRIES && !over(); i++) {
 +		text_have = 0; text[0] = 0;
-+		r = up_https_get(GH_HOST, "/" GH_PLACE "/releases/latest/download/afterglow.txt", keep_text, NULL, over);
++		if (release) r = up_https_get(GH_HOST, "/" GH_PLACE "/releases/latest/download/afterglow.txt", keep_text, NULL, over);
++		else r = up_https_get(GH_RAW_HOST, GH_RAW "afterglow.txt", keep_text, NULL, over);
 +		if (r != WEB_LOST && r != WEB_NO_HOST) break;
 +		usleep(1000000);
 +	}
-+	if (over()) return 0;
-+	if (r == WEB_MISSING) { state(GH_NONE); return 0; }
-+	if (r != WEB_OK && r != WEB_SINK) { trouble(r); return 0; }
-+	if (r == WEB_SINK || !up_gh_read(text, text_have, &list)) { failed("What is on GitHub isn't signed by Afterglow's makers.", "It was not loaded, and nothing was changed."); return 0; }
++	return r;
++}
++static int look(void)
++{
++	int r, same = 0;
++	state(GH_LOOKING);
++	for (release = 0; ; release = 1) {
++		r = fetch();
++		if (over()) return 0;
++		if (r != WEB_MISSING) {
++			if (r != WEB_OK && r != WEB_SINK) { trouble(r); return 0; }
++			if (r == WEB_SINK || !up_gh_read(text, text_have, &list)) { failed("What is on GitHub isn't signed by Afterglow's makers.", "It was not loaded, and nothing was changed."); return 0; }
++			if (up_gh_newer(list.number, UPDATE_NUMBER)) break;
++			same = 1;
++		}
++		if (release) { state(same ? GH_SAME : GH_NONE); return 0; }
++	}
 +	up_link_lock();
 +	strcpy(up_gh.number, list.number); memcpy(up_gh.news, list.news, sizeof up_gh.news);
 +	up_link_unlock();
-+	if (!up_gh_newer(list.number, UPDATE_NUMBER)) { state(GH_SAME); return 0; }
 +	if (list.needs[0] && up_gh_newer(list.needs, UPDATE_NUMBER)) { failed("This update is too far ahead of the one on this Wii.", "Please load it from a PC this time."); return 0; }
 +	if (!compare()) return 0;
 +	state(GH_FOUND);
@@ -35762,15 +35796,16 @@ index 0000000..5f63625
 +	unsigned char m[32];
 +	int i, r = WEB_LOST, size;
 +	snprintf(fresh, sizeof fresh, "sd:%s.new", f->path);
-+	/* the number is in the address, so a release that appears meanwhile doesn't get mixed in */
-+	snprintf(path, sizeof path, "/" GH_PLACE "/releases/download/update-%s/%s", list.number, f->name);
++	/* the number is in the address, so an update that appears meanwhile doesn't get mixed in */
++	if (release) snprintf(path, sizeof path, "/" GH_PLACE "/releases/download/update-%s/%s", list.number, f->name);
++	else snprintf(path, sizeof path, GH_RAW "%s/%s", list.number, f->name);
 +	up_link_lock(); up_gh.file++; up_link_now.changed = 1; up_link_unlock();
 +	for (i = 0; i < TRIES && !over(); i++) {
 +		in.got = in.bad = 0;
 +		sha_start(&in.sha);
 +		if ((in.f = up_open(fresh, 1)) < 0) { folders(f->path); in.f = up_open(fresh, 1); }
 +		if (in.f < 0) { failed("The SD card could not be written.", "Nothing was changed."); return 0; }
-+		r = up_https_get(GH_HOST, path, keep_file, (void *)f, over);
++		r = up_https_get(release ? GH_HOST : GH_RAW_HOST, path, keep_file, (void *)f, over);
 +		if (!up_close(in.f)) in.bad = 1;
 +		if (in.bad) { failed("The update could not be saved; the card may be full.", "Nothing was changed."); return 0; }
 +		if (r == WEB_OK) {
@@ -45449,7 +45484,7 @@ index 0000000..434edb4
 +const Page page_settings = { enter, frame, NULL, step, NULL };
 diff --git a/loader/source/pagehost.c b/loader/source/pagehost.c
 new file mode 100644
-index 0000000..a62ba6d
+index 0000000..d7579da
 --- /dev/null
 +++ b/loader/source/pagehost.c
 @@ -0,0 +1,385 @@
@@ -45467,8 +45502,8 @@ index 0000000..a62ba6d
 +#include "big.h"
 +#include "play.h"
 +
-+static const Page *const pages[HOST_PAGES] = { &page_games, &page_wifi, &page_updates, &page_settings, &page_play };
-+static const char *const names[HOST_PAGES] = { "games", "wifi", "updates", "settings", "" };
++static const Page *const pages[HOST_PAGES] = { &page_games, &page_wifi, &page_updates, &page_settings, &page_players, &page_play };
++static const char *const names[HOST_PAGES] = { "games", "wifi", "updates", "settings", "players", "" };
 +static volatile bool opened[HOST_PAGES];
 +static volatile bool ready = false;
 +
@@ -45840,10 +45875,10 @@ index 0000000..a62ba6d
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..a0c7ee5
+index 0000000..b1c8d97
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2066 @@
+@@ -0,0 +1,2106 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -47195,10 +47230,10 @@ index 0000000..a0c7ee5
 +		heldBefore[i] = ~0u;	/* the button that opened this doesn't count */
 +	}
 +	joinedN = 0;
-+	where = PLAYERS;
 +}
 +
-+static void thinkPlayers(void)
++enum { JOINING, JOIN_SET, JOIN_LEFT };
++static int thinkPlayers(void)
 +{
 +	bool done = false;
 +	int i;
@@ -47211,13 +47246,7 @@ index 0000000..a0c7ee5
 +		if (p & (i < 4 ? PAD_BUTTON_B : WPAD_BUTTON_B | WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_B | WPAD_CLASSIC_BUTTON_HOME))
 +		{
 +			Page_Sound(PAGE_SND_BACK);
-+			where = LIST;		/* and everything stays as it was */
-+			return;
-+		}
-+		if (systems[sysAt].onePlayer)
-+		{
-+			where = LIST;
-+			return;
++			return JOIN_LEFT;	/* and everything stays as it was */
 +		}
 +		if (joined[i] >= 0)
 +			done = true;
@@ -47230,46 +47259,39 @@ index 0000000..a0c7ee5
 +		}
 +	}
 +	if (!done)
-+		return;
++		return JOINING;
 +	memcpy(chosen, joined, sizeof(chosen));
 +	ordered = true;
-+	where = LIST;
 +	Page_Sound(PAGE_SND_PICK);
-+	say("The new order is set");
++	return JOIN_SET;
 +}
 +
-+static void drawPlayers(float dt)
++static void drawPlayers(float x, float y0, float a, float dt)
 +{
 +	int i, k;
-+	glass(CARD_X, CARD_Y, 248, systems[sysAt].onePlayer ? 76 : 290, 14, 0, shown);
-+	if (systems[sysAt].onePlayer)
-+	{
-+		Draw_Text(0, "This game has one player,", CARD_X + 124, CARD_Y + 16, fade(CREAM, shown), .5f);
-+		Draw_Text(0, "and every controller works.", CARD_X + 124, CARD_Y + 40, fade(SOFT, shown), .5f);
-+		return;
-+	}
-+	Draw_Text(0, "Press A on each controller,", CARD_X + 124, CARD_Y + 14, fade(CREAM, shown), .5f);
-+	Draw_Text(0, "player 1 first.", CARD_X + 124, CARD_Y + 36, fade(CREAM, shown), .5f);
++	glass(x, y0, 248, 290, 14, 0, a);
++	Draw_Text(0, "Press A on each controller,", x + 124, y0 + 14, fade(CREAM, a), .5f);
++	Draw_Text(0, "player 1 first.", x + 124, y0 + 36, fade(CREAM, a), .5f);
 +	for (i = 0; i < 4; i++)
 +	{
-+		const float y = CARD_Y + 68 + i * 44;
++		const float y = y0 + 68 + i * 44;
 +		const bool next = i == joinedN;
 +		char s[40];
 +		for (k = 0; k < DEVICES && joined[k] != i; k++);
 +		if (k < DEVICES && joinedAt[i] < 1)
 +			joinedAt[i] += (1 - joinedAt[i]) * Draw_Ease(dt, 28);
-+		Draw_Tile(CARD_X + 14, y, 220, 36, 10, fade(0x0C041870, shown), fade(0x0C041870, shown));
++		Draw_Tile(x + 14, y, 220, 36, 10, fade(0x0C041870, a), fade(0x0C041870, a));
 +		if (k < DEVICES)
-+			Draw_Tile(CARD_X + 14, y, 220, 36, 10, fade(WARM, shown * joinedAt[i]), fade(ROSE, shown * joinedAt[i]));
++			Draw_Tile(x + 14, y, 220, 36, 10, fade(WARM, a * joinedAt[i]), fade(ROSE, a * joinedAt[i]));
 +		else if (next)
-+			Draw_Ring(CARD_X + 14, y, 220, 36, 10, fade(0xFFD6ECFF, shown * (.4f + .5f * wave(4.2f))));
++			Draw_Ring(x + 14, y, 220, 36, 10, fade(0xFFD6ECFF, a * (.4f + .5f * wave(4.2f))));
 +		snprintf(s, sizeof(s), "%d", i + 1);
-+		Draw_Text(1, s, CARD_X + 34, y + 6, fade(k < DEVICES || next ? CREAM : DIM, shown), .5f);
++		Draw_Text(1, s, x + 34, y + 6, fade(k < DEVICES ? INK : next ? CREAM : DIM, a), .5f);
 +		if (k < DEVICES)
 +			snprintf(s, sizeof(s), k < 4 ? "GameCube %d" : "Wii Remote %d", (k & 3) + 1);
-+		Draw_Text(0, k < DEVICES ? s : next ? "Press A" : "", CARD_X + 60, y + 9, fade(k < DEVICES ? CREAM : SOFT, shown), 0);
++		Draw_Text(0, k < DEVICES ? s : next ? "Press A" : "", x + 60, y + 9, fade(k < DEVICES ? INK : SOFT, a), 0);
 +	}
-+	Draw_Text(0, joinedN > 0 ? "All there? Press A again." : "B keeps it as it is.", CARD_X + 124, CARD_Y + 256, fade(SOFT, shown), .5f);
++	Draw_Text(0, joinedN > 0 ? "All there? Press A again." : "B keeps it as it is.", x + 124, y0 + 256, fade(SOFT, a), .5f);
 +}
 +
 +static const char *valueOf(int r)
@@ -47288,7 +47310,7 @@ index 0000000..a0c7ee5
 +{
 +	static const u8 sign[ROWS] = { ICON_PLAY, ICON_ARROW, ICON_UP, ICON_SIZE, ICON_EDGES, ICON_PAD, ICON_STAR, ICON_AGAIN, ICON_SUN };
 +	const float go = on * wave(5);
-+	const u32 c = fade(on > .5f ? CREAM : 0xFFB48CFF, a);
++	const u32 c = fade(on > .5f ? (where == LIST ? INK : CREAM) : 0xFFB48CFF, a);
 +	switch (r)
 +	{
 +		case ROW_CONTINUE: x += 2 * go; break;
@@ -47329,16 +47351,22 @@ index 0000000..a0c7ee5
 +		const char *const v = valueOf(i);
 +		glowAt[i] += ((on ? 1.f : 0.f) - glowAt[i]) * Draw_Ease(dt, 40);
 +		drawSign(i, x + 6, y + 13, glowAt[i], a);
-+		Draw_Text(0, i == ROW_EDGES && own ? "Rumble" : rowName[i], x + 28, y + 2, fade(on ? CREAM : SOFT, a), 0);
++		Draw_Text(0, i == ROW_EDGES && own ? "Rumble" : rowName[i], x + 28, y + 2, fade(on && where == LIST ? INK : on ? CREAM : SOFT, a), 0);
 +		if (v != NULL)
-+			Draw_Text(0, v, x + LIST_W - 24, y + 2, fade(on ? CREAM : DIM, a), 1);
++			Draw_Text(0, v, x + LIST_W - 24, y + 2, fade(on && where == LIST ? INK : on ? CREAM : DIM, a), 1);
 +	}
 +	if (withCards)
 +		drawCards(where != LIST);
 +	else if (where == BUTTONS)
 +		drawButtons();
++	else if (where == PLAYERS && systems[sysAt].onePlayer)
++	{
++		glass(CARD_X, CARD_Y, 248, 76, 14, 0, a);
++		Draw_Text(0, "This game has one player,", CARD_X + 124, CARD_Y + 16, fade(CREAM, a), .5f);
++		Draw_Text(0, "and every controller works.", CARD_X + 124, CARD_Y + 40, fade(SOFT, a), .5f);
++	}
 +	else if (where == PLAYERS)
-+		drawPlayers(dt);
++		drawPlayers(CARD_X, CARD_Y, a, dt);
 +	else if (where == SURE)
 +	{
 +		glass(CARD_X, CARD_Y, 248, 104, 14, 0, a);
@@ -47396,9 +47424,19 @@ index 0000000..a0c7ee5
 +	}
 +	if (loadFrom >= 0 || saveTo >= 0)
 +		return true;	/* a moment */
++	if (where == PLAYERS && systems[sysAt].onePlayer)
++	{
++		if (p & (IN_A | IN_B | IN_START | IN_LEAVE))
++			where = LIST;
++		return true;
++	}
 +	if (where == PLAYERS)
 +	{
-+		thinkPlayers();
++		const int done = thinkPlayers();
++		if (done != JOINING)
++			where = LIST;
++		if (done == JOIN_SET)
++			say("The new order is set");
 +		return true;
 +	}
 +	if (p & IN_LEAVE)
@@ -47439,7 +47477,7 @@ index 0000000..a0c7ee5
 +						card = i < SLOTS ? i : slot[OLD].there ? OLD : 0;
 +					break;
 +				case ROW_BUTTONS: where = BUTTONS; break;
-+				case ROW_PLAYERS: startJoining(); break;
++				case ROW_PLAYERS: startJoining(); where = PLAYERS; break;
 +				case ROW_RESTART: where = SURE; break;
 +				case ROW_LEAVE: return false;
 +				default: change(1); break;
@@ -47514,6 +47552,43 @@ index 0000000..a0c7ee5
 +	}
 +	return true;
 +}
++
++/* ------------------------------------------------------------ the same order, set on the home screen */
++static float setFor = 0;
++
++static void enterPlayers(void)
++{
++	startJoining();
++	setFor = 0;
++}
++
++static int framePlayers(const PageInput *in)
++{
++	int done = JOINING;
++	turning += in->dt;
++	if (turning > 628.3185f)
++		turning = 0;
++	if (setFor > 0)
++	{
++		setFor -= in->dt;	/* a moment to see it */
++		if (setFor <= 0)
++			return PAGE_HOME;
++	}
++	else if (in->dt > 0)
++		done = thinkPlayers();
++	if (done == JOIN_LEFT)
++		return PAGE_HOME;
++	if (done == JOIN_SET)
++		setFor = 1.2f;
++	Draw_Icon(ICON_STAR, 58, 76, 34, GOLD);
++	Draw_Text(1, "Players", 90, 54, CREAM, 0);
++	Draw_Text(0, setFor > 0 ? "The new order is set" : "Who is player 1?", 90, 80, setFor > 0 ? GOLD : SOFT, 0);
++	drawPlayers(196, 110, 1, in->dt);
++	Draw_Text(0, "Wii games keep the Wii's own order.", 320, 416, SOFT, .5f);
++	return PAGE_STAY;
++}
++
++const Page page_players = { enterPlayers, framePlayers, NULL, NULL, NULL };
 +
 +/* ------------------------------------------------------------ the page */
 +static float waited = 0;
@@ -48055,10 +48130,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..c7a69bc
+index 0000000..3aae089
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2873 @@
+@@ -0,0 +1,2910 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -48095,7 +48170,6 @@ index 0000000..c7a69bc
 +#include "home_on3_png.h"
 +#include "home_on4_png.h"
 +#include "home_on5_png.h"
-+#include "cover_melee_png.h"
 +#include "ui_font_png.h"
 +#include "ui_glow_png.h"
 +#include "ui_shadow_png.h"
@@ -48149,7 +48223,7 @@ index 0000000..c7a69bc
 +
 +/* the buttons: those of page.h for the pages, and for the home screen also these */
 +enum { DIRS = IN_UP | IN_DOWN | IN_LEFT | IN_RIGHT, IN_ALL = 0xFFF, START = 0x1000, SOUND = 0x2000, OTHER = 0x4000,
-+	OLD_WAY = 0x8000 };	/* held while a Wii game is picked: see oldstart.h */
++	WHO = 0x10000, OLD_WAY = 0x8000 };	/* held while a Wii game is picked: see oldstart.h */
 +/* the tiles, and what else can be picked: a game or a program from a page */
 +enum { GAMES, FAVORITE, DISC, HOMEBREW, SETTINGS, WIIMENU, POWEROFF, LISTED, PROGRAM, NOTHING = -1 };
 +
@@ -48177,7 +48251,7 @@ index 0000000..c7a69bc
 +static char startText[100] = "";	// shown on a page after something was picked there
 +static u32 marks[QUICK_PICKED + 1];
 +static const char *volatile status = "Getting it ready";
-+static GRRLIB_texImg *bg, *on[TILES], *font, *glow, *shadow, *pill, *saver, *word, *symbols, *meleeCover, *hand[4];
++static GRRLIB_texImg *bg, *on[TILES], *font, *glow, *shadow, *pill, *saver, *word, *symbols, *hand[4];
 +static u16 *volatile picture = NULL;	// COVER_W x COVER_H, RGB565
 +static Favorite fav = { .sys = "GC", .id = "GALE01", .title = "Super Smash Bros. Melee" };
 +static volatile bool meleeReady = false;	// all of its loading ahead is done
@@ -48614,16 +48688,11 @@ index 0000000..c7a69bc
 +
 +static void drawFavorite(float x, float y, float w, float h, float light, u32 frame)
 +{
-+	const bool isMelee = (favKnown || Page_Argument("melee") != NULL) && Favorite_IsMelee(&fav);
-+
 +	nine(shadow, x - 9, y - 6, w + 18, h + 20, 22, 0xFFFFFF00 | (u8)((1 - light) * 255.f));
 +	nine(glow, x - 13, y - 13, w + 26, h + 26, 26, 0xFFFFFF00 | (u8)(light * (190 + 60.f * sinf(frame * .07f))));
-+	if (picture != NULL || (isMelee && meleeCover != NULL))
++	if (picture != NULL)
 +	{
-+		if (picture != NULL)
-+			beginQuads(picture, COVER_W, COVER_H, GX_TF_RGB565);
-+		else
-+			beginQuads(meleeCover->data, COVER_W, COVER_H, GX_TF_RGBA8);
++		beginQuads(picture, COVER_W, COVER_H, GX_TF_RGB565);
 +		quad(x, y, w, h, 0, 0, 1, 1, 0xFFFFFFFF);
 +		endQuads();
 +		return;
@@ -49108,6 +49177,7 @@ index 0000000..c7a69bc
 +		{ PAD_TRIGGER_L, 0, WPAD_CLASSIC_BUTTON_FULL_L, IN_PREV },
 +		{ PAD_TRIGGER_R, 0, WPAD_CLASSIC_BUTTON_FULL_R, IN_NEXT },
 +		{ PAD_BUTTON_Y, WPAD_BUTTON_1, WPAD_CLASSIC_BUTTON_Y, SOUND },
++		{ PAD_BUTTON_X, WPAD_BUTTON_2, WPAD_CLASSIC_BUTTON_X, WHO },
 +		{ PAD_BUTTON_UP, WPAD_BUTTON_UP, WPAD_CLASSIC_BUTTON_UP, IN_UP },
 +		{ PAD_BUTTON_DOWN, WPAD_BUTTON_DOWN, WPAD_CLASSIC_BUTTON_DOWN, IN_DOWN },
 +		{ PAD_BUTTON_LEFT, WPAD_BUTTON_LEFT, WPAD_CLASSIC_BUTTON_LEFT, IN_LEFT },
@@ -49142,7 +49212,7 @@ index 0000000..c7a69bc
 +
 +static void openPage(int to)
 +{
-+	if (hold && to != HOST_GAMES && to != HOST_SETTINGS)
++	if (hold && to != HOST_GAMES && to != HOST_SETTINGS && to != HOST_PLAYERS)
 +	{
 +		heldPage = to;
 +		heldBy = page;
@@ -49179,7 +49249,12 @@ index 0000000..c7a69bc
 +		tile = pointed;
 +	if ((p & SOUND) && haveSettings && musicState != MUSIC_NONE)
 +		toggleMusic();
-+	if (p & (IN_A | START))
++	if (p & WHO)
++	{
++		EFFECT(pick);
++		openPage(HOST_PLAYERS);
++	}
++	else if (p & (IN_A | START))
 +	{
 +		if (tile == FAVORITE)
 +		{
@@ -49239,10 +49314,13 @@ index 0000000..c7a69bc
 +	}
 +	textLine(line, 396, CREAM);
 +	Draw_Text(0, "Update " UPDATE_NUMBER, 604, 28, DIM, 1);
-+	if (now == NOTHING && tile == FAVORITE)
-+		text(0, status, 424, SOFT);
-+	else if (now == NOTHING && haveSettings && musicState != MUSIC_NONE)
-+		text(0, musicVolume ? "Y or 1: music off" : "Y or 1: music on", 424, SOFT);
++	if (now == NOTHING)
++	{
++		char s[100];
++		snprintf(s, sizeof(s), "%s%sX or 2: players", tile == FAVORITE ? status : !haveSettings || musicState == MUSIC_NONE ? "" :
++			musicVolume ? "Y or 1: music off" : "Y or 1: music on", tile == FAVORITE || (haveSettings && musicState != MUSIC_NONE) ? "      " : "");
++		text(0, s, 424, SOFT);
++	}
 +}
 +
 +/* ------------------------------------------------------------ the opening
@@ -50026,7 +50104,6 @@ index 0000000..c7a69bc
 +	if (opens >= 0)
 +		word = GRRLIB_LoadTexturePNG(ui_word_png);
 +	symbols = GRRLIB_LoadTexturePNG(settings_art_png);
-+	meleeCover = GRRLIB_LoadTexturePNG(cover_melee_png);
 +	hand[0] = GRRLIB_LoadTexturePNG(pointer1_png);
 +	hand[1] = GRRLIB_LoadTexturePNG(pointer2_png);
 +	hand[2] = GRRLIB_LoadTexturePNG(pointer3_png);
@@ -50060,7 +50137,7 @@ index 0000000..c7a69bc
 +
 +void Quick_Stop(void)
 +{
-+	GRRLIB_texImg *const all[] = { bg, font, glow, shadow, pill, saver, word, symbols, meleeCover, hand[0], hand[1], hand[2], hand[3] };
++	GRRLIB_texImg *const all[] = { bg, font, glow, shadow, pill, saver, word, symbols, hand[0], hand[1], hand[2], hand[3] };
 +	u32 i;
 +	if (!running)
 +		return;
@@ -50466,6 +50543,32 @@ index 0000000..c7a69bc
 +		free(p);
 +}
 +
++/* The favorite has no picture of its own: the first one, before anybody has chosen a game, or one that got its cover
++ * later. The games list may know it. Needs Shelf_Read(). */
++static void findPicture(void)
++{
++	static char copy[2048];
++	static Favorite f;
++	const char *line;
++	int i;
++	for (i = 0; picture == NULL && (line = Shelf_Line(i)) != NULL; i++)
++	{
++		bool same;
++		snprintf(copy, sizeof(copy), "%s", line);
++		if (!Favorite_Parse(copy, &f) || f.picture[0] == 0 || strcmp(f.sys, fav.sys) != 0)
++			continue;
++		if (fav.path[0] == 0)
++			same = fav.id[0] != 0 && strcmp(f.id, fav.id) == 0;
++		else	// Brawl and Project M share a file
++			same = strcmp(f.title, fav.title) == 0 && strcmp(f.path, fav.path) == 0;
++		if (same)
++		{
++			strcpy(fav.picture, f.picture);
++			readPicture();
++		}
++	}
++}
++
 +/* Points Nintendont at the Melee that is the favorite, or else the one in its settings. */
 +static bool findMelee(void)
 +{
@@ -50804,6 +50907,7 @@ index 0000000..c7a69bc
 +		readPicture();
 +	favKnown = true;
 +	Shelf_Read();
++	findPicture();
 +}
 +
 +/* See Early_Begin(): what the home screen shows, in the order in which it is missed. Each step is short, because the Wii's
@@ -50816,7 +50920,10 @@ index 0000000..c7a69bc
 +	readPicture();
 +	favKnown = true;
 +	if (!*stop)
++	{
 +		Shelf_Read();
++		findPicture();
++	}
 +	while (!*stop && Shelf_Covers());
 +}
 +
@@ -50849,6 +50956,11 @@ index 0000000..c7a69bc
 +	prepare();
 +	if (picture == NULL)
 +		readPicture();
++	if (picture == NULL)
++	{
++		Shelf_Read();
++		findPicture();
++	}
 +	favKnown = true;
 +	Host_Ready();
 +	Speed_Done(true);	// the start

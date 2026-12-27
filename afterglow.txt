@@ -1,14 +1,14 @@
 AFTERGLOW 1
-update 25
+update 26
 needs 21
-news Wii Remotes stop shaking in the HOME menu
-news Downloads from GitHub keep going after an error
-news GameCube games show how to come back
-file 1102304 3201b3c398004c6728d28c8e47d748cc5b0615981056110fc6dc76350cfc7f6b nes.core /apps/wiiflow/cores/nes.core
-file 529152 5ef95f4c9393f14e0cca0be094cbb1debed9d1d27eb511c6c8873afdd8f0151b snes.core /apps/wiiflow/cores/snes.core
-file 1052448 dd22e419d62e613bb8711b498dc3ce71b0e119418e83ff72406fc77f3ff06894 gba.core /apps/wiiflow/cores/gba.core
-file 519360 5748809eaed95b24fa89b7b66130413811f826a1d6036b29e9a1584150752e06 n64.core /apps/wiiflow/cores/n64.core
+news All of Melee's settings in one place
+news New: L-cancel flash, off until you turn it on
+news Melee's start is not yet tried on a real Wii
+file 1102304 ae665be670877b7ba3dcd3e47f9c44ed79d14355d2136a00e3324777c4909050 nes.core /apps/wiiflow/cores/nes.core
+file 529152 b33dee23a3bff1a1c01ee38b6e1a232daa676f9cebd5e01db68bec643e516098 snes.core /apps/wiiflow/cores/snes.core
+file 1052448 5b20b070329ef25ad583c0c5873d0ac6f476afede10c8259d4753daa908322e3 gba.core /apps/wiiflow/cores/gba.core
+file 519360 8a1ce1dee1a93e8e5e84232490c5c3e5d7baf768235fb7bf5a8c0a0b1b12e87f n64.core /apps/wiiflow/cores/n64.core
 file 291104 b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
 file 5060576 bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b games.dol /apps/wiiflow/games.dol
-file 3216128 e9681bea09138e20a30dfdad3ccab64b1f16be0d7a7d81b168b0a366829b320f start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIA0pAl1HcRPZsig98Z9dPuf4pJr5WeyphXSgClb18LUzAiEA1lkIpFgYFFylh1J1U1/CW85UCTA1SGQSavJTaRTnQrs=
+file 3222816 cb2aa538c9158236ee5be8867245cf4b763eb4e40a30b37bf06c27b1136aaf42 start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIF13MHTVGvgSpZpuzCoqNOINVy0G+8Ru8bT+8bFVIZcJAiEAjwk62x6sldoAgMi1+GszFS8y8vfEVD2Qy1YiiNkh+ZA=

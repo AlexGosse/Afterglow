@@ -31098,10 +31098,10 @@ index 0000000..8dd970f
 +}
 diff --git a/loader/booter/booter.c b/loader/booter/booter.c
 new file mode 100644
-index 0000000..b821dda
+index 0000000..f059cd3
 --- /dev/null
 +++ b/loader/booter/booter.c
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,75 @@
 +/* The booter: copies the .dol the forwarder read to DOL_ADDR into place, hands it its argv
 + * and starts it. It runs from MEM2 (link.ld), with interrupts off, after the forwarder shut
 + * the system down; nothing of libogc is linked in.
@@ -31125,12 +31125,19 @@ index 0000000..b821dda
 + * isn't linked) */
 +static void copy(uint8_t *dst, const uint8_t *src, uint32_t len)
 +{
++	/* four bytes at a time: the games program has 5 MB, and nothing moves on the TV meanwhile */
++	if ((((uint32_t)dst | (uint32_t)src) & 3) == 0)
++		for (; len >= 4; len -= 4, dst += 4, src += 4)
++			*(volatile uint32_t *)dst = *(const uint32_t *)src;
 +	while (len--)
 +		*dst++ = *src++;
 +}
 +
 +static void zero(uint8_t *dst, uint32_t len)
 +{
++	if (((uint32_t)dst & 3) == 0)
++		for (; len >= 4; len -= 4, dst += 4)
++			*(volatile uint32_t *)dst = 0;
 +	while (len--)
 +		*dst++ = 0;
 +}
@@ -31405,7 +31412,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..4c9269d
+index 0000000..fcee8ae
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31415,7 +31422,7 @@ index 0000000..4c9269d
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"21"
++#define UPDATE_NUMBER	"22"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31876,19 +31883,20 @@ index 0000000..f7204cd
 +#endif
 diff --git a/loader/include/gamepanel.h b/loader/include/gamepanel.h
 new file mode 100644
-index 0000000..57da736
+index 0000000..4fb7235
 --- /dev/null
 +++ b/loader/include/gamepanel.h
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,12 @@
 +/* The settings of one game, which grow out of its cover in the games list. In page_settings.c; drawing thread. GPLv2. */
 +#ifndef __GAMEPANEL_H__
 +#define __GAMEPANEL_H__
 +#include "page.h"
 +
-+/* line: the game's line in the list; the box: where its cover is now. False: this isn't a game with settings here. */
-+bool GamePanel_Open(const char *line, float x, float y, float w, float h);
++/* at: the game's place in the list, and line its line there; the box: where its cover is now. NONE: a program, which has
++ * nothing to set. LATER: Melee, before it was started for the first time. MORE: only the games list program knows its settings. */
++enum { GAMEPANEL_OPEN, GAMEPANEL_CLOSED, GAMEPANEL_MORE, GAMEPANEL_HOME, GAMEPANEL_NONE, GAMEPANEL_LATER };
++int GamePanel_Open(int at, const char *line, float x, float y, float w, float h);
 +/* Draws it over the list and takes the buttons. MORE: the games list program is wanted, for all the others. */
-+enum { GAMEPANEL_OPEN, GAMEPANEL_CLOSED, GAMEPANEL_MORE, GAMEPANEL_HOME };
 +int GamePanel_Frame(const PageInput *in, const void *cover);	/* its picture, or NULL */
 +#endif
 diff --git a/loader/include/global.h b/loader/include/global.h
@@ -31908,14 +31916,15 @@ index f451e0c..c69ec3e 100644
  void hexdump(void *d, int len);
  void DrawBuffer(void);
 diff --git a/loader/include/grrlib.h b/loader/include/grrlib.h
-index 72f58b9..30e9be3 100644
+index 72f58b9..898b3ec 100644
 --- a/loader/include/grrlib.h
 +++ b/loader/include/grrlib.h
-@@ -181,6 +181,7 @@ typedef  struct GRRLIB_Font {
+@@ -181,6 +181,8 @@ typedef  struct GRRLIB_Font {
  GRR_EXTERN  GXRModeObj  *rmode;
  GRR_EXTERN  void        *xfb[2]  GRR_INITS(NULL, NULL);
  GRR_EXTERN  u32         fb       GRR_INIT(0);
 +void GRRLIB_Again(void);
++void GRRLIB_Soft(bool on);
  //==============================================================================
  // procedure and function prototypes
  // Inline function handling - http://www.greenend.org.uk/rjk/2003/03/inline.html
@@ -31938,10 +31947,10 @@ index 0000000..c58a07d
 +static const short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,140,124},{180,264,140,124},{320,264,140,124},{460,264,140,124}};
 diff --git a/loader/include/launch.h b/loader/include/launch.h
 new file mode 100644
-index 0000000..ace232c
+index 0000000..ee0eaff
 --- /dev/null
 +++ b/loader/include/launch.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,47 @@
 +#ifndef __LAUNCH_H__
 +#define __LAUNCH_H__
 +#include <gctypes.h>
@@ -31985,6 +31994,29 @@ index 0000000..ace232c
 +/* Ends Nintendont's kernel, the drives and the Wii Remotes, and starts a fresh IOS58, as before another program. */
 +void Launch_FreshIOS(void);
 +
++/* The IOS that the next program runs on, when Launch_Run() starts another one: 58 if it was never said, or isn't there. */
++void Launch_IOS(int ios);
++
++#endif
+diff --git a/loader/include/oldemu.h b/loader/include/oldemu.h
+new file mode 100644
+index 0000000..c803886
+--- /dev/null
++++ b/loader/include/oldemu.h
+@@ -0,0 +1,14 @@
++/* Games of older consoles that somebody wants in the emulator from before, and not in the engine inside the menu: their
++ * paths are in sd:/wiiflow/old_emulator.txt, one on each line. GPLv2. */
++#ifndef __OLDEMU_H__
++#define __OLDEMU_H__
++#include <gctypes.h>
++#include <stdbool.h>
++
++/* DRAWING THREAD */
++bool OldEmu_Is(const char *path);
++bool OldEmu_Set(const char *path, bool old);	/* false: the file isn't read yet, or it is full */
++bool OldEmu_Failed(void);	/* the last change couldn't be written */
++/* MAIN THREAD */
++bool OldEmu_Step(void);		/* reads the file once, then writes what changed; false: nothing to do */
 +#endif
 diff --git a/loader/include/oldstart.h b/loader/include/oldstart.h
 new file mode 100644
@@ -33243,10 +33275,10 @@ index 0000000..737b35d
 +#endif
 diff --git a/loader/include/waitdots.h b/loader/include/waitdots.h
 new file mode 100644
-index 0000000..ed52bbd
+index 0000000..e156221
 --- /dev/null
 +++ b/loader/include/waitdots.h
-@@ -0,0 +1,115 @@
+@@ -0,0 +1,130 @@
 +/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
 + * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
 + * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
@@ -33262,6 +33294,21 @@ index 0000000..ed52bbd
 +#define HELD_SIZE		(640 * 2 * 576)
 +/* 1/16 of a pixel of 640 x 480: the middle dot, the way to the next one, half a dot's width and height */
 +enum { DOTS_X, DOTS_Y, DOTS_STEP, DOTS_RX, DOTS_RY, DOTS_PLACE };
++
++/* Every program sets its clock again when it begins, to whole seconds, and libogc adds up how far it went back for that
++ * at 0x800030D8. With Clock_Leave() as the last thing in one program, the next one knows how much later (in ms) a time of
++ * that program would be on its own clock: subtract this. Without it the dots jump, by up to a second. */
++#define CLOCK_MOVED	((volatile u32*)0x800030D8)
++__attribute__((unused)) static void Clock_Leave(void)
++{
++	CLOCK_MOVED[0] = CLOCK_MOVED[1] = 0;
++	DCFlushRange((void*)0x800030C0, 32);
++}
++__attribute__((unused)) static u32 Clock_Moved(void)
++{
++	const s64 ticks = (s64)((u64)CLOCK_MOVED[0] << 32 | CLOCK_MOVED[1]);
++	return (u32)(s32)(ticks / (s64)secs_to_ticks(1) * 1000 + ticks % (s64)secs_to_ticks(1) * 1000 / (s64)secs_to_ticks(1));
++}
 +
 +#define DOTS_W	120
 +#define DOTS_H	72
@@ -40460,7 +40507,7 @@ index 2365ac0..50cb285 100644
  		}
  	}
 diff --git a/loader/source/grrlib.c b/loader/source/grrlib.c
-index 0675b30..0643976 100644
+index 0675b30..b4077f1 100644
 --- a/loader/source/grrlib.c
 +++ b/loader/source/grrlib.c
 @@ -38,6 +38,7 @@ THE SOFTWARE.
@@ -40471,10 +40518,28 @@ index 0675b30..0643976 100644
  #include "exi.h"
  #include "ff_utf8.h"
  
-@@ -54,6 +55,67 @@ static void  *gp_fifo = NULL;
+@@ -54,6 +55,85 @@ static void  *gp_fifo = NULL;
  static bool  is_setup = false;  // To control entry and exit
  static bool  enable_output;
  
++/* An interlaced TV shows every other line, then the ones between, 30 times a second each: an edge that lies on one line
++ * only, as nearly all have in an old game, blinks. So each line gets a quarter of its neighbours on both sides, as Nintendo's own
++ * games do. libogc's PAL modes already have that, its NTSC mode doesn't. In rmode, because the N64's engine reads it there.
++ * DRAWING THREAD. */
++void GRRLIB_Soft(bool on)
++{
++	static const u8 soft[7] = { 8, 8, 10, 12, 10, 8, 8 };
++	static u8 plain[7];
++	static bool is = false;
++	if (on == is || (rmode->viTVMode & 3) != VI_INTERLACE)
++		return;
++	is = on;
++	if (on)
++		memcpy(plain, rmode->vfilter, sizeof(plain));
++	memcpy(rmode->vfilter, on ? soft : plain, sizeof(plain));
++	GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
++}
++
 +/**
 + * All that GRRLIB expects of the graphics chip, also after somebody else has drawn with it (the N64's engine).
 + */
@@ -40539,7 +40604,7 @@ index 0675b30..0643976 100644
  /**
   * Initialize GRRLIB. Call this once at the beginning your code.
   * @return A integer representating a code:
-@@ -66,7 +128,6 @@ static bool  enable_output;
+@@ -66,7 +146,6 @@ static bool  enable_output;
  int  GRRLIB_Init (void) {
  	f32 yscale;
  	u32 xfbHeight;
@@ -40547,7 +40612,7 @@ index 0675b30..0643976 100644
  	s8 error_code = 0;
  
  	// Ensure this function is only ever called once
-@@ -106,6 +167,14 @@ int  GRRLIB_Init (void) {
+@@ -106,6 +185,14 @@ int  GRRLIB_Init (void) {
  				break;
  		}
  	}
@@ -40562,7 +40627,7 @@ index 0675b30..0643976 100644
  	VIDEO_Configure(rmode);
  
  	// Get some memory to use for a "double buffered" frame buffer
-@@ -145,42 +214,7 @@ int  GRRLIB_Init (void) {
+@@ -145,42 +232,7 @@ int  GRRLIB_Init (void) {
  
  	if(rmode->fbWidth <= 0){ printf("GRRLIB " GRRLIB_VER_STRING); }
  
@@ -40606,7 +40671,7 @@ index 0675b30..0643976 100644
  
  	// Default settings
  	GRRLIB_Settings.antialias = true;
-@@ -1318,6 +1352,7 @@ void  GRRLIB_DrawTileQuad (const guVector pos[4], GRRLIB_texImg *tex, const u32
+@@ -1318,6 +1370,7 @@ void  GRRLIB_DrawTileQuad (const guVector pos[4], GRRLIB_texImg *tex, const u32
   */
  void  GRRLIB_Render (void) {
  	GX_DrawDone();          // Tell the GX engine we are done drawing
@@ -42024,10 +42089,10 @@ index 0000000..e11b898
 +#endif
 diff --git a/loader/source/launch.c b/loader/source/launch.c
 new file mode 100644
-index 0000000..658c36f
+index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,380 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -42267,15 +42332,42 @@ index 0000000..658c36f
 +	}
 +}
 +
++static int wanted = 0;
++
++void Launch_IOS(int ios)
++{
++	wanted = ios;
++}
++
++/* Whether this place holds a real IOS and not one that only fills it. */
++static bool thereIs(int ios)
++{
++	static u8 buf[MAX_SIGNED_TMD_SIZE] ALIGNED(32);
++	const u64 title = 0x100000000ULL | ios;
++	const tmd *t;
++	u32 size = 0, all = 0;
++	int i;
++	if (ES_GetStoredTMDSize(title, &size) < 0 || size == 0 || size > sizeof(buf) ||
++		ES_GetStoredTMD(title, (signed_blob*)buf, size) < 0)
++		return false;
++	t = (const tmd*)SIGNATURE_PAYLOAD((signed_blob*)buf);
++	for (i = 0; i < t->num_contents && i < MAX_NUM_TMD_CONTENTS; i++)
++		all += t->contents[i].size;
++	return t->title_version != 65280 && all >= 0x100000;
++}
++
 +static void reload(void)
 +{
 +	keepAccess();
 +	__ES_Init();
++	if (wanted > 0 && thereIs(wanted) && IOS_ReloadIOS(wanted) >= 0)
++		return;
 +	IOS_ReloadIOS(58);
 +}
 +
 +void Launch_FreshIOS(void)
 +{
++	wanted = 0;
 +	closeAll();
 +	reload();
 +}
@@ -42375,6 +42467,7 @@ index 0000000..658c36f
 +	SYS_ResetSystem(SYS_SHUTDOWN, 0, 0);
 +	if (!sameIOS)
 +		describeMemory();
++	Clock_Leave();
 +	_CPU_ISR_Disable(level);
 +	__exception_closeall();
 +	((void (*)(void))BOOTER_ADDR)();
@@ -42982,6 +43075,117 @@ index cb74d93..1b7aeea 100644
  	ClearScreen();
  	PrintBuildInfo();
  	PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "Failed to load IOS58 from NAND:");
+diff --git a/loader/source/oldemu.c b/loader/source/oldemu.c
+new file mode 100644
+index 0000000..1be8d35
+--- /dev/null
++++ b/loader/source/oldemu.c
+@@ -0,0 +1,105 @@
++/* See oldemu.h. GPLv2. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "oldemu.h"
++#include "page.h"
++
++#define OLD_FILE	"sd:/wiiflow/old_emulator.txt"
++#define OLD_MAX		40
++#define TRIES		3	// a card that doesn't answer isn't asked forever
++
++/* The main thread fills it once, and from then on (known) only the drawing thread changes it. */
++static char paths[OLD_MAX][256];
++static volatile int count = 0;
++static volatile bool known = false, dirty = false, failed = false;
++
++static int find(const char *path)
++{
++	int i;
++	for (i = 0; i < count && strcmp(paths[i], path) != 0; i++);
++	return i;
++}
++
++bool OldEmu_Is(const char *path)
++{
++	return known && find(path) < count;
++}
++
++bool OldEmu_Set(const char *path, bool old)
++{
++	const int i = find(path);
++	if (!known || (old && i == OLD_MAX) || strlen(path) >= sizeof(paths[0]))
++		return false;
++	if (old == (i < count))
++		return true;
++	if (old)
++	{
++		strcpy(paths[i], path);
++		__sync_synchronize();
++		count = i + 1;
++	}
++	else
++	{
++		memmove(paths[i], paths[count - 1], sizeof(paths[0]));
++		count = count - 1;
++	}
++	__sync_synchronize();
++	dirty = true;
++	return true;
++}
++
++bool OldEmu_Failed(void)
++{
++	return failed;
++}
++
++static void readFile(void)
++{
++	char *const text = (char*)Page_ReadFile(OLD_FILE, NULL), *line, *save = NULL;
++	int n = 0;
++	if (text == NULL)
++	{
++		known = Page_FileExists(OLD_FILE) == 0;
++		return;
++	}
++	for (line = strtok_r(text, "\r\n", &save); line != NULL && n < OLD_MAX; line = strtok_r(NULL, "\r\n", &save))
++		if (line[0] != '#' && strlen(line) < sizeof(paths[0]))
++			strcpy(paths[n++], line);
++	free(text);
++	count = n;
++	__sync_synchronize();
++	known = true;
++}
++
++/* If it changes meanwhile, dirty is set again, and it is written once more. */
++bool OldEmu_Step(void)
++{
++	static int tries = 0;
++	char *text;
++	u32 n = 0;
++	int i, k;
++	if (!known && tries < TRIES)
++	{
++		tries++;
++		readFile();
++		return true;
++	}
++	if (!dirty)
++		return false;
++	dirty = false;
++	__sync_synchronize();
++	k = count;
++	text = malloc(k * (sizeof(paths[0]) + 1) + 1);
++	if (text == NULL)
++	{
++		failed = true;
++		return true;
++	}
++	text[0] = 0;
++	for (i = 0; i < k; i++)
++		n += sprintf(text + n, "%.255s\n", paths[i]);
++	failed = !Page_WriteFile(OLD_FILE, text, n);
++	free(text);
++	return true;
++}
 diff --git a/loader/source/oldstart.c b/loader/source/oldstart.c
 new file mode 100644
 index 0000000..b744319
@@ -43149,12 +43353,827 @@ index 0000000..b744319
 +	changed = false;
 +	return was;
 +}
+diff --git a/loader/source/padcenter.c b/loader/source/padcenter.c
+new file mode 100644
+index 0000000..385154f
+--- /dev/null
++++ b/loader/source/padcenter.c
+@@ -0,0 +1,809 @@
++/* The GameCube controllers, as in libogc 2.13.0 (libogc/pad.c, its licence applies), and instead of it. What is different:
++ * where a stick rests is asked for when the program starts and when a controller is plugged in. libogc believes any answer:
++ * when the stick is held at that moment, or the answer didn't arrive whole, the stick is wrong or dead until the program is
++ * started again, while all buttons work. Here an answer that can't be a stick at rest is not used (__pad_updateorigin). */
++#include <stdlib.h>
++#include <stdio.h>
++#include <string.h>
++#include <time.h>
++#include <gccore.h>
++#include <ogc/machine/asm.h>
++#include <ogc/machine/processor.h>
++
++//#define _PAD_DEBUG
++
++#define PAD_PRODPADS		6
++
++#define PAD_ENABLEDMASK(chan)		(0x80000000>>chan);
++
++typedef struct _keyinput {
++	s8 stickX;
++	s8 stickY;
++	s8 substickX;
++	s8 substickY;
++	u8 triggerL;
++	u8 triggerR;
++	u16 up;
++	u16 down;
++	u16 state;
++	u32 chan;
++} keyinput;
++
++typedef void (*SPECCallback)(u32,u32*,PADStatus*);
++
++static sampling_callback __pad_samplingcallback = NULL;
++static SPECCallback __pad_makestatus = NULL;
++static u32 __pad_initialized = 0;
++static u32 __pad_enabledbits = 0;
++static u32 __pad_resettingbits = 0;
++static u32 __pad_recalibratebits = 0;
++static u32 __pad_waitingbits = 0;
++static u32 __pad_pendingbits = 0;
++static u32 __pad_checkingbits = 0;
++static u32 __pad_resettingchan = 32;
++static u32 __pad_spec = 5;
++
++static u32 __pad_analogmode = 0x00000300;
++static u32 __pad_cmdreadorigin = 0x41000000;
++static u32 __pad_cmdcalibrate = 0x42000000;
++static u32 __pad_xpatchbits = 0xf0000000;
++
++static u32 __pad_recalibrated$207 = 0;
++
++static u32 __pad_type[PAD_CHANMAX];
++static s8 __pad_origin[PAD_CHANMAX][12];	/* in use */
++static u8 __pad_answer[PAD_CHANMAX][12] ATTRIBUTE_ALIGN(32);	/* the controller writes here */
++
++/* A stick at rest is within about 20 of the middle, a trigger below about 60. */
++#define STICK_REST	36
++#define TRIGGER_REST	80
++static u32 __pad_cmdprobedevice[PAD_CHANMAX];
++
++static keyinput __pad_keys[PAD_CHANMAX];
++static u8 __pad_clampregion[8] = {30, 180, 15, 72, 40, 15, 59, 31};
++
++//static vu32* const _siReg = (u32*)0xCC006400;
++//static vu16* const _viReg = (u16*)0xCC002000;
++
++extern u32 __PADFixBits;
++
++static void __pad_enable(u32 chan);
++static void __pad_disable(u32 chan);
++static void __pad_doreset(void);
++static s32 __pad_onreset(s32 final);
++
++static sys_resetinfo pad_resetinfo = {
++	{},
++	__pad_onreset,
++	127
++};
++
++extern void udelay(int);
++
++static s32 __pad_onreset(s32 final)
++{
++	u32 ret;
++
++	if(__pad_samplingcallback!=NULL) PAD_SetSamplingCallback(NULL);
++
++	if(final==FALSE) {
++		ret = PAD_Sync();
++		if(__pad_recalibrated$207==0 && ret) {
++			__pad_recalibrated$207 = PAD_Recalibrate(0xf0000000);
++			return 0;
++		}
++		return ret;
++	}
++	__pad_recalibrated$207 = 0;
++	return 1;
++}
++
++static void SPEC0_MakeStatus(u32 chan,u32 *data,PADStatus *status)
++{
++	status->button = 0;
++
++	if(data[0]&0x00080000) status->button |= 0x0100;
++	if(data[0]&0x00200000) status->button |= 0x0200;
++	if(data[0]&0x01000000) status->button |= 0x0400;
++	if(data[0]&0x00010000) status->button |= 0x0800;
++	if(data[0]&0x00100000) status->button |= 0x1000;
++
++	status->stickX = (s8)(data[1]>>16);
++	status->stickY = (s8)(data[1]>>24);
++	status->substickX = (s8)data[1];
++	status->substickY = (s8)(data[1]>>8);
++	status->triggerL = (u8)_SHIFTR(data[0],8,8);
++	status->triggerR = (u8)(data[0]&0xff);
++	status->analogA = 0;
++	status->analogB = 0;
++
++	if(status->triggerL>=0xaa) status->button |= 0x40;
++	if(status->triggerR>=0xaa) status->button |= 0x20;
++
++	status->stickX -= 128;
++	status->stickY -= 128;
++	status->substickX -= 128;
++	status->substickY -= 128;
++}
++
++static void SPEC1_MakeStatus(u32 chan,u32 *data,PADStatus *status)
++{
++	status->button = 0;
++
++	if(data[0]&0x00800000) status->button |= 0x0100;
++	if(data[0]&0x01000000) status->button |= 0x0200;
++	if(data[0]&0x00200000) status->button |= 0x0400;
++	if(data[0]&0x00100000) status->button |= 0x0800;
++	if(data[0]&0x02000000) status->button |= 0x1000;
++
++	status->stickX = (s8)(data[1]>>16);
++	status->stickY = (s8)(data[1]>>24);
++	status->substickX = (s8)data[1];
++	status->substickY = (s8)(data[1]>>8);
++	status->triggerL = (u8)_SHIFTR(data[0],8,8);
++	status->triggerR = (u8)data[0]&0xff;
++	status->analogA = 0;
++	status->analogB = 0;
++
++	if(status->triggerL>=0xaa) status->button |= 0x40;
++	if(status->triggerR>=0xaa) status->button |= 0x20;
++
++	status->stickX -= 128;
++	status->stickY -= 128;
++	status->substickX -= 128;
++	status->substickY -= 128;
++}
++
++static s8 __pad_clampS8(s8 var,s8 org)
++{
++	s32 siorg;
++
++#ifdef _PAD_DEBUG
++	u32 tmp = var;
++	printf("__pad_clampS8(%d,%d)\n",var,org);
++#endif
++	siorg = (s32)org;
++	if(siorg>0) {
++		siorg -= 128;
++		if((s32)var<siorg) var = siorg;
++	} else if(siorg<0) {
++		siorg += 127;
++		if(siorg<(s32)var) var = siorg;
++	}
++#ifdef _PAD_DEBUG
++	printf("__pad_clampS8(%d,%d,%d,%d)\n",tmp,var,org,(var-org));
++#endif
++	return (var-org);
++}
++
++static u8 __pad_clampU8(u8 var,u8 org)
++{
++	if(var<org) var = org;
++	return (var-org);
++}
++
++static void SPEC2_MakeStatus(u32 chan,u32 *data,PADStatus *status)
++{
++	u32 mode;
++
++	status->button = _SHIFTR(data[0],16,14);
++
++	status->stickX = (s8)(data[0]>>8);
++	status->stickY = (s8)data[0];
++#ifdef _PAD_DEBUG
++	printf("SPEC2_MakeStatus(%d,%p,%p)",chan,data,status);
++#endif
++	mode = __pad_analogmode&0x0700;
++	if(mode==0x100) {
++		status->substickX = (s8)((data[1]>>24)&0xf0);
++		status->substickY = (s8)((data[1]>>8)&0xff);
++		status->triggerL = (u8)((data[1]>>16)&0xff);
++		status->triggerR = (u8)((data[1]>>8)&0xff);
++		status->analogA = (u8)(data[1]&0xf0);
++		status->analogB = (u8)((data[1]<<4)&0xf0);
++	} else if(mode==0x200) {
++		status->substickX = (s8)((data[1]>>24)&0xf0);
++		status->substickY = (s8)((data[1]>>20)&0xf0);
++		status->triggerL = (u8)((data[1]>>16)&0xf0);
++		status->triggerR = (u8)((data[1]>>12)&0xf0);
++		status->analogA = (u8)((data[1]>>8)&0xff);
++		status->analogB = (s8)data[1]&0xff;
++	} else if(mode==0x300) {
++		status->substickX = (s8)((data[1]>>24)&0xff);
++		status->substickY = (s8)((data[1]>>16)&0xff);
++		status->triggerL = (u8)((data[1]>>8)&0xff);
++		status->triggerR = (u8)data[1]&0xff;
++		status->analogA = 0;
++		status->analogB = 0;
++	} else if(mode==0x400) {
++		status->substickX = (s8)((data[1]>>24)&0xff);
++		status->substickY = (s8)((data[1]>>16)&0xff);
++		status->triggerL = 0;
++		status->triggerR = 0;
++		status->analogA = (u8)((data[1]>>8)&0xff);
++		status->analogB = (u8)data[1]&0xff ;
++	} else if(!mode || mode==0x500 || mode==0x600 || mode==0x700) {
++		status->substickX = (s8)((data[1]>>24)&0xff);
++		status->substickY = (s8)((data[1]>>16)&0xff);
++		status->triggerL = (u8)((data[1]>>8)&0xf0);
++		status->triggerR = (u8)((data[1]>>4)&0xf0);
++		status->analogA = (u8)(data[1]&0xf0);
++		status->analogB = (u8)((data[1]<<4)&0xf0);
++	}
++
++	status->stickX -= 128;
++	status->stickY -= 128;
++	status->substickX -= 128;
++	status->substickY -= 128;
++	status->stickX = __pad_clampS8(status->stickX,__pad_origin[chan][2]);
++	status->stickY = __pad_clampS8(status->stickY,__pad_origin[chan][3]);
++	status->substickX = __pad_clampS8(status->substickX,__pad_origin[chan][4]);
++	status->substickY = __pad_clampS8(status->substickY,__pad_origin[chan][5]);
++	status->triggerL = __pad_clampU8(status->triggerL,__pad_origin[chan][6]);
++	status->triggerR = __pad_clampU8(status->triggerR,__pad_origin[chan][7]);
++}
++
++static void __pad_clampstick(s8 *px,s8 *py,s8 max,s8 xy,s8 min)
++{
++	s32 x,y,signX,signY,d;
++
++	x = *px;
++	y = *py;
++	if(x>=0) signX = 1;
++	else { signX = -1; x = -(x); }
++
++	if(y>=0) signY = 1;
++	else { signY = -1; y = -(y); }
++
++	if(x<=min) x = 0;
++	else x -= min;
++
++	if(y<=min) y = 0;
++	else y -= min;
++
++	if(x!=0 || y!=0) {
++		s32 xx,yy,maxy;
++
++		xx = (x * xy);
++		yy= (y * xy);
++		maxy = (max * xy);
++		if(yy<=xx) {
++			d = ((x * xy) + (y * (max - xy)));
++			if(maxy<d) {
++				x = ((x * maxy)/d);
++				y = ((y * maxy)/d);
++			}
++		} else {
++			d = ((y * xy) + (x * (max - xy)));
++			if(maxy<d) {
++				x = ((x * maxy)/d);
++				y = ((y * maxy)/d);
++			}
++		}
++		*px = (s8)(x * signX);
++		*py = (s8)(y * signY);
++	} else
++		*px = *py = 0;
++}
++
++static void __pad_clamptrigger(u8 *trigger)
++{
++	u8 min, max;
++
++	min = __pad_clampregion[0];
++	max = __pad_clampregion[1];
++	if(min>*trigger) *trigger = 0;
++	else if(max<*trigger) *trigger = (max - min);
++	else *trigger -= min;
++}
++
++static void __pad_updateorigin(s32 chan)
++{
++	u32 mask,type;
++	s32 i;
++
++	mask = PAD_ENABLEDMASK(chan);
++	for(i=2;i<6;i++) {
++		const s32 rest = (s32)__pad_answer[chan][i] - 128;
++		if(rest>=-STICK_REST && rest<=STICK_REST) __pad_origin[chan][i] = rest;	/* otherwise it stays as it is: the middle, or the last good one */
++	}
++	for(i=6;i<8;i++) {
++		if(__pad_answer[chan][i]<=TRIGGER_REST) __pad_origin[chan][i] = __pad_answer[chan][i];
++	}
++
++	if(__pad_xpatchbits&mask && (s32)__pad_origin[chan][2]>64) {
++		type = SI_GetType(chan)&~0xffff;
++		if(!(type&~0x09ffffff)) __pad_origin[chan][2] = 0;
++	}
++}
++
++static void __pad_probecallback(s32 chan,u32 type)
++{
++	if(!(type&0x0f)) {
++		__pad_enable(__pad_resettingchan);
++		__pad_waitingbits |= PAD_ENABLEDMASK(__pad_resettingchan);
++	}
++	__pad_doreset();
++}
++
++static void __pad_origincallback(s32 chan,u32 type)
++{
++#ifdef _PAD_DEBUG
++	printf("__pad_origincallback(%d,%08x)\n",chan,type);
++#endif
++	if(!(type&0x0f)) {
++		__pad_updateorigin(__pad_resettingchan);
++		__pad_enable(__pad_resettingchan);
++	}
++	__pad_doreset();
++}
++
++static void __pad_originupdatecallback(s32 chan,u32 type)
++{
++	u32 en_bits = __pad_enabledbits&PAD_ENABLEDMASK(chan);
++
++	if(en_bits) {
++		if(!(type&0x0f)) __pad_updateorigin(chan);
++		if(type&SI_ERROR_NO_RESPONSE) __pad_disable(chan);
++	}
++}
++
++static void __pad_typeandstatuscallback(s32 chan,u32 type)
++{
++	u32 recal_bits,mask,ret = 0;
++#ifdef _PAD_DEBUG
++	printf("__pad_typeandstatuscallback(%d,%08x)\n",chan,type);
++#endif
++	mask = PAD_ENABLEDMASK(__pad_resettingchan);
++	recal_bits = __pad_recalibratebits&mask;
++	__pad_recalibratebits &= ~mask;
++
++	if(type&0x0f) {
++		__pad_doreset();
++		return;
++	}
++
++	__pad_type[__pad_resettingchan] = (type&~0xff);
++	if(((type&SI_TYPE_MASK)-SI_TYPE_GC)
++		|| !(type&SI_GC_STANDARD)) {
++		__pad_doreset();
++		return;
++	}
++
++	if(__pad_spec<2) {
++		__pad_enable(__pad_resettingchan);
++		__pad_doreset();
++		return;
++	}
++
++	if(!(type&SI_GC_WIRELESS) || type&SI_WIRELESS_IR) {
++		if(recal_bits) ret = SI_Transfer(__pad_resettingchan,&__pad_cmdcalibrate,3,__pad_answer[__pad_resettingchan],10,__pad_origincallback,0);
++		else ret = SI_Transfer(__pad_resettingchan,&__pad_cmdreadorigin,1,__pad_answer[__pad_resettingchan],10,__pad_origincallback,0);
++	} else if(type&SI_WIRELESS_FIX_ID && !(type&SI_WIRELESS_CONT_MASK) && !(type&SI_WIRELESS_LITE)) {
++		if(type&SI_WIRELESS_RECEIVED) ret = SI_Transfer(__pad_resettingchan,&__pad_cmdreadorigin,1,__pad_answer[__pad_resettingchan],10,__pad_origincallback,0);
++		else ret = SI_Transfer(__pad_resettingchan,&__pad_cmdprobedevice[__pad_resettingchan],3,__pad_answer[__pad_resettingchan],8,__pad_probecallback,0);
++	}
++	if(!ret) {
++		__pad_pendingbits |= mask;
++		__pad_doreset();
++	}
++}
++
++static void __pad_receivecheckcallback(s32 chan,u32 type)
++{
++	u32 mask,tmp;
++#ifdef _PAD_DEBUG
++	printf("__pad_receivecheckcallback(%d,%08x)\n",chan,type);
++#endif
++	mask = PAD_ENABLEDMASK(chan);
++	if(__pad_enabledbits&mask) {
++		tmp = type&0xff;
++		type &= ~0xff;
++		__pad_waitingbits &= ~mask;
++		__pad_checkingbits &= ~mask;
++		if(!(tmp&0x0f)
++			&& (type&SI_GC_WIRELESS) && (type&SI_WIRELESS_RECEIVED) && (type&SI_WIRELESS_FIX_ID)
++			&& !(type&SI_WIRELESS_IR) && !(type&SI_WIRELESS_CONT_MASK) && !(type&SI_WIRELESS_LITE))  SI_Transfer(chan,&__pad_cmdreadorigin,1,__pad_answer[chan],10,__pad_originupdatecallback,0);
++		else __pad_disable(chan);
++	}
++}
++
++static void __pad_enable(u32 chan)
++{
++	u32 buf[2];
++#ifdef _PAD_DEBUG
++	printf("__pad_enable(%d)\n",chan);
++#endif
++	__pad_enabledbits |= PAD_ENABLEDMASK(chan);
++	SI_GetResponse(chan,(void*)buf);
++	SI_SetCommand(chan,(__pad_analogmode|0x00400000));
++	SI_EnablePolling(__pad_enabledbits);
++}
++
++static void __pad_disable(u32 chan)
++{
++	u32 level,mask;
++#ifdef _PAD_DEBUG
++	printf("__pad_disable(%d)\n",chan);
++#endif
++	_CPU_ISR_Disable(level);
++	mask = PAD_ENABLEDMASK(chan);
++	SI_DisablePolling(mask);
++	__pad_enabledbits &= ~mask;
++	__pad_waitingbits &= ~mask;
++	__pad_pendingbits &= ~mask;
++	__pad_checkingbits &= ~mask;
++	SYS_SetWirelessID(chan,0);
++	_CPU_ISR_Restore(level);
++}
++
++static void __pad_doreset(void)
++{
++	__pad_resettingchan = cntlzw(__pad_resettingbits);
++	if(__pad_resettingchan==32) return;
++#ifdef _PAD_DEBUG
++	printf("__pad_doreset(%d)\n",__pad_resettingchan);
++#endif
++	__pad_resettingbits &= ~PAD_ENABLEDMASK(__pad_resettingchan);
++
++	memset(__pad_origin[__pad_resettingchan],0,12);
++	SI_GetTypeAsync(__pad_resettingchan,__pad_typeandstatuscallback);
++}
++
++static void __pad_samplinghandler(u32 irq,void *ctx)
++{
++}
++
++u32 __PADDisableRecalibration(s32 disable)
++{
++	u32 level,ret;
++	u8 *ram_recaldis = (u8*)0x800030e3;
++
++	_CPU_ISR_Disable(level);
++
++	ret = 0;
++	if(ram_recaldis[0]&0x40) ret = 1;
++
++	ram_recaldis[0] &= 0xbf;
++	if(disable) ram_recaldis[0] |= 0x40;
++
++	_CPU_ISR_Restore(level);
++
++	return ret;
++}
++
++u32 PAD_Init(void)
++{
++	u32 chan;
++	u16 prodpads = PAD_PRODPADS;
++#ifdef _PAD_DEBUG
++	printf("PAD_Init()\n");
++#endif
++	if(__pad_initialized) return 1;
++
++	if(__pad_spec) PAD_SetSpec(__pad_spec);
++
++	memset(__pad_keys,0,sizeof(keyinput)*PAD_CHANMAX);
++
++	__pad_recalibratebits = 0xf0000000;
++
++	chan = 0;
++	while(chan<4) {
++		__pad_keys[chan].chan = -1;
++		__pad_cmdprobedevice[chan] = 0x4d000000|(chan<<22)|_SHIFTL(prodpads,8,14);
++		chan++;
++	}
++
++	SI_RefreshSamplingRate();
++	SYS_RegisterResetFunc(&pad_resetinfo);
++
++	__pad_initialized = 1;
++	return PAD_Reset(0xf0000000);
++}
++
++u32 PAD_Read(PADStatus *status)
++{
++	u32 chan,mask,ret;
++	u32 level,sistatus,type;
++	u32 buf[2];
++#ifdef _PAD_DEBUG
++	printf("PAD_Read(%p)\n",status);
++#endif
++	_CPU_ISR_Disable(level);
++	chan = 0;
++	ret = 0;
++	while(chan<4) {
++		mask = PAD_ENABLEDMASK(chan);
++#ifdef _PAD_DEBUG
++		printf("PAD_Read(%d,%d,%08x,%08x,%08x)\n",chan,__pad_resettingchan,(__pad_pendingbits&mask),(__pad_resettingbits&mask),(__pad_enabledbits&mask));
++#endif
++		if(__pad_pendingbits&mask) {
++			PAD_Reset(0);
++			memset(&status[chan],0,sizeof(PADStatus));
++			status[chan].err = PAD_ERR_NOT_READY;
++		} else if(__pad_resettingbits&mask || __pad_resettingchan==chan) {
++			memset(&status[chan],0,sizeof(PADStatus));
++			status[chan].err = PAD_ERR_NOT_READY;
++		} else if(!(__pad_enabledbits&mask)) {
++			memset(&status[chan],0,sizeof(PADStatus));
++			status[chan].err = PAD_ERR_NO_CONTROLLER;
++		} else {
++			if(SI_IsChanBusy(chan)) {
++				memset(&status[chan],0,sizeof(PADStatus));
++				status[chan].err = PAD_ERR_TRANSFER;
++			} else {
++				sistatus = SI_GetStatus(chan);
++#ifdef _PAD_DEBUG
++				printf("PAD_Read(%08x)\n",sistatus);
++#endif
++				if(sistatus&SI_ERROR_NO_RESPONSE) {
++#ifdef _PAD_DEBUG
++					printf("PAD_Read(%08x)\n",sistatus);
++#endif
++					SI_GetResponse(chan,(void*)buf);
++					if(!(__pad_waitingbits&mask)) {
++						memset(&status[chan],0,sizeof(PADStatus));
++						status[chan].err = PAD_ERR_NONE;
++						if(!(__pad_checkingbits&mask)) {
++							__pad_checkingbits |= mask;
++							SI_GetTypeAsync(chan,__pad_receivecheckcallback);
++						}
++					} else {
++						__pad_disable(chan);
++						memset(&status[chan],0,sizeof(PADStatus));
++						status[chan].err = PAD_ERR_NO_CONTROLLER;
++					}
++				} else {
++					type = SI_GetType(chan);
++#ifdef _PAD_DEBUG
++					printf("PAD_Read(%08x)\n",type);
++#endif
++					if(!(type&SI_WIRELESS_STATE)) ret |= mask;
++					if(!SI_GetResponse(chan,buf)
++						|| buf[0]&0x80000000) {
++#ifdef _PAD_DEBUG
++						printf("PAD_Read(%08x %08x)\n",buf[0],buf[1]);
++#endif
++						memset(&status[chan],0,sizeof(PADStatus));
++						status[chan].err = PAD_ERR_TRANSFER;
++					} else {
++#ifdef _PAD_DEBUG
++						printf("PAD_Read(%08x %08x)\n",buf[0],buf[1]);
++#endif
++						__pad_makestatus(chan,buf,&status[chan]);
++#ifdef _PAD_DEBUG
++						printf("PAD_Read(%08x)\n",status[chan].button);
++#endif
++						if(status[chan].button&0x00002000) {
++							memset(&status[chan],0,sizeof(PADStatus));
++							status[chan].err = PAD_ERR_TRANSFER;
++							SI_Transfer(chan,&__pad_cmdreadorigin,1,__pad_answer[chan],10,__pad_originupdatecallback,0);
++						} else {
++							status[chan].err = PAD_ERR_NONE;
++							status[chan].button &= ~0x80;
++						}
++					}
++				}
++			}
++		}
++		chan++;
++
++	}
++	_CPU_ISR_Restore(level);
++
++	return ret;
++}
++
++u32 PAD_Reset(u32 mask)
++{
++	u32 level;
++	u32 pend_bits,en_bits;
++
++	_CPU_ISR_Disable(level);
++	pend_bits = (__pad_pendingbits|mask);
++	__pad_pendingbits = 0;
++
++	pend_bits &= ~(__pad_waitingbits|__pad_checkingbits);
++	__pad_resettingbits |= pend_bits;
++
++	en_bits = (__pad_resettingbits&__pad_enabledbits);
++	__pad_enabledbits &= ~pend_bits;
++
++	if(__pad_spec==4) __pad_recalibratebits |= pend_bits;
++
++	SI_DisablePolling(en_bits);
++	if(__pad_resettingchan==32) __pad_doreset();
++	_CPU_ISR_Restore(level);
++
++	return 1;
++}
++
++u32 PAD_Recalibrate(u32 mask)
++{
++	u32 level;
++
++	_CPU_ISR_Disable(level);
++
++	_CPU_ISR_Restore(level);
++	return 1;
++}
++
++u32 PAD_Sync(void)
++{
++	u32 ret = 0;
++
++	if(!__pad_resettingbits && __pad_resettingchan==32) {
++		if(SI_Busy()==0) ret = 1;
++	}
++	return ret;
++}
++
++void PAD_SetSpec(u32 spec)
++{
++	if(__pad_initialized) return;
++
++	__pad_spec = 0;
++	if(spec==0) __pad_makestatus = SPEC0_MakeStatus;
++	else if(spec==1) __pad_makestatus = SPEC1_MakeStatus;
++	else if(spec<6) __pad_makestatus = SPEC2_MakeStatus;
++
++	__pad_spec = spec;
++}
++
++void PAD_ControlMotor(s32 chan,u32 cmd)
++{
++	u32 level;
++	u32 mask,type;
++
++	_CPU_ISR_Disable(level);
++
++	mask = PAD_ENABLEDMASK(chan);
++	if(__pad_enabledbits&mask) {
++		type = SI_GetType(chan);
++		if(!(type&SI_GC_NOMOTOR)) {
++			if(__pad_spec<2 && cmd==PAD_MOTOR_STOP_HARD) cmd = 0;
++
++			cmd = 0x00400000|__pad_analogmode|(cmd&0x03);
++			SI_SetCommand(chan,cmd);
++			SI_TransferCommands();
++		}
++	}
++	_CPU_ISR_Restore(level);
++}
++
++sampling_callback PAD_SetSamplingCallback(sampling_callback cb)
++{
++	sampling_callback ret;
++
++	ret = __pad_samplingcallback;
++	__pad_samplingcallback = cb;
++	if(cb) {
++		SI_RegisterPollingHandler(__pad_samplinghandler);
++	} else {
++		SI_UnregisterPollingHandler(__pad_samplinghandler);
++	}
++
++	return ret;
++}
++
++void PAD_Clamp(PADStatus *status)
++{
++	s32 i;
++
++	for(i=0;i<PAD_CHANMAX;i++) {
++		if(status[i].err==PAD_ERR_NONE) {
++			__pad_clampstick(&status[i].stickX,&status[i].stickY,__pad_clampregion[3],__pad_clampregion[4],__pad_clampregion[2]);
++			__pad_clampstick(&status[i].substickX,&status[i].substickY,__pad_clampregion[6],__pad_clampregion[7],__pad_clampregion[5]);
++			__pad_clamptrigger(&status[i].triggerL);
++			__pad_clamptrigger(&status[i].triggerR);
++		}
++	}
++}
++
++u32 PAD_ScanPads(void)
++{
++	s32 i;
++	u32 resetBits;
++	u32 padBit,connected;
++	u16 state,oldstate;
++	PADStatus padstatus[PAD_CHANMAX];
++
++	resetBits = 0;
++	connected = 0;
++
++	PAD_Read(padstatus);
++	//PAD_Clamp(padstatus);
++	for(i=0;i<PAD_CHANMAX;i++) {
++		padBit = (PAD_CHAN0_BIT>>i);
++
++		switch(padstatus[i].err) {
++		case PAD_ERR_NONE:
++			oldstate				= __pad_keys[i].state; 
++			state					= padstatus[i].button;
++			__pad_keys[i].stickX	= padstatus[i].stickX;
++			__pad_keys[i].stickY	= padstatus[i].stickY;
++			__pad_keys[i].substickX	= padstatus[i].substickX;
++			__pad_keys[i].substickY	= padstatus[i].substickY;
++			__pad_keys[i].triggerL	= padstatus[i].triggerL;
++			__pad_keys[i].triggerR	= padstatus[i].triggerR;
++			__pad_keys[i].up		= oldstate & ~state;
++			__pad_keys[i].down		= state & (state ^ oldstate);
++			__pad_keys[i].state		= state;
++			__pad_keys[i].chan		= i;
++
++			connected |= (1<<i);
++			break;
++
++		case PAD_ERR_NO_CONTROLLER:
++			if(__pad_keys[i].chan!=-1) memset(&__pad_keys[i],0,sizeof(keyinput));
++			__pad_keys[i].chan = -1;
++			resetBits |= padBit;
++			break;
++
++		default:
++			break;
++		}
++	}
++#ifdef _PAD_DEBUG
++	printf("resetBits = %08x\n",resetBits);
++#endif
++	if(resetBits) {
++		PAD_Reset(resetBits);
++	}
++	return connected;
++}
++
++
++u16 PAD_ButtonsUp(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].up;
++}
++
++u16 PAD_ButtonsDown(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].down;
++}
++
++u16 PAD_ButtonsHeld(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].state;
++}
++
++s8 PAD_SubStickX(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].substickX;
++}
++
++s8 PAD_SubStickY(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].substickY;
++}
++
++s8 PAD_StickX(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].stickX;
++}
++
++s8 PAD_StickY(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].stickY;
++}
++
++u8 PAD_TriggerL(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].triggerL;
++}
++
++u8 PAD_TriggerR(int pad)
++{
++	if(pad<PAD_CHAN0 || pad>PAD_CHAN3 || __pad_keys[pad].chan==-1) return 0;
++	return __pad_keys[pad].triggerR;
++}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 0000000..f6760bb
+index 0000000..434edb4
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1206 @@
+@@ -0,0 +1,1273 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -43173,6 +44192,8 @@ index 0000000..f6760bb
 +#include "gameopts.h"
 +#include "oldstart.h"
 +#include "gamepanel.h"
++#include "oldemu.h"
++#include "play.h"
 +
 +enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_MELEE, S_GAMECUBE, S_WII, TILES,
 +	S_ONEGAME = TILES };	// no tile: it comes out of a game in the games list
@@ -43192,6 +44213,7 @@ index 0000000..f6760bb
 +
 +#define WARM	0xFF8658FF
 +#define ROSE	0xCE2A7CFF
++#define ON_ROSE	INK		/* words on a button from WARM to ROSE: light ones fade away on some TVs */
 +#define GLASS	0x1A0C30FF
 +#define BLACK	0x000000FF
 +#define FADE(color, a)	(((color) & 0xFFFFFF00) | (u8)((a) * 255.f))
@@ -43206,7 +44228,9 @@ index 0000000..f6760bb
 +static float rowPop[MELEE_CODES_LINE_ITEM_COUNT + 2];
 +static float noCable = 0;	// seconds that the answer to a choice of 480p stays
 +
-+static struct { char id[8], title[64]; const void *cover; bool wii; } one;	// the game of S_ONEGAME
++static bool overList = false;	// the panel came out of a game in the games list, which is behind it
++/* The game of S_ONEGAME. older: it is played by one of the menu's own engines; N64: by the one that sees to the picture itself. */
++static struct { char id[8], title[64], path[256], sys[8]; const void *cover; int at; bool wii, older, n64, favorite; } one;
 +static float tvWide = 4 / 3.f;	// the drawn TV on its way to another shape
 +static int game = 0;		// in the favorites
 +static float gameAt = 0;
@@ -43337,6 +44361,16 @@ index 0000000..f6760bb
 +	{ "Memory card", 3, cardsOne, cardHelpOne }, { "Controllers", 3, portsOne, portHelpOne }, { "Classic rumble", 3, offOnOne, rumbleHelpOne },
 +	{ "Shape", 4, wiiShapesOne, wiiShapeHelpOne }, { "Picture", 3, scansOne, scanHelpOne }, { "Sharpness", 3, sharpsOne, sharpHelpOne },
 +	{ "Language", 9, tonguesOne, tongueHelp } };
++static const char *const emus[] = { "Afterglow", "Older one" };
++static const char *const emuHelp[] = { "Opens at once, with save states and the pause menu", "Slower. For a game that doesn't run right in Afterglow" };
++static const char *const sizes[] = { "True shape", "Whole screen" };
++static const char *const sizeHelp[] = { "As on an old TV. For all your older games", "Fills your TV. For all your older games" };
++static const char *const dotKinds[] = { "Sharp", "Smooth" };
++static const char *const dotHelp[] = { "Every dot is clear. For all your older games", "Softer dots. For all your older games" };
++static const char *const adds[] = { "Show it there" }, *const added[] = { "It is there" };
++static const char *const addHelp[] = { "Makes this the game on your main menu" }, *const addedHelp[] = { "This is the game on your main menu" };
++static const Row emuRow = { "Emulator", 2, emus, emuHelp }, sizeRow = { "Picture", 2, sizes, sizeHelp }, edgeRow = { "Dots", 2, dotKinds, dotHelp },
++	addRow = { "Main menu", 1, adds, addHelp }, addedRow = { "Main menu", 1, added, addedHelp };
 +static const Row startRow = { "Start", 2, starts, startHelp }, moreRow = { "More settings", 1, mores, moreHelp };
 +#define GC_ROWS		(OPT_WII - OPT_GC)
 +#define WII_ROWS	(OPTIONS - OPT_WII)
@@ -43348,11 +44382,13 @@ index 0000000..f6760bb
 +}
 +
 +/* what a row of these panels is: an option, or one of the two below them */
-+enum { ROW_START = OPTIONS, ROW_MORE };
++enum { ROW_START = OPTIONS, ROW_MORE, ROW_EMU, ROW_SIZE, ROW_DOTS, ROW_ADD };	// the last four: an older game's
 +static int optionOf(int r)
 +{
 +	const bool wii = panel == S_WII || (panel == S_ONEGAME && one.wii);
 +	const int n = wii ? WII_ROWS : GC_ROWS;
++	if (panel == S_ONEGAME && one.older)
++		return r == 0 ? ROW_EMU : one.n64 || r == 3 ? ROW_ADD : r == 1 ? ROW_SIZE : ROW_DOTS;
 +	if (r < n)
 +		return (wii ? OPT_WII : OPT_GC) + r;
 +	return wii && r == n && OldStart_Is() >= 0 ? ROW_START : ROW_MORE;
@@ -43374,6 +44410,15 @@ index 0000000..f6760bb
 +		case S_WII: *count = Options_Known() ? WII_ROWS : 0; return gameRows + OPT_WII;
 +		case S_ONEGAME:
 +			*count = 0;
++			if (one.older)
++			{
++				now1[0] = emuRow;
++				now1[1] = sizeRow;
++				now1[2] = edgeRow;
++				*count = one.n64 ? 2 : 4;
++				now1[*count - 1] = one.favorite ? addedRow : addRow;
++				return now1;
++			}
 +			if (!Options_Known())
 +				return now1;
 +			for (i = 0; i <= GC_ROWS && (i == 0 || optionOf(i - 1) != ROW_MORE); i++)
@@ -43409,6 +44454,8 @@ index 0000000..f6760bb
 +		case S_GAMECUBE: case S_WII: return Options_Get(NULL, optionOf(r));
 +		case S_ONEGAME:
 +			i = optionOf(r);
++			if (one.older)
++				return i == ROW_EMU ? OldEmu_Is(one.path) : i == ROW_SIZE ? settings.gameSize : i == ROW_DOTS ? settings.gameSmooth : 0;
 +			return i == ROW_MORE ? 0 : i == ROW_START ? OldStart_Is() == 1 : Options_Get(one.id, i);
 +	}
 +	return 0;
@@ -43465,6 +44512,19 @@ index 0000000..f6760bb
 +		case S_ONEGAME:
 +			if (optionOf(r) == ROW_START)
 +				OldStart_Want(v == 1);
++			else if (optionOf(r) == ROW_EMU)
++			{
++				if (!OldEmu_Set(one.path, v == 1))
++				{
++					Page_Sound(PAGE_SND_ERROR);
++					return;
++				}
++			}
++			else if (one.older)
++			{
++				if (optionOf(r) == ROW_SIZE) settings.gameSize = v; else settings.gameSmooth = v;
++				Settings_Changed();
++			}
 +			else
 +				Options_Set(one.id, optionOf(r), v);
 +			break;
@@ -43808,23 +44868,23 @@ index 0000000..f6760bb
 +		{
 +			const Box b = chip(&of[r], r, 0);
 +			Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, WARM, ROSE);
-+			Draw_Text(0, v < 0 ? "Other" : of[r].names[v], b.x + b.w / 2, b.y + b.h / 2 - 11, CREAM, .5f);
++			Draw_Text(0, v < 0 ? "Other" : of[r].names[v], b.x + b.w / 2, b.y + b.h / 2 - 11, ON_ROSE, .5f);
 +			if (v != 0)
-+				Draw_Icon(ICON_LEFT, b.x + 16, b.y + b.h / 2, 18, CREAM);
++				Draw_Icon(ICON_LEFT, b.x + 16, b.y + b.h / 2, 18, ON_ROSE);
 +			if (v < of[r].n - 1)
-+				Draw_Icon(ICON_RIGHT, b.x + b.w - 16, b.y + b.h / 2, 18, CREAM);
++				Draw_Icon(ICON_RIGHT, b.x + b.w - 16, b.y + b.h / 2, 18, ON_ROSE);
 +			continue;
 +		}
 +		for (k = 0; k < of[r].n; k++)
 +		{
 +			const Box b = chip(&of[r], r, k);
-+			const bool is = panel == S_MELEE && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? false : v == k;
++			const bool is = panel == S_MELEE && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? one.older && one.favorite : v == k;
 +			const bool cannot = is480p(r, k) && !Quick_Cable();
 +			if (is)
 +				Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, WARM, ROSE);
 +			else
 +				Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, 0x0C041870, 0x0C041870);
-+			Draw_Text(0, of[r].names[k], b.x + b.w / 2, b.y + b.h / 2 - 11, is ? CREAM : cannot ? FADE(DIM, .6f) : SOFT, .5f);
++			Draw_Text(0, of[r].names[k], b.x + b.w / 2, b.y + b.h / 2 - 11, is ? ON_ROSE : cannot ? FADE(DIM, .6f) : SOFT, .5f);
 +		}
 +	}
 +}
@@ -43947,14 +45007,16 @@ index 0000000..f6760bb
 +			else
 +			{
 +				Draw_Tile(76, 144, COVER_W, COVER_H, 6, CARD, GLASS);
-+				if (one.wii)
++				if (one.older)
++					Draw_Text(1, one.sys, 132, 208, SOFT, .5f);
++				else if (one.wii)
 +					consoleArt(132, 222, 70, 0);
 +				else
 +					cubeArt(132, 222, 64, 0);
 +			}
 +			break;
 +	}
-+	if (ofGames() && !Options_Known())
++	if (ofGames() && !Options_Known() && !(panel == S_ONEGAME && one.older))
 +		Draw_Text(1, "Open your games once, then choose here", 320, 210, CREAM, .5f);
 +	drawRows();
 +	if (panel == S_WII && WiiTimes_Text(&first, &second))
@@ -44011,7 +45073,7 @@ index 0000000..f6760bb
 +static void draw(const PageInput *in)
 +{
 +	const float e = smooth(grown), wide = wideNow() ? 16 / 9.f : 4 / 3.f;
-+	const float words = panel == S_ONEGAME ? e : 1;	// the list's own are still there behind it
++	const float words = overList ? e : 1;	// the list's own are still there behind it
 +	const char *line, *keys;
 +	int i, count;
 +
@@ -44023,14 +45085,14 @@ index 0000000..f6760bb
 +		rowPop[i] += ((i == row ? 1.f : 0.f) - rowPop[i]) * Draw_Ease(in->dt, 30);
 +	gameAt += (game - gameAt) * Draw_Ease(in->dt, 14);
 +
-+	if (panel == S_ONEGAME)	// the games list is behind it
++	if (overList)	// the games list is behind it
 +		Draw_Box(-10, -10, 660, 500, FADE(GLASS, .985f * e));
 +	Draw_Icon(ICON_GEAR, 64, 31, 30, FADE(0xFFC45CFF, words));
 +	Draw_Text(1, panel == S_ONEGAME ? Draw_Fit(1, one.title, 480) : panel >= 0 ? name[panel] : "Settings", 88, 17, FADE(CREAM, words), 0);
-+	if (panel != S_ONEGAME)
++	if (!overList)
 +		Draw_Text(0, "Update " UPDATE_NUMBER, 590, 20, SOFT, 1);
 +
-+	if (e < 1 && panel != S_ONEGAME)
++	if (e < 1 && !overList)
 +	{
 +		// the selected one last: its glow lies over the others
 +		for (i = 0; i < TILES; i++)
@@ -44040,7 +45102,7 @@ index 0000000..f6760bb
 +	}
 +	if (panel >= 0)
 +	{
-+		const Box *f = panel == S_ONEGAME ? &oneFrom : &place[panel];
++		const Box *f = overList ? &oneFrom : &place[panel];
 +		const Box b = { f->x + (panelBox.x - f->x) * e, f->y + (panelBox.y - f->y) * e, f->w + (panelBox.w - f->w) * e, f->h + (panelBox.h - f->h) * e };
 +		if (e < 1)
 +			Draw_Box(-10, 52, 660, 340, FADE(GLASS, .45f * e));
@@ -44051,7 +45113,7 @@ index 0000000..f6760bb
 +		if (panel == S_SCREEN && row == 1 && e > .96f)
 +			drawCorners();
 +	}
-+	line = Settings_Failed() || Options_Failed() ? "The SD card is full, so this couldn't be saved" : panel >= 0 ? helpNow() :
++	line = Settings_Failed() || Options_Failed() || OldEmu_Failed() ? "The SD card is full, so this couldn't be saved" : panel >= 0 ? helpNow() :
 +		sel == S_MELEE && !Settings_MeleeKnown() ? "Start Melee once, then you can change its rules here" : about[sel];
 +	Draw_Text(Draw_Width(1, line) <= 590 ? 1 : 0, line, 320, 396, FADE(CREAM, words), .5f);
 +	if (panel < 0)
@@ -44062,6 +45124,8 @@ index 0000000..f6760bb
 +		keys = "A Set all     B Back";
 +	else if (panel == S_MELEE && moreAt >= 0)
 +		keys = in->remote ? "Left and right to change     1 All settings     B Back" : "Left and right to change     X All settings     B Back";
++	else if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
++		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
 +		keys = "A Open     B Back";
 +	else
@@ -44189,6 +45253,16 @@ index 0000000..f6760bb
 +			more = true;
 +		return;
 +	}
++	if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
++	{
++		if ((p & IN_A) && !one.favorite)
++		{
++			Page_Sound(PAGE_SND_PICK);
++			Quick_SetFavorite(one.at);
++			one.favorite = true;
++		}
++		return;
++	}
 +	v = value(row);
 +	if ((p & IN_RIGHT) && v < of[row].n - 1)
 +		for (v++; of[row].names != NULL && of[row].names[v] == NULL; v++);
@@ -44254,12 +45328,9 @@ index 0000000..f6760bb
 +		{
 +			grown = 0;
 +			closing = false;
-+			if (panel == S_ONEGAME)
-+			{
-+				panel = -1;
-+				return PAGE_STAY;
-+			}
 +			panel = -1;
++			if (overList)
++				return PAGE_STAY;
 +		}
 +	}
 +	if (in->down & IN_LEAVE)
@@ -44302,6 +45373,7 @@ index 0000000..f6760bb
 +	int i;
 +	now = 0;
 +	panel = -1;
++	overList = false;
 +	grown = 0;
 +	closing = false;
 +	for (i = 0; i < TILES; i++)
@@ -44309,21 +45381,35 @@ index 0000000..f6760bb
 +}
 +
 +/* ------------------------------------------------------------ one game's, over the games list; see gamepanel.h */
-+bool GamePanel_Open(const char *line, float x, float y, float w, float h)
++int GamePanel_Open(int at, const char *line, float x, float y, float w, float h)
 +{
 +	static char copy[2048];
 +	static Favorite f;
 +	snprintf(copy, sizeof(copy), "%s", line);
-+	if (!Favorite_Parse(copy, &f) || strlen(f.id) != 6 || strncmp(f.id, "GAL", 3) == 0)
-+		return false;
++	if (!Favorite_Parse(copy, &f))
++		return GAMEPANEL_MORE;
 +	one.wii = strcmp(f.sys, "WII") == 0;
-+	if (!one.wii && strcmp(f.sys, "GC") != 0)
-+		return false;
++	one.older = Play_Knows(f.sys);
++	one.n64 = strcmp(f.sys, "N64") == 0;
++	if (!one.older && !one.wii && strcmp(f.sys, "GC") != 0)
++		return strcmp(f.sys, "APP") == 0 ? GAMEPANEL_NONE : GAMEPANEL_MORE;
++	if (!one.older && f.id[0] == 0)
++		return GAMEPANEL_NONE;
++	if (!one.older && (strlen(f.id) != 6 || (strncmp(f.id, "GAL", 3) == 0 && !Favorite_IsMelee(&f))))
++		return GAMEPANEL_MORE;
++	if (Favorite_IsMelee(&f) && !Settings_MeleeKnown())
++		return GAMEPANEL_LATER;
++	one.at = at;
++	one.favorite = Quick_IsFavorite(f.path, f.title);
++	strcpy(one.path, f.path);
++	strcpy(one.sys, f.sys);
 +	strcpy(one.id, f.id);
 +	strcpy(one.title, f.title);
 +	oneFrom = (Box){ x, y, w, h };
-+	OldStart_Look(f.sys, f.id);
-+	panel = S_ONEGAME;
++	overList = true;
++	if (!one.older)
++		OldStart_Look(f.sys, f.id);
++	panel = Favorite_IsMelee(&f) ? S_MELEE : S_ONEGAME;	// Melee has its own, as in the settings
 +	grown = 0;
 +	closing = more = false;
 +	noCable = 0;
@@ -44331,7 +45417,7 @@ index 0000000..f6760bb
 +	memset(rowPop, 0, sizeof(rowPop));
 +	rowPop[0] = 1;
 +	Page_Sound(PAGE_SND_PICK);
-+	return true;
++	return GAMEPANEL_OPEN;
 +}
 +
 +int GamePanel_Frame(const PageInput *in, const void *cover)
@@ -44347,7 +45433,7 @@ index 0000000..f6760bb
 +		panel = -1;
 +		return GAMEPANEL_HOME;
 +	}
-+	if (more || (panel >= 0 && !closing && (in->down & IN_X)))
++	if (more || (panel == S_ONEGAME && !one.older && !closing && (in->down & IN_X)))
 +	{
 +		more = false;
 +		return GAMEPANEL_MORE;
@@ -44754,10 +45840,10 @@ index 0000000..a62ba6d
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..b9e3a1b
+index 0000000..a0c7ee5
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,1902 @@
+@@ -0,0 +1,2066 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -44784,6 +45870,7 @@ index 0000000..b9e3a1b
 +#include "pagehost.h"
 +#include "readahead.h"
 +#include "settings.h"
++#include "oldemu.h"
 +#include "shelf.h"
 +#include "tap.h"
 +
@@ -44865,10 +45952,10 @@ index 0000000..b9e3a1b
 +
 +/* old: the folders where the emulator from before keeps its files, and the names it gives them; NULL: another way.
 + * stateMax, batteryMax: the biggest of any game. keep: that much of a game is in memory, most: and that big it may be. */
-+static const struct { const char *sys, *folder, *old, *oldName, *battery, *state; const Button *buttons; u32 stateMax, batteryMax, keep, most; } systems[] = {
++static const struct { const char *sys, *folder, *old, *oldName, *battery, *state; const Button *buttons; u32 stateMax, batteryMax, keep, most; bool onePlayer; } systems[] = {
 +	{ "NES", "nes", "fceugx", "FCE Ultra GX", "sav", "fcs", nesButtons, 0x180000, 0x24000, 0x2020000, 0x2020000 },
 +	{ "SNES", "snes", "snes9xgx", "Snes9x GX", "srm", "frz", snesButtons, 0x180000, 0x24000, 0x2020000, 0x2020000 },
-+	{ "GBA", "gba", "vbagx", "VBA GX", "sav", "sgm", gbaButtons, 0x180000, 0x24000, 0x2020000, 0x2020000 },
++	{ "GBA", "gba", "vbagx", "VBA GX", "sav", "sgm", gbaButtons, 0x180000, 0x24000, 0x2020000, 0x2020000, true },
 +	{ "N64", "n64", "not64", "Not64", NULL, NULL, n64Buttons, 0x600000, 0x49000, CORE_N64_KEEP, 0x4000000 } };
 +#define SYSTEMS	(sizeof(systems) / sizeof(systems[0]))
 +
@@ -45446,65 +46533,117 @@ index 0000000..b9e3a1b
 +	return j->mag != j->mag || j->ang != j->ang ? 0 : up ? m * cosf(a) : m * sinf(a);	/* NaN until it has been read */
 +}
 +
++/* Who plays what: 0 to 3 are the GameCube controllers, 4 to 7 the Wii Remotes. Without an order each has its own number.
++ * One that didn't press a button for the order still plays with its own number, if nobody else has that. */
++#define DEVICES	8
++static bool ordered = false;
++static s8 chosen[DEVICES];		/* the player, -1: none was chosen */
++
++static int playerOf(int device)
++{
++	int i;
++	if (!ordered || chosen[device] >= 0)
++		return ordered ? chosen[device] : device & 3;
++	for (i = 0; i < DEVICES; i++)
++		if (chosen[i] == (device & 3))
++			return -1;
++	return device & 3;
++}
++
++static bool deviceThere(int device)
++{
++	const WPADData *const d = device < 4 ? NULL : WPAD_Data(device - 4);
++	return device < 4 ? padsThere >> device & 1 : d != NULL && d->err == WPAD_ERR_NONE;
++}
++
++static u32 deviceHeld(int device)
++{
++	return device < 4 ? PAD_ButtonsHeld(device) : WPAD_ButtonsHeld(device - 4);
++}
++
++#ifdef DOLPHIN_TEST
++static u32 padsNow[4];
++#endif
 +static u32 readSticks(CorePad pad[4], bool *menu)
 +{
 +	const Button *b;
++	float x[4] = { 0 }, y[4] = { 0 };
 +	u32 any = 0;
 +	int i;
 +	*menu = false;
-+	for (i = 0; i < 4; i++)
++	memset(pad, 0, 4 * sizeof(pad[0]));
++	for (i = 0; i < DEVICES; i++)
 +	{
-+		const u32 g = PAD_ButtonsHeld(i), w = WPAD_ButtonsHeld(i);
-+		const WPADData *const d = WPAD_Data(i);
++		const int to = playerOf(i);
++		const u32 h = deviceHeld(i);
++		const WPADData *const d = i < 4 ? NULL : WPAD_Data(i - 4);
 +		const int kind = d != NULL && d->err == WPAD_ERR_NONE ? d->exp.type : -1;
 +		const bool classic = kind == WPAD_EXP_CLASSIC;
-+		float x = PAD_StickX(i) / 88.f, y = PAD_StickY(i) / 88.f;
-+		u32 r = cStick(PAD_SubStickX(i) / 88.f, PAD_SubStickY(i) / 88.f);
++		float dx = 0, dy = 0;
++		u32 r = 0;
 +		for (b = systems[sysAt].buttons; b->is != 0; b++)
-+			if ((g & b->pad) || (kind >= 0 && (w & (classic ? b->classic : b->wii))))
++			if (h & (i < 4 ? b->pad : kind < 0 ? 0 : classic ? b->classic : b->wii))
 +				r |= b->is;
-+		if (kind == WPAD_EXP_NUNCHUK)
++		if (i < 4)
 +		{
-+			x += ofStick(&d->exp.nunchuk.js, false);
-+			y += ofStick(&d->exp.nunchuk.js, true);
++			dx = PAD_StickX(i) / 88.f;
++			dy = PAD_StickY(i) / 88.f;
++			r |= cStick(PAD_SubStickX(i) / 88.f, PAD_SubStickY(i) / 88.f);
++		}
++		else if (kind == WPAD_EXP_NUNCHUK)
++		{
++			dx = ofStick(&d->exp.nunchuk.js, false);
++			dy = ofStick(&d->exp.nunchuk.js, true);
 +		}
 +		else if (classic)
 +		{
-+			x += ofStick(&d->exp.classic.ljs, false);
-+			y += ofStick(&d->exp.classic.ljs, true);
++			dx = ofStick(&d->exp.classic.ljs, false);
++			dy = ofStick(&d->exp.classic.ljs, true);
 +			r |= cStick(ofStick(&d->exp.classic.rjs, false), ofStick(&d->exp.classic.rjs, true));
 +		}
-+		if (g)
-+			usedRemote = false;
-+		else if (w)
-+			usedRemote = true;
-+		if ((w & (WPAD_BUTTON_HOME | (classic ? WPAD_CLASSIC_BUTTON_HOME : 0))) ||
-+			(g & (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START)) == (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START))
++		if (h)
++			usedRemote = i >= 4;
++		if (i < 4 ? (h & (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START)) == (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START) :
++			(h & (WPAD_BUTTON_HOME | (classic ? WPAD_CLASSIC_BUTTON_HOME : 0))) != 0)
 +			*menu = true;
-+		pad[i].held = r;
-+		pad[i].x = stick(x);
-+		pad[i].y = stick(y);
-+		pad[i].there = kind >= 0 || (padsThere >> i & 1);
-+		any |= g | w;
++		any |= h;
++		if (to < 0)
++			continue;
++		pad[to].held |= r;
++		x[to] += dx;
++		y[to] += dy;
++		pad[to].there = pad[to].there || deviceThere(i);
++	}
++	for (i = 0; i < 4; i++)
++	{
++#ifdef DOLPHIN_TEST
++		padsNow[i] = pad[i].held | pad[i].there << 28;
++#endif
++		pad[i].x = stick(x[i]);
++		pad[i].y = stick(y[i]);
 +	}
 +	return any;
 +}
 +
 +static bool rumble = true;
 +
-+static void shake(u32 which)
++static void shake(u32 which)	/* a bit for each player */
 +{
-+	static u32 now = 0;
++	static u32 now = 0;		/* a bit for each device */
++	u32 to = 0;
 +	int i;
-+	if (!rumble)
-+		which = 0;
-+	for (i = 0; i < 4; i++)
-+		if ((which ^ now) >> i & 1)
++	for (i = 0; i < DEVICES && rumble; i++)
++		if (playerOf(i) >= 0 && which >> playerOf(i) & 1)
++			to |= 1 << i;
++	for (i = 0; i < DEVICES; i++)
++		if ((to ^ now) >> i & 1)
 +		{
-+			PAD_ControlMotor(i, which >> i & 1 ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
-+			WPAD_Rumble(i, which >> i & 1);
++			if (i < 4)
++				PAD_ControlMotor(i, to >> i & 1 ? PAD_MOTOR_RUMBLE : PAD_MOTOR_STOP);
++			else
++				WPAD_Rumble(i - 4, to >> i & 1);
 +		}
-+	now = which;
++	now = to;
 +}
 +
 +static u32 readPads(u32 pad[4], bool *menu)
@@ -45513,29 +46652,37 @@ index 0000000..b9e3a1b
 +	u32 any = 0;
 +	int i;
 +	*menu = false;
-+	for (i = 0; i < 4; i++)
++	memset(pad, 0, 4 * sizeof(pad[0]));
++	for (i = 0; i < DEVICES; i++)
 +	{
-+		const u32 g = PAD_ButtonsHeld(i), w = WPAD_ButtonsHeld(i);
++		const int to = playerOf(i);
++		const u32 h = deviceHeld(i);
 +		u32 r = 0;
 +		for (b = systems[sysAt].buttons; b->is != 0; b++)
-+			if ((g & b->pad) || (w & (b->wii | b->classic)))
++			if (h & (i < 4 ? b->pad : b->wii | b->classic))
 +				r |= b->is;
-+		if (PAD_StickY(i) > 40) r |= CORE_UP;
-+		if (PAD_StickY(i) < -40) r |= CORE_DOWN;
-+		if (PAD_StickX(i) < -40) r |= CORE_LEFT;
-+		if (PAD_StickX(i) > 40) r |= CORE_RIGHT;
++		if (i < 4)
++		{
++			if (PAD_StickY(i) > 40) r |= CORE_UP;
++			if (PAD_StickY(i) < -40) r |= CORE_DOWN;
++			if (PAD_StickX(i) < -40) r |= CORE_LEFT;
++			if (PAD_StickX(i) > 40) r |= CORE_RIGHT;
++		}
 +		if (frames & 2)
 +			r |= (r & RAPID_A ? CORE_A : 0) | (r & RAPID_B ? CORE_B : 0);
-+		if (g)
-+			usedRemote = false;
-+		else if (w)
-+			usedRemote = true;
-+		if ((w & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME)) || PAD_SubStickX(i) < -70 ||
-+			(g & (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START)) == (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START))
++		if (h)
++			usedRemote = i >= 4;
++		if (i < 4 ? PAD_SubStickX(i) < -70 ||
++			(h & (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START)) == (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START) :
++			(h & (WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME)) != 0)
 +			*menu = true;
-+		pad[i] = r & 0xFFFF;
-+		any |= g | w;
++		if (to >= 0)
++			pad[to] |= r & 0xFFFF;
++		any |= h;
 +	}
++#ifdef DOLPHIN_TEST
++	memcpy(padsNow, pad, sizeof(padsNow));
++#endif
 +	return any;
 +}
 +
@@ -45612,7 +46759,7 @@ index 0000000..b9e3a1b
 +			static u32 at = 0, p = 0, f = 0;
 +			if (retraces - at >= 60)
 +			{
-+				snprintf(s, sizeof(s), "%u pics/s  %u VI/s  %u us  lo %x", (unsigned)((pictures - p) * 60 / (retraces - at)),
++				snprintf(s, sizeof(s), "%x %x %x  %u pics/s  %u VI/s  %u us  lo %x", (unsigned)padsNow[0], (unsigned)padsNow[1], (unsigned)padsNow[2], (unsigned)((pictures - p) * 60 / (retraces - at)),
 +					(unsigned)((frames - f) * 60 / (retraces - at)), (unsigned)took, (unsigned)SYS_GetArena1Lo());
 +				at = retraces;
 +				p = pictures;
@@ -45685,11 +46832,13 @@ index 0000000..b9e3a1b
 +void Play_Alone(bool yes)
 +{
 +	alone = yes;
++	GRRLIB_Soft(state == RUNS);
 +}
 +
 +void Play_Back(void)
 +{
 +	takeChip();
++	GRRLIB_Soft(state == RUNS);	/* also behind the pause menu, or the game would jump */
 +}
 +
 +bool Play_Own(void)
@@ -45833,10 +46982,10 @@ index 0000000..b9e3a1b
 +}
 +
 +/* ------------------------------------------------------------ the pause menu */
-+enum { ROW_CONTINUE, ROW_SAVE, ROW_LOAD, ROW_PICTURE, ROW_EDGES, ROW_BUTTONS, ROW_RESTART, ROW_LEAVE, ROWS };
-+static const char *const rowName[ROWS] = { "Continue", "Save state", "Load state", "Size", "Edges", "Buttons", "Restart", "Back to Afterglow" };
++enum { ROW_CONTINUE, ROW_SAVE, ROW_LOAD, ROW_PICTURE, ROW_EDGES, ROW_BUTTONS, ROW_PLAYERS, ROW_RESTART, ROW_LEAVE, ROWS };
++static const char *const rowName[ROWS] = { "Continue", "Save state", "Load state", "Size", "Edges", "Buttons", "Players", "Restart", "Back to Afterglow" };
 +static int row = 0, card = 0;
-+static enum { LIST, SAVING, LOADING_STATE, BUTTONS, SURE } where = LIST;
++static enum { LIST, SAVING, LOADING_STATE, BUTTONS, PLAYERS, SURE } where = LIST;
 +static float noteFor = 0, glowAt[ROWS], barAt = 0, cardsIn = 0, stamp = 0, turning = 0;
 +static int stamped = 0;
 +static char note[80];
@@ -45870,7 +47019,7 @@ index 0000000..b9e3a1b
 +#define LIST_X	56
 +#define LIST_Y	118
 +#define LIST_W	250
-+#define ROW_H	38
++#define ROW_H	34
 +#define CARD_X	338
 +#define CARD_Y	118
 +#define CARD_W	118
@@ -46031,6 +47180,98 @@ index 0000000..b9e3a1b
 +	Draw_Text(0, "HOME", CARD_X + 216, CARD_Y + 262, fade(SOFT, shown), .5f);
 +}
 +
++/* The order of the players: everyone presses a button, one after the other. */
++static s8 joined[DEVICES];
++static u32 heldBefore[DEVICES];
++static int joinedN = 0;
++static float joinedAt[4];
++
++static void startJoining(void)
++{
++	int i;
++	for (i = 0; i < DEVICES; i++)
++	{
++		joined[i] = -1;
++		heldBefore[i] = ~0u;	/* the button that opened this doesn't count */
++	}
++	joinedN = 0;
++	where = PLAYERS;
++}
++
++static void thinkPlayers(void)
++{
++	bool done = false;
++	int i;
++	for (i = 0; i < DEVICES && !done; i++)
++	{
++		const u32 h = deviceHeld(i), p = h & ~heldBefore[i];
++		heldBefore[i] = h;
++		if (p == 0)
++			continue;
++		if (p & (i < 4 ? PAD_BUTTON_B : WPAD_BUTTON_B | WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_B | WPAD_CLASSIC_BUTTON_HOME))
++		{
++			Page_Sound(PAGE_SND_BACK);
++			where = LIST;		/* and everything stays as it was */
++			return;
++		}
++		if (systems[sysAt].onePlayer)
++		{
++			where = LIST;
++			return;
++		}
++		if (joined[i] >= 0)
++			done = true;
++		else
++		{
++			joinedAt[joinedN] = 0;
++			joined[i] = joinedN++;
++			Page_Sound(PAGE_SND_MOVE);
++			done = joinedN == 4;
++		}
++	}
++	if (!done)
++		return;
++	memcpy(chosen, joined, sizeof(chosen));
++	ordered = true;
++	where = LIST;
++	Page_Sound(PAGE_SND_PICK);
++	say("The new order is set");
++}
++
++static void drawPlayers(float dt)
++{
++	int i, k;
++	glass(CARD_X, CARD_Y, 248, systems[sysAt].onePlayer ? 76 : 290, 14, 0, shown);
++	if (systems[sysAt].onePlayer)
++	{
++		Draw_Text(0, "This game has one player,", CARD_X + 124, CARD_Y + 16, fade(CREAM, shown), .5f);
++		Draw_Text(0, "and every controller works.", CARD_X + 124, CARD_Y + 40, fade(SOFT, shown), .5f);
++		return;
++	}
++	Draw_Text(0, "Press A on each controller,", CARD_X + 124, CARD_Y + 14, fade(CREAM, shown), .5f);
++	Draw_Text(0, "player 1 first.", CARD_X + 124, CARD_Y + 36, fade(CREAM, shown), .5f);
++	for (i = 0; i < 4; i++)
++	{
++		const float y = CARD_Y + 68 + i * 44;
++		const bool next = i == joinedN;
++		char s[40];
++		for (k = 0; k < DEVICES && joined[k] != i; k++);
++		if (k < DEVICES && joinedAt[i] < 1)
++			joinedAt[i] += (1 - joinedAt[i]) * Draw_Ease(dt, 28);
++		Draw_Tile(CARD_X + 14, y, 220, 36, 10, fade(0x0C041870, shown), fade(0x0C041870, shown));
++		if (k < DEVICES)
++			Draw_Tile(CARD_X + 14, y, 220, 36, 10, fade(WARM, shown * joinedAt[i]), fade(ROSE, shown * joinedAt[i]));
++		else if (next)
++			Draw_Ring(CARD_X + 14, y, 220, 36, 10, fade(0xFFD6ECFF, shown * (.4f + .5f * wave(4.2f))));
++		snprintf(s, sizeof(s), "%d", i + 1);
++		Draw_Text(1, s, CARD_X + 34, y + 6, fade(k < DEVICES || next ? CREAM : DIM, shown), .5f);
++		if (k < DEVICES)
++			snprintf(s, sizeof(s), k < 4 ? "GameCube %d" : "Wii Remote %d", (k & 3) + 1);
++		Draw_Text(0, k < DEVICES ? s : next ? "Press A" : "", CARD_X + 60, y + 9, fade(k < DEVICES ? CREAM : SOFT, shown), 0);
++	}
++	Draw_Text(0, joinedN > 0 ? "All there? Press A again." : "B keeps it as it is.", CARD_X + 124, CARD_Y + 256, fade(SOFT, shown), .5f);
++}
++
 +static const char *valueOf(int r)
 +{
 +	if (r == ROW_PICTURE)
@@ -46045,7 +47286,7 @@ index 0000000..b9e3a1b
 +/* a small picture before each line; the chosen one moves a little */
 +static void drawSign(int r, float x, float y, float on, float a)
 +{
-+	static const u8 sign[ROWS] = { ICON_PLAY, ICON_ARROW, ICON_UP, ICON_SIZE, ICON_EDGES, ICON_PAD, ICON_AGAIN, ICON_SUN };
++	static const u8 sign[ROWS] = { ICON_PLAY, ICON_ARROW, ICON_UP, ICON_SIZE, ICON_EDGES, ICON_PAD, ICON_STAR, ICON_AGAIN, ICON_SUN };
 +	const float go = on * wave(5);
 +	const u32 c = fade(on > .5f ? CREAM : 0xFFB48CFF, a);
 +	switch (r)
@@ -46096,6 +47337,8 @@ index 0000000..b9e3a1b
 +		drawCards(where != LIST);
 +	else if (where == BUTTONS)
 +		drawButtons();
++	else if (where == PLAYERS)
++		drawPlayers(dt);
 +	else if (where == SURE)
 +	{
 +		glass(CARD_X, CARD_Y, 248, 104, 14, 0, a);
@@ -46103,7 +47346,7 @@ index 0000000..b9e3a1b
 +		Draw_Text(0, "What it saved itself stays.", CARD_X + 124, CARD_Y + 42, fade(SOFT, a), .5f);
 +		Draw_Text(0, "A Yes      B No", CARD_X + 124, CARD_Y + 72, fade(SOFT, a), .5f);
 +	}
-+	Draw_Text(0, where == LIST ? "A Choose   B Continue" : "A Choose   B Back", LIST_X - 10, 436, fade(SOFT, a), 0);
++	Draw_Text(0, where == LIST ? "A Choose   B Continue" : where == PLAYERS ? "B Back" : "A Choose   B Back", LIST_X - 10, 436, fade(SOFT, a), 0);
 +}
 +
 +static void change(int by)
@@ -46153,6 +47396,11 @@ index 0000000..b9e3a1b
 +	}
 +	if (loadFrom >= 0 || saveTo >= 0)
 +		return true;	/* a moment */
++	if (where == PLAYERS)
++	{
++		thinkPlayers();
++		return true;
++	}
 +	if (p & IN_LEAVE)
 +	{
 +		goOn();
@@ -46191,6 +47439,7 @@ index 0000000..b9e3a1b
 +						card = i < SLOTS ? i : slot[OLD].there ? OLD : 0;
 +					break;
 +				case ROW_BUTTONS: where = BUTTONS; break;
++				case ROW_PLAYERS: startJoining(); break;
 +				case ROW_RESTART: where = SURE; break;
 +				case ROW_LEAVE: return false;
 +				default: change(1); break;
@@ -46335,7 +47584,7 @@ index 0000000..b9e3a1b
 +		if (!paused)
 +		{
 +			char s[80];
-+			snprintf(s, sizeof(s), "%u  %u us  %u  lo %x", (unsigned)frames, (unsigned)took, (unsigned)retraces, (unsigned)SYS_GetArena1Lo());
++			snprintf(s, sizeof(s), "%x %x %x %x  %u  %u us  %u  lo %x", (unsigned)padsNow[0], (unsigned)padsNow[1], (unsigned)padsNow[2], (unsigned)padsNow[3], (unsigned)frames, (unsigned)took, (unsigned)retraces, (unsigned)SYS_GetArena1Lo());
 +			Draw_Text(0, s, 40, 20, CREAM, 0);
 +		}
 +#endif
@@ -46641,6 +47890,7 @@ index 0000000..b9e3a1b
 +		writeState();
 +		readState();
 +		Settings_Step();
++		OldEmu_Step();
 +		if (romOpen)
 +			for (i = 0; i < 10; i++)
 +			{
@@ -46805,10 +48055,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..c383a35
+index 0000000..c7a69bc
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2861 @@
+@@ -0,0 +1,2873 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -46864,6 +48114,7 @@ index 0000000..c383a35
 +#include "pagehost.h"
 +#include "shelf.h"
 +#include "oldstart.h"
++#include "oldemu.h"
 +#include "gameopts.h"
 +#include "speed.h"
 +#include "settings.h"
@@ -47903,11 +49154,11 @@ index 0000000..c383a35
 +}
 +
 +/* A game that an engine inside the menu can play grows out of its cover like a page. Held Z or minus: the emulator that
-+ * was used before, this one time. */
++ * was used before, this one time; the game's settings can say so for always. */
 +static int playListed = -1;	// its place in the list, or -1: the favorite
 +static bool playHere(const Favorite *f, int at)
 +{
-+	if (oldWayHeld || !Play_Knows(f->sys) || !Play_Want(f))
++	if (oldWayHeld || !Play_Knows(f->sys) || OldEmu_Is(f->path) || !Play_Want(f))
 +		return false;
 +	playListed = at;
 +	AgSound_MusicLevel(0, 400);
@@ -48570,14 +49821,17 @@ index 0000000..c383a35
 +		{
 +			static float waited = 0;
 +			const float step = in.dt < .05f ? in.dt : .05f;	// a picture that took long is no reason to jump
-+			// its music starts with it, and must not when the music is off: that is known as soon as the card answers
++			// its music starts with it. Whether the music is off is known as soon as the card answers; one that is slow
++			// must not take the opening's music away, so then it begins as loud as usual, and readSound() has the last word
 +			if (cameBack || (haveSettings && !settings.opening))	// known a moment later when the card is slow
 +				opens = OPENS_END;
 +			else if (opens == 0 && !haveSettings && waited < .8f)
 +				waited += step;
 +			else
 +			{
-+				if (opens == 0 && haveSettings)
++				if (opens == 0 && !haveSettings)
++					AgSound_Volumes(AGSOUND_MUSIC_DEFAULT, 0);
++				if (opens == 0)
 +					AgSound_Intro(snd_intro_bin, snd_intro_bin_size);
 +				opens += step;
 +			}
@@ -48853,6 +50107,7 @@ index 0000000..c383a35
 +	saveSound();
 +	Settings_Finish();
 +	Options_Finish();
++	while (OldEmu_Step());
 +	OldStart_Step();
 +}
 +
@@ -48961,6 +50216,7 @@ index 0000000..c383a35
 +/* A Wii game for the games list program (args begin with play= or playpm=): it is told when the button was pressed, how
 + * wide the TV is and which IOS the game wants. An image in wbfs/ is started without anything else that program has, and
 + * this menu's picture stays up until the game has the screen (Home::play() there decides the same way). */
++#define GAMES_IOS	249	/* what that program starts by itself, DOL_MAIN_IOS */
 +static bool addToWii(const char **args, u32 *size, u32 *held)
 +{
 +	static char more[1400];
@@ -48976,6 +50232,12 @@ index 0000000..c383a35
 +	ios = one ? WiiTimes_IOS(fav.id) : 0;
 +	if (ios != 0)
 +		n += sprintf(more + n, "ios=%d", ios) + 1;
++	if (one)
++	{
++		// the game's IOS at once, instead of 58 and then that one; the program looks whether it got it
++		Launch_IOS(ios != 0 ? ios : GAMES_IOS);
++		n += sprintf(more + n, "freshios") + 1;
++	}
 +	*args = more;
 +	*size = *held = n;
 +	return one;
@@ -49429,7 +50691,7 @@ index 0000000..c383a35
 +		WiiTimes_Step();
 +		workAt = REST;
 +	}
-+	if (doing(SPEED_PAGE, OldStart_Step) || doing(SPEED_PAGE, Settings_Step) || doing(SPEED_PAGE, Options_Step) || doing(SPEED_COVERS, Shelf_Covers) || doing(SPEED_PROGRAM, Launch_AheadStep) || doing(SPEED_MUSIC, soundStep))
++	if (doing(SPEED_PAGE, OldStart_Step) || doing(SPEED_PAGE, OldEmu_Step) || doing(SPEED_PAGE, Settings_Step) || doing(SPEED_PAGE, Options_Step) || doing(SPEED_COVERS, Shelf_Covers) || doing(SPEED_PROGRAM, Launch_AheadStep) || doing(SPEED_MUSIC, soundStep))
 +		return true;
 +	return aheadForGames();
 +}
@@ -50191,10 +51453,10 @@ index 0000000..5e55e93
 +}
 diff --git a/loader/source/shelf.c b/loader/source/shelf.c
 new file mode 100644
-index 0000000..371b9c9
+index 0000000..1960d33
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,933 @@
+@@ -0,0 +1,938 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -50889,9 +52151,14 @@ index 0000000..371b9c9
 +	{
 +		float at[4];
 +		const void *pixels;
-+		// the games that have settings here show them; all others are up to the games list program
-+		inPanel = Shelf_Card(sel, at, &pixels) && GamePanel_Open(items[sel].line, at[0], at[1], at[2], at[3]);
-+		if (!inPanel)
++		const int is = Shelf_Card(sel, at, &pixels) ? GamePanel_Open(sel, items[sel].line, at[0], at[1], at[2], at[3]) : GAMEPANEL_MORE;
++		inPanel = is == GAMEPANEL_OPEN;
++		if (is == GAMEPANEL_NONE || is == GAMEPANEL_LATER)
++		{
++			Page_Sound(PAGE_SND_ERROR);
++			Shelf_Note(is == GAMEPANEL_NONE ? "There is nothing to set for this one" : "Start Melee once, then you can change its rules here");
++		}
++		else if (!inPanel)
 +		{
 +			Page_Sound(PAGE_SND_PICK);
 +			Quick_OpenList(sel);
@@ -52330,10 +53597,10 @@ index a12e7a6..e486fd2 100644
  }
 diff --git a/loader/source/wiitimes.c b/loader/source/wiitimes.c
 new file mode 100644
-index 0000000..13dadea
+index 0000000..4edb7b9
 --- /dev/null
 +++ b/loader/source/wiitimes.c
-@@ -0,0 +1,137 @@
+@@ -0,0 +1,157 @@
 +/* See wiitimes.h. GPLv2. */
 +#include <gccore.h>
 +#include <malloc.h>
@@ -52351,6 +53618,7 @@ index 0000000..13dadea
 +typedef struct { u32 magic; char id[4]; u16 ms[7], check; } Times;
 +
 +#define TIMES_FILE	"sd:/wiiflow/wii_starts.txt"
++#define NOW_FILE	"sd:/wiiflow/wii_start_now.txt"	/* of a start that is under way: without the last parts */
 +#define IOS_FILE	"sd:/wiiflow/wii_ios.txt"
 +#define KEPT		8192
 +
@@ -52397,14 +53665,16 @@ index 0000000..13dadea
 +{
 +	char title[64];
 +	unsigned all = 0;
-+	int i;
++	int i, n;
 +	for (i = 0; i < 7; i++)
 +		all += ms[i];
 +	name(id, title, sizeof(title));
 +	#define S(n) (n) / 1000, (n) % 1000 / 100
-+	snprintf(first, sizeof(first), "Last start: %s, %u.%u seconds", title, S(all));
-+	snprintf(second, sizeof(second), "Menu %u.%u   System %u.%u   Card %u.%u   USB %u.%u   Settings %u.%u   Game %u.%u",
-+		S(ms[0]), S(ms[1]), S(ms[2]), S(ms[3]), S(ms[4]), S(ms[5] + ms[6]));
++	snprintf(first, sizeof(first), "Last start: %s, %u.%u seconds%s", title, S(all), ms[6] ? "" : " before the game loads");
++	n = snprintf(second, sizeof(second), "Menu %u.%u   System %u.%u   Card %u.%u   USB %u.%u   Settings %u.%u",
++		S(ms[0]), S(ms[1]), S(ms[2]), S(ms[3]), S(ms[4]));
++	if (ms[6])
++		snprintf(second + n, sizeof(second) - n, "   Game %u.%u", S(ms[5] + ms[6]));
 +	__sync_synchronize();
 +	known = true;
 +}
@@ -52419,6 +53689,23 @@ index 0000000..13dadea
 +	if (done)
 +		return;
 +	done = true;
++	text = (char*)Page_ReadFile(NOW_FILE, &size);
++	if (text != NULL && size > 1)
++	{
++		unsigned v[5];
++		// the memory has it too, and with the last parts, if it lasted until now
++		if (!fresh && sscanf(text, "%4s %u %u %u %u %u", id, &v[0], &v[1], &v[2], &v[3], &v[4]) == 6 && strlen(id) == 4)
++		{
++			memset(&taken, 0, sizeof(taken));
++			memcpy(taken.id, id, 4);
++			for (i = 0; i < 5; i++)
++				taken.ms[i] = v[i] > 0xFFFF ? 0xFFFF : v[i];
++			fresh = true;
++		}
++		Page_WriteFile(NOW_FILE, "", 0);
++	}
++	free(text);
++	size = 0;
 +	text = (char*)Page_ReadFile(TIMES_FILE, &size);
 +	if (fresh)
 +	{

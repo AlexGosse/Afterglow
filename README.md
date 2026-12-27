@@ -4,7 +4,7 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**In development.** The current version is update 21. It has been tested in an emulator and on a PC, but **update 21 has not been confirmed on a real Wii yet**. Update 18 runs on one Wii.
+**In development.** The current version is update 22. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Update 21 runs on one Wii.
 
 ## Updates
 

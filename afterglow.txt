@@ -1,14 +1,14 @@
 AFTERGLOW 1
-update 24
+update 25
 needs 21
-news HOME in Wii games has a new Remote order
-news It is not yet tried on a real Wii
-news Save your game before you try it
-file 1102304 f62f30b3fd9caedbef36d5a311d35f7c256421a0c69f7c48560ff824080fef5b nes.core /apps/wiiflow/cores/nes.core
-file 529152 bf8971728fcb3fcf48ce5c469f4378754087a14be11259b5f01b41ca3dda4f7d snes.core /apps/wiiflow/cores/snes.core
-file 1052448 5691f96e0eaf0421b0318d7a3d090b933787f26f10f063b78f3c81a58d622dda gba.core /apps/wiiflow/cores/gba.core
-file 519360 9ee927952f138a804fcde39d37ccc7167c65226ee8ce121d2107af5449cdc4da n64.core /apps/wiiflow/cores/n64.core
-file 290976 ca6a615d9563be8658fef0160e80efbb47d49975fc1624f20c845bf5f4c0116d wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
+news Wii Remotes stop shaking in the HOME menu
+news Downloads from GitHub keep going after an error
+news GameCube games show how to come back
+file 1102304 3201b3c398004c6728d28c8e47d748cc5b0615981056110fc6dc76350cfc7f6b nes.core /apps/wiiflow/cores/nes.core
+file 529152 5ef95f4c9393f14e0cca0be094cbb1debed9d1d27eb511c6c8873afdd8f0151b snes.core /apps/wiiflow/cores/snes.core
+file 1052448 dd22e419d62e613bb8711b498dc3ce71b0e119418e83ff72406fc77f3ff06894 gba.core /apps/wiiflow/cores/gba.core
+file 519360 5748809eaed95b24fa89b7b66130413811f826a1d6036b29e9a1584150752e06 n64.core /apps/wiiflow/cores/n64.core
+file 291104 b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
 file 5060576 bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b games.dol /apps/wiiflow/games.dol
-file 3212864 d44416ecd001992017bd870518516a2a9fb8484cd3ac6e3dad4a8d0858961c00 start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIQC5cizuFVLOhD2MtL4PnaiagiJTEl2cVL6VOgT2+93jYAIgCqxFYpoCerK+okeykEvVR0Y36ISlBzWTpkjxwP0owZ0=
+file 3216128 e9681bea09138e20a30dfdad3ccab64b1f16be0d7a7d81b168b0a366829b320f start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIA0pAl1HcRPZsig98Z9dPuf4pJr5WeyphXSgClb18LUzAiEA1lkIpFgYFFylh1J1U1/CW85UCTA1SGQSavJTaRTnQrs=

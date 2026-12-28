@@ -1,0 +1,2915 @@
+#from Nintendo_-_Super_Nintendo_Entertainment_System
+J	'96 Zenkoku Koukou Soccer Senshuken (Japan).png
+W	16 BIT XMAS 2011 - Christmas Craze (World).png
+W	16 BIT XMAS 2012 - Snowball Fight (World).png
+J	2020 Super Baseball (Japan).png
+U	2020 Super Baseball (USA).png
+W	2048 (World).png
+U	3 Ninjas Kick Back (USA).png
+J	3-jigen Kakutou Ballz (Japan) (En).png
+J	3x3 Eyes - Juuma Houkan (Japan).png
+J	3x3 Eyes - Seima Kourinden (Japan).png
+J	4-nin Shougi (Japan).png
+J	46 Okunen Monogatari - Harukanaru Eden e (Japan).png
+U	7th Saga, The (USA).png
+E	90 Minutes - European Prime Goal (Europe).png
+U	A.S.P. - Air Strike Patrol (USA).png
+J	ABC Monday Night Football (Japan).png
+U	ABC Monday Night Football (USA).png
+E	ACME Animation Factory (Europe).png
+U	ACME Animation Factory (USA).png
+J	AIII S.V. - A Ressha de Ikou 3 - Super Version (Japan).png
+E	Aaahh!!! Real Monsters (Europe).png
+U	Aaahh!!! Real Monsters (USA).png
+J	Accele Brid (Japan).png
+J	Ace o Nerae! (Japan).png
+J	Acrobat Mission (Japan) (En).png
+E	ActRaiser (Europe).png
+U	ActRaiser (USA).png
+U	ActRaiser 2 (USA).png
+J	ActRaiser 2 - Chinmoku e no Seisen (Japan).png
+J	Action Pachio (Japan).png
+J	Actraiser (Japan).png
+E	Actraiser 2 (Europe) (En,Fr,De).png
+E	Addams Family Values (Europe) (En,Fr,De).png
+U	Addams Family Values (USA) (En,Fr,De).png
+E	Addams Family, The (Europe) (En,Fr,De).png
+J	Addams Family, The (Japan).png
+U	Addams Family, The (USA).png
+E	Addams Family, The - Pugsley's Scavenger Hunt (Europe).png
+U	Addams Family, The - Pugsley's Scavenger Hunt (USA).png
+U	Advanced Dungeons _ Dragons - Eye of the Beholder (USA).png
+E	Adventures of Batman _ Robin, The (Europe).png
+U	Adventures of Batman _ Robin, The (USA).png
+E	Adventures of Dr. Franken, The (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+U	Adventures of Dr. Franken, The (USA).png
+J	Adventures of Hourai High, The - Transfer Student Drama Bomb (Japan) [T-En by Aeon Genesis v1.00] [n].png
+U	Adventures of Kid Kleets, The (USA) (En,Fr,Es).png
+E	Adventures of Mighty Max, The (Europe).png
+U	Adventures of Rocky and Bullwinkle and Friends, The (USA).png
+U	Adventures of Yogi Bear (USA).png
+J	Adventures of the Rocketeer, The (Japan).png
+U	Aero Fighters (USA).png
+E	Aero the Acro-Bat (Europe).png
+U	Aero the Acro-Bat (USA).png
+W	Aero the Acro-Bat (World) (Evercade).png
+E	Aero the Acro-Bat 2 (Europe).png
+U	Aero the Acro-Bat 2 (USA).png
+U	Aerobiz (USA).png
+U	Aerobiz Supersonic (USA).png
+E	Aguri Suzuki F-1 Super Driving (Europe).png
+E	Air Cavalry (Europe).png
+U	Air Cavalry (USA).png
+J	Air Management - Oozora ni Kakeru (Japan).png
+J	Air Management II - Koukuu Ou o Mezase (Japan).png
+U	Air Strike Patrol A.S.P. (USA).png
+J	Akagawa Jirou - Majotachi no Nemuri (Japan).png
+J	Akazukin Chacha (Japan).png
+J	Akumajou Dracula (Japan).png
+J	Akumajou Dracula XX (Japan).png
+E	Al Unser Jr.'s Road to the Top (Europe).png
+U	Al Unser Jr.'s Road to the Top (USA).png
+J	Aladdin (Japan).png
+E	Aladdin (Spain).png
+U	Aladdin (USA).png
+W	Aladdin (World) (Disney Classic Games).png
+J	Albert Odyssey (Japan).png
+J	Albert Odyssey 2 - Jashin no Taidou (Japan).png
+J	Alcahest (Japan).png
+E	Alfred Chicken (Europe).png
+J	Alice no Paint Adventure (Japan).png
+E	Alien 3 (Europe).png
+J	Alien 3 (Japan).png
+U	Alien 3 (USA).png
+E	Alien vs Predator (Europe).png
+U	Alien vs Predator (USA).png
+J	Aliens vs. Predator (Japan).png
+E	All-American Championship Football (Europe).png
+J	Amazing Spider-Man, The - Lethal Foes (Japan).png
+J	Amazing Tennis (Japan) (En).png
+J	America Oudan Ultra Quiz (Japan).png
+J	American Battle Dome (Japan).png
+U	American Gladiators (USA).png
+E	American Tail, An - Fievel Goes West (Europe).png
+U	American Tail, An - Fievel Goes West (USA).png
+J	Ancient Magic - Bazoe! Mahou Sekai (Japan).png
+J	Andre Agassi Tennis (Japan) (En).png
+U	Andre Agassi Tennis (USA).png
+J	Angelique (Japan).png
+J	Angelique - Premium Box (Japan).png
+J	Angelique - Voice Fantasy (Japan).png
+J	Animal Buranden - Brutal (Japan).png
+E	Animaniacs (Europe).png
+J	Animaniacs (Japan).png
+U	Animaniacs (USA).png
+E	Another World (Europe).png
+J	Aoki Densetsu Shoot! (Japan).png
+J	Appleseed - Prometheus no Shintaku (Japan).png
+J	Aqutallion (Japan).png
+J	Arabian Nights - Sabaku no Seirei Ou (Japan).png
+J	Araiguma Rascal (Japan).png
+E	Arcade's Greatest Hits - The Atari Collection 1 (Europe).png
+U	Arcade's Greatest Hits - The Atari Collection 1 (USA).png
+U	Arcana (USA).png
+E	Archer Maclean's Super Dropzone (Europe).png
+J	Arcus Spirits (Japan).png
+E	Ardy Lightfoot (Europe).png
+J	Ardy Lightfoot (Japan).png
+U	Ardy Lightfoot (USA).png
+J	Area 88 (Japan).png
+J	Aretha (Japan).png
+J	Aretha II - Ariel no Fushigi na Tabi (Japan).png
+E	Arkanoid (Europe).png
+J	Arkanoid - Doh It Again (Japan) (En).png
+U	Arkanoid - Doh It Again (USA).png
+J	Armored Police - Metal Jack (Japan).png
+E	Art of Fighting (Europe).png
+U	Art of Fighting (USA).png
+J	Aryol (Japan).png
+J	Asahi Shinbun Rensai - Katou Hifumi Kudan Shougi - Shingiryuu (Japan).png
+J	Asameshimae Nyanko (Japan).png
+J	Ashita no Joe (Japan).png
+J	Assault Suits Valken (Japan) [T-En by Aeon Genesis v1.00] [n].png
+U	Assault Suits Valken (USA).png
+W	Assault Suits Valken (World) (En) (Switch).png
+E	Asterix (Europe) (En,Fr,De,Es).png
+E	Asterix _ Obelix (Europe) (En,Fr,De,Es).png
+J	Atlas, The - Renaissance Voyager (Japan).png
+E	Axelay (Europe).png
+J	Axelay (Japan).png
+U	Axelay (USA).png
+E	B.O.B. (Europe).png
+U	B.O.B. (USA).png
+J	BASS Masters Classic (Japan).png
+U	BASS Masters Classic (USA).png
+E	BASS Masters Classic - Pro Edition (Europe).png
+U	BASS Masters Classic - Pro Edition (USA).png
+J	BS-X - Sore wa Namae o Nusumareta Machi no Monogatari (Japan) (Rev 1).png
+J	Bahamut Lagoon (Japan).png
+J	Bakukyuu Renpatsu!! Super B-Daman (Japan).png
+J	Bakumatsu Kourinden Oni (Japan).png
+J	Bakutou Dochers - Bumps-jima wa Oosawagi (Japan).png
+J	Ball Bullet Gun (Japan).png
+U	Ballz 3D - Fighting at Its Ballziest (USA).png
+J	Barbarossa (Japan).png
+U	Barbie - Super Model (USA).png
+E	Barkley Shut Up and Jam! (Europe).png
+U	Barkley Shut Up and Jam! (USA).png
+J	Barkley no Power Dunk (Japan) (En).png
+U	Bassin's Black Bass (USA).png
+J	Bastard!! - Ankoku no Hakaishin (Japan).png
+E	Batman Forever (Europe).png
+J	Batman Forever (Japan) (En).png
+U	Batman Forever (USA).png
+E	Batman Returns (Europe).png
+J	Batman Returns (Japan) (En).png
+U	Batman Returns (USA).png
+J	Battle Blaze (Japan) (En).png
+U	Battle Blaze (USA).png
+U	Battle Cars (USA).png
+W	Battle Cars (World) (Evercade).png
+E	Battle Clash (Europe).png
+U	Battle Clash (USA).png
+J	Battle Commander - Hachibushuu, Shura no Heihou (Japan).png
+J	Battle Cross (Japan).png
+J	Battle Dodge Ball (Japan).png
+J	Battle Dodge Ball II (Japan).png
+J	Battle Grand Prix (Japan) (En).png
+U	Battle Grand Prix (USA).png
+J	Battle Jockey (Japan).png
+J	Battle Master - Kyuukyoku no Senshi-tachi (Japan).png
+J	Battle Pinball (Japan).png
+J	Battle Racers (Japan).png
+J	Battle Robot Retsuden (Japan).png
+J	Battle Soccer - Field no Hasha (Japan).png
+J	Battle Soccer 2 (Japan).png
+J	Battle Submarine (Japan).png
+J	Battle Tycoon - Flash Hiders SFX (Japan).png
+J	Battle Zeque Den (Japan).png
+J	BattleTech (Japan).png
+J	BattleTech 3050 (Japan).png
+E	Battletoads in Battlemaniacs (Europe).png
+J	Battletoads in Battlemaniacs (Japan).png
+U	Battletoads in Battlemaniacs (USA).png
+E	Battletoads-Double Dragon (Europe).png
+U	Battletoads-Double Dragon (USA).png
+U	Bazooka Blitzkrieg (USA).png
+E	Beauty and the Beast (Europe).png
+U	Beauty and the Beast (USA).png
+E	Beavis and Butt-Head (Europe).png
+U	Beavis and Butt-Head (USA).png
+U	Bebe's Kids (USA).png
+E	Beethoven - The Ultimate Canine Caper! (Europe).png
+U	Beethoven - The Ultimate Canine Caper! (USA).png
+J	Benkei Gaiden - Suna no Shou (Japan).png
+J	Best Shot Pro Golf (Japan).png
+E	Best of the Best - Championship Karate (Europe).png
+U	Best of the Best - Championship Karate (USA).png
+J	Big Ichigeki! Pachi-Slot Daikouryaku (Japan).png
+J	Big Ichigeki! Pachi-Slot Daikouryaku 2 - Universal Collection (Japan).png
+E	Big Sky Trooper (Europe).png
+U	Big Sky Trooper (USA).png
+J	Bijo to Yajuu (Japan).png
+J	Bike Daisuki! Hashiriya Tamashii (Japan).png
+E	Biker Mice from Mars (Europe).png
+U	Biker Mice from Mars (USA).png
+U	Bill Laimbeer's Combat Basketball (USA).png
+U	Bill Walsh College Football (USA).png
+J	Bing Bing! Bingo (Japan).png
+E	BioMetal (Europe).png
+J	BioMetal (Japan) (En).png
+U	BioMetal (USA).png
+J	Bishin Densetsu Zoku (Japan).png
+J	Bishoujo Janshi Suchie-Pai (Japan).png
+J	Bishoujo Senshi Sailor Moon (Japan).png
+J	Bishoujo Senshi Sailor Moon - Another Story (Japan).png
+J	Bishoujo Senshi Sailor Moon R (Japan).png
+J	Bishoujo Senshi Sailor Moon S - Jougai Rantou! Shuyaku Soudatsusen (Japan).png
+J	Bishoujo Senshi Sailor Moon S - Kondo wa Puzzle de Oshioki yo!! (Japan).png
+J	Bishoujo Senshi Sailor Moon S - Kurukkurin (Japan).png
+J	Bishoujo Senshi Sailor Moon SuperS - Fuwafuwa Panic (Japan).png
+J	Bishoujo Senshi Sailor Moon SuperS - Zenin Sanka!! Shuyaku Soudatsusen (Japan).png
+J	Bishoujo Wrestler Retsuden - Blizzard Yuki Rannyuu!! (Japan).png
+J	BlaZeon (Japan) (En).png
+U	BlaZeon - The Bio-Cyborg Challenge (USA).png
+E	Blackhawk (Europe) (En,Fr,De).png
+U	Blackthorne (USA).png
+J	Blackthorne - Fukushuu no Kuroki Toge (Japan).png
+E	Blanco World Class Rugby (France) (En).png
+E	Blazing Skies (Europe).png
+J	Block Kuzushi (Japan).png
+J	Blue Crystal Rod, The (Japan).png
+E	Blues Brothers, The (Europe).png
+J	Blues Brothers, The (Japan).png
+U	Blues Brothers, The (USA).png
+J	Bokujou Monogatari (Japan).png
+J	Bomberman B-Daman (Japan).png
+J	Bombuzal (Japan).png
+U	Bonkers (USA).png
+J	Bonkers - Hollywood Daisakusen! (Japan).png
+E	Boogerman - A Pick and Flick Adventure (Europe).png
+U	Boogerman - A Pick and Flick Adventure (USA).png
+W	Boogerman - A Pick and Flick Adventure (World) (Evercade).png
+J	Bounty Sword (Japan).png
+E	Boxing Legends of the Ring (Europe).png
+U	Boxing Legends of the Ring (USA).png
+J	Brain Lord (Japan).png
+U	Brain Lord (USA).png
+E	Brainies, The (Europe).png
+U	Brainies, The (USA).png
+E	Bram Stoker's Dracula (Europe).png
+U	Bram Stoker's Dracula (USA).png
+J	Brandish (Japan).png
+U	Brandish (USA).png
+J	Brandish 2 - Expert (Japan).png
+J	Brandish 2 - The Planet Buster (Japan).png
+U	Brawl Brothers (USA).png
+W	Brawl Brothers (World) (Evercade).png
+E	Brawl Brothers - Rival Turf! 2 (Europe).png
+U	BreakThru! (USA).png
+U	Breath of Fire (USA).png
+E	Breath of Fire (USA, Europe) (Switch Online).png
+J	Breath of Fire - Ryuu no Senshi (Japan).png
+E	Breath of Fire II (Europe).png
+U	Breath of Fire II (USA).png
+J	Breath of Fire II - Shimei no Ko (Japan).png
+E	Brett Hull Hockey (Europe).png
+U	Brett Hull Hockey (USA).png
+U	Brett Hull Hockey 95 (USA).png
+U	Bronkie the Bronchiasaurus (USA) (En,Es).png
+U	Brunswick World - Tournament of Champions (USA).png
+E	Brutal - Paws of Fury (Europe) (En,Fr,De).png
+U	Brutal - Paws of Fury (USA).png
+E	Bubsy II (Europe).png
+U	Bubsy II (USA).png
+W	Bubsy II (World) (Steam).png
+E	Bubsy in - Claws Encounters of the Furred Kind (Europe).png
+U	Bubsy in - Claws Encounters of the Furred Kind (USA).png
+W	Bubsy in - Claws Encounters of the Furred Kind (World) (Steam).png
+J	Bugs Bunny - Hachamecha Daibouken (Japan).png
+E	Bugs Bunny - Rabbit Rampage (Europe).png
+U	Bugs Bunny - Rabbit Rampage (USA).png
+E	Bulls vs Blazers and the NBA Playoffs (Europe).png
+U	Bulls vs Blazers and the NBA Playoffs (USA).png
+J	Burai - Hachigyoku no Yuushi Densetsu (Japan).png
+J	Burning Heroes (Japan) [T-En by Dynamic Designs v1.00] [n].png
+J	Bushi Seiryuuden - Futari no Yuusha (Japan).png
+U	Bust-A-Move (USA).png
+J	CB Chara Wars - Ushinawareta Gag (Japan).png
+W	CX4 (World) (Enhancement Chip).png
+J	Cacoma Knight (Japan).png
+U	Cacoma Knight in Bizyland (USA).png
+E	Cal Ripken Jr. Baseball (Europe).png
+U	Cal Ripken Jr. Baseball (USA).png
+E	California Games II (Europe) (En,Fr,De).png
+J	California Games II (Japan) (En,Ja).png
+U	California Games II (USA).png
+J	Cameltry (Japan).png
+E	Cannon Fodder (Europe).png
+U	Cannondale Cup (USA).png
+U	Capcom's MVP Football (USA).png
+U	Capcom's Soccer Shootout (USA).png
+E	Captain America and the Avengers (Europe).png
+U	Captain America and the Avengers (USA).png
+E	Captain Commando (Europe).png
+J	Captain Commando (Japan).png
+U	Captain Commando (USA).png
+U	Captain Novolin (USA) (En,Fr,Es).png
+J	Captain Tsubasa III - Koutei no Chousen (Japan).png
+J	Captain Tsubasa IV - Pro no Rival-tachi (Japan).png
+J	Captain Tsubasa J - The Way to World Youth (Japan).png
+J	Captain Tsubasa V - Hasha no Shougou Campione (Japan).png
+J	Caravan Shooting Collection (Japan) (En).png
+J	Card Master - Rimusaria no Fuuin (Japan).png
+E	Carrier Aces (Europe).png
+J	Carrier Aces (Japan) (En).png
+U	Carrier Aces (USA).png
+E	Casper (Europe).png
+J	Casper (Japan).png
+U	Casper (USA).png
+U	Castlevania - Dracula X (USA).png
+E	Castlevania - Vampire's Kiss (Europe).png
+E	Champions - World Class Soccer (Europe) (En,Fr,De,Es).png
+J	Champions - World Class Soccer (Japan).png
+U	Champions - World Class Soccer (USA) (En,Fr,De,Es).png
+E	Championship Pool (Europe).png
+U	Championship Pool (USA).png
+U	Championship Soccer '94 (USA) (En,Fr,De,It).png
+E	Chaos Engine, The (Europe).png
+W	Chaos Engine, The (World) (Evercade).png
+J	Chaos Seed - Feng Shui Chronicles (Japan) [T-En by Dynamic Designs v1.02] [n].png
+J	Chaos Seed - Fuusui Kairouki (Japan).png
+U	Chavez (USA) (Es).png
+U	Chavez II (USA) (Es).png
+E	Chessmaster, The (Europe).png
+J	Chessmaster, The (Japan).png
+U	Chessmaster, The (USA).png
+U	Chester Cheetah - Too Cool to Fool (USA).png
+U	Chester Cheetah - Wild Wild Quest (USA).png
+J	Chibi Maruko-chan - Harikiri 365-nichi no Maki (Japan).png
+J	Chibi Maruko-chan - Mezase! Minami no Island!! (Japan).png
+J	Chinhai (Japan).png
+E	Choplifter III (Europe).png
+J	Choplifter III - Rescue-Survive (Japan) (En).png
+U	Choplifter III - Rescue-Survive (USA).png
+J	Chou Aniki - Bakuretsu Rantou Hen (Japan).png
+J	Chou Gojira (Japan).png
+J	Chou Gojira - Super Godzilla (Japan).png
+J	Chou Mahou Tairiku WOZZ (Japan).png
+J	Chou Makai Taisen! Dorabocchan (Japan).png
+J	Chou Makaimura (Japan).png
+J	Choujikuu Yousai Macross - Scrambled Valkyrie (Japan) (En).png
+J	Choukou Gasshin Xardion (Japan).png
+J	Chrono Trigger (Japan).png
+U	Chrono Trigger (USA).png
+E	Chuck Rock (Europe).png
+U	Chuck Rock (USA).png
+J	Circuit USA (Japan) (En).png
+J	Civilization - Sekai Shichi Daibunmei (Japan).png
+W	Classic Kong (World).png
+J	Classic Road (Japan).png
+J	Classic Road II (Japan).png
+E	Clay Fighter (Europe).png
+U	Clay Fighter (USA).png
+W	Clay Fighter (World) (Evercade).png
+U	Clay Fighter - Tournament Edition (USA).png
+E	Clay Fighter 2 - Judgment Clay (Europe).png
+U	Clay Fighter 2 - Judgment Clay (USA).png
+W	Clay Fighter 2 - Judgment Clay (World) (Evercade).png
+E	Claymates (Europe).png
+U	Claymates (USA).png
+W	Claymates (World) (Evercade).png
+E	Cliffhanger (Europe).png
+U	Cliffhanger (USA).png
+J	Clock Tower (Japan).png
+J	ClockWerx (Japan).png
+U	Clue (USA).png
+U	College Football USA 97 (USA).png
+U	College Slam (USA).png
+J	Columns (Japan) (NP).png
+J	Combatribes, The (Japan).png
+U	Combatribes, The (USA).png
+J	Computer Nouryoku Kaiseki - Ultra Baken (Japan).png
+E	Congo's Caper (Europe).png
+U	Congo's Caper (USA).png
+W	Contra (World) (En) (REV-D) (NES Conversion).png
+U	Contra III - The Alien Wars (USA).png
+W	Contra III - The Alien Wars (World) (Contra Anniversary Collection).png
+J	Contra Spirits (Japan).png
+W	Contra Spirits (World) (Contra Anniversary Collection).png
+J	Controller Test Cassette (Japan) (En).png
+J	Conveni Wars Barcode Battler Senki - Super Senshi Shutsugeki seyo! (Japan).png
+E	Cool Spot (Europe).png
+J	Cool Spot (Japan).png
+U	Cool Spot (USA).png
+E	Cool World (Europe).png
+U	Cool World (USA).png
+J	Coron Land (Japan).png
+J	Cosmo Gang - The Puzzle (Japan).png
+J	Cosmo Gang - The Video (Japan).png
+J	Cosmo Police Galivan II - Arrow of Justice (Japan).png
+J	Crash Dummy - Dr. Zabu o Sukuidase (Japan) (En).png
+J	Crayon Shin-chan - Arashi o Yobu Enji (Japan).png
+J	Crayon Shin-chan 2 - Daimaou no Gyakushuu (Japan).png
+W	Creepy Bird (World).png
+J	Crystal Beans from Dungeon Explorer (Japan).png
+J	Cu-On-Pa SFC (Japan).png
+E	CutThroat Island (Europe).png
+U	CutThroat Island (USA).png
+J	Cyber Knight (Japan).png
+J	Cyber Knight II - Chikyuu Teikoku no Yabou (Japan).png
+U	Cyber Spin (USA).png
+E	Cybernator (Europe).png
+U	Cybernator (USA).png
+J	Cyborg 009 (Japan).png
+U	D-Force (USA).png
+W	DSP1 (World) (Enhancement Chip).png
+W	DSP1 B (World) (Enhancement Chip).png
+W	DSP2 (World) (Enhancement Chip).png
+J	DSP3 (Japan) (Enhancement Chip).png
+W	DSP4 (World) (Enhancement Chip).png
+E	Daffy Duck - The Marvin Missions (Europe).png
+U	Daffy Duck - The Marvin Missions (USA).png
+J	Dai-3-ji Super Robot Taisen (Japan).png
+J	Dai-4-ji Super Robot Taisen (Japan).png
+J	Daibakushou Jinsei Gekijou (Japan).png
+J	Daibakushou Jinsei Gekijou - Dokidoki Seishun Hen (Japan).png
+J	Daibakushou Jinsei Gekijou - Ooedo Nikki (Japan).png
+J	Daibakushou Jinsei Gekijou - Zukkoke Salaryman Hen (Japan).png
+J	Daikaijuu Monogatari (Japan).png
+J	Daikaijuu Monogatari II (Japan).png
+J	Daikoukai Jidai II (Japan).png
+J	Daisenryaku Expert (Japan).png
+J	Daisenryaku Expert WWII - War in Europe (Japan).png
+J	Darius Force (Japan) (En).png
+W	Darius Force (World) (Darius Cozmic Collection).png
+E	Darius Twin (Europe).png
+J	Darius Twin (Japan).png
+U	Darius Twin (USA).png
+W	Darius Twin (World) (Darius Cozmic Collection).png
+J	Dark Half (Japan).png
+J	Dark Kingdom (Japan).png
+J	Dark Law - Meaning of Death (Japan).png
+J	Date Kimiko no Virtual Tennis (Japan).png
+E	David Crane's Amazing Tennis (Europe).png
+J	David Crane's Amazing Tennis (Japan).png
+U	David Crane's Amazing Tennis (USA).png
+E	Daze Before Christmas (Europe).png
+W	Daze Before Christmas (World) (Evercade).png
+J	Dead Dance (Japan).png
+J	Deae Tonosama Appare Ichiban (Japan).png
+J	Dear Boys (Japan).png
+J	Death Brade (Japan).png
+E	Death and Return of Superman, The (Europe).png
+U	Death and Return of Superman, The (USA).png
+J	Dekitate High School (Japan).png
+E	Demolition Man (Europe).png
+U	Demolition Man (USA).png
+J	Demon's Blazon - Makaimura Monshou Hen (Japan).png
+E	Demon's Crest (Europe).png
+U	Demon's Crest (USA).png
+E	Dennis (Europe).png
+U	Dennis the Menace (USA).png
+J	Densetsu no Ogre Battle - The March of the Black Queen (Japan).png
+J	Derby Jockey - Kishu Ou e no Michi (Japan).png
+J	Derby Jockey 2 (Japan).png
+J	Derby Stallion 96 (Japan).png
+J	Derby Stallion 98 (Japan) (NP).png
+J	Derby Stallion II (Japan).png
+J	Derby Stallion III (Japan).png
+E	Desert Fighter (Europe).png
+J	Desert Fighter - Suna no Arashi Sakusen (Japan).png
+E	Desert Strike - Return to the Gulf (Europe).png
+U	Desert Strike - Return to the Gulf (USA).png
+J	Desert Strike - Wangan Sakusen (Japan).png
+J	Destructive (Japan).png
+J	Dharma Doujou (Japan).png
+U	Dig _ Spike Volleyball (USA).png
+J	Dimension-Force (Japan) (En).png
+E	Dino Dini's Soccer! (Europe) (En,Fr,De).png
+E	DinoCity (Europe).png
+U	DinoCity (USA).png
+J	Dinowars - Kyouryuu Oukoku e no Daibouken (Japan).png
+E	Dirt Racer (Europe) (En,Fr,De).png
+E	Dirt Trax FX (Europe).png
+U	Dirt Trax FX (USA).png
+J	DoReMi Fantasy - Milon no Dokidoki Daibouken (Japan).png
+J	Dokapon 3-2-1 - Arashi o Yobu Yuujou (Japan).png
+J	Dokapon Gaiden - Honoo no Audition (Japan).png
+J	Dokuritsu Sensou - Liberty or Death (Japan).png
+J	Dolucky no A.League Soccer (Japan).png
+J	Dolucky no Kusayakiu (Japan).png
+J	Dolucky no Puzzle Tour '94 (Japan).png
+J	Donald Duck no Mahou no Boushi (Japan).png
+J	Donald Duck no Maui Mallard (Japan).png
+E	Donald in Maui Mallard (Europe).png
+E	Donkey Kong Country (Europe) (En,Fr,De).png
+U	Donkey Kong Country (USA).png
+U	Donkey Kong Country - Competition Cartridge (USA).png
+E	Donkey Kong Country 2 - Diddy's Kong Quest (Germany) (En,De).png
+U	Donkey Kong Country 2 - Diddy's Kong Quest (USA) (En,Fr).png
+E	Donkey Kong Country 3 - Dixie Kong's Double Trouble! (Europe) (En,Fr,De).png
+U	Donkey Kong Country 3 - Dixie Kong's Double Trouble! (USA) (En,Fr).png
+E	Doom (Europe).png
+J	Doom (Japan) (En).png
+U	Doom (USA).png
+U	Doom Troopers (USA).png
+U	Doom Troopers - Mutant Chronicles (USA).png
+U	Doomsday Warrior (USA).png
+J	Doraemon - Nobita to Yousei no Kuni (Japan).png
+J	Doraemon 2 - Nobita no Toys Land Daibouken (Japan).png
+J	Doraemon 3 - Nobita to Toki no Hougyoku (Japan).png
+J	Doraemon 4 - Nobita to Tsuki no Oukoku (Japan).png
+J	Dossun! Ganseki Battle (Japan).png
+W	Dottie - Dreads Nought (World) (v1.1).png
+J	Dottie Flowers (Japan) (v1.1).png
+E	Double Dragon V - The Shadow Falls (Europe).png
+U	Double Dragon V - The Shadow Falls (USA).png
+J	Doukyuusei 2 (Japan) (NP).png
+J	Down the World - Mervil's Ambition (Japan).png
+J	Downtown - Nekketsu Baseball Monogatari - Yakyuu de Shoubu da! Kunio-kun (Japan).png
+J	Dr. Mario (Japan) (En) (NP).png
+E	Dragon - The Bruce Lee Story (Europe).png
+U	Dragon - The Bruce Lee Story (USA).png
+-	Dragon Ball Z - Chomutujeon (Korea).png
+E	Dragon Ball Z - Hyper Dimension (France).png
+J	Dragon Ball Z - Hyper Dimension (Japan).png
+E	Dragon Ball Z - La Legende Saien (France).png
+U	Dragon Ball Z - Legend of the Super Saiyan (USA).png
+E	Dragon Ball Z - Super Butouden (France).png
+J	Dragon Ball Z - Super Butouden (Japan).png
+J	Dragon Ball Z - Super Butouden 2 (Japan).png
+J	Dragon Ball Z - Super Butouden 3 (Japan).png
+J	Dragon Ball Z - Super Gokuu Den - Kakusei Hen (Japan).png
+J	Dragon Ball Z - Super Gokuu Den - Totsugeki Hen (Japan).png
+J	Dragon Ball Z - Super Saiya Densetsu (Japan).png
+E	Dragon Ball Z - Ultime Menace (France).png
+J	Dragon Knight 4 (Japan).png
+J	Dragon Quest I _ II (Japan).png
+J	Dragon Quest III - Soshite Densetsu e... (Japan).png
+J	Dragon Quest V - Tenkuu no Hanayome (Japan).png
+J	Dragon Quest VI - Maboroshi no Daichi (Japan).png
+J	Dragon Slayer - Eiyuu Densetsu (Japan).png
+J	Dragon Slayer - Eiyuu Densetsu II (Japan).png
+U	Dragon View (USA).png
+W	Dragon View (World) (Evercade).png
+J	Dragon's Earth (Japan).png
+E	Dragon's Lair (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+U	Dragon's Lair (USA).png
+J	Dragon's Magic (Japan) (En).png
+E	Drakkhen (Europe).png
+J	Drakkhen (Japan).png
+U	Drakkhen (USA).png
+W	Drakkhen (World) (Evercade).png
+J	Dream Basketball - Dunk _ Hoop (Japan).png
+J	Dream Maze - Kigurumi Daibouken (Japan).png
+U	Dream T.V. (USA).png
+J	Drift King Shutokou Battle '94 - Tsuchiya Keiichi _ Bandou Masaaki (Japan).png
+J	Drift King Shutokou Battle 2 - Tsuchiya Keiichi _ Bandou Masaaki (Japan).png
+J	Dual Orb - Seirei Tama Densetsu (Japan).png
+J	Dual Orb II (Japan).png
+E	Duel, The - Test Drive II (Europe).png
+U	Duel, The - Test Drive II (USA).png
+J	Dun Quest - Majin Fuuin no Densetsu (Japan).png
+E	Dungeon Master (Europe).png
+J	Dungeon Master (Japan).png
+U	Dungeon Master (USA).png
+J	Dynamaite - The Las Vegas (Japan).png
+J	Dynamic Stadium (Japan).png
+U	E.V.O. - Search for Eden (USA).png
+E	ESPN Baseball Tonight (Europe).png
+U	ESPN Baseball Tonight (USA).png
+U	ESPN National Hockey Night (USA).png
+U	ESPN Speedworld (USA).png
+U	ESPN Sunday Night NFL (USA).png
+E	Earth Defense Force (Europe).png
+U	Earth Defense Force (USA).png
+J	Earth Light (Japan).png
+J	Earth Light - Luna Strike (Japan).png
+U	EarthBound (USA).png
+E	Earthworm Jim (Europe).png
+J	Earthworm Jim (Japan).png
+U	Earthworm Jim (USA).png
+E	Earthworm Jim 2 (Europe).png
+U	Earthworm Jim 2 (USA).png
+W	Earthworm Jim 2 (World) (Evercade).png
+J	Edono Kiba (Japan).png
+E	Eek! The Cat (Europe).png
+U	Eek! The Cat (USA).png
+J	Eien no Filerna (Japan).png
+J	Elfaria - The Isle of the Blest (Japan).png
+J	Elfaria II - The Quest of the Meld (Japan).png
+U	Elite Soccer (USA).png
+J	Elnard (Japan).png
+J	Emerald Dragon (Japan).png
+J	Emit Vol. 1 - Toki no Maigo (Japan).png
+J	Emit Vol. 2 - Inochigake no Tabi (Japan).png
+J	Emit Vol. 3 - Watashi ni Sayonara o (Japan).png
+U	Emmitt Smith Football (USA).png
+J	Energy Breaker (Japan).png
+E	Equinox (Europe).png
+U	Equinox (USA).png
+E	Eric Cantona Football Challenge (France) (En,Fr,De,Es,It,Nl,Sv).png
+J	Esparks - Ijikuu kara no Raihousha (Japan).png
+J	Estpolis Denki (Japan).png
+J	Estpolis Denki II (Japan).png
+E	Euro Football Champ (Europe).png
+J	Europe Sensen (Japan).png
+U	Exertainment Mountain Bike Rally (USA).png
+E	Exertainment Mountain Bike Rally + Speed Racer (Europe) (En,Fr,De,Es,Nl).png
+U	Exertainment Mountain Bike Rally + Speed Racer (USA).png
+E	Exhaust Heat (Europe).png
+J	Exhaust Heat (Japan) (En).png
+J	Exhaust Heat II - F1 Driver e no Michi (Japan).png
+U	Extra Innings (USA).png
+J	Eye of the Beholder (Japan).png
+J	F-1 Grand Prix (Japan).png
+J	F-1 Grand Prix - Part II (Japan).png
+J	F-1 Grand Prix - Part III (Japan).png
+J	F-15 Super Strike Eagle (Japan) (En).png
+E	F-Zero (Europe).png
+J	F-Zero (Japan) (En).png
+U	F-Zero (USA).png
+E	F1 Pole Position (Europe).png
+U	F1 Pole Position (USA).png
+E	F1 Pole Position 2 (Europe).png
+U	F1 ROC - Race of Champions (USA).png
+E	F1 World Championship Edition (Europe).png
+U	F1-ROC II - Race of Champions (USA).png
+-	FIFA - A Caminho Da Copa 98 (Brazil) (En,Fr,De,Es,It,Sv).png
+E	FIFA - Road to World Cup 98 (Europe) (En,Fr,De,Es,It,Sv) (A8FE).png
+E	FIFA 97 (Europe) (En,Fr,De,Es,It,Sv).png
+E	FIFA International Soccer (Europe).png
+J	FIFA International Soccer (Japan).png
+U	FIFA International Soccer (USA).png
+E	FIFA Soccer 96 (Europe) (En,Fr,De,Es,It,Sv).png
+U	FIFA Soccer 96 (USA) (En,Fr,De,Es,It,Sv).png
+U	FIFA Soccer 97 (USA) (En,Fr,De,Es,It,Sv).png
+U	Faceball 2000 (USA).png
+J	Famicom Bunko - Hajimari no Mori (Japan) (NP).png
+J	Famicom Tantei Club Part II - Ushiro ni Tatsu Shoujo (Japan) (NP).png
+E	Family Dog (Europe).png
+U	Family Dog (USA).png
+U	Family Feud (USA).png
+J	Farland Story (Japan).png
+J	Farland Story 2 (Japan).png
+E	Fatal Fury (Europe).png
+U	Fatal Fury (USA).png
+E	Fatal Fury 2 (Europe).png
+U	Fatal Fury 2 (USA).png
+E	Fatal Fury Special (Europe).png
+U	Fatal Fury Special (USA).png
+J	Feda - The Emblem of Justice (Japan).png
+E	Fever Pitch Soccer (Europe) (En,Fr,De,Es,It).png
+J	Fighter's History (Japan).png
+U	Fighter's History (USA) (Rev 1).png
+W	Fighter's History (World) (Evercade).png
+J	Fighter's History - Mizoguchi Kikiippatsu!! (Japan).png
+J	Fighting Baseball (Japan).png
+U	Final Fantasy - Mystic Quest (USA).png
+U	Final Fantasy II (USA).png
+E	Final Fantasy II (USA, Europe) (Rev 1) (Virtual Console).png
+U	Final Fantasy III (USA).png
+J	Final Fantasy IV (Japan).png
+J	Final Fantasy IV - Easy Type (Japan).png
+J	Final Fantasy USA - Mystic Quest (Japan).png
+J	Final Fantasy V (Japan).png
+J	Final Fantasy VI (Japan).png
+U	Final Fantasy VI (USA) [T-En by Dr. Meat v1.05] [Relocalized] [n].png	Final Fantasy VI (Japan) [T-En by RPGOne v1.2b].png
+E	Final Fight (Europe).png
+J	Final Fight (Japan).png
+U	Final Fight (USA).png
+E	Final Fight 2 (Europe).png
+J	Final Fight 2 (Japan).png
+U	Final Fight 2 (USA).png
+E	Final Fight 3 (Europe).png
+U	Final Fight 3 (USA).png
+J	Final Fight Guy (Japan).png
+U	Final Fight Guy (USA).png
+J	Final Fight Tough (Japan).png
+J	Final Knockout (Japan) (En).png
+J	Final Stretch (Japan).png
+J	Finalset (Japan) (En).png
+J	Fire Emblem - Genealogy of the Holy War (Japan) [T-En by Fire Emblem 4 Translation Team v20160707 beta 7] [n].png
+J	Fire Emblem - Monshou no Nazo (Japan).png
+J	Fire Emblem - Mystery of the Emblem (Japan) [T-En by RPGuy96 _ VincentASM v0.98] [Add by Quirino v0.14] [n].png
+J	Fire Emblem - Seisen no Keifu (Japan).png
+J	Fire Emblem - Thracia 776 (Japan).png
+J	Fire Fighting (Japan).png
+J	Fire Pro Joshi - All Star Dream Slam (Japan).png
+U	FireStriker (USA).png
+E	Firemen, The (Europe) (En,Fr,De).png
+J	Firemen, The (Japan).png
+U	Firepower 2000 (USA).png
+J	First Queen - Ornic Senki (Japan).png
+E	First Samurai (Europe).png
+J	First Samurai (Japan).png
+U	First Samurai (USA).png
+W	First Samurai (World) (QUByte Classics).png
+J	Fishing Koushien (Japan).png
+E	Flashback (Europe) (En,Fr,De).png
+J	Flashback (Japan).png
+U	Flashback - The Quest for Identity (USA) (En,Fr,De).png
+E	Flintstones, The (Europe) (En,Fr,De,Es,It).png
+U	Flintstones, The (USA) (En,Fr,De,Es,It).png
+E	Flintstones, The - The Treasure of Sierra Madrock (Europe).png
+J	Flintstones, The - The Treasure of Sierra Madrock (Japan).png
+U	Flintstones, The - The Treasure of Sierra Madrock (USA).png
+J	Flying Hero - Bugyuru no Daibouken (Japan).png
+U	Football Fury (USA).png
+E	Foreman for Real (Europe).png
+J	Foreman for Real (Japan) (En).png
+U	Foreman for Real (USA).png
+U	Fork Parker's Crunch Out (USA).png
+J	Fortune Quest - Dice o Korogase (Japan).png
+J	Frank Thomas Big Hurt (Japan) (En).png
+E	Frank Thomas Big Hurt Baseball (Europe).png
+J	Frank Thomas Big Hurt Baseball (Japan) (En).png
+U	Frank Thomas Big Hurt Baseball (USA).png
+E	Frantic Flea (Europe).png
+U	Frantic Flea (USA).png
+U	Frogger (USA).png
+J	From TV Animation Slam Dunk - SD Heat Up!! (Japan).png
+J	From TV Animation Slam Dunk - Shuueisha Limited (Japan).png
+J	From TV Animation Slam Dunk - Yonkyou Gekitotsu!! (Japan).png
+J	From TV Animation Slam Dunk 2 - IH Yosen Kanzen Ban!! (Japan).png
+J	Front Mission (Japan).png
+J	Front Mission Series - Gun Hazard (Japan).png
+J	Full Power (Japan) (En).png
+E	Full Throttle - All-American Racing (Europe).png
+U	Full Throttle - All-American Racing (USA).png
+W	Full Throttle - All-American Racing (World) (Evercade).png
+E	Fun 'n Games (Europe).png
+U	Fun 'n Games (USA).png
+J	Funaki Masakatsu Hybrid Wrestler - Tougi Denshou (Japan).png
+J	Fune Tarou (Japan).png
+J	Furuta Atsuya no Simulation Pro Yakyuu 2 (Japan).png
+J	Fushigi no Dungeon 2 - Fuurai no Shiren (Japan).png
+J	Future Wars - Mirai Senshi Lios (Japan).png
+J	G.O.D - Mezame yo to Yobu Koe ga Kikoe (Japan).png
+E	GP-1 (Europe).png
+J	GP-1 (Japan) (En).png
+U	GP-1 (USA).png
+U	GP-1 - Part II (USA).png
+J	GP-1 RS - Rapid Stream (Japan) (En).png
+J	GS Mikami - Joreishi wa Nice Body (Japan).png
+J	GT Racing (Japan).png
+J	Gaia Gensouki (Japan).png
+J	Gaia Saver - Hero Saidai no Sakusen (Japan).png
+J	Gakkou de Atta Kowai Hanashi (Japan).png
+J	Galaxy Robo (Japan).png
+J	Galaxy Wars (Japan) (En).png
+J	Gambler Jiko Chuushinha - Mahjong Ooisen (Japan).png
+J	Gambler Jiko Chuushinha 2 - Dorapon Quest (Japan).png
+J	Gambling Hourouki (Japan).png
+U	Game Genie (USA).png
+J	Game no Tatsujin (Japan).png
+J	Game no Tetsujin - The Shanghai (Japan).png
+J	Gamera - Gyaos Gekimetsu Sakusen (Japan).png
+J	Ganbare Goemon - Yuki Hime Kyuushutsu Emaki (Japan).png
+J	Ganbare Goemon 2 - Kiteretsu Shougun Magginesu (Japan).png
+J	Ganbare Goemon 3 - Shishi Juurokubee no Karakuri Manjigatame (Japan).png
+J	Ganbare Goemon Kirakira Douchuu - Boku ga Dancer ni Natta Wake (Japan).png
+J	Ganbare! Daiku no Gen-san (Japan).png
+J	Gangan Gan-chan (Japan).png
+J	Ganpuru - Gunman's Proof (Japan).png
+J	Ganso Pachi-Slot Nihonichi (Japan).png
+J	Ganso Pachinko Ou (Japan).png
+J	Garou Densetsu - Shukumei no Tatakai (Japan).png
+J	Garou Densetsu 2 - Aratanaru Tatakai (Japan).png
+J	Garou Densetsu Special (Japan).png
+E	Garry Kitchen's Super Battletank (Europe).png
+U	Garry Kitchen's Super Battletank - War in the Gulf (USA).png
+J	Gdleen (Japan).png
+J	Gegege no Kitarou - Fukkatsu! Tenma Daiou (Japan).png
+J	Gekitotsu Dangan Jidousha Kessen - Battle Mobile (Japan) (En).png
+J	Gekitou Burning Pro Wres (Japan).png
+U	Gemfire (USA).png
+U	Genghis Khan II - Clan of the Gray Wolf (USA).png
+J	Genjuu Ryodan (Japan) (NP).png
+J	Genocide 2 (Japan) (En).png
+E	George Foreman's KO Boxing (Europe).png
+U	George Foreman's KO Boxing (USA).png
+J	Gerry Anderson's Thunderbirds - Kokusai Kyuujotai Shutsudou Seyo!! (Japan).png
+J	Get in the Hole (Japan).png
+J	Getsumen no Anubis (Japan).png
+J	Ghost Chaser Densei (Japan).png
+E	Ghoul Patrol (Europe).png
+J	Ghoul Patrol (Japan).png
+U	Ghoul Patrol (USA).png
+J	Gindama Oyakata no Pachinko Hisshouhou (Japan).png
+J	Ginga Eiyuu Densetsu (Japan).png
+J	Ginga Sengoku Gunyuuden Rai (Japan).png
+J	Gionbana (Japan).png
+J	Go Go Ackman (Japan).png
+J	Go Go Ackman 2 (Japan).png
+J	Go Go Ackman 3 (Japan).png
+J	Go! Go! Dodge League (Japan).png
+U	Goal! (USA).png
+E	Gods (Europe).png
+U	Gods (USA).png
+J	Gojira - Kaijuu Daikessen (Japan).png
+J	Gokinjo Boukentai (Japan).png
+J	Gokujou Parodius (Japan).png
+J	Gon (Japan) (En).png
+E	Goof Troop (Europe).png
+U	Goof Troop (USA).png
+J	Goofy to Max - Kaizoku-jima no Daibouken (Japan).png
+W	Goomba BreakOut (World) (v1.3).png
+J	Gouketsuji Ichizoku (Japan).png
+J	Gourmet Sentai Barayarou (Japan).png
+U	Gourmet Warriors (USA) (Piko Interactive).png
+W	Gourmet Warriors (World) (QUByte Classics).png
+J	Gousou Jinrai Densetsu - Musha (Japan).png
+J	Gradius III (Japan) (En).png
+U	Gradius III (USA).png
+J	Granhistoria - Genshi Sekaiki (Japan).png
+J	Great Battle Gaiden 2, The - Matsuri da Wasshoi (Japan).png
+J	Great Battle II, The - Last Fighter Twin (Japan).png
+J	Great Battle III, The (Japan).png
+J	Great Battle IV, The (Japan).png
+J	Great Battle V, The (Japan).png
+E	Great Circus Mystery Starring Mickey _ Minnie, The (Europe).png
+U	Great Circus Mystery Starring Mickey _ Minnie, The (USA).png
+U	Great Waldo Search, The (USA).png
+J	GunForce (Japan) (En).png
+U	GunForce (USA).png
+E	HAL's Hole in One Golf (Europe).png
+U	HAL's Hole in One Golf (USA).png
+J	Habu Meijin no Omoshiro Shougi (Japan).png
+J	Hagane (Japan).png
+E	Hagane - The Final Conflict (Europe).png
+U	Hagane - The Final Conflict (USA).png
+J	Haisei Mahjong - Ryouga (Japan).png
+J	Hakunetsu Pro Yakyuu '93 - Ganba League (Japan).png
+J	Hakunetsu Pro Yakyuu '94 - Ganba League 3 (Japan).png
+J	Hakunetsu Pro Yakyuu - Ganba League (Japan).png
+J	Hameln no Violin Hiki (Japan).png
+U	Hammerlock Wrestling (USA).png
+J	Hana no Keiji - Kumo no Kanata ni (Japan).png
+J	Hanafuda Ou (Japan).png
+-	Hanguk Pro Yagu (Korea).png
+J	Hanjuku Hero - Ah, Sekai yo Hanjuku Nare...!! (Japan).png
+J	Hansei Zaru Jiro-kun no Daibouken (Japan).png
+J	Haou Taikei Ryuu Knight - Lord of Paladin (Japan).png
+J	Harapeko Bakka (Japan).png
+U	HardBall III (USA).png
+E	Harley's Humongous Adventure (Europe).png
+U	Harley's Humongous Adventure (USA).png
+J	Harukanaru Augusta 2 - Masters (Japan).png
+J	Harukanaru Augusta 3 - Masters New (Japan).png
+E	Harvest Moon (Europe).png
+U	Harvest Moon (USA).png
+U	Harvest Moon - Intuitive Ranch Master (USA).png
+J	Hashire Hebereke (Japan).png
+J	Hat Trick Hero (Japan) (En).png
+J	Hat Trick Hero 2 (Japan).png
+J	Hatayama Hatch no Pro Yakyuu News! - Jitsumei Ban (Japan).png
+J	Hayazashi Nidan Morita Shougi (Japan).png
+J	Hayazashi Nidan Morita Shougi 2 (Japan).png
+U	Head-On Soccer (USA).png
+J	Hebereke no Oishii Puzzle wa Irimasenka (Japan).png
+J	Hebereke no Popoon (Japan).png
+E	Hebereke's Popoitto (Europe).png
+E	Hebereke's Popoon (Europe).png
+J	Heian Fuuunden (Japan).png
+J	Heisei Gunjin Shougi (Japan).png
+J	Heisei Inu Monogatari Bow - Pop'n Smash!! (Japan).png
+J	Heisei Shin Onigashima - Kouhen (Japan).png
+J	Heisei Shin Onigashima - Zenpen (Japan).png
+J	Heiwa Pachinko World (Japan).png
+J	Heiwa Pachinko World 2 (Japan).png
+J	Heiwa Pachinko World 3 (Japan).png
+J	Heiwa Parlor! Mini 8 - Pachinko Jikki Simulation Game (Japan).png
+J	Hello! Pac-Man (Japan).png
+J	Heracles no Eikou III - Kamigami no Chinmoku (Japan).png
+J	Heracles no Eikou IV - Kamigami kara no Okurimono (Japan).png
+J	Hero Senki - Project Olympus (Japan).png
+J	Hi no Ouji - Yamato Takeru (Japan).png
+J	Higashio Osamu Kanshuu Super Pro Yakyuu Stadium (Japan).png
+W	Hilda (World).png
+U	Hind Strike (USA).png
+J	Hiouden - Mamono-tachi to no Chikai (Japan).png
+J	Hiryuu no Ken S - Golden Fighter (Japan).png
+J	Hiryuu no Ken S - Hyper Version (Japan).png
+J	Hissatsu Pachinko Collection (Japan).png
+J	Hissatsu Pachinko Collection 2 (Japan).png
+J	Hissatsu Pachinko Collection 3 (Japan).png
+J	Hissatsu Pachinko Collection 4 (Japan).png
+J	Hisshou 777 Fighter - Pachi-Slot Ryuuguu Densetsu (Japan).png
+J	Hisshou 777 Fighter II - Pachi-Slot Maruhi Jouhou (Japan).png
+J	Hisshou 777 Fighter III - Kokuryuu Ou no Fukkatsu (Japan).png
+J	Hisshou Pachi-Slot Fun (Japan).png
+U	Hit the Ice - VHL - The Official Video Hockey League (USA).png
+J	Hokuto no Ken 5 - Tenma Ryuuseiden Ai Zetsu Shou (Japan).png
+J	Hokuto no Ken 6 - Gekitou Denshouken Haou e no Michi (Japan).png
+J	Hokuto no Ken 7 - Seiken Retsuden Denshousha e no Michi (Japan).png
+J	Holy Striker (Japan).png
+J	Holy Umbrella - Dondera no Mubou!! (Japan).png
+E	Home Alone (Europe).png
+J	Home Alone (Japan).png
+U	Home Alone (USA).png
+E	Home Alone 2 - Lost in New York (Europe).png
+U	Home Alone 2 - Lost in New York (USA).png
+U	Home Improvement - Power Tool Pursuit! (USA).png
+J	Hong Kong '97 (Japan) (En,Ja,Zh-Hant) (CM).png
+J	Honkaku Mahjong - Tetsuman (Japan).png
+J	Honkaku Mahjong - Tetsuman II (Japan).png
+J	Honkaku Shougi - Fuuunji Ryuuou (Japan).png
+J	Honkakuha Igo - Gosei (Japan).png
+J	Honke Hanafuda (Japan).png
+J	Honke Sankyo Fever - Jikki Simulation (Japan).png
+J	Honke Sankyo Fever 2 - Jikki Simulation (Japan).png
+J	Honke Sankyo Fever 3 - Jikki Simulation (Japan).png
+J	Honoo no Toukyuuji - Dodge Danpei (Japan).png
+E	Hook (Europe).png
+J	Hook (Japan).png
+U	Hook (USA).png
+J	Hoshi no Kirby 3 (Japan).png
+J	Hoshi no Kirby Super Deluxe (Japan).png
+J	Houkago in Beppin Jogakuin (Japan).png
+J	Hourai Gakuen no Bouken! - Tenkousei Scramble (Japan).png
+J	Human Baseball (Japan).png
+J	Human Grand Prix (Japan) (En).png
+J	Human Grand Prix II (Japan) (En).png
+J	Human Grand Prix III - F1 Triple Battle (Japan) (En).png
+J	Human Grand Prix IV - F1 Dream Battle (Japan) (En).png
+E	Humans, The (Europe).png
+W	Humans, The (World) (Evercade).png
+E	Hungry Dinosaurs (Europe).png
+E	Hunt for Red October, The (Europe).png
+U	Hunt for Red October, The (USA).png
+E	Hurricanes (Europe).png
+U	Hurricanes (USA).png
+J	Hyper Iria (Japan).png
+E	Hyper V-Ball (Europe).png
+U	Hyper V-Ball (USA).png
+E	HyperZone (Europe).png
+J	HyperZone (Japan) (En).png
+U	HyperZone (USA).png
+J	Idea no Hi (Japan).png
+U	Ignition Factor, The (USA).png
+W	Ignition Factor, The (World) (Evercade).png
+J	Igo Club (Japan).png
+J	Ihatov Monogatari (Japan).png
+J	Ihatovo Monogatari (Japan).png
+J	Ikari no Yousai (Japan).png
+U	Illusion of Gaia (USA).png
+E	Illusion of Time (Spain).png
+J	Illvanian no Shiro (Japan).png
+U	Imperium (USA).png
+J	Inazuma Serve da! Super Beach Volley (Japan) (En).png
+E	Incantation (Europe).png
+U	Incantation (USA).png
+W	Incantation (World) (Evercade).png
+E	Incredible Crash Dummies, The (Europe).png
+U	Incredible Crash Dummies, The (USA).png
+E	Incredible Hulk, The (Europe).png
+U	Incredible Hulk, The (USA).png
+E	Indiana Jones' Greatest Adventures (Europe).png
+J	Indiana Jones' Greatest Adventures (Japan).png
+U	Indiana Jones' Greatest Adventures (USA).png
+U	Inindo - Way of the Ninja (USA).png
+U	Inspector Gadget (USA).png
+E	International Sensible Soccer - World Champions (Europe) (En,Fr,De,It) (Rev 1).png
+E	International Superstar Soccer (Europe).png
+U	International Superstar Soccer (USA).png
+E	International Superstar Soccer Deluxe (Europe).png
+U	International Superstar Soccer Deluxe (USA).png
+E	International Tennis Tour (Europe).png
+J	International Tennis Tour (Japan) (En).png
+U	International Tennis Tour (USA).png
+J	Ippatsu Gyakuten (Japan).png
+U	Irem Skins Game, The (USA).png
+E	Iron Commando (Europe) (Piko Interactive).png
+W	Iron Commando (World) (Steam).png
+J	Iron Commando - Koutetsu no Senshi (Japan).png
+J	Isozuri - Ritou Hen (Japan).png
+J	Itadaki Street 2 - Neon Sign wa Barairo ni (Japan).png
+E	Itchy _ Scratchy Game, The (Europe).png
+U	Itchy _ Scratchy Game, The (USA).png
+J	Itoi Shigesato no Bass Tsuri No. 1 (Japan).png
+J	Itou Hatasu Rokudan no Shougi Doujou (Japan).png
+E	Izzy's Quest for the Olympic Rings (Europe).png
+U	Izzy's Quest for the Olympic Rings (USA).png
+J	J.League '96 Dream Stadium (Japan).png
+J	J.League Excite Stage '94 (Japan).png
+J	J.League Excite Stage '95 (Japan).png
+J	J.League Excite Stage '96 (Japan).png
+J	J.League Soccer - Prime Goal (Japan).png
+J	J.League Soccer - Prime Goal 2 (Japan).png
+J	J.League Soccer - Prime Goal 3 (Japan).png
+J	J.League Super Soccer '95 - Jikkyou Stadium (Japan).png
+J	J.League Super Soccer (Japan).png
+U	J.R.R. Tolkien's The Lord of the Rings - Volume 1 (USA).png
+E	J.R.R. Tolkien's The Lord of the Rings - Volume One (Europe).png
+J	JB The Super Bass (Japan).png
+J	JRA PAT - Wide Taiouban (Japan) (TJDJ).png
+J	JWP Joshi Pro Wres - Pure Wrestle Queens (Japan).png
+E	Jack Nicklaus Golf (Europe).png
+U	Jack Nicklaus Golf (USA).png
+J	Jaleco Rally - Big Run - The Supreme 4WD Challenge (Japan) (En).png
+E	James Bond Jr (Europe).png
+U	James Bond Jr (USA).png
+E	James Pond's Crazy Sports (Europe).png
+J	Jammes (Japan).png
+J	Janyuuki - Gokuu Randa (Japan).png
+E	Jelly Boy (Europe).png
+U	Jeopardy! (USA).png
+U	Jeopardy! - Deluxe Edition (USA).png
+U	Jeopardy! - Sports Edition (USA).png
+J	Jerry Boy (Japan).png
+W	Jet Pilot Rising (World) (De).png
+U	Jetsons, The - Invasion of the Planet Pirates (USA).png
+J	Jigsaw Party (Japan).png
+J	Jikkyou Oshaberi Parodius (Japan).png
+J	Jikkyou Power Pro Wrestling '96 - Max Voltage (Japan).png
+J	Jikkyou Powerful Pro Yakyuu '94 (Japan).png
+J	Jikkyou Powerful Pro Yakyuu '96 - Kaimaku Ban (Japan).png
+J	Jikkyou Powerful Pro Yakyuu - Basic Ban '98 (Japan).png
+J	Jikkyou Powerful Pro Yakyuu 2 (Japan).png
+J	Jikkyou Powerful Pro Yakyuu 3 (Japan).png
+J	Jikkyou Powerful Pro Yakyuu 3 - '97 Haru (Japan).png
+J	Jikkyou World Soccer - Perfect Eleven (Japan).png
+J	Jikkyou World Soccer 2 - Fighting Eleven (Japan).png
+U	Jim Lee's WildC.A.T.S - Covert-Action-Teams (USA).png
+U	Jim Power - The Lost Dimension in 3D (USA).png
+W	Jim Power - The Lost Dimension in 3D (World) (QUByte Classics).png
+E	Jimmy Connors Pro Tennis Tour (Europe).png
+J	Jimmy Connors Pro Tennis Tour (Japan) (En).png
+U	Jimmy Connors Pro Tennis Tour (USA).png
+U	Jimmy Houston's Bass Tournament U.S.A. (USA).png
+J	Jissen Bass Fishing Hisshouhou in USA (Japan).png
+J	Jissen Kyoutei (Japan).png
+J	Jissen Pachi-Slot Hisshouhou! Twin (Japan).png
+J	Jissen Pachi-Slot Hisshouhou! Twin Vol. 2 (Japan).png
+J	Jissen Pachinko Hisshouhou! 2 (Japan).png
+J	Jissen! Mahjong Shinan (Japan).png
+J	Jissen! Pachi-Slot Hisshouhou! (Japan).png
+J	Jissen! Pachi-Slot Hisshouhou! 2 (Japan).png
+J	Jissen! Pachi-Slot Hisshouhou! Classic (Japan).png
+J	Jissen! Pachi-Slot Hisshouhou! Yamasa Densetsu (Japan).png
+J	JoJo no Kimyou na Bouken (Japan).png
+U	Joe _ Mac (USA).png
+E	Joe _ Mac - Caveman Ninja (Europe) (En,Fr,De,Es,It,Nl).png
+J	Joe _ Mac - Tatakae Genshijin (Japan).png
+E	Joe _ Mac - Ultimate Caveman Collection (Europe) (Retro-Bit).png
+U	Joe _ Mac 2 - Lost in the Tropics (USA).png
+W	Joe _ Mac 2 - Lost in the Tropics (World) (Evercade).png
+E	Joe _ Mac 3 - Lost in the Tropics (Europe) (En,Fr,De).png
+E	John Madden Football '93 (Europe).png
+U	John Madden Football '93 (USA).png
+U	John Madden Football (USA).png
+J	John Madden NFL Pro Football '94 (Japan).png
+J	Joushou Mahjong Tenpai (Japan).png
+E	Judge Dredd (Europe).png
+J	Judge Dredd (Japan) (En).png
+U	Judge Dredd (USA).png
+J	Jumbo Ozaki no Hole in One (Japan).png
+J	Jumpin' Derby (Japan).png
+E	Jungle Book, The (Europe).png
+J	Jungle Book, The (Japan) (En).png
+U	Jungle Book, The (USA).png
+W	Jungle Book, The (World) (Disney Classic Games).png
+E	Jungle Strike (Europe).png
+U	Jungle Strike (USA).png
+J	Jungle Strike - Uketsugareta Kyouki (Japan).png
+J	Jungle Wars 2 - Kodai Mahou Atimos no Nazo (Japan).png
+J	Jungle no Ouja Tar-chan - Sekaimanyuu Daikakutou no Maki (Japan).png
+E	Jurassic Park (Italy).png
+J	Jurassic Park (Japan).png
+U	Jurassic Park (USA).png
+E	Jurassic Park Part 2 - The Chaos Continues (Europe) (En,Fr,De,It).png
+U	Jurassic Park Part 2 - The Chaos Continues (USA) (En,Fr,De,It).png
+E	Justice League Task Force (Europe).png
+J	Justice League Task Force (Japan) (En).png
+U	Justice League Task Force (USA).png
+J	Jutei Senki (Japan).png
+J	Juusou Kihei Valken (Japan).png
+W	Juusou Kihei Valken (World) (Ja) (Switch).png
+E	K.H. Rummenigge's Player Manager (Germany).png
+U	Ka-blooey (USA).png
+J	Kabuki Chou Reach Mahjong Tonpuusen (Japan).png
+J	Kabuki Rocks (Japan).png
+J	Kachiuma Yosou Soft - Baken Renkinjutsu (Japan).png
+J	Kachou Shima Kousaku - Super Business Adventure (Japan).png
+J	Kagakusha Harley no Haran Banjou (Japan) (En).png
+J	Kaite Tsukutte Asoberu Dezaemon (Japan).png
+J	Kaizou Choujin Shubibinman Zero (Japan).png
+J	Kakinoki Shougi (Japan).png
+J	Kamaitachi no Yoru (Japan).png
+J	Kamen Rider (Japan).png
+J	Kamen Rider SD - Shutsugeki!! Rider Machine (Japan).png
+J	Karura Ou (Japan).png
+J	Kashiwagi Shigetaka no Top Water Bassing (Japan).png
+J	Kat's Run - Zen-Nihon K-Car Senshuken (Japan).png
+J	Katou Hifumi Kudan - Shougi Club (Japan).png
+J	Kawa no Nushi Tsuri 2 (Japan).png
+U	Kawasaki Caribbean Challenge (USA).png
+E	Kawasaki Superbike Challenge (Europe).png
+U	Kawasaki Superbike Challenge (USA).png
+J	Keeper (Japan).png
+J	Keiba Eight Special (Japan).png
+J	Keiba Eight Special 2 (Japan).png
+U	Ken Griffey Jr. Presents Major League Baseball (USA).png
+U	Ken Griffey Jr.'s Winning Run (USA).png
+U	Kendo Rage (USA).png
+J	Kentou Ou World Champion (Japan).png
+J	Kenyuu Densetsu Yaiba (Japan).png
+J	Kero Kero Keroppi no Bouken Nikki - Nemureru Mori no Keroleen (Japan).png
+J	Kessen! Dokapon Oukoku IV - Densetsu no Yuusha-tachi (Japan).png
+E	Kevin Keegan's Player Manager (Europe).png
+E	Kick Off (Europe).png
+E	Kick Off 3 - European Challenge (Europe) (En,Fr,De,Es,It).png
+E	Kid Klown in Crazy Chase (Europe).png
+U	Kid Klown in Crazy Chase (USA).png
+J	Kid Klown no Crazy Chase (Japan).png
+J	Kidou Butouden G Gundam (Japan).png
+J	Kidou Keisatsu Patlabor (Japan).png
+J	Kidou Senshi Gundam - Cross Dimension 0079 (Japan).png
+J	Kidou Senshi Gundam F91 - Formula Senki 0122 (Japan).png
+J	Kidou Senshi V Gundam (Japan).png
+J	Kidou Senshi Z Gundam - Away to the Newtype (Japan).png
+J	Kidou Soukou Dion (Japan) (En).png
+J	Kijin Kourinden Oni (Japan).png
+J	Kiki Kaikai - Nazo no Kuro Manteau (Japan).png
+J	Kiki Kaikai - Tsukiyo Soushi (Japan).png
+J	Kikou Keisatsu Metal Jack (Japan).png
+J	Kikuni Masahiko no Jantoushi Doraou (Japan).png
+J	Kikuni Masahiko no Jantoushi Doraou 2 (Japan).png
+E	Killer Instinct (Europe).png
+U	Killer Instinct (USA).png
+J	Kindai Mahjong Special (Japan).png
+U	King Arthur _ The Knights of Justice (USA).png
+E	King Arthur's World (Europe).png
+U	King Arthur's World (USA).png
+J	King of Demons (Japan) [T-En by Aeon Genesis v1.01] [n].png
+E	King of Dragons (Europe).png
+U	King of Dragons (USA).png
+J	King of Dragons, The (Japan).png
+J	King of Rally, The - Paris-Moscow-Beijing (Japan).png
+E	King of the Monsters (Europe).png
+J	King of the Monsters (Japan).png
+U	King of the Monsters (USA).png
+U	King of the Monsters 2 (USA).png
+J	King of the Monsters 2 - Next Thing (Japan).png
+J	Kingyo Chuuihou! - Tobidase! Game Gakuen (Japan).png
+J	Kinnikuman - Dirty Challenger (Japan).png
+J	Kirby Bowl (Japan).png
+U	Kirby Super Star (USA).png
+J	Kirby no Kirakira Kids (Japan).png
+U	Kirby's Avalanche (USA).png
+E	Kirby's Dream Course (Europe).png
+U	Kirby's Dream Course (USA).png
+U	Kirby's Dream Land 3 (USA).png
+E	Kirby's Fun Pak (Europe).png
+E	Kirby's Ghost Trap (Europe).png
+J	Kishin Douji Zenki - Battle Raiden (Japan).png
+J	Kishin Douji Zenki - Denei Raibu (Japan).png
+J	Kishin Douji Zenki - Tenchi Meidou (Japan).png
+J	Kiteretsu Daihyakka - Choujikuu Sugoroku (Japan).png
+E	Knights of the Round (Europe).png
+J	Knights of the Round (Japan).png
+U	Knights of the Round (USA).png
+J	Konpeki no Kantai (Japan).png
+J	Kouryaku Casino Bar (Japan).png
+J	Kouryuu Densetsu Villgust - Kieta Shoujo (Japan).png
+J	Kouryuu no Mimi (Japan).png
+J	Kouryuuki (Japan).png
+J	Koushien 2 (Japan).png
+J	Koushien 3 (Japan).png
+J	Koushien 4 (Japan).png
+J	Kousoku Shikou Shougi Ou (Japan).png
+J	Koutetsu no Kishi (Japan).png
+J	Koutetsu no Kishi 2 - Sabaku no Rommel Gundan (Japan).png
+J	Koutetsu no Kishi 3 - Gekitotsu Europe Sensen (Japan).png
+J	Krusty World (Japan) (En).png
+E	Krusty's Super Fun House (Europe).png
+U	Krusty's Super Fun House (USA).png
+J	Kunio no Oden (Japan).png
+J	Kunio-kun no Dodge Ball Da yo Zenin Shuugou! (Japan).png
+J	Kunio-kun no Dodge Ball Da yo Zenin Shuugou! - Tournament Special (Japan).png
+J	Kuusou Kagaku Sekai - Gulliver Boy (Japan).png
+U	Kyle Petty's No Fear Racing (USA).png
+J	Kyuuyaku Megami Tensei (Japan).png
+J	La Wares (Japan).png
+J	Lady Stalker - Kako kara no Chousen (Japan).png
+E	Lagoon (Europe).png
+J	Lagoon (Japan).png
+U	Lagoon (USA).png
+E	Lamborghini American Challenge (Europe).png
+U	Lamborghini American Challenge (USA).png
+J	Langrisser, Der (Japan).png
+J	Laplace no Ma (Japan).png
+J	Larry Nixon's Super Bass Fishing (Japan).png
+J	Las Vegas Dream in Golden Paradise (Japan).png
+E	Last Action Hero (Europe).png
+U	Last Action Hero (USA).png
+J	Last Battle, The (Japan).png
+J	Last Bible III (Japan).png
+W	Last Super, The (World).png
+E	Lawnmower Man, The (Europe).png
+U	Lawnmower Man, The (USA).png
+J	Leading Company (Japan).png
+J	Leading Jockey (Japan).png
+J	Leading Jockey 2 (Japan).png
+E	Legend (Europe).png
+U	Legend (USA).png
+W	Legend (World) (QUByte Classics).png
+E	Legend of Zelda, The - A Link to the Past (Europe).png
+U	Legend of Zelda, The - A Link to the Past (USA).png
+U	Legend of Zelda, The - A Link to the Past - Redux (USA).png
+E	Legend of the Mystical Ninja, The (Europe).png
+U	Legend of the Mystical Ninja, The (USA).png
+E	Lemmings (Europe).png
+J	Lemmings (Japan) (En).png
+U	Lemmings (USA).png
+E	Lemmings 2 - The Tribes (Europe).png
+J	Lemmings 2 - The Tribes (Japan).png
+U	Lemmings 2 - The Tribes (USA).png
+J	Lennus - Kodai Kikai no Kioku (Japan).png
+J	Lennus II - Fuuin no Shito (Japan).png
+U	Lester the Unlikely (USA).png
+E	Lethal Enforcers (Europe).png
+J	Lethal Enforcers (Japan).png
+U	Lethal Enforcers (USA).png
+E	Lethal Weapon (Europe).png
+U	Lethal Weapon (USA).png
+J	Libble Rabble (Japan).png
+W	Libble Rabble (World) (Evercade).png
+U	Liberty or Death (USA).png
+J	Light Fantasy (Japan).png
+J	Light Fantasy II (Japan).png
+E	Lion King, The (Europe).png
+J	Lion King, The (Japan).png
+U	Lion King, The (USA).png
+W	Lion King, The (World) (Disney Classic Games).png
+J	Little Magic (Japan).png
+J	Little Master - Nijiiro no Maseki (Japan).png
+U	Little Medusa (USA).png
+J	Live A Live (Japan).png
+W	Lizard (World).png
+U	Lock On (USA).png
+J	Lode Runner Twin - Justy to Liberty no Daibouken (Japan).png
+J	Lodoss-tou Senki (Japan).png
+J	Logos Panic Goaisatsu (Japan).png
+E	Looney Tunes - Road Runner (Europe).png
+J	Looney Tunes - Road Runner vs Wile E. Coyote (Japan) (En).png
+U	Looney Tunes B-Ball (USA).png
+E	Looney Tunes Basketball (Europe).png
+J	Lord Monarch (Japan).png
+U	Lord of Darkness (USA).png
+U	Lost Vikings 2 (USA).png
+E	Lost Vikings II, The - Norse by Norsewest (Europe) (En,Fr,De).png
+E	Lost Vikings, The (Spain).png
+U	Lost Vikings, The (USA).png
+E	Lothar Matthaeus Super Soccer (Germany).png
+J	Love Quest (Japan).png
+E	Lucky Luke (Europe) (En,Fr,De,Es).png
+E	Lufia (Spain).png
+U	Lufia II - Rise of the Sinistrals (USA).png
+U	Lufia _ the Fortress of Doom (USA).png
+J	Lupin Sansei - Densetsu no Hihou o Oe! (Japan).png
+U	MLBPA Baseball (USA).png
+J	MVP Baseball (Japan) (En).png
+E	Madden NFL '94 (Europe).png
+U	Madden NFL '94 (USA).png
+E	Madden NFL 95 (Europe).png
+U	Madden NFL 95 (USA).png
+U	Madden NFL 96 (USA).png
+U	Madden NFL 97 (USA).png
+U	Madden NFL 98 (USA).png
+J	Madou Monogatari - Big Kindergarten Kids (Japan) [T-En by Aeon Genesis v1.01] [n].png
+J	Madou Monogatari - Hanamaru Daiyouchienji (Japan).png
+J	Maerchen Adventure Cotton 100% (Japan).png
+E	Magic Boy (Europe).png
+U	Magic Boy (USA).png
+J	Magic Johnson no Super Slam Dunk (Japan) (En).png
+J	Magic Knight Rayearth (Japan).png
+E	Magic Sword (Europe).png
+J	Magic Sword (Japan).png
+U	Magic Sword (USA).png
+J	Magical Drop (Japan).png
+J	Magical Drop 2 (Japan).png
+W	Magical Drop 2 (World) (Evercade).png
+J	Magical Drop 2 - Bunka Housou Special Version (Japan).png
+UE	Magical Drop II (USA, Europe) (Switch Online).png
+J	Magical Land of Wozz, The (Japan) [T-En by Translation Corporation v1.1] [n].png
+J	Magical Pop'n (Japan).png
+E	Magical Quest Starring Mickey Mouse, The (Italy).png
+U	Magical Quest Starring Mickey Mouse, The (USA).png
+J	Magical Taruruuto-kun - Magic Adventure (Japan).png
+J	Magna Braban - Henreki no Yuusha (Japan).png
+J	Mahjong Club (Japan).png
+J	Mahjong Gokuu Tenjiku (Japan).png
+J	Mahjong Hanjouki (Japan).png
+J	Mahjong Hishouden - Naki no Ryuu (Japan).png
+J	Mahjong Hishouden - Shin Naki no Ryuu (Japan).png
+J	Mahjong Sengoku Monogatari (Japan).png
+J	Mahjong Taikai II (Japan).png
+J	Mahjong Touhaiden, The (Japan).png
+J	Mahou Poi Poi Poitto! (Japan).png
+J	Mahoujin Guruguru (Japan).png
+J	Mahoujin Guruguru 2 (Japan).png
+W	Mai Nurse (World) (v1.02).png
+J	Majin Tensei (Japan).png
+J	Majin Tensei II - Spiral Nemesis (Japan).png
+E	Major Title (Europe).png
+J	Major Title (Japan) (En).png
+J	Majuu Ou (Japan).png
+J	Maka Maka (Japan).png
+J	Makeruna! Makendou (Japan).png
+J	Makeruna! Makendou 2 - Kimero! Youkai Souridaijin (Japan).png
+E	Manchester United Championship Soccer (Europe).png
+E	Mario Is Missing! (Europe).png
+U	Mario Is Missing! (USA).png
+E	Mario Paint (Europe).png
+UJ	Mario Paint (Japan, USA) (En).png
+J	Mario no Super Picross (Japan).png
+J	Mario to Wario (Japan) (En).png
+U	Mario's Early Years - Fun with Letters (USA).png
+U	Mario's Early Years - Fun with Numbers (USA).png
+U	Mario's Early Years - Preschool Fun (USA).png
+E	Mario's Super Picross (Europe) (Ja) (Virtual Console).png
+J	Mario's Super Picross (Japan) [T-En by FCandChill _ Kumori v1.5] [n].png	Mario's Super Picross (Europe) (Ja) (Virtual Console) [T-En by FCandChill _ Kumori v1.5].png
+E	Mario's Time Machine (Europe).png
+U	Mario's Time Machine (USA).png
+U	Mark Davis' The Fishing Master (USA).png
+E	Marko's Magic Football (Europe) (En,Fr,De,Es).png
+J	Marmalade Boy (Japan).png
+J	Marvel Super Heroes - War of the Gems (Japan).png
+E	Marvel Super Heroes in War of the Gems (Europe).png
+U	Marvel Super Heroes in War of the Gems (USA).png
+J	Marvelous - Mouhitotsu no Takara-jima (Japan).png
+U	Mary Shelley's Frankenstein (USA).png
+J	Mask (Japan) (En).png
+E	Mask, The (Europe).png
+U	Mask, The (USA).png
+J	Masters - Harukanaru Augusta 2 (Japan).png
+J	Masters New - Harukanaru Augusta 3 (Japan).png
+J	Maten Densetsu - Senritsu no Ooparts (Japan).png
+U	Math Blaster - Episode 1 (USA).png
+J	Matsukata Hiroki no Super Trolling (Japan).png
+J	Matsumura Kunihiro Den - Saikyou no Rekishi o Nurikaero! (Japan).png
+U	Maui Mallard in Cold Shadow (USA).png
+J	Mazinger Z (Japan).png
+U	Mecarobot Golf (USA).png
+E	MechWarrior (Italy).png
+U	MechWarrior (USA).png
+E	MechWarrior 3050 (Europe).png
+U	MechWarrior 3050 (USA).png
+E	Mega Man 7 (Europe).png
+U	Mega Man 7 (USA).png
+W	Mega Man II (World) (REV-A) (NES Conversion).png
+W	Mega Man IV (World) (REV-A) (NES Conversion).png
+U	Mega Man Soccer (USA).png
+E	Mega Man X (Europe).png
+U	Mega Man X (USA).png
+W	Mega Man X (World) (En) (Mega Man X Legacy Collection).png
+E	Mega Man X2 (Europe).png
+U	Mega Man X2 (USA).png
+W	Mega Man X2 (World) (En) (Mega Man X Legacy Collection).png
+E	Mega Man X3 (Europe).png
+U	Mega Man X3 (USA).png
+W	Mega Man X3 (World) (En) (Mega Man X Legacy Collection).png
+U	Mega Man _ Bass (USA).png
+J	Mega lo Mania - Jikuu Daisenryaku (Japan).png
+E	Mega-lo-Mania (Europe) (En,Fr,De).png
+J	Melfand Stories (Japan).png
+E	Metal Combat - Falcon's Revenge (Europe).png
+U	Metal Combat - Falcon's Revenge (USA).png
+E	Metal Marines (Europe).png
+U	Metal Marines (USA).png
+W	Metal Marines (World) (Evercade).png
+J	Metal Max 2 (Japan).png
+J	Metal Max Returns (Japan).png
+U	Metal Morph (USA).png
+J	Metal Slader Glory - Director's Cut (Japan) (NP).png
+U	Metal Warriors (USA).png
+J	Michael Andretti's Indy Car Challenge (Japan).png
+U	Michael Andretti's Indy Car Challenge (USA).png
+E	Michael Jordan - Chaos in the Windy City (Europe).png
+U	Michael Jordan - Chaos in the Windy City (USA).png
+E	Mickey Mania (Europe).png
+J	Mickey Mania - The Timeless Adventures of Mickey Mouse (Japan).png
+U	Mickey Mania - The Timeless Adventures of Mickey Mouse (USA).png
+J	Mickey no Magical Adventure (Japan).png
+J	Mickey no Tokyo Disneyland Daibouken (Japan).png
+J	Mickey to Donald - Magical Adventure 3 (Japan).png
+J	Mickey to Minnie - Magical Adventure 2 (Japan).png
+U	Mickey's Ultimate Challenge (USA).png
+E	Micro Machines (Europe).png
+U	Micro Machines (USA).png
+E	Micro Machines 2 - Turbo Tournament (Europe).png
+J	Might and Magic - Book II (Japan).png
+E	Might and Magic II (Europe).png
+U	Might and Magic III - Isles of Terra (USA).png
+U	Mighty Max (USA).png
+J	Mighty Morphin Power Rangers (Japan) (En).png
+U	Mighty Morphin Power Rangers (USA).png
+E	Mighty Morphin Power Rangers - The Fighting Edition (Europe).png
+U	Mighty Morphin Power Rangers - The Fighting Edition (USA).png
+E	Mighty Morphin Power Rangers - The Movie (Europe).png
+U	Mighty Morphin Power Rangers - The Movie (USA).png
+J	Milandra (Japan).png
+J	Militia (Japan).png
+J	Mini Yonku Let's _ Go!! - Power WGP 2 (Japan).png
+J	Mini Yonku Shining Scorpion - Let's _ Go!! (Japan).png
+J	Miracle Casino Paradise (Japan).png
+J	Miracle Girls (Japan).png
+J	Miracle Girls - Tomomi to Mikage no Fushigi Sekai no Daibouken (Japan).png
+U	Miracle Piano Teaching System, The (USA).png
+J	Miyaji Shachou no Pachinko Fan - Shouri Sengen 2 (Japan).png
+J	Mizuki Shigeru no Youkai Hyakkiyakou (Japan).png
+E	Mohawk _ Headphone Jack (Europe).png
+U	Mohawk _ Headphone Jack (USA).png
+J	Momotarou Dentetsu Happy (Japan).png
+J	Monopoly (Japan).png
+U	Monopoly (USA).png
+J	Monopoly Game 2, The (Japan).png
+J	Monstania (Japan).png
+J	Monster Maker III - Hikari no Majutsushi (Japan).png
+J	Monster Maker Kids - Ousama ni Naritai (Japan).png
+E	Mortal Kombat (Europe).png
+U	Mortal Kombat (USA).png
+J	Mortal Kombat - Shinken Kourin Densetsu (Japan) (En).png
+E	Mortal Kombat 3 (Europe).png
+U	Mortal Kombat 3 (USA).png
+E	Mortal Kombat II (Europe).png
+U	Mortal Kombat II (USA).png
+J	Mortal Kombat II - Kyuukyoku Shinken (Japan) (En).png
+U	Mother 2 (USA).png
+J	Mother 2 - Gyiyg no Gyakushuu (Japan).png
+J	Motoko-chan no Wonder Kitchen (Japan).png
+J	Motteke Oh! Dorobou (Japan).png
+J	Mouryou Senki Madara 2 (Japan).png
+U	Mr. Bloppy Saves the World (USA) (Piko Interactive).png
+E	Mr. Do! (Europe).png
+J	Mr. Do! (Japan) (En).png
+U	Mr. Do! (USA).png
+E	Mr. Nutz (Europe) (En,Fr).png
+J	Mr. Nutz (Japan) (En).png
+U	Mr. Nutz (USA) (En,Fr).png
+W	Mr. Tuff (World) (En,Fr,De,Es,It) (The Retro Room).png
+E	Ms. Pac-Man (Europe).png
+U	Ms. Pac-Man (USA).png
+J	Mujintou Monogatari (Japan).png
+J	Multi Play Volleyball (Japan).png
+J	Muscle Bomber - The Body Explosion (Japan).png
+U	Musya - The Classic Japanese Tale of Horror (USA).png
+J	Mystery Circle (Japan).png
+J	Mystic Ark (Japan).png
+E	Mystic Quest Legend (Europe).png
+W	N-Warp Daisakusen (World).png
+E	NBA All-Star Challenge (Europe).png
+J	NBA All-Star Challenge (Japan) (En).png
+U	NBA All-Star Challenge (USA).png
+E	NBA Give 'n Go (Europe).png
+U	NBA Give 'n Go (USA).png
+E	NBA Hang Time (Europe).png
+U	NBA Hang Time (USA).png
+E	NBA Jam (Europe).png
+J	NBA Jam (Japan) (En).png
+U	NBA Jam (USA).png
+E	NBA Jam - Tournament Edition (Europe).png
+J	NBA Jam - Tournament Edition (Japan) (En).png
+U	NBA Jam - Tournament Edition (USA).png
+J	NBA Jikkyou Basket - Winning Dunk (Japan).png
+E	NBA Live 95 (Europe).png
+J	NBA Live 95 (Japan).png
+U	NBA Live 95 (USA).png
+E	NBA Live 96 (Europe).png
+U	NBA Live 96 (USA).png
+E	NBA Live 97 (Europe).png
+U	NBA Live 97 (USA).png
+U	NBA Live 98 (USA).png
+J	NBA Pro Basketball '94 - Bulls vs Suns (Japan).png
+J	NBA Pro Basketball - Bulls vs Blazers and the NBA Playoffs (Japan).png
+U	NBA Showdown (USA).png
+U	NCAA Basketball (USA).png
+U	NCAA Final Four Basketball (USA).png
+U	NCAA Football (USA).png
+E	NFL Football (Europe).png
+J	NFL Football (Japan) (En).png
+U	NFL Football (USA).png
+J	NFL Quarterback Club '95 (Japan) (En).png
+E	NFL Quarterback Club (Europe).png
+U	NFL Quarterback Club (USA).png
+E	NFL Quarterback Club 96 (Europe).png
+J	NFL Quarterback Club 96 (Japan) (En).png
+U	NFL Quarterback Club 96 (USA).png
+U	NHL '94 (USA).png
+E	NHL 95 (Europe).png
+U	NHL 95 (USA).png
+E	NHL 96 (Europe).png
+U	NHL 96 (USA).png
+E	NHL 97 (Europe).png
+U	NHL 97 (USA).png
+U	NHL 98 (USA).png
+E	NHL Hockey '94 (Europe).png
+J	NHL Pro Hockey '94 (Japan).png
+U	NHL Stanley Cup (USA) (En,Fr).png
+E	NHLPA Hockey 93 (Europe).png
+U	NHLPA Hockey 93 (USA).png
+J	Nage Libre - Seijaku no Suishin (Japan).png
+J	Nakajima Satoru Kanshuu - F-1 Hero '94 (Japan).png
+J	Nakajima Satoru Kanshuu - Super F-1 Hero (Japan).png
+J	Nakano Kouichi Kanshuu Keirin Ou (Japan).png
+J	Naki no Ryuu - Mahjong Hishouden (Japan).png
+J	Namcot Open (Japan).png
+J	Nangoku Shounen Papuwa-kun (Japan).png
+J	Naruhodo! The World (Japan).png
+J	Natsuki Crisis Battle (Japan).png
+U	Natsume Championship Wrestling (USA).png
+J	Naxat Super Pinball - Jaki Crush (Japan).png
+J	Nekketsu Tairiku - Burning Heroes (Japan).png
+J	Neugier - The Journey Home (Japan) [T-En by Haeleth _ RPGOne v2.00] [n].png
+J	Neugier - Umi to Kaze no Kodou (Japan).png
+J	New 3D Golf Simulation - Devil's Course (Japan).png
+J	New 3D Golf Simulation - Harukanaru Augusta (Japan).png
+J	New 3D Golf Simulation - Pebble Beach no Hatou (Japan).png
+J	New 3D Golf Simulation - Waialae no Kiseki (Japan).png
+U	New Horizons (USA).png
+W	New Super Mario Land (World).png
+J	New Yatterman - Nandai Kandai Yajirobee (Japan).png
+E	Newman Haas IndyCar featuring Nigel Mansell (Europe).png
+U	Newman Haas IndyCar featuring Nigel Mansell (USA).png
+J	Nice de Shot (Japan).png
+J	Nichibutsu Arcade Classics (Japan).png
+J	Nichibutsu Arcade Classics 2 - Heiankyou Alien (Japan).png
+J	Nichibutsu Collection 1 (Japan).png
+J	Nichibutsu Collection 2 (Japan).png
+U	Nickelodeon GUTS (USA).png
+J	Nigel Mansell F-1 Challenge (Japan).png
+J	Nigel Mansell IndyCar (Japan) (En).png
+E	Nigel Mansell's World Championship Racing (Europe).png
+U	Nigel Mansell's World Championship Racing (USA).png
+W	Nightmare Busters (World) (Super Fighter Team).png
+U	Ninja Gaiden Trilogy (USA).png
+W	Ninja Gaiden Trilogy (World) (REV-A) (NES Conversion).png
+J	Ninja Ryuuken Den Tomoe (Japan).png
+U	Ninjawarriors (USA).png
+E	Ninjawarriors - The New Generation (Europe).png
+J	Ninjawarriors Again, The (Japan).png
+J	Nintama Rantarou (Japan).png
+J	Nintama Rantarou 2 (Japan).png
+J	Nintama Rantarou 3 (Japan).png
+J	Nintama Rantarou Special (Japan).png
+UE	Nintendo Campus Challenge 1992 (USA, Europe) (Competition Cart).png
+J	Nintendo Challenge (Japan) (En) (Competition Cart).png
+J	Nintendo Power Menu Program (Japan).png
+E	Nintendo Scope 6 (Europe).png
+J	Nishijin Pachinko 3 (Japan).png
+J	Nishijin Pachinko Monogatari (Japan).png
+J	Nishijin Pachinko Monogatari 2 (Japan).png
+J	Nitropunks - Might Heads (Japan).png
+U	No Escape (USA).png
+J	Nobunaga no Yabou - Haouden (Japan).png
+J	Nobunaga no Yabou - Tenshouki (Japan).png
+U	Nobunaga's Ambition (USA).png
+U	Nolan Ryan's Baseball (USA).png
+J	Nomark Baku Haitou - Shijou Saikyou no Janshi-tachi (Japan).png
+J	Nontan to Issho - Kurukuru Puzzle (Japan).png
+J	Nosferatu (Japan).png
+U	Nosferatu (USA).png
+J	Numbers Paradise (Japan).png
+U	Obitus (USA).png
+J	Oda Nobunaga - Haou no Gundan (Japan).png
+-	Odekake Lester - Lelele no Le (^^; (Japan).png
+J	Oekaki Logic (Japan) (NP).png
+J	Oekaki Logic 2 (Japan) (NP).png
+U	Ogre Battle - The March of the Black Queen (USA).png
+E	Ogre Battle - The March of the Black Queen (USA, Europe) (Virtual Console).png
+J	Okamoto Ayako to Match Play Golf - Ko Olina Golf Club in Hawaii (Japan).png
+U	Old Towers (USA).png
+J	Olivia no Mystery (Japan).png
+E	Olympic Summer Games (Europe).png
+U	Olympic Summer Games (USA).png
+E	On the Ball (Europe).png
+U	On the Ball (USA).png
+J	Ongaku Tsukuru Kanadeeru (Japan).png
+J	Onizuka Katsuya Super Virtual Boxing - Shin Kentou Ou Densetsu (Japan).png
+J	Oomono Black Bass Fishing - Jinzouko Hen (Japan).png
+J	Oonita Atsushi FMW (Japan).png
+J	Oozumou Spirits (Japan).png
+U	Operation Europe - Path to Victory 1939-45 (USA).png
+E	Operation Logic Bomb - The Ultimate Search _ Destroy (Europe).png
+U	Operation Logic Bomb - The Ultimate Search _ Destroy (USA).png
+W	Operation Logic Bomb - The Ultimate Search _ Destroy (World) (Evercade).png
+E	Operation Starfi5h (Europe).png
+U	Operation Thunderbolt (USA).png
+J	Oraga Land Shusai - Best Farmer Shuukakusai (Japan).png
+E	Oscar (Europe).png
+U	Oscar (USA).png
+J	Ossu!! Karate-bu (Japan).png
+J	Othello World (Japan).png
+J	Otoboke Ninja Colosseum (Japan).png
+J	Otogirisou (Japan).png
+J	Ou-chan no Oekaki Logic (Japan).png
+U	Out of This World (USA).png
+U	Out to Lunch (USA).png
+J	Outer World (Japan).png
+E	Outlander (Europe).png
+U	Outlander (USA).png
+J	P-Man (Japan).png
+U	P.T.O. - Pacific Theater of Operations (USA).png
+U	P.T.O. II - Pacific Theater of Operations (USA).png
+E	PGA European Tour (Europe).png
+U	PGA European Tour (USA).png
+E	PGA Tour 96 (Europe).png
+U	PGA Tour 96 (USA).png
+E	PGA Tour Golf (Europe).png
+J	PGA Tour Golf (Japan) (En).png
+U	PGA Tour Golf (USA).png
+E	Pac-Attack (Europe).png
+U	Pac-Attack (USA).png
+W	Pac-Attack (World) (Evercade).png
+E	Pac-In-Time (Europe).png
+J	Pac-In-Time (Japan).png
+U	Pac-In-Time (USA).png
+E	Pac-Man 2 - The New Adventures (Europe).png
+U	Pac-Man 2 - The New Adventures (USA).png
+J	Pachi-Slot Gambler (Japan).png
+J	Pachi-Slot Kanzen Kouryaku - Universal Shindai Nyuuka Volume 1 (Japan).png
+J	Pachi-Slot Kenkyuu (Japan).png
+J	Pachi-Slot Land - Pachipachi Coin no Densetsu (Japan).png
+J	Pachi-Slot Love Story (Japan).png
+J	Pachi-Slot Monogatari - PAL Kougyou Special (Japan).png
+J	Pachi-Slot Monogatari - Universal Special (Japan).png
+J	Pachinko Challenger (Japan).png
+J	Pachinko Fan - Shouri Sengen (Japan).png
+J	Pachinko Maruhi Hisshouhou (Japan).png
+J	Pachinko Monogatari - Pachi-Slot mo Aru deyo!! (Japan).png
+J	Pachinko Monogatari 2 - Nagoya Shachihoko no Teiou (Japan).png
+J	Pachinko Ren-chan Tengoku - Super CR Special (Japan).png
+J	Pachinko Tetsujin - Nanaban Shoubu (Japan).png
+J	Pachinko Wars (Japan).png
+J	Pachinko Wars II (Japan).png
+J	Pachio-kun Special (Japan).png
+J	Pachio-kun Special 2 (Japan).png
+J	Pachio-kun Special 3 (Japan).png
+U	Packy _ Marlon (USA) (En,Fr,Es).png
+E	Pagemaster, The (Europe).png
+U	Pagemaster, The (USA).png
+U	Paladin's Quest (USA).png
+J	Panel de Pon (Japan).png
+W	Panel de Pon (World) (Ja) (Rev 1) (Virtual Console, Switch Online).png
+J	Panic in Nakayoshi World (Japan).png
+E	Paperboy 2 (Europe).png
+U	Paperboy 2 (USA).png
+J	Parlor! Mini - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 2 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 3 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 4 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 5 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 6 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Mini 7 - Pachinko Jikki Simulation Game (Japan).png
+J	Parlor! Parlor! (Japan).png
+J	Parlor! Parlor! 2 (Japan).png
+J	Parlor! Parlor! 3 (Japan).png
+J	Parlor! Parlor! 5 (Japan).png
+J	Parlor! Parlor! IV CR (Japan).png
+E	Parodius (Europe).png
+J	Parodius Da! - Shinwa kara Owarai e (Japan).png
+U	Peace Keepers, The (USA).png
+J	Pebble Beach no Hatou New - Tournament Edition (Japan).png
+E	Phalanx (Europe).png
+U	Phalanx (USA).png
+J	Phalanx - The Enforce Fighter A-144 (Japan) (En).png
+E	Phantom 2040 (Europe) (En,Fr,De).png
+U	Phantom 2040 (USA).png
+J	Picross NP Vol. 1 (Japan) (NP).png
+J	Picross NP Vol. 2 (Japan) (NP).png
+J	Picross NP Vol. 3 (Japan) (NP).png
+J	Picross NP Vol. 4 (Japan) (NP).png
+J	Picross NP Vol. 5 (Japan) (NP).png
+J	Picross NP Vol. 6 (Japan) (NP).png
+J	Picross NP Vol. 7 (Japan) (NP).png
+J	Picross NP Vol. 8 (Japan) (NP).png
+U	Pieces (USA).png
+E	Pierre le Chef is... Out to Lunch (Europe).png
+J	Pikiinya! (Japan).png
+E	Pilotwings (Europe).png
+J	Pilotwings (Japan).png
+U	Pilotwings (USA).png
+E	Pinball Dreams (Europe).png
+U	Pinball Dreams (USA).png
+E	Pinball Fantasies (Europe).png
+U	Pinball Fantasies (USA).png
+J	Pinball Pinball (Japan).png
+E	Pink Goes to Hollywood (Europe).png
+U	Pink Goes to Hollywood (USA).png
+J	Pink Panther, The (Japan) (En).png
+U	Pinkie (USA).png
+E	Pinocchio (Europe).png
+J	Pinocchio (Japan).png
+U	Pinocchio (USA).png
+J	Pipe Dream (Japan).png
+E	Pirates of Dark Water, The (Europe).png
+U	Pirates of Dark Water, The (USA).png
+E	Pit-Fighter (Europe).png
+U	Pit-Fighter (USA).png
+J	Pitfall - Maya no Daibouken (Japan) (En).png
+E	Pitfall - The Mayan Adventure (Europe).png
+U	Pitfall - The Mayan Adventure (USA).png
+J	Planet's Champ TG 3000, The (Japan).png
+E	Plok (Europe).png
+U	Plok (USA).png
+J	Plok! (Japan).png
+E	Pocky _ Rocky (Europe).png
+U	Pocky _ Rocky (USA).png
+E	Pocky _ Rocky 2 (Europe).png
+U	Pocky _ Rocky 2 (USA).png
+J	Pokonyan! - Henpokorin Adventure (Japan).png
+E	Pop'n TwinBee (Europe).png
+J	Pop'n TwinBee (Japan).png
+U	Pop'n TwinBee (USA, Europe) (Switch Online).png
+E	Pop'n TwinBee - Rainbow Bell Adventures (Europe).png
+J	Popeye - Ijiwaru Majo Sea Hag no Maki (Japan).png
+J	Popful Mail (Japan).png
+J	Popoitto Hebereke (Japan).png
+E	Populous (Europe).png
+J	Populous (Japan).png
+U	Populous (USA).png
+E	Populous II - Trials of the Olympian Gods (Europe).png
+J	Populous II - Trials of the Olympian Gods (Japan).png
+E	Porky Pig's Haunted Holiday (Europe).png
+U	Porky Pig's Haunted Holiday (USA).png
+J	Power Athlete (Japan) (En).png
+E	Power Drive (Europe) (En,Fr,De,Es,Pt).png
+U	Power Instinct (USA).png
+J	Power Lode Runner (Japan) (NP).png
+U	Power Moves (USA).png
+E	Power Piggs of the Dark Age (Europe).png
+U	Power Piggs of the Dark Age (USA).png
+W	Power Piggs of the Dark Age (World) (Evercade).png
+E	Power Rangers (Europe).png
+E	Power Rangers Zeo - Battle Racers (Europe).png
+U	Power Rangers Zeo - Battle Racers (USA).png
+J	Power Soukoban (Japan).png
+J	Power of the Hired (Japan).png
+U	PowerFest 94 (USA).png
+E	PowerMonger (Europe).png
+J	PowerMonger - Mashou no Bouryaku (Japan).png
+E	Prehistorik Man (Europe) (En,Fr,De).png
+U	Prehistorik Man (USA) (En,Fr,Es).png
+J	Pretty Soldier Sailor Moon - Another Story (Japan) [T-En by BST v2.08] [n].png
+E	Primal Rage (Europe).png
+U	Primal Rage (USA).png
+E	Prince of Persia (Europe).png
+J	Prince of Persia (Japan).png
+U	Prince of Persia (USA).png
+E	Prince of Persia 2 (Europe).png
+U	Prince of Persia 2 (USA).png
+J	Princess Maker - Legend of Another World (Japan).png
+J	Princess Minerva (Japan).png
+J	Pro Football '93 (Japan).png
+J	Pro Football (Japan) (En).png
+J	Pro Kishi Jinsei Simulation - Shougi no Hanamichi (Japan).png
+J	Pro Mahjong Kiwame (Japan).png
+J	Pro Mahjong Kiwame II (Japan).png
+J	Pro Mahjong Kiwame III (Japan).png
+J	Pro Mahjong Tsuwamono (Japan).png
+U	Pro Quarterback (USA).png
+J	Pro Soccer (Japan).png
+U	Pro Sport Hockey (USA).png
+J	Pro Yakyuu Nettou - Puzzle Stadium (Japan).png
+J	Pro Yakyuu Star (Japan).png
+J	Psycho Dream (Japan).png
+E	Push-Over (Europe) (En,Fr,De,Es).png
+U	Push-Over (USA).png
+J	Putty Moon (Japan) (En).png
+E	Putty Squad (Europe).png
+J	Puzzle Bobble (Japan).png
+E	Puzzle Bobble - Bust-A-Move (Europe).png
+J	Puzzle Nintama Rantarou - Ninjutsu Gakuen Puzzle Taikai no Dan (Japan).png
+J	Puzzle'n Desu! (Japan).png
+J	Q-bert 3 (Japan) (En).png
+U	Q-bert 3 (USA).png
+E	R-Type III (Europe).png
+U	R-Type III (USA).png
+J	R-Type III - The Third Lightning (Japan) (En).png
+J	R.P.M. Racing (Japan) (En).png
+J	RPG Tsukuru - Super Dante (Japan).png
+J	RPG Tsukuru 2 (Japan).png
+E	Race Drivin' (Europe).png
+U	Race Drivin' (USA).png
+U	Radical Psycho Machine Racing (USA).png
+E	Radical Rex (Europe).png
+U	Radical Rex (USA).png
+W	Radical Rex (World) (QUByte Classics).png
+J	Raiden Densetsu (Japan) (En).png
+U	Raiden Trad (USA).png
+J	Ramos Ruy no World Wide Soccer (Japan) (En).png
+U	Rampart (USA).png
+E	Ranma 1-2 (Europe).png
+J	Ranma 1-2 - Akanekodan Teki Hihou (Japan).png
+J	Ranma 1-2 - Bakuretsu Rantou Hen (Japan).png
+J	Ranma 1-2 - Chougi Ranbu Hen (Japan).png
+J	Ranma 1-2 - Chounai Gekitou Hen (Japan).png
+U	Ranma 1-2 - Hard Battle (USA).png
+J	Ranma 1-2 - Ougi Jaanken (Japan).png
+J	Ranma 1-2 - Treasure of the Red Cat Gang (Japan) [T-En by Dynamic Designs v0.99] [Manga] [n].png
+U	RapJam - Volume One (USA) (En,Fr,Es).png
+E	Realm (Europe).png
+U	Realm (USA).png
+J	Record of Lodoss War (Japan) [T-En by Dynamic Designs v1.0] [n].png
+J	Red October (Japan) (En).png
+U	Redline F-1 Racer (USA).png
+J	Rejoice - Aretha Oukoku no Kanata (Japan).png
+U	Relief Pitcher (USA).png
+U	Ren _ Stimpy Show, The - Buckeroo$! (USA).png
+U	Ren _ Stimpy Show, The - Fire Dogs (USA).png
+E	Ren _ Stimpy Show, The - Time Warp (Europe).png
+U	Ren _ Stimpy Show, The - Time Warp (USA).png
+E	Ren _ Stimpy Show, The - Veediots! (Europe).png
+U	Ren _ Stimpy Show, The - Veediots! (USA).png
+J	Rendering Ranger R2 (Japan) (En).png
+U	Rendering Ranger R2 (USA) (Limited Run Games).png
+J	Res Arcana - Diana Ray - Uranai no Meikyuu (Japan).png
+J	Return of Double Dragon (Japan) (En).png
+W	Return of Double Dragon (World) (Evercade).png
+E	Revolution X (Europe).png
+J	Revolution X (Japan) (En).png
+U	Revolution X (USA).png
+U	Rex Ronan - Experimental Surgeon (USA) (En,Es).png
+J	Riddick Bowe Boxing (Japan) (En).png
+U	Riddick Bowe Boxing (USA).png
+J	Rin Kaihou Kudan no Igo Taidou (Japan).png
+J	Ring ni Kakero (Japan) (NP).png
+U	Rise of the Phoenix (USA).png
+E	Rise of the Robots (Europe).png
+J	Rise of the Robots (Japan) (En).png
+U	Rise of the Robots (USA).png
+E	Rival Turf (Europe).png
+U	Rival Turf! (USA).png
+U	River City Girls Zero (USA) (RCG Translation, Switch).png
+W	River City Girls Zero (World) (Zh-Hans) (Switch).png
+E	Road Riot 4WD (Europe).png
+U	Road Riot 4WD (USA).png
+U	Road Runner's Death Valley Rally (USA).png
+E	RoboCop 3 (Europe).png
+U	RoboCop 3 (USA).png
+E	RoboCop Versus The Terminator (Europe).png
+U	RoboCop Versus The Terminator (USA).png
+U	Robotrek (USA).png
+E	Rock 'N' Roll Racing (Europe).png
+J	Rock N' Roll Racing (Japan).png
+U	Rock N' Roll Racing (USA).png
+U	Rocketeer, The (USA).png
+J	Rockman 7 - Shukumei no Taiketsu! (Japan).png
+J	Rockman X (Japan).png
+W	Rockman X (World) (Ja) (Mega Man X Legacy Collection).png
+J	Rockman X2 (Japan).png
+W	Rockman X2 (World) (Ja) (Mega Man X Legacy Collection).png
+J	Rockman X3 (Japan).png
+W	Rockman X3 (World) (Ja) (Mega Man X Legacy Collection).png
+J	Rockman _ Forte (Japan).png
+J	Rockman's Soccer (Japan).png
+U	Rocko's Modern Life - Spunky's Dangerous Day (USA).png
+U	Rocky Rodent (USA).png
+U	Roger Clemens' MVP Baseball (USA).png
+J	Rokudenashi Blues - Taiketsu! Tokyo Shitennou (Japan).png
+U	Romance of the Three Kingdoms II (USA).png
+U	Romance of the Three Kingdoms III - Dragon of Destiny (USA).png
+U	Romance of the Three Kingdoms IV - Wall of Fire (USA).png
+J	Romancing Sa-Ga (Japan).png
+J	Romancing Sa-Ga 2 (Japan).png
+J	Romancing Sa-Ga 3 (Japan).png
+J	Royal Conquest (Japan) (En).png
+J	Rudra no Hihou (Japan).png
+J	Ruin Arm (Japan).png
+E	Run Saber (Europe).png
+U	Run Saber (USA).png
+J	Rushing Beat (Japan).png
+W	Rushing Beat (World) (Evercade).png
+J	Rushing Beat Ran - Fukusei Toshi (Japan).png
+J	Rushing Beat Shura (Japan).png
+J	Ryuukiheidan Dunzarv (Japan).png
+J	Ryuuko no Ken (Japan).png
+J	Ryuuko no Ken 2 (Japan).png
+E	S.O.S - Sink or Swim (Europe).png
+U	S.O.S - Sink or Swim (USA).png
+J	SD F-1 Grand Prix (Japan).png
+J	SD Gundam - Power Formation Puzzle (Japan).png
+J	SD Gundam G Next (Japan).png
+J	SD Gundam GX (Japan).png
+J	SD Gundam Gaiden - Knight Gundam Monogatari - Ooinaru Isan (Japan).png
+J	SD Gundam Gaiden 2 - Entaku no Kishi (Japan).png
+J	SD Hiryuu no Ken (Japan).png
+J	SD Kidou Senshi Gundam - V Sakusen Shidou (Japan).png
+J	SD Kidou Senshi Gundam 2 (Japan).png
+J	SD The Great Battle - Aratanaru Chousen (Japan).png
+U	SOS (USA).png
+UJ	ST010 (Japan, USA) (Enhancement Chip).png
+J	ST011 (Japan) (Enhancement Chip).png
+J	ST018 (Japan) (Enhancement Chip).png
+U	SWAT Kats - The Radical Squadron (USA).png
+J	Saibara Rieko no Mahjong Hourouki (Japan).png
+J	Saikousoku Shikou Shougi Mahjong (Japan).png
+J	Saikyou - Takada Nobuhiko (Japan).png
+E	Sailormoon (France).png
+J	Sakurai Shouichi no Jankiryuu Mahjong Hisshouhou (Japan).png
+J	Same Game (Japan).png
+J	Samsara Naga 2 (Japan).png
+E	Samurai Shodown (Europe).png
+U	Samurai Shodown (USA).png
+J	Samurai Spirits (Japan).png
+J	Sangokushi Eiketsuden (Japan).png
+-	Sangokushi III (Hong Kong).png
+J	Sangokushi III (Japan).png
+J	Sangokushi IV (Japan).png
+J	Sangokushi Seishi - Tenbu Spirits (Japan).png
+J	Sankyo Fever! Fever! - Pachinko Jikki Simulation Game (Japan).png
+J	Sanrio Shanghai (Japan).png
+J	Sanrio World Smash Ball! (Japan).png
+J	Sanspo Fishing - Keiryuu Ou (Japan).png
+E	Saturday Night Slam Masters (Europe).png
+U	Saturday Night Slam Masters (USA).png
+U	Scooby-Doo Mystery (USA).png
+E	Secret of Evermore (Europe).png
+U	Secret of Evermore (USA).png
+E	Secret of Mana (France).png
+U	Secret of Mana (USA).png
+-	Secret of Mana (United Kingdom).png
+J	Seifuku Densetsu - Pretty Fighter (Japan).png
+J	Seijuu Maden Beasts _ Blades (Japan).png
+J	Seiken Densetsu 2 (Japan).png
+J	Seiken Densetsu 3 (Japan).png
+J	Sengoku Denshou (Japan).png
+J	Sengoku no Hasha - Tenkafubu e no Michi (Japan).png
+E	Sensible Soccer - European Champions (Europe) (En,Fr,De,It).png
+J	Septentrion (Japan).png
+J	Serizawa Nobuo no Birdie Try (Japan).png
+J	Sgt. Saunders' Combat! (Japan).png
+E	Shadowrun (Europe).png
+J	Shadowrun (Japan).png
+U	Shadowrun (USA).png
+J	Shanghai - Banri no Choujou (Japan).png
+E	Shanghai II - Dragon's Eye (Europe).png
+U	Shanghai II - Dragon's Eye (USA).png
+J	Shanghai III (Japan).png
+E	Shaq-Fu (Europe).png
+U	Shaq-Fu (USA).png
+J	Shichuusuimei-gaku Nyuumon - Shin Tougenkyou (Japan).png
+J	Shien - The Blade Chaser (Japan).png
+U	Shien's Revenge (USA).png
+J	Shijou Saikyou League Serie A - Ace Striker (Japan).png
+J	Shijou Saikyou no Quiz Ou Ketteisen Super (Japan).png
+J	Shiki Eiyuuden (Japan).png
+J	Shimono Masaki no Fishing to Bassing (Japan).png
+J	Shin Ikkakusenkin (Japan).png
+J	Shin Kidou Senki Gundam W - Endless Duel (Japan).png
+J	Shin Mahjong (Japan).png
+J	Shin Megami Tensei (Japan).png
+J	Shin Megami Tensei II (Japan).png
+J	Shin Megami Tensei if... (Japan).png
+J	Shin Momotarou Densetsu (Japan).png
+J	Shin Nekketsu Kouha - Kunio-tachi no Banka (Japan).png
+J	Shin Nihon Pro Wrestling - Chou Senshi in Tokyo Dome - Fantastic Story (Japan).png
+J	Shin Nihon Pro Wrestling Kounin - '94 Battlefield in Tokyo Dome (Japan).png
+J	Shin Nihon Pro Wrestling Kounin - '95 Tokyo Dome Battle 7 (Japan).png
+J	Shin SD Sengokuden - Daishougun Retsuden (Japan).png
+J	Shin Shougi Club (Japan).png
+J	Shin Star Trek - Ooinaru Isan IFD no Nazo o Oe (Japan).png
+J	Shinchou Kouki (Japan).png
+J	Shinri Game 2, The - Magical Trip (Japan).png
+J	Shinri Game 3, The (Japan).png
+J	Shinri Game, The - Akuma no Kokoroji (Japan).png
+J	Shinseiki GPX - Cyber Formula (Japan).png
+J	Shinseiki Odysselya (Japan).png
+J	Shinseiki Odysselya II (Japan).png
+J	Shinzui Taikyoku Igo - Go Sennin (Japan).png
+J	Shiroi Ring e - Twinkle Little Star (Japan).png
+UE	Shockman Zero (USA, Europe) (Retro-Bit).png
+J	Shodai Nekketsu Kouha Kunio-kun (Japan).png
+J	Shodan Morita Shougi (Japan).png
+J	Shodani Nintei - Shodan Pro Mahjong (Japan).png
+J	Shougi Club (Japan).png
+J	Shougi Fuurinkazan (Japan).png
+J	Shougi Saikyou (Japan).png
+J	Shougi Saikyou II - Jissen Taikyoku Hen (Japan).png
+J	Shougi Zanmai (Japan).png
+J	Shounen Ashibe - Goma-chan no Yuuenchi Daibouken (Japan).png
+J	Shounen Ninja Sasuke (Japan).png
+J	Shounin yo, Taishi o Idake!! (Japan).png
+J	Shuushoku Game (Japan).png
+U	Sid Meier's Civilization (USA).png
+E	Side Pocket (Europe).png
+J	Side Pocket (Japan) (En).png
+U	Side Pocket (USA).png
+W	Side Pocket (World) (Evercade).png
+J	Silva Saga II - The Legend of Light and Darkness (Japan).png
+J	SimAnt (Japan).png
+U	SimAnt - The Electronic Ant Colony (USA).png
+E	SimCity (Europe).png
+J	SimCity (Japan).png
+U	SimCity (USA).png
+E	SimCity 2000 - The Ultimate City Simulator (Europe).png
+J	SimCity 2000 - The Ultimate City Simulator (Japan).png
+U	SimCity 2000 - The Ultimate City Simulator (USA).png
+J	SimCity Jr. (Japan).png
+J	SimEarth - The Living Planet (Japan).png
+U	SimEarth - The Living Planet (USA).png
+J	Simpsons, The - Bart no Fushigi na Yume no Daibouken (Japan) (En).png
+E	Simpsons, The - Bart's Nightmare (Europe).png
+U	Simpsons, The - Bart's Nightmare (USA).png
+J	Simulation Pro Yakyuu (Japan).png
+J	Ski Paradise with Snowboard (Japan).png
+W	Skipp and Friends - Unexpected Journey (World) (v1.1).png
+U	Skuljagger - Revolt of the Westicans (USA).png
+W	Skuljagger - Revolt of the Westicans (World) (Evercade).png
+J	Sky Mission (Japan) (En).png
+E	Skyblazer (Europe).png
+U	Skyblazer (USA).png
+J	Slap Stick (Japan).png
+J	Slayers (Japan).png
+U	Smart Ball (USA).png
+J	Smash T.V. (Japan) (En).png
+E	Smash Tennis (Europe).png
+E	Smurfs Travel the World, The (Europe) (En,Fr,De,Es).png
+E	Smurfs, The (Europe) (En,Fr,De,Es,It).png
+J	Snoopy Concert (Japan).png
+U	Snow White in Happily Ever After (USA).png
+E	Soccer Kid (Europe) (En,Fr,De,Es,It).png
+J	Soccer Kid (Japan).png
+W	Soccer Kid (World) (En,Fr,De,Es,It) (Evercade).png
+E	Soccer Shootout (Europe).png
+UE	Socks the Cat Rocks the Hill (USA, Europe) (Second Dimension).png
+U	Soldiers of Fortune (USA).png
+J	Solid Runner (Japan).png
+J	Solstice II (Japan).png
+J	Song Master (Japan).png
+E	Sonic Blast Man (Europe).png
+J	Sonic Blast Man (Japan).png
+U	Sonic Blast Man (USA).png
+J	Sonic Blast Man II (Japan).png
+U	Sonic Blast Man II (USA).png
+J	Sonic Wings (Japan).png
+J	Soreyuke Ebisumaru Karakuri Meiro - Kieta Goemon no Nazo!! (Japan).png
+J	Sotsugyou Bangai Hen - Nee Mahjong Shiyo! (Japan).png
+J	Sougou Kakutougi - Astral Bout (Japan).png
+J	Sougou Kakutougi - Astral Bout 2 - The Total Fighters (Japan).png
+J	Sougou Kakutougi Rings - Astral Bout 3 (Japan).png
+J	Soukou Kihei Votoms - The Battling Road (Japan).png
+J	Soul Blader (Japan).png
+E	Soul Blazer (Europe).png
+U	Soul Blazer (USA).png
+J	Soul _ Sword (Japan).png
+J	Sound Novel Tsukuru (Japan).png
+E	Space Ace (Europe).png
+J	Space Ace (Japan) (En).png
+U	Space Ace (USA).png
+J	Space Bazooka (Japan).png
+U	Space Football - One on One (USA).png
+J	Space Funky B.O.B. (Japan).png
+E	Space Invaders (Australia).png
+U	Space Invaders (USA).png
+J	Space Invaders - The Original Game (Japan).png
+U	Space Megaforce (USA).png
+E	Spanky's Quest (Europe).png
+U	Spanky's Quest (USA).png
+J	Spark World (Japan).png
+E	Sparkster (Europe).png
+J	Sparkster (Japan) (En).png
+U	Sparkster (USA).png
+E	Spectre (Europe).png
+U	Spectre (USA).png
+U	Speed Racer (USA).png
+U	Speedy Gonzales - Los Gatos Bandidos (USA).png
+E	Spider-Man (Europe).png
+U	Spider-Man (USA).png
+E	Spider-Man - Venom - Maximum Carnage (Europe).png
+U	Spider-Man - Venom - Maximum Carnage (USA).png
+E	Spider-Man - X-Men - Arcade's Revenge (Europe).png
+U	Spider-Man - X-Men - Arcade's Revenge (USA).png
+E	Spindizzy Worlds (Europe).png
+J	Spindizzy Worlds (Japan) (En).png
+U	Spindizzy Worlds (USA).png
+E	Spirou (Europe) (En,Fr,De,Es).png
+U	Sporting News, The - Baseball (USA).png
+U	Sports Illustrated Championship Football _ Baseball (USA).png
+J	Spriggan Powered (Japan).png
+J	Sprinter Monogatari - Mezase!! Ikkakusenkin (Japan).png
+J	St. Andrews - Eikou to Rekishi no Old Course (Japan).png
+J	Stable Star - Kyuusha Monogatari (Japan).png
+J	Star Fox (Japan).png
+U	Star Fox (USA).png
+J	Star Fox 2 (Japan) (Classic Mini, Switch Online).png
+UE	Star Fox 2 (USA, Europe).png
+J	Star Ocean (Japan).png
+E	Star Trek - Deep Space Nine - Crossroads of Time (Europe).png
+U	Star Trek - Deep Space Nine - Crossroads of Time (USA).png
+E	Star Trek - Starfleet Academy - Starship Bridge Simulator (Europe).png
+U	Star Trek - Starfleet Academy - Starship Bridge Simulator (USA).png
+E	Star Trek - The Next Generation - Future's Past (Europe).png
+U	Star Trek - The Next Generation - Future's Past (USA).png
+J	Stardust Suplex (Japan).png
+E	Stargate (Europe) (En,Fr,De).png
+J	Stargate (Japan).png
+U	Stargate (USA).png
+E	Starwing (Europe).png
+E	Starwing - Competition (Europe).png
+J	Stealth (Japan).png
+U	Steel Talons (USA).png
+U	Sterling Sharpe - End 2 End (USA).png
+J	Stone Protectors (Japan).png
+U	Stone Protectors (USA).png
+W	Stone Protectors (World) (Steam).png
+U	Street Combat (USA).png
+E	Street Fighter Alpha 2 (Europe).png
+U	Street Fighter Alpha 2 (USA).png
+E	Street Fighter II (Europe).png
+J	Street Fighter II (Japan).png
+U	Street Fighter II (USA).png
+E	Street Fighter II Turbo (Europe).png
+J	Street Fighter II Turbo (Japan).png
+U	Street Fighter II Turbo (USA).png
+J	Street Fighter Zero 2 (Japan).png
+E	Street Racer (Europe).png
+J	Street Racer (Japan) (En).png
+U	Street Racer (USA).png
+W	Street Racer (World) (GOG).png
+U	Street Sports - Jammit (USA).png
+U	Street Sports - Street Hockey '95 (USA).png
+J	Strike Gunner S.T.G (Japan) (En).png
+U	Strike Gunner S.T.G (USA).png
+E	Striker (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+E	Stunt Race FX (Europe).png
+U	Stunt Race FX (USA) (Rev 1).png
+J	SuFami Turbo (Japan).png
+J	Sugoi Hebereke (Japan).png
+J	Sugoro Quest++ - Dicenics (Japan).png
+J	Sugoroku Ginga Senki (Japan).png
+E	Sunset Riders (Europe).png
+U	Sunset Riders (USA).png
+J	Supapoon (Japan).png
+J	Supapoon DX (Japan).png
+J	Super 3D Baseball (Japan).png
+U	Super 3D Noah's Ark (USA) (Unl).png	Super 3D Noah's Ark (World) (Aftermarket) (Unl).png
+W	Super 3D Noah's Ark (World) (Aftermarket) (Unl).png
+J	Super 4WD - The Baja (Japan).png
+E	Super Adventure Island (Europe).png
+U	Super Adventure Island (USA).png
+E	Super Adventure Island II (Europe).png
+U	Super Adventure Island II (USA).png
+E	Super Air Diver (Europe).png
+J	Super Air Diver (Japan).png
+J	Super Air Diver 2 (Japan) (En).png
+E	Super Aleste (Europe).png
+J	Super Aleste (Japan).png
+U	Super Alfred Chicken (USA).png
+J	Super Aoki Ookami to Shiroki Mejika - Genchou Hishi (Japan).png
+U	Super Aquatic Games Starring the Aquabats, The (USA).png
+E	Super B.C. Kid (Europe).png
+J	Super Back to the Future Part II (Japan).png
+J	Super Baken Ou '95 (Japan).png
+U	Super Baseball 2020 (USA).png
+U	Super Baseball Simulator 1.000 (USA).png
+U	Super Bases Loaded (USA).png
+U	Super Bases Loaded 2 (USA).png
+U	Super Bases Loaded 3 - License to Steal (USA).png
+U	Super Batter Up (USA).png
+E	Super Battleship (Europe).png
+U	Super Battleship (USA).png
+J	Super Battletank (Japan).png
+J	Super Battletank 2 (Japan).png
+E	Super Battletank 2 (Spain).png
+U	Super Battletank 2 (USA).png
+J	Super Bikkuriman (Japan).png
+J	Super Billiard - Championship Pool (Japan).png
+J	Super Birdie Rush (Japan).png
+J	Super Black Bass (Japan).png
+U	Super Black Bass (USA).png
+J	Super Black Bass 2 (Japan).png
+J	Super Black Bass 3 (Japan).png
+E	Super Bomberman (Europe).png
+J	Super Bomberman (Japan) (En).png
+U	Super Bomberman (USA).png
+J	Super Bomberman - Panic Bomber World (Japan).png
+E	Super Bomberman 2 (Europe).png
+J	Super Bomberman 2 (Japan) (En).png
+U	Super Bomberman 2 (USA).png
+E	Super Bomberman 3 (Europe).png
+J	Super Bomberman 3 (Japan).png
+U	Super Bomberman 3 (USA).png
+J	Super Bomberman 4 (Japan).png
+J	Super Bomberman 5 (Japan).png
+J	Super Bomberman 5 - Caravan Event Ban (Japan).png
+J	Super Bombliss (Japan) (En).png
+U	Super Bonk (USA).png
+J	Super Boss Gaiden (Japan) (En) (v1.2).png
+W	Super Boss Gaiden (World).png
+J	Super Bowling (Japan) (En).png
+U	Super Bowling (USA).png
+W	Super Bug Hunters (World) (v1.1).png
+U	Super Buster Bros. (USA).png
+U	Super Caesars Palace (USA).png
+J	Super Casino - Caesars Palace (Japan).png
+J	Super Casino 2 (Japan).png
+J	Super Castles (Japan).png
+E	Super Castlevania IV (Europe).png
+U	Super Castlevania IV (USA).png
+E	Super Chase H.Q. (Australia).png
+U	Super Chase H.Q. (USA).png
+J	Super Chinese Fighter (Japan).png
+J	Super Chinese World (Japan).png
+J	Super Chinese World 2 - Uchuuichi Butou Taikai (Japan).png
+J	Super Chinese World 3 - Chou Jigen Daisakusen (Japan).png
+E	Super Conflict (Europe).png
+U	Super Conflict (USA).png
+-	Super Copa (Brazil) (Es,Pt).png
+U	Super Copa (USA) (Es,Pt).png
+J	Super Cup Soccer (Japan) (En).png
+J	Super Daikoukai Jidai (Japan).png
+E	Super Dany (France).png
+J	Super Dogfight (Japan).png
+J	Super Donkey Kong (Japan).png
+J	Super Donkey Kong 2 - Dixie _ Diddy (Japan).png
+J	Super Donkey Kong 3 - Nazo no Kremis-tou (Japan).png
+E	Super Double Dragon (Europe).png
+U	Super Double Dragon (USA).png
+J	Super Double Yakuman (Japan).png
+J	Super Double Yakuman II (Japan).png
+J	Super Drakkhen (Japan).png
+J	Super Drift Out (Japan) (En).png
+J	Super Drift Out - World Rally Championships (Japan) (En).png
+J	Super Dunk Shot (Japan) (En).png
+J	Super Dunk Star (Japan) (En).png
+J	Super E.D.F. (Japan) (En).png
+J	Super F1 Circus (Japan).png
+J	Super F1 Circus 2 (Japan).png
+J	Super F1 Circus 3 (Japan).png
+J	Super F1 Circus Gaiden (Japan).png
+J	Super F1 Circus Limited (Japan).png
+J	Super Famicom Wars (Japan) (NP).png
+J	Super Family Circuit (Japan).png
+J	Super Family Gelaende (Japan) (NP).png
+J	Super Family Tennis (Japan).png
+J	Super Famista (Japan).png
+J	Super Famista 2 (Japan).png
+J	Super Famista 3 (Japan).png
+J	Super Famista 4 (Japan).png
+J	Super Famista 5 (Japan).png
+J	Super Final Match Tennis (Japan).png
+J	Super Fire Pro Wrestling (Japan).png
+J	Super Fire Pro Wrestling - Queen's Special (Japan).png
+J	Super Fire Pro Wrestling 2 (Japan).png
+J	Super Fire Pro Wrestling III - Easy Type (Japan).png
+J	Super Fire Pro Wrestling III - Final Bout (Japan).png
+J	Super Fire Pro Wrestling Special (Japan).png
+J	Super Fire Pro Wrestling X (Japan).png
+J	Super Fire Pro Wrestling X Premium (Japan).png
+J	Super Fishing Bigfight (Japan).png
+J	Super Formation Soccer (Japan).png
+J	Super Formation Soccer 94 - World Cup Edition (Japan).png
+J	Super Formation Soccer 94 - World Cup Final Data (Japan).png
+J	Super Formation Soccer 95 - della Serie A (Japan).png
+J	Super Formation Soccer 95 - della Serie A - UCC Xaqua Version (Japan).png
+J	Super Formation Soccer 96 - World Club Edition (Japan).png
+J	Super Formation Soccer II (Japan).png
+J	Super Gachapon World - SD Gundam X (Japan).png
+UJ	Super Game Boy (Japan, USA) (En).png
+W	Super Game Boy (World) (Rev 2).png	Super Game Boy (Japan, USA) (En).png
+J	Super Game Boy 2 (Japan).png
+J	Super Game Boy 2 SGB2-CPU (Japan) (Enhancement Chip).png
+W	Super Game Boy SGB-CPU (World) (Enhancement Chip).png
+J	Super Genjin (Japan).png
+J	Super Genjin 2 (Japan).png
+E	Super Ghouls 'N Ghosts (Europe).png
+U	Super Ghouls 'N Ghosts (USA).png
+E	Super Goal! (Europe).png
+U	Super Goal! 2 (USA).png
+W	Super Goal! 2 (World) (Evercade).png
+U	Super Godzilla (USA).png
+J	Super Gomoku Narabe - Renju (Japan).png
+J	Super Gomoku Shougi - Jouseki Kenkyuu Hen (Japan).png
+J	Super Gussun Oyoyo (Japan).png
+J	Super Gussun Oyoyo 2 (Japan).png
+J	Super H.Q. - Criminal Chaser (Japan).png
+J	Super Hanafuda (Japan).png
+J	Super Hanafuda 2 (Japan).png
+J	Super High Impact (Japan) (En).png
+U	Super High Impact (USA).png
+J	Super Hockey '94 (Japan) (En).png
+E	Super Hockey (Europe).png
+J	Super Honmei - GI Seiha (Japan).png
+E	Super Ice Hockey (Europe).png
+J	Super Igo - Go Ou (Japan).png
+J	Super Indy Champ (Japan).png
+J	Super Inindou - Datou Nobunaga (Japan).png
+E	Super International Cricket (Europe).png
+E	Super James Pond (Europe).png
+U	Super James Pond (USA).png
+J	Super James Pond II (Japan).png
+J	Super Jangou (Japan).png
+J	Super Jinsei Game (Japan).png
+J	Super Jinsei Game 2 (Japan).png
+J	Super Jinsei Game 3 (Japan).png
+J	Super Keiba (Japan).png
+J	Super Keiba 2 (Japan).png
+J	Super Keirin (Japan).png
+J	Super Kick Boxing - Best of the Best (Japan) (En).png
+J	Super Kick Off (Japan).png
+J	Super Koukou Yakyuu - Ikkyuu Nyuukon (Japan).png
+J	Super Kyousouba - Kaze no Sylphid (Japan).png
+J	Super Kyoutei (Japan).png
+J	Super Kyoutei 2 (Japan).png
+J	Super Kyuukyoku Harikiri Stadium (Japan).png
+J	Super Kyuukyoku Harikiri Stadium 2 (Japan).png
+J	Super Linearball (Japan) (En).png
+J	Super Loopz (Japan) (En).png
+J	Super Mad Champ (Japan).png
+J	Super Mahjong (Japan).png
+J	Super Mahjong 2 - Honkaku 4-nin Uchi! (Japan).png
+J	Super Mahjong 3 - Karakuchi (Japan).png
+J	Super Mahjong Taikai (Japan).png
+J	Super Mario - Yoshi Island (Japan).png
+E	Super Mario All-Stars (Europe).png
+U	Super Mario All-Stars (USA).png
+U	Super Mario All-Stars + Super Mario World (USA).png
+E	Super Mario All-Stars and Super Mario World (Europe).png
+W	Super Mario Bros. (World) (REV-A) (NES Conversion).png
+J	Super Mario Collection (Japan).png
+E	Super Mario Kart (Europe).png
+J	Super Mario Kart (Japan).png
+U	Super Mario Kart (USA).png
+J	Super Mario RPG (Japan).png
+U	Super Mario RPG - Legend of the Seven Stars (USA).png
+E	Super Mario RPG - Legend of the Seven Stars (USA, Europe) (Virtual Console).png
+E	Super Mario World (Europe).png
+J	Super Mario World (Japan) (En) (Arcade).png
+U	Super Mario World (USA).png
+J	Super Mario World - Super Mario Bros. 4 (Japan).png
+E	Super Mario World 2 - Yoshi's Island (Europe) (En,Fr,De).png
+U	Super Mario World 2 - Yoshi's Island (USA).png
+E	Super Metroid (Europe) (En,Fr,De).png
+UJ	Super Metroid (Japan, USA) (En,Ja).png
+U	Super Metroid - Redux (USA).png
+J	Super Moero!! Pro Yakyuu (Japan).png
+J	Super Momotarou Dentetsu DX (Japan).png
+J	Super Momotarou Dentetsu II (Japan).png
+J	Super Momotarou Dentetsu III (Japan).png
+E	Super Morph (Europe).png
+J	Super Naxat Open - Golf de Shoubu da Dorabocchan (Japan).png
+J	Super Nazo Puyo - Rulue no Roux (Japan).png
+J	Super Nazo Puyo Tsuu - Rulue no Tetsuwan Hanjouki (Japan).png
+J	Super Nichibutsu Mahjong (Japan).png
+J	Super Nichibutsu Mahjong 2 - Zenkoku Seiha Hen (Japan).png
+J	Super Nichibutsu Mahjong 3 - Yoshimoto Gekijou Hen (Japan).png
+J	Super Nichibutsu Mahjong 4 - Kisokenkyuu Hen (Japan).png
+U	Super Ninja Boy (USA).png
+J	Super Ninja-kun (Japan).png
+U	Super Noah's Ark 3D (USA).png
+W	Super Noah's Ark 3D (World) (Steam).png
+J	Super Nobunaga no Yabou - Bushou Fuuunroku (Japan).png
+J	Super Nobunaga no Yabou - Zenkoku Ban (Japan).png
+U	Super Nova (USA).png
+E	Super Off Road (Europe).png
+J	Super Off Road (Japan) (En).png
+U	Super Off Road (USA).png
+U	Super Off Road - The Baja (USA).png
+J	Super Okumanchouja Game (Japan).png
+J	Super Oozumou - Nessen Ooichiban (Japan).png
+J	Super Pachi-Slot Mahjong (Japan).png
+J	Super Pachinko Taisen (Japan).png
+E	Super Pang (Europe).png
+J	Super Pang (Japan).png
+E	Super Pinball - Behind the Mask (Europe).png
+J	Super Pinball - Behind the Mask (Japan) (En).png
+U	Super Pinball - Behind the Mask (USA).png
+J	Super Pinball II - The Amazing Odyssey (Japan).png
+U	Super Play Action Football (USA).png
+J	Super Power League (Japan).png
+J	Super Power League 2 (Japan).png
+J	Super Power League 3 (Japan).png
+J	Super Power League 4 (Japan).png
+E	Super Probotector - Alien Rebels (Europe).png
+W	Super Probotector - Alien Rebels (World) (Contra Anniversary Collection).png
+J	Super Professional Baseball (Japan).png
+J	Super Professional Baseball II (Japan).png
+E	Super Punch-Out!! (Europe).png
+J	Super Punch-Out!! (Japan) (NP).png
+U	Super Punch-Out!! (USA).png
+W	Super Punch-Out!! (World) (GameCube).png
+E	Super Putty (Europe).png
+U	Super Putty (USA).png
+J	Super Puyo Puyo (Japan).png
+UE	Super Puyo Puyo 2 (USA, Europe) (Ja) (Switch Online).png
+W	Super Puyo Puyo 2 (World) (Ja) (Switch Online).png
+J	Super Puyo Puyo Tsuu (Japan).png
+J	Super Puyo Puyo Tsuu Remix (Japan).png
+E	Super R-Type (Europe).png
+J	Super R-Type (Japan) (En).png
+U	Super R-Type (USA).png
+U	Super R.B.I. Baseball (USA).png
+W	Super Rambler (World) (v1.01).png
+J	Super Real Mahjong PIV (Japan).png
+J	Super Real Mahjong PV Paradise - All-Star 4-nin Uchi (Japan).png
+J	Super Robot Taisen EX (Japan).png
+J	Super Robot Taisen Gaiden - Masoukishin - The Lord of Elemental (Japan).png
+J	Super Royal Blood (Japan).png
+J	Super Rugby (Japan).png
+E	Super SWIV (Europe).png
+J	Super SWIV (Japan) (En).png
+J	Super Sangokushi (Japan).png
+J	Super Sangokushi II (Japan).png
+J	Super Scope 6 (Japan).png
+U	Super Scope 6 (USA).png
+J	Super Shanghai - Dragon's Eye (Japan).png
+J	Super Shougi (Japan).png
+J	Super Shougi 2 (Japan).png
+J	Super Shougi 3 - Kitaihei (Japan).png
+U	Super Slam Dunk (USA).png
+J	Super Slap Shot (Japan) (En).png
+U	Super Slap Shot (USA).png
+E	Super Smash T.V. (Europe).png
+U	Super Smash T.V. (USA).png
+J	Super Snakey (Japan).png
+E	Super Soccer (Europe).png
+U	Super Soccer (USA).png
+U	Super Soccer Champ (USA).png
+U	Super Solitaire (USA) (En,Fr,De,Es,It).png
+J	Super Soukoban (Japan).png
+J	Super Stadium (Japan).png
+U	Super Star Fox Weekend (USA).png
+E	Super Star Wars (Europe).png
+J	Super Star Wars (Japan).png
+U	Super Star Wars (USA).png
+J	Super Star Wars - Jedi no Fukushuu (Japan).png
+E	Super Star Wars - Return of the Jedi (Europe).png
+U	Super Star Wars - Return of the Jedi (USA).png
+J	Super Star Wars - Teikoku no Gyakushuu (Japan).png
+E	Super Star Wars - The Empire Strikes Back (Europe).png
+U	Super Star Wars - The Empire Strikes Back (USA).png
+E	Super Street Fighter II (Europe).png
+U	Super Street Fighter II (USA).png
+J	Super Street Fighter II - The New Challengers (Japan).png
+E	Super Strike Eagle (Europe) (En,Fr,De,Es,It).png
+U	Super Strike Eagle (USA).png
+E	Super Strike Gunner (Europe).png
+W	Super Sudoku (World) (v1.0).png
+J	Super Tekkyuu Fight! (Japan).png
+E	Super Tennis (Europe).png
+U	Super Tennis (USA).png
+J	Super Tennis - World Circuit (Japan) (En).png
+J	Super Tetris 2 + Bombliss (Japan) (En).png
+J	Super Tetris 2 + Bombliss Gentei Ban (Japan) (En).png
+J	Super Tetris 3 (Japan) (En).png
+U	Super Thor Quest (USA).png
+E	Super Troll Islands (Europe).png
+U	Super Troll Islands (USA).png
+J	Super Troll Islands - Shiawase o Ageru (Japan).png
+J	Super Trump Collection (Japan).png
+J	Super Trump Collection 2 (Japan).png
+J	Super Tsumeshougi 1000 (Japan).png
+E	Super Turrican (Europe).png
+J	Super Turrican (Japan) (En).png
+U	Super Turrican (USA).png
+E	Super Turrican 2 (Europe).png
+U	Super Turrican 2 (USA).png
+J	Super Ultra Baseball (Japan).png
+J	Super Ultra Baseball 2 (Japan).png
+J	Super Uno (Japan).png
+J	Super Valis - Akaki Tsuki no Otome (Japan).png
+U	Super Valis IV (USA).png
+J	Super Variable Geo (Japan).png
+J	Super Volley II (Japan).png
+J	Super Wagyan Land (Japan).png
+J	Super Wagyan Land 2 (Japan).png
+E	Super Widget (Europe).png
+U	Super Widget (USA).png
+J	Super Wrestle Angels (Japan).png
+J	Super Yakyuudou (Japan).png
+J	Super Zugan - Hakotenjou kara no Shoutaijou (Japan).png
+J	Super Zugan 2 - Tsukanpo Fighter (Japan).png
+J	Super!! Pachinko (Japan).png
+W	Supercooked! (World).png
+W	Sure Instinct (World) (v1.0).png
+J	Sutobasu Yarou Show (Japan).png
+J	Sutte Hakkun (Japan).png
+J	Suzuka 8 Hours (Japan) (En).png
+U	Suzuka 8 Hours (USA).png
+J	Suzuki Aguri no F-1 Super Driving (Japan).png
+J	Sword Maniac (Japan).png
+J	Sword World SFC (Japan).png
+J	Sword World SFC 2 - Inishie no Kyojin Densetsu (Japan).png
+W	Sydney Hunter and the Caverns of Death (World) (v1.1) (Evercade).png
+E	Syndicate (Europe) (En,Fr,De).png
+J	Syndicate (Japan).png
+U	Syndicate (USA).png
+E	Syvalion (Europe).png
+J	Syvalion (Japan).png
+E	T2 - The Arcade Game (Europe).png
+J	T2 - The Arcade Game (Japan).png
+U	T2 - The Arcade Game (USA).png
+E	TKO Super Championship Boxing (Europe).png
+U	TKO Super Championship Boxing (USA).png
+U	TNN Bass Tournament of Champions (USA).png
+W	TV-Chan's Great Escape! (World).png
+J	Table Game Daishuugou!! (Japan).png
+J	Tactical Soccer (Japan).png
+J	Tactics Ogre - Let Us Cling Together (Japan).png
+J	Tadaima Yuusha Boshuuchuu Okawari (Japan).png
+J	Taekwon-Do (Japan) (Ja,Ko).png
+J	Taiketsu!! Brass Numbers (Japan).png
+J	Taikou Risshiden (Japan).png
+J	Taikyoku Igo - Goliath (Japan).png
+J	Taikyoku Igo - Idaten (Japan).png
+J	Takahashi Meijin no Daibouken-jima (Japan) (En).png
+J	Takahashi Meijin no Daibouken-jima II (Japan).png
+J	Take Yutaka GI Memory (Japan).png
+J	Takeda Nobuhiro no Super Cup Soccer (Japan).png
+J	Takeda Nobuhiro no Super League Soccer (Japan).png
+J	Takemiya Masaki Kudan no Igo Taishou (Japan).png
+J	Tales of Phantasia (Japan).png
+J	Tamagotch Town (Japan) (NP).png
+J	Tarot Mystery (Japan).png
+J	Tatakae Genshijin 2 - Rookie no Bouken (Japan) (En).png
+J	Tatakae Genshijin 3 - Shuyaku wa Yappari Joe _ Mac (Japan).png
+E	Taz-Mania (Europe).png
+U	Taz-Mania (USA).png
+U	Tecmo Secret of the Stars (USA).png
+J	Tecmo Super Baseball (Japan) (En).png
+U	Tecmo Super Baseball (USA).png
+J	Tecmo Super Bowl (Japan) (En).png
+U	Tecmo Super Bowl (USA).png
+J	Tecmo Super Bowl II - Special Edition (Japan) (En).png
+U	Tecmo Super Bowl II - Special Edition (USA).png
+J	Tecmo Super Bowl III - Final Edition (Japan) (En).png
+U	Tecmo Super Bowl III - Final Edition (USA).png
+E	Tecmo Super NBA Basketball (Europe).png
+J	Tecmo Super NBA Basketball (Japan) (En).png
+U	Tecmo Super NBA Basketball (USA) (SNS-NA).png
+E	Teenage Mutant Hero Turtles - Tournament Fighters (Europe).png
+E	Teenage Mutant Hero Turtles IV - Turtles in Time (Europe).png
+W	Teenage Mutant Ninja Turtles (World) (REV-A) (NES Conversion).png
+J	Teenage Mutant Ninja Turtles - Mutant Warriors (Japan).png
+E	Teenage Mutant Ninja Turtles - Tournament Fighters (Australia).png
+U	Teenage Mutant Ninja Turtles - Tournament Fighters (USA).png
+J	Teenage Mutant Ninja Turtles - Turtles in Time (Japan).png
+E	Teenage Mutant Ninja Turtles IV - Turtles in Time (Australia).png
+U	Teenage Mutant Ninja Turtles IV - Turtles in Time (USA).png
+W	Teenage Queen (World) (v1.4).png
+J	Teitoku no Ketsudan (Japan).png
+J	Teitoku no Ketsudan II (Japan).png
+J	Tekichuu Keiba Juku (Japan).png
+U	Tenchi Muyo! the Game (USA).png
+J	Tenchi Muyou! - Game Hen (Japan).png
+J	Tenchi Souzou (Japan).png
+J	Tenchi o Kurau - Sangokushi Gunyuuden (Japan).png
+J	Tengai Makyou Zero (Japan).png
+J	Tengai Makyou Zero - Shounen Jump no Shou (Japan).png
+J	Tenryuu Genichirou no Pro Wres Revolution (Japan).png
+J	Tenshi no Uta - Shiroki Tsubasa no Inori (Japan).png
+E	Terminator 2 - Judgment Day (Europe).png
+U	Terminator 2 - Judgment Day (USA).png
+E	Terminator, The (Europe).png
+U	Terminator, The (USA).png
+E	Terranigma (Spain).png
+E	Tetris 2 (Europe).png
+U	Tetris 2 (USA).png
+E	Tetris Attack (Europe) (En,Ja).png
+U	Tetris Attack (USA) (En,Ja).png
+J	Tetris Battle Gaiden (Japan).png
+J	Tetris Flash (Japan) (En).png
+E	Tetris _ Dr. Mario (Europe).png
+U	Tetris _ Dr. Mario (USA).png
+J	Tetsuwan Atom (Japan).png
+E	Theme Park (Europe) (En,Fr,De).png
+J	Theme Park (Japan).png
+E	Thomas the Tank Engine _ Friends (Europe).png
+U	Thomas the Tank Engine _ Friends (USA).png
+J	Thoroughbred Breeder (Japan).png
+J	Thoroughbred Breeder II (Japan).png
+J	Thoroughbred Breeder III (Japan).png
+J	Thunder Spirits (Japan) (En).png
+U	Thunder Spirits (USA).png
+U	Tick, The (USA).png
+E	Time Trax (Europe).png
+U	Time Trax (USA).png
+E	Timecop (Europe).png
+J	Timecop (Japan).png
+U	Timecop (USA).png
+E	Timeslip (Europe).png
+U	Timeslip (USA).png
+E	Timon _ Pumbaa's Jungle Games (Europe).png
+U	Timon _ Pumbaa's Jungle Games (USA).png
+U	Tin Star (USA).png
+W	Tinhead (World) (Piko Interactive).png
+E	Tintin - Prisoners of the Sun (Europe) (En,Fr,De,Es).png
+E	Tintin in Tibet (Europe) (En,Es,Sv).png
+J	Tiny Toon Adventures (Japan).png
+E	Tiny Toon Adventures - Buster Busts Loose! (Spain).png
+U	Tiny Toon Adventures - Buster Busts Loose! (USA).png
+J	Tiny Toon Adventures - Dotabata Daiundoukai (Japan).png
+U	Tiny Toon Adventures - Wacky Sports Challenge (USA).png
+E	Tiny Toon Adventures - Wild _ Wacky Sports (Europe).png
+E	Todd McFarlane's Spawn - The Video Game (Europe).png
+U	Todd McFarlane's Spawn - The Video Game (USA).png
+J	Tokimeki Memorial - Densetsu no Ki no Shita de (Japan).png
+J	Tokoro's Mahjong (Japan).png
+E	Tom and Jerry (Europe).png
+U	Tom and Jerry (USA).png
+J	Tom to Jerry (Japan) (En).png
+U	Tommy Moe's Winter Extreme - Skiing and Snowboarding (USA).png
+U	Tony Meola's Sidekicks Soccer (USA).png
+E	Top Gear (Europe).png
+U	Top Gear (USA).png
+E	Top Gear 2 (Europe).png
+U	Top Gear 2 (USA).png
+E	Top Gear 3000 (Europe).png
+U	Top Gear 3000 (USA).png
+J	Top Management II (Japan).png
+J	Top Racer (Japan) (En).png
+W	Top Racer (World) (Piko Interactive).png
+J	Top Racer 2 (Japan) (En).png
+W	Top Racer 2 (World) (Piko Interactive).png
+J	Toride (Japan).png
+J	Torneko no Daibouken - Fushigi no Dungeon (Japan).png
+E	Total Carnage (Europe).png
+U	Total Carnage (USA).png
+J	Tottemo! Lucky Man - Lucky Cookie Roulette de Totsugekii (Japan).png
+J	Touge Densetsu - Saisoku Battle (Japan).png
+J	Tower Dream (Japan).png
+E	Toy Story (Europe) (En,Fr,De).png
+J	Toy Story (Japan).png
+U	Toy Story (USA).png
+E	Toys - Let the Toy Wars begin! (Europe).png
+U	Toys - Let the Toy Wars begin! (USA).png
+J	Traverse - Starlight _ Prairie (Japan).png
+J	Treasure Hunter G (Japan).png
+J	Treasure of the Rudras (Japan) [T-En by Aeon Genesis v2.10] [n].png
+W	Trials of Mana (World) (Collection of Mana).png
+J	Trinea (Japan).png
+E	Troddlers (Europe).png
+U	Troddlers (USA).png
+E	Troy Aikman NFL Football (Europe).png
+U	Troy Aikman NFL Football (USA).png
+E	True Golf Classics - Pebble Beach Golf Links (Europe).png
+U	True Golf Classics - Pebble Beach Golf Links (USA).png
+U	True Golf Classics - Waialae Country Club (USA).png
+U	True Golf Classics - Wicked 18 (USA).png
+E	True Lies (Europe).png
+J	True Lies (Japan) (En).png
+U	True Lies (USA).png
+J	Trump Island (Japan).png
+J	Tsukikomori (Japan).png
+J	Tsuppari Oozumou - Risshinshusse Hen (Japan).png
+J	Tsuri Tarou (Japan).png
+J	Tsuyoshi Shikkari Shinasai - Taisen Puzzle Dama (Japan).png
+E	Tuff E Nuff (Europe).png
+U	Tuff E Nuff (USA).png
+E	Tuff E Nuff ~ Fighting Spirit - Tuff E Nuff (Europe).png
+E	Turbo Toons (Europe).png
+J	Turf Hero (Japan).png
+J	Turf Memories (Japan).png
+E	Turn and Burn - No-Fly Zone (Spain).png
+U	Turn and Burn - No-Fly Zone (USA).png
+J	TwinBee - Rainbow Bell Adventure (Japan).png
+U	Twisted Tales of Spike McFang, The (USA).png
+J	U.F.O. Kamen Yakisoban - Kettler no Kuroi Inbou (Japan).png
+E	U.N. Squadron (Europe).png
+U	U.N. Squadron (USA).png
+J	USA Ice Hockey (Japan) (En).png
+W	UWOL - Quest for Money (World).png
+J	Uchuu Race - Astro Go! Go! (Japan) (En).png
+J	Uchuu no Kishi - Tekkaman Blade (Japan).png
+J	Ultima - Kyouryuu Teikoku - The Savage Empire (Japan).png
+U	Ultima - Runes of Virtue II (USA).png
+U	Ultima - The Black Gate (USA).png
+U	Ultima - The False Prophet (USA).png
+J	Ultima Gaiden - Kuro Kishi no Inbou (Japan).png
+J	Ultima VI - Itsuwari no Yogensha (Japan).png
+J	Ultima VII - The Black Gate (Japan).png
+U	Ultimate Fighter (USA).png
+J	Ultimate Football (Japan) (En).png
+E	Ultimate Mortal Kombat 3 (Europe).png
+U	Ultimate Mortal Kombat 3 (USA).png
+J	Ultra Baseball Jitsumei Ban (Japan).png
+J	Ultra Baseball Jitsumei Ban 2 (Japan).png
+J	Ultra Baseball Jitsumei Ban 3 (Japan).png
+J	Ultra League - Moero! Soccer Daikessen!! (Japan).png
+J	Ultra Seven (Japan).png
+E	Ultraman (Europe).png
+J	Ultraman (Japan).png
+U	Ultraman (USA).png
+J	Umi no Nushi Tsuri (Japan).png
+J	Umihara Kawase (Japan).png
+J	Umizuri Meijin - Suzuki Hen (Japan).png
+U	Uncharted Waters (USA).png
+J	Undake 30 - Same Game Daisakusen - Mario Version (Japan).png
+J	Undercover Cops (Japan).png
+U	Undercover Cops (USA) (Retro-Bit).png
+U	Unholy Night - The Darkness Hunter (USA).png
+U	Uniracers (USA).png
+E	Unirally (Europe).png
+U	Untouchables, The (USA).png
+E	Urban Strike (Europe).png
+U	Urban Strike (USA).png
+J	Ushio to Tora (Japan).png
+E	Utopia (Germany).png
+J	Utopia (Japan).png
+E	Utopia - The Creation of a Nation (Europe).png
+U	Utopia - The Creation of a Nation (USA).png
+W	Utopia - The Creation of a Nation (World) (Evercade).png
+J	VS. Collection (Japan).png
+E	Val d'Isere Championship (Europe).png
+E	Vegas Stakes (Europe).png
+U	Vegas Stakes (USA).png
+E	Venom - Spider-Man - Separation Anxiety (Europe).png
+U	Venom - Spider-Man - Separation Anxiety (USA).png
+J	Verne World (Japan).png
+J	Viking no Daimeiwaku (Japan).png
+J	Villgust (Japan) [T-En by Dynamic Designs v1.01] [n].png
+E	Virtual Bart (Europe).png
+J	Virtual Bart (Japan) (En).png
+U	Virtual Bart (USA).png
+E	Virtual Soccer (Europe).png
+J	Virtual Wars (Japan).png
+J	Volleyball Twin (Japan) (En).png
+E	Vortex (Europe) (En,Es).png
+U	Vortex (USA) (En,Es).png
+J	Vortex - The FX Robot Battle (Japan) (En,Ja).png
+U	WCW Super Brawl Wrestling (USA).png
+E	WWF Raw (Europe).png
+U	WWF Raw (USA).png
+E	WWF Royal Rumble (Europe).png
+J	WWF Royal Rumble (Japan) (En).png
+U	WWF Royal Rumble (USA).png
+E	WWF Super WrestleMania (Europe).png
+J	WWF Super WrestleMania (Japan) (En).png
+U	WWF Super WrestleMania (USA).png
+E	WWF WrestleMania - The Arcade Game (Europe).png
+J	WWF WrestleMania - The Arcade Game (Japan) (En).png
+U	WWF WrestleMania - The Arcade Game (USA).png
+J	Wagyan Paradise (Japan).png
+J	Wakataka Oozumou - Yume no Kyoudai Taiketsu (Japan).png
+J	Wakuwaku Ski Wonder Spur (Japan).png
+J	Wally o Sagase! - Ehon no Kuni no Daibouken (Japan).png
+U	War 2410 (USA).png
+U	War 3010 - The Revolution (USA).png
+J	Waratte Iitomo! Tamolympic (Japan).png
+E	Wario's Woods (Europe).png
+U	Wario's Woods (USA).png
+E	Warlock (Europe).png
+J	Warlock (Japan) (En).png
+U	Warlock (USA).png
+E	WarpSpeed (Europe).png
+U	WarpSpeed (USA).png
+E	Waterworld (Europe).png
+U	Wayne Gretzky and the NHLPA All-Stars (USA).png
+E	Wayne's World (Europe).png
+U	Wayne's World (USA).png
+E	We're Back! - A Dinosaur's Story (Europe).png
+U	We're Back! - A Dinosaur's Story (USA).png
+E	WeaponLord (Europe).png
+U	WeaponLord (USA).png
+W	WeaponLord (World) (Evercade).png
+J	Wedding Peach (Japan).png
+U	Wheel of Fortune (USA).png
+U	Wheel of Fortune - Deluxe Edition (USA).png
+U	Where in Time Is Carmen Sandiego (USA) (En,Fr,De,Es,It).png
+E	Where in the World Is Carmen Sandiego (Europe) (En,Fr,De,Es,It).png
+U	Where in the World Is Carmen Sandiego (USA) (En,Fr,De,Es,It).png
+E	Whirlo (Europe).png
+E	Whizz (Europe).png
+U	Whizz (USA).png
+E	Wild Guns (Europe).png
+J	Wild Guns (Japan).png
+U	Wild Guns (USA).png
+J	Wild Trax (Japan) (En) (Rev 1).png
+U	WildSnake (USA).png
+E	Williams Arcade's Greatest Hits (Europe).png
+U	Williams Arcade's Greatest Hits (USA).png
+E	Wing Commander (Europe).png
+J	Wing Commander (Japan).png
+U	Wing Commander (USA).png
+E	Wing Commander - The Secret Missions (Europe).png
+U	Wing Commander - The Secret Missions (USA).png
+U	Wings 2 - Aces High (USA).png
+J	Winning Post (Japan).png
+J	Winning Post 2 (Japan).png
+J	Winning Post 2 - Program '96 (Japan).png
+E	Winter Gold (Europe).png
+U	Winter Olympic Games - Lillehammer '94 (USA) (En,Fr,De,Es,It,Pt,Sv,No).png
+E	Winter Olympics - Lillehammer '94 (Europe) (En,Fr,De,Es,It,Pt,Sv,No).png
+J	Wizap! - Ankoku no Ou (Japan).png
+U	Wizard of Oz, The (USA).png
+J	Wizardry Gaiden IV - Taima no Kodou (Japan).png
+J	Wizardry I-II-III - Story of Llylgamyn (Japan) (En,Ja) (NP).png
+U	Wizardry V - Heart of the Maelstrom (USA).png
+J	Wizardry V - Saika no Chuushin (Japan) (En,Ja).png
+J	Wizardry VI - Kindan no Mahitsu (Japan).png
+U	Wolfchild (USA).png
+U	Wolfenstein 3-D (USA).png
+E	Wolfenstein 3D (Europe).png
+J	Wolfenstein 3D - The Claw of Eisenfaust (Japan).png
+J	Wolverine (Japan) (En).png
+E	Wolverine - Adamantium Rage (Europe).png
+U	Wolverine - Adamantium Rage (USA).png
+J	Wonder Project J - Kikai no Shounen Pino (Japan).png
+J	Wonder Project J - Mechanical Boy Pino (Japan) [T-En by WakdHacks v1.04] [n].png
+J	Wondrous Magic (Japan).png
+U	Wordtris (USA).png
+E	World Class Rugby (Europe).png
+J	World Class Rugby (Japan) (En).png
+J	World Class Rugby 2 - Kokunai Gekitou Hen '93 (Japan).png
+E	World Cup Striker (Europe) (En,Fr,De).png
+J	World Cup Striker (Japan).png
+E	World Cup USA 94 (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv).png
+J	World Cup USA 94 (Japan) (En,Fr,De,Es,It,Nl,Pt,Sv).png
+U	World Cup USA 94 (USA) (En,Fr,De,Es,It,Nl,Pt,Sv).png
+E	World Heroes (Europe).png
+J	World Heroes (Japan).png
+U	World Heroes (USA).png
+J	World Heroes 2 (Japan).png
+U	World Heroes 2 (USA).png
+E	World League Basketball (Europe).png
+U	World League Soccer (USA).png
+E	World Masters Golf (Europe).png
+J	World Soccer (Japan) (En).png
+U	World Soccer 94 - Road to Glory (USA).png
+E	Worms (Europe).png
+J	Wrecking Crew '98 (Japan).png
+E	X Zone (Europe).png
+UJ	X Zone (Japan, USA) (En).png
+E	X-Kaliber 2097 (Europe).png
+U	X-Kaliber 2097 (USA).png
+E	X-Men - Mutant Apocalypse (Europe).png
+J	X-Men - Mutant Apocalypse (Japan).png
+U	X-Men - Mutant Apocalypse (USA).png
+J	XBAND (Japan).png
+U	XBAND (USA).png
+J	Xak - The Art of Visual Stage (Japan).png
+J	Xandra no Daibouken - Valkyrie to no Deai (Japan).png
+U	Xardion (USA).png
+J	Yadamon - Wonderland Dream (Japan).png
+J	Yadamon - Wonderland Dreams (Japan).png
+J	Yakouchuu (Japan).png
+J	Yam Yam (Japan).png
+J	Yamaneko Bubsy no Daibouken (Japan).png
+W	Yo-Yo Shuriken (World).png
+J	Yogi Bear (Japan) (En).png
+E	Yogi Bear's Cartoon Capers (Europe).png
+J	Yokoyama Mitsuteru Sangokushi (Japan).png
+J	Yokoyama Mitsuteru Sangokushi 2 (Japan).png
+J	Yokoyama Mitsuteru Sangokushi Bangi - Sugoroku Eiyuu-ki (Japan).png
+J	Yokozuna Monogatari (Japan).png
+J	Yoshi no Cookie (Japan).png
+J	Yoshi no Cookie - Kuruppon Oven de Cookie (Japan).png
+J	Yoshi no Road Hunting (Japan).png
+E	Yoshi's Cookie (Europe).png
+U	Yoshi's Cookie (USA).png
+E	Yoshi's Safari (Europe).png
+U	Yoshi's Safari (USA).png
+J	Youchien Senki Madara (Japan).png
+J	Youkai Buster - Ruka no Daibouken (Japan).png
+E	Young Merlin (Europe).png
+U	Young Merlin (USA).png
+J	Ys III - Wanderers from Ys (Japan).png
+U	Ys III - Wanderers from Ys (USA).png
+J	Ys IV - Mask of the Sun (Japan).png
+J	Ys V - Expert (Japan).png
+J	Ys V - Kefin, Lost Kingdom of Sand (Japan) [T-En by Aeon Genesis v1.00] [n].png
+J	Ys V - Ushinawareta Suna no Miyako Kefin (Japan).png
+J	Yu Yu Hakusho (Japan).png
+J	Yu Yu Hakusho - Tokubetsu Hen (Japan).png
+J	Yu Yu Hakusho 2 - Kakutou no Shou (Japan).png
+J	Yu Yu Hakusho Final - Makai Saikyou Retsuden (Japan).png
+J	Yumemaboroshi no Gotoku (Japan).png
+J	Yuujin Janjuu Gakuen (Japan).png
+J	Yuujin Janjuu Gakuen 2 (Japan).png
+J	Yuujin no Furi Furi Girls (Japan).png
+J	Yuuyu no Quiz de Go! Go! (Japan).png
+J	Zaitaku Touhyou System - SPAT4-Wide (Japan) (TOBJ).png
+J	Zakuro no Aji (Japan).png
+J	Zan II Spirits (Japan).png
+J	Zan III Spirits (Japan).png
+J	Zelda no Densetsu - Kamigami no Triforce (Japan).png
+J	Zen-Nihon GT Senshuken - Hyper Battle Game (Japan).png
+J	Zen-Nihon Pro Wres (Japan).png
+J	Zen-Nihon Pro Wres - Fight da Pon! (Japan).png
+J	Zen-Nihon Pro Wres 2 - 3-4 Budoukan (Japan).png
+J	Zen-Nihon Pro Wres' - Sekai Saikyou Tag (Japan).png
+J	Zenkoku Juudan Ultra Shinri Game (Japan).png
+J	Zenkoku Koukou Soccer (Japan).png
+J	Zenkoku Koukou Soccer 2 (Japan).png
+E	Zero the Kamikaze Squirrel (Europe).png
+U	Zero the Kamikaze Squirrel (USA).png
+W	Zero the Kamikaze Squirrel (World) (Evercade).png
+J	Zero4 Champ RR (Japan).png
+J	Zero4 Champ RR-Z (Japan).png
+J	Zico Soccer (Japan).png
+J	Zig Zag Cat - Dachou Club mo Oosawagi da (Japan).png
+E	Zombies (Europe).png
+U	Zombies Ate My Neighbors (USA).png
+E	Zool - Ninja of the 'Nth' Dimension (Europe).png
+U	Zool - Ninja of the 'Nth' Dimension (USA).png
+J	Zool no Yume Bouken (Japan) (En).png
+E	Zoop (Europe).png
+U	Zoop (USA).png
+J	Zootto Mahjong! (Japan) (NP).png
+W	sNESert Golfing (World).png
+E	seaQuest DSV (Europe).png
+U	seaQuest DSV (USA).png

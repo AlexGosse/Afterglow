@@ -1,0 +1,3103 @@
+#from Nintendo_-_Game_Boy
+J	3 Choume no Tama - Tama and Friends - 3 Choume Obake Panic!! (Japan).png
+J	3-pun Yosou - Umaban Club (Japan).png
+J	4-in-1 Fun Pak (Japan).png
+UE	4-in-1 Fun Pak (USA, Europe).png
+UE	4-in-1 Funpak - Volume II (USA, Europe).png
+U	A-mazing Tater (USA).png
+J	Aa Harimanada (Japan).png
+E	Addams Family, The (Europe) (En,Fr,De).png
+J	Addams Family, The (Japan).png
+U	Addams Family, The (USA).png
+UE	Addams Family, The - Pugsley's Scavenger Hunt (USA, Europe).png
+W	Adulting! (World) (v2.0).png
+UE	Adventure Island (USA, Europe).png
+UE	Adventure Island II - Aliens in Paradise (USA, Europe).png
+E	Adventures of Lolo (Europe) (SGB Enhanced).png
+U	Adventures of Rocky and Bullwinkle and Friends, The (USA).png
+UE	Adventures of Star Saver, The (USA, Europe).png
+J	Aerostar (Japan) (En).png
+UE	Aerostar (USA, Europe).png
+J	After Burst (Japan) (En).png
+E	Agro Soar (Australia).png
+J	Akazukin Chacha (Japan) (SGB Enhanced).png
+J	Akumajou Dracula - Shikkoku Taru Zensoukyoku - Dark Night Prelude (Japan) (SGB Enhanced).png
+J	Akumajou Special - Boku Dracula-kun (Japan).png
+E	Aladdin (Europe) (SGB Enhanced).png
+U	Aladdin (USA) (SGB Enhanced).png
+W	Aladdin (World) (Disney Classic Games) (SGB Enhanced).png
+E	Alfred Chicken (Europe).png
+J	Alfred Chicken (Japan) (En) (SGB Enhanced).png
+U	Alfred Chicken (USA).png
+J	Alien 3 (Japan) (En).png
+UE	Alien 3 (USA, Europe).png
+E	Alien Olympics (Europe).png
+J	Alien vs Predator (Japan).png
+U	Alien vs Predator - The Last of His Clan (USA).png
+U	All-Star Baseball 99 (USA).png
+W	Alleyway (World).png
+E	Altered Space - A 3-D Alien Adventure (Europe).png
+J	Altered Space - A 3-D Alien Adventure (Japan) (En).png
+U	Altered Space - A 3-D Alien Adventure (USA).png
+UE	Amazing Penguin (USA, Europe).png
+W	Amazing Penguin (World) (Limited Run Games).png
+UE	Amazing Spider-Man, The (USA, Europe).png
+J	America Oudan Ultra Quiz (Japan).png
+J	America Oudan Ultra Quiz Part 2 (Japan).png
+J	America Oudan Ultra Quiz Part 3 - Champion Taikai (Japan).png
+J	America Oudan Ultra Quiz Part 4 (Japan).png
+J	Amida (Japan) (En).png
+J	Animal Breeder (Japan) (SGB Enhanced).png
+J	Animal Breeder 2 (Japan) (SGB Enhanced).png
+E	Animaniacs (Europe) (SGB Enhanced).png
+U	Animaniacs (USA) (SGB Enhanced).png
+J	Another Bible (Japan) (SGB Enhanced).png
+J	Aoki Densetsu Shoot! (Japan) (SGB Enhanced).png
+UE	Arcade Classic No. 1 - Asteroids _ Missile Command (USA, Europe) (SGB Enhanced).png
+UE	Arcade Classic No. 2 - Centipede _ Millipede (USA, Europe) (SGB Enhanced).png
+E	Arcade Classic No. 3 - Galaga _ Galaxian (Europe) (SGB Enhanced).png
+U	Arcade Classic No. 3 - Galaga _ Galaxian (USA) (SGB Enhanced).png
+UE	Arcade Classic No. 4 - Defender _ Joust (USA, Europe) (SGB Enhanced).png
+UE	Arcade Classics - Super Breakout _ Battlezone (USA, Europe) (SGB Enhanced).png
+J	Aretha (Japan).png
+J	Aretha II (Japan).png
+J	Aretha III (Japan).png
+W	Art School Pocket (World) (De).png
+J	Asmik-kun World 2 (Japan).png
+E	Asterix (Europe) (En,Fr,De,Es,It).png
+E	Asterix _ Obelix (Spain) (En,Es) (SGB Enhanced).png
+UE	Asteroids (USA, Europe).png
+W	Asteroids Chasers (World).png
+J	Astro Rabby (Japan) (En).png
+U	Atomic Punk (USA).png
+J	Attack of the Killer Tomatoes (Japan).png
+UE	Attack of the Killer Tomatoes (USA, Europe).png
+W	Auto Zone (World).png
+UE	Avenging Spirit (USA, Europe).png
+J	Ayakashi no Shiro (Japan).png
+E	B.C. Kid (Europe).png
+E	B.C. Kid 2 (Europe) (SGB Enhanced).png
+E	Baby T-Rex (Europe).png
+J	Bakenou TV '94 (Japan) (SGB Enhanced).png
+J	Bakenou V3 (Japan).png
+J	Bakuchou Retrieve Master (Japan) (SGB Enhanced).png
+J	Bakuchou Retsuden Shou - Hyper Fishing (Japan) (SGB Enhanced).png
+J	Bakuretsu Senshi Warrior (Japan) (En).png
+UE	Balloon Kid (USA, Europe).png
+E	Bamse (Sweden).png
+J	Banishing Racer (Japan).png
+UE	Barbie - Game Girl (USA, Europe).png
+UE	Bart Simpson's Escape from Camp Deadly (USA, Europe).png
+J	Bart no Survival Camp (Japan) (En).png
+W	Baseball (World).png
+J	Baseball Kids (Japan).png
+U	Bases Loaded (USA).png
+J	Bass Fishing Tatsujin Techou (Japan).png
+E	Bataille Navale (France) (En,Fr,De,Es).png
+J	Batman - Return of the Joker (Japan) (En).png
+UE	Batman - Return of the Joker (USA, Europe).png
+UE	Batman - The Animated Series (USA, Europe).png
+W	Batman - The Video Game (World).png
+J	Batman Forever (Japan) (En).png
+UE	Batman Forever (USA, Europe).png
+E	Battle Arena Toshinden (Europe) (SGB Enhanced).png
+U	Battle Arena Toshinden (USA) (SGB Enhanced).png
+J	Battle Bull (Japan) (En).png
+U	Battle Bull (USA).png
+J	Battle Crusher (Japan) (SGB Enhanced).png
+J	Battle Dodge Ball (Japan).png
+J	Battle Pingpong (Japan) (En).png
+J	Battle Space (Japan).png
+J	Battle Unit Zeoth (Japan).png
+UE	Battle Unit Zeoth (USA, Europe).png
+J	Battle of Kingdom (Japan).png
+E	Battle of Olympus, The (Europe) (En,Fr,De,Es,It).png
+J	BattleCity (Japan) (En).png
+UE	Battleship (USA, Europe).png
+J	Battletoads (Japan).png
+UE	Battletoads (USA, Europe).png
+E	Battletoads in Ragnarok's World (Europe).png
+U	Battletoads in Ragnarok's World (USA).png
+E	Battletoads-Double Dragon (Europe).png
+U	Battletoads-Double Dragon (USA).png
+-	Beast Fighter (Taiwan) (En) (Unl).png
+UE	Beavis and Butt-head (USA, Europe).png
+E	Beethoven (Europe) (SGB Enhanced).png
+U	Beetlejuice (USA).png
+E	Best of the Best - Championship Karate (Europe).png
+U	Best of the Best - Championship Karate (USA).png
+J	Bikkuri Nekketsu Shin Kiroku! - Dokodemo Kin Medal (Japan).png
+U	Bill Elliott's NASCAR Fast Tracks (USA).png
+UE	Bill _ Ted's Excellent Game Boy Adventure - A Bogus Journey! (USA, Europe).png
+W	Binding of Isaac, The - Game Boy Edition (World).png
+U	Bionic Battler (USA).png
+E	Bionic Commando (Europe).png
+J	Bionic Commando (Japan).png
+U	Bionic Commando (USA).png
+W	Birdie Bartender (World).png
+J	Bishoujo Senshi Sailor Moon (Japan).png
+J	Bishoujo Senshi Sailor Moon R (Japan).png
+U	Black Bass - Lure Fishing (USA).png
+W	Black Castle (World).png
+E	Blades of Steel (Europe).png
+U	Blades of Steel (USA).png
+U	Blaster Master Boy (USA).png
+E	Blaster Master Jr. (Europe).png
+W	Blitz Bomber (World).png
+J	Block Kuzushi GB (Japan) (SGB Enhanced).png
+J	Blodia (Japan) (En).png
+UE	Blues Brothers, The (USA, Europe).png
+E	Blues Brothers, The - Jukebox Adventure (Europe).png
+U	Bo Jackson - Two Games in One (USA).png
+U	Boggle Plus (USA).png
+J	Bokujou Monogatari GB (Japan) (SGB Enhanced).png
+E	Bomb Jack (Europe).png
+J	Bomber Boy (Japan) (En).png
+J	Bomber King - Scenario 2 (Japan) (En).png
+J	Bomberman Collection (Japan) (SGB Enhanced).png
+J	Bomberman GB (Japan) (SGB Enhanced).png
+UE	Bomberman GB (USA, Europe) (SGB Enhanced).png
+J	Bomberman GB 2 (Japan) (SGB Enhanced).png
+J	Bomberman GB 3 (Japan) (SGB Enhanced).png
+U	Bomberman GB 3 (USA) (SGB Enhanced).png
+W	Bonesy aka Farewell (World).png
+U	Bonk's Adventure (USA).png
+U	Bonk's Revenge (USA) (SGB Enhanced).png
+J	Booby Boys (Japan).png
+U	Boomer's Adventure in ASMIK World (USA).png
+J	Bouken! Puzzle Road (Japan).png
+E	Boulder Dash (Europe).png
+J	Boulder Dash (Japan) (En).png
+W	Bouncing Ball, The (World).png
+J	Boxing (Japan) (En).png
+U	Boxxle (USA).png
+E	Boxxle (USA, Europe) (Rev 1).png
+UE	Boxxle II (USA, Europe).png
+E	Brain Bender (Europe).png
+U	Brain Bender (USA).png
+E	Brain Drain (Europe) (SGB Enhanced).png
+J	Brain Drain (Japan) (En) (SGB Enhanced).png
+U	Brain Drain (USA) (SGB Enhanced).png
+UE	Bram Stoker's Dracula (USA, Europe).png
+U	BreakThru! (USA).png
+J	Bubble Bobble (Japan) (En).png
+UE	Bubble Bobble (USA, Europe).png
+J	Bubble Bobble Junior (Japan) (En).png
+UE	Bubble Bobble Part 2 (USA, Europe).png
+J	Bubble Ghost (Japan) (En).png
+UE	Bubble Ghost (USA, Europe).png
+E	Bubsy II (Europe).png
+U	Bubsy II (USA).png
+W	Bug Bites! (World).png
+J	Bugs Bunny Collection (Japan) (SGB Enhanced).png
+U	Bugs Bunny Crazy Castle 2, The (USA).png
+UE	Bugs Bunny Crazy Castle, The (USA, Europe).png
+W	Bung's Math Test (World).png
+UE	Burai Fighter Deluxe (USA, Europe).png
+J	Burai Senshi Deluxe (Japan) (En).png
+W	BurgerTime Deluxe (World).png
+J	Burning Paper (Japan) (En).png
+UE	Bust-A-Move 2 - Arcade Edition (USA, Europe).png
+E	Bust-A-Move 3 DX (Europe).png
+U	Buster Bros. (USA).png
+W	Busty Bunny the Bounty Babe (World) (v1.02).png
+J	Cadillac II (Japan).png
+E	Caesars Palace (Europe) (En,Fr,De,Es,It).png
+J	Caesars Palace (Japan).png
+U	Caesars Palace (USA).png
+J	Capcom Quiz - Hatena no Daibouken (Japan).png
+U	Captain America and the Avengers (USA).png
+J	Captain Tsubasa J - Zenkoku Seiha e no Chousen (Japan) (SGB Enhanced).png
+J	Captain Tsubasa VS (Japan).png
+-	Capybara Quest.png
+J	Card Game (Japan) (En).png
+UE	Casino FunPak (USA, Europe).png
+E	Casper (Europe).png
+U	Casper (USA).png
+E	Castelian (Europe).png
+U	Castelian (USA).png
+E	Castle Quest (Europe).png
+E	Castlevania - The Adventure (Europe).png
+U	Castlevania - The Adventure (USA).png
+UE	Castlevania II - Belmont's Revenge (USA, Europe).png
+UE	Castlevania Legends (USA, Europe) (SGB Enhanced).png
+U	Catrap (USA).png
+J	Cave Noire (Japan).png
+U	Centipede (USA) (Majesco).png
+E	Centipede (USA, Europe) (Accolade).png
+J	Chachamaru Boukenki 3 - Abyss no Tou (Japan).png
+J	Chachamaru Panic (Japan).png
+J	Chalvo 55 - Super Puzzle Action (Japan).png
+U	Championship Pool (USA).png
+UE	Chase H.Q. (USA, Europe).png
+W	Cheesy Town (World) (En,Ja).png
+W	Cherry Rescue! (World).png
+E	Chessmaster, The (Europe).png
+J	Chessmaster, The (Japan) (En).png
+U	Chessmaster, The (USA, Europe).png
+J	Chibi Maruko-chan - Maruko Deluxe Theater (Japan) (SGB Enhanced).png
+J	Chibi Maruko-chan - Okozukai Daisakusen! (Japan).png
+J	Chibi Maruko-chan 2 - Deluxe Maruko World (Japan).png
+J	Chibi Maruko-chan 3 - Mezase! Game Taishou no Maki (Japan).png
+J	Chibi Maruko-chan 4 - Kore ga Nihon Da yo! Ouji-sama (Japan).png
+J	Chiki Chiki Machine Mou Race (Japan).png
+J	Chiki Chiki Tengoku (Japan).png
+J	Chikyuu Kaihou Gun ZAS (Japan) (En).png
+J	Choplifter II (Japan) (En).png
+E	Choplifter II - Rescue _ Survive (Europe).png
+U	Choplifter II - Rescue _ Survive (USA).png
+E	Choplifter III (Europe).png
+J	Chou Mashin Eiyuu Den Wataru - Mazekko Monster (Japan) (SGB Enhanced).png
+J	Chou Mashin Eiyuu Den Wataru - Mazekko Monster 2 (Japan) (SGB Enhanced).png
+J	Chousoku Spinner (Japan) (SGB Enhanced).png
+UE	Chuck Rock (USA, Europe).png
+W	Ciao Nonna (World).png
+UE	Cliffhanger (USA, Europe).png
+J	Collection Pocket (Japan) (SGB Enhanced).png
+U	College Slam (USA).png
+W	Conefuse (World).png
+J	Contra (Japan) (En).png
+W	Contra (World) (Contra Anniversary Collection).png
+U	Contra - The Alien Wars (USA) (SGB Enhanced).png
+J	Contra Spirits (Japan) (SGB Enhanced).png
+U	Cool Ball (USA).png
+E	Cool Hand (Europe).png
+E	Cool Spot (Europe).png
+U	Cool Spot (USA).png
+UE	Cool World (USA, Europe).png
+W	Cosmic Courier - Trapped in Limbo (World).png
+J	Cosmo Tank (Japan).png
+U	Cosmo Tank (USA).png
+J	Crayon Shin-chan - Ora no Gokigen Collection (Japan) (SGB Enhanced).png
+J	Crayon Shin-chan - Ora to Shiro wa Otomodachi Da yo (Japan).png
+J	Crayon Shin-chan 2 - Ora to Wanpaku Gokko Dazo (Japan).png
+J	Crayon Shin-chan 3 - Ora no Gokigen Athletic (Japan).png
+J	Crayon Shin-chan 4 - Ora no Itazura Daihenshin (Japan) (SGB Enhanced).png
+W	Cryohazard (World).png
+U	Crystal Quest (USA).png
+J	Cult Jump (Japan).png
+J	Cult Master - Ultraman ni Miserarete (Japan).png
+UE	CutThroat Island (USA, Europe).png
+W	Cyber Dreamscape Battle-Deckers 2199 (World).png
+U	Cyraid (USA).png
+W	DMG Deals Damage (World).png
+J	DX Bakenou Z (Japan).png
+U	Daedalian Opus (USA).png
+E	Daffy Duck (Europe).png
+U	Daffy Duck (USA, Europe) (SGB Enhanced).png
+J	Dai-2-ji Super Robot Taisen G (Japan) (SGB Enhanced).png
+J	Daikaijuu Monogatari - The Miracle of the Zone (Japan) (SGB Enhanced).png
+J	Daiku no Gen-san - Ghost Building Company (Japan).png
+J	Daiku no Gen-san - Robot Teikoku no Yabou (Japan).png
+J	Daisenryaku (Japan).png
+W	Dangan GB (World).png
+UE	Darkman (USA, Europe).png
+E	Darkwing Duck (Spain).png
+U	Darkwing Duck (USA).png
+E	David Crane's The Rescue of Princess Blobette (Europe).png
+U	David Crane's The Rescue of Princess Blobette (USA).png
+W	David Crane's The Rescue of Princess Blobette (World) (Limited Run Games).png
+UE	Days of Thunder (USA, Europe).png
+J	Dead Heat Scramble (Japan) (En).png
+U	Dead Heat Scramble (USA).png
+W	Dead Names (World).png
+W	Deadeus (World) (v1.1.0).png
+W	Death Planet (World).png
+U	Death Row (U).png
+U	Death Row 2 (U).png
+U	Death Row Brawl (U).png
+W	Decline (World) (v1.1).png
+W	Deep Forest (World) (v1.1).png
+E	Dennis (Europe).png
+U	Dennis the Menace (USA).png
+E	Desert Strike - Return to the Gulf (Europe) (SGB Enhanced).png
+U	Desert Strike - Return to the Gulf (USA) (SGB Enhanced).png
+UE	Dexterity (USA, Europe).png
+U	Dick Tracy (USA).png
+E	Dig Dug (Europe).png
+U	Dig Dug (USA).png
+J	Dino Breeder (Japan) (SGB Enhanced).png
+J	Dino Breeder 2 (Japan) (SGB Enhanced).png
+W	Dino's Offline Adventure (World).png
+J	Dirty Racing (Japan).png
+W	Do I Pass (World) (En) (v1.4).png
+J	Dodge Boy (Japan).png
+W	Don't Call Me Mama But Yes I Am Your Mama (World) (v2.0).png
+UJ	Donkey Kong (Japan, USA) (En) (SGB Enhanced).png
+W	Donkey Kong (World) (Rev 1) (SGB Enhanced).png
+J	Donkey Kong Land (Japan) (SGB Enhanced).png
+UE	Donkey Kong Land (USA, Europe) (SGB Enhanced).png
+UE	Donkey Kong Land 2 (USA, Europe) (SGB Enhanced).png
+UE	Donkey Kong Land III (USA, Europe) (SGB Enhanced).png
+J	Doraemon - Taiketsu HimitsuDougu!! (Japan).png
+J	Doraemon 2 - Animal Planet Densetsu (Japan).png
+J	Doraemon Kart (Japan) (SGB Enhanced).png
+J	Doraemon no Game Boy de Asobouyo Deluxe 10 (Japan) (SGB Enhanced).png
+J	Doraemon no Study Boy 1 - Shou 1 Kokugo Kanji (Japan).png
+J	Doraemon no Study Boy 2 - Shou 1 Sansuu Keisan (Japan).png
+J	Doraemon no Study Boy 3 - Ku Ku Master (Japan).png
+J	Doraemon no Study Boy 4 - Shou ni Kokugo Kanji (Japan).png
+J	Doraemon no Study Boy 5 - Shou 2 Sansuu Keisan (Japan).png
+J	Doraemon no Study Boy 6 - Gakushuu Kanji Master 1006 (Japan).png
+J	Double Dragon (Japan) (En).png
+UE	Double Dragon (USA, Europe).png
+UE	Double Dragon 3 - The Arcade Game (USA, Europe).png
+UE	Double Dragon II (USA, Europe).png
+U	Double Dribble - 5 on 5 (USA).png
+J	Double Yakuman (Japan).png
+J	Double Yakuman II (Japan).png
+J	Double Yakuman Jr. (Japan).png
+J	Downtown - Nekketsu Koushinkyoku - Dokodemo Daiundoukai (Japan).png
+J	Downtown Special - Kunio-kun no Jidaigeki Da yo Zenin Shuugou! (Japan).png
+E	Dr. Franken (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+J	Dr. Franken (Japan) (En).png
+U	Dr. Franken (USA).png
+UE	Dr. Franken II (USA, Europe) (En,Fr,De,Es,It,Nl,Sv).png
+W	Dr. Mario (World).png
+J	Dracula Densetsu (Japan).png
+J	Dracula Densetsu II (Japan).png
+J	Dragon Ball Z - Gokuu Gekitouden (Japan) (SGB Enhanced).png
+J	Dragon Ball Z - Gokuu Hishouden (Japan) (SGB Enhanced).png
+J	Dragon Slayer Gaiden - Nemuri no Oukan (Japan).png
+J	Dragon Slayer I (Japan) (En).png
+J	Dragon Tail (Japan) (En).png
+J	Dragon's Lair (Japan) (En).png
+E	Dragon's Lair - The Legend (Europe).png
+U	Dragon's Lair - The Legend (USA).png
+E	DragonHeart (France).png
+U	DragonHeart (USA, Europe).png
+W	Dragonborne (World).png
+E	Dropzone (Europe).png
+J	Druaga no Tou (Japan) (En).png
+E	DuckTales (Europe).png
+J	DuckTales (Japan).png
+U	DuckTales (USA).png
+E	DuckTales 2 (Europe).png
+J	DuckTales 2 (Japan).png
+U	DuckTales 2 (USA).png
+J	Dungeon Land (Japan).png
+E	Dynablaster (Europe).png
+E	Earthworm Jim (Europe).png
+U	Earthworm Jim (USA).png
+W	Elden Ring GB (World).png
+J	Elevator Action (Japan) (En).png
+UE	Elevator Action (USA, Europe).png
+U	Elite Soccer (USA) (SGB Enhanced).png
+U	Exit 8-bit (U).png
+U	Exodus - Journey to the Promised Land (USA).png
+U	Extra Bases (USA).png
+W	F-1 Race (World).png
+J	F-1 Spirit (Japan).png
+UE	F-15 Strike Eagle (USA, Europe).png
+J	F1 Boy (Japan).png
+UE	F1 Pole Position (USA, Europe).png
+E	FIFA - Road to World Cup 98 (Europe) (SGB Enhanced).png
+UE	FIFA International Soccer (USA, Europe) (En,Fr,De,Es) (SGB Enhanced).png
+UE	FIFA Soccer 96 (USA, Europe) (En,Fr,De,Es) (SGB Enhanced).png
+UE	FIFA Soccer 97 (USA, Europe) (SGB Enhanced).png
+U	Faceball 2000 (USA).png
+J	Family Jockey (Japan).png
+J	Family Jockey 2 - Meiba no Kettou (Japan).png
+J	Famista (Japan).png
+J	Famista 2 (Japan).png
+J	Famista 3 (Japan).png
+W	Farm, The (World).png
+J	Fastest Lap (Japan) (En).png
+U	Fastest Lap (USA).png
+UE	Felix the Cat (USA, Europe).png
+J	Ferrari (Japan) (En).png
+UE	Ferrari Grand Prix Challenge (USA, Europe).png
+J	Fidgetts, The (Japan) (En).png
+UE	Fidgetts, The (USA, Europe) (En,Fr,De,Es,It,Nl,Sv).png
+UE	Fighting Simulator 2 in 1 - Flying Warriors (USA, Europe).png
+U	Final Fantasy Adventure (USA).png
+W	Final Fantasy Adventure (World) (Collection of Mana).png
+U	Final Fantasy Legend II (USA).png
+W	Final Fantasy Legend II (World) (Collection of SaGa).png
+U	Final Fantasy Legend III (USA).png
+W	Final Fantasy Legend III (World) (Collection of SaGa).png
+U	Final Fantasy Legend, The (USA).png
+W	Final Fantasy Legend, The (World) (Collection of SaGa).png
+W	Final Fantasy XI Adventure (World).png
+J	Final Reverse (Japan) (En).png
+W	Finders Keepers (World).png
+E	Fire Fighter (Europe).png
+U	Fish Dude (USA).png
+U	Fist of the North Star (USA).png
+J	Flappy Special (Japan) (En).png
+UE	Flash, The (USA, Europe).png
+J	Fleet Commander VS. (Japan).png
+UE	Flintstones, The (USA, Europe).png
+UE	Flintstones, The - King Rock Treasure Island (USA, Europe).png
+U	Flipull (USA).png
+J	Flipull - An Exciting Cube Game (Japan) (En).png
+E	Football International (Europe).png
+J	Foreman for Real (Japan) (En).png
+UE	Foreman for Real (USA, Europe).png
+UE	Fortified Zone (USA, Europe).png
+UE	Frank Thomas Big Hurt Baseball (USA, Europe).png
+E	Franky, Joe _ Dirk - On the Tiles (Europe) (En,Fr,De,Es,It,Nl).png
+J	Frisky Tom (Japan) (SGB Enhanced).png
+U	Frogger (USA).png
+J	From TV Animation Slam Dunk - Gakeppuchi no Kesshou League (Japan) (SGB Enhanced).png
+J	From TV Animation Slam Dunk 2 - Zenkoku e no Tip Off (Japan) (SGB Enhanced).png
+J	Funny Field (Japan) (En).png
+J	Fushigi no Dungeon - Fuurai no Shiren GB - Tsukikage Mura no Kaibutsu (Japan) (SGB Enhanced).png
+J	Fushigina Blobby - Princess Blob o Sukue! (Japan).png
+J	G Arms - Operation Gundam (Japan).png
+W	G-Man (World).png
+W	G-ZERO (World) (v2.6).png
+J	GB Basketball (Japan) (En).png
+J	GB Genjin (Japan).png
+J	GB Genjin 2 (Japan) (SGB Enhanced).png
+J	GB Genjin Land - Viva! Chikkun Oukoku (Japan).png
+J	GB Pachi-Slot Hisshouhou! Jr. (Japan).png
+J	GI King! - Sanbiki no Yosouya (Japan).png
+J	Galaga _ Galaxian (Japan) (En) (SGB Enhanced).png
+UE	Game Boy Camera (USA, Europe) (SGB Enhanced).png
+U	Game Boy Camera Gold (USA) (SGB Enhanced).png
+J	Game Boy Gallery (Japan) (SGB Enhanced).png
+E	Game Boy Gallery - 5 Games in 1 (Europe, Australia) (SGB Enhanced).png
+E	Game Boy Gallery 2 (Australia) (SGB Enhanced).png
+J	Game Boy Gallery 2 (Japan) (SGB Enhanced).png
+J	Game Boy Wars (Japan).png
+J	Game Boy Wars Turbo (Japan) (SGB Enhanced).png
+J	Game Boy Wars Turbo - Famitsu Version (Japan) (SGB Enhanced).png
+E	Game _ Watch Gallery (Europe) (SGB Enhanced).png
+U	Game _ Watch Gallery (USA) (SGB Enhanced).png
+J	Game de Hakken!! Tamagotchi (Japan) (SGB Enhanced).png
+J	Game de Hakken!! Tamagotchi - Osutchi to Mesutchi (Japan) (SGB Enhanced).png
+J	Game de Hakken!! Tamagotchi 2 (Japan) (SGB Enhanced).png
+U	Game of Harmony, The (USA).png
+W	GameBoy WORDLE (World).png
+J	Gamera - Daikaijuu Kuuchuu Kessen (Japan) (SGB Enhanced).png
+J	Ganbare Goemon - Kurofunetou no Nazo (Japan) (SGB Enhanced).png
+J	Ganbare Goemon - Sarawareta Ebisumaru (Japan).png
+J	Ganso!! Yancha Maru (Japan).png
+E	Garfield Labyrinth (Europe).png
+UE	Gargoyle's Quest (USA, Europe).png
+UE	Gauntlet II (USA, Europe).png
+UE	Gear Works (USA, Europe).png
+J	Gegege no Kitarou - Youkai Souzoushu Arawaru! (Japan) (SGB Enhanced).png
+J	Gekitou Power Modeller (Japan) (SGB Enhanced).png
+J	Gem Gem (Japan).png
+W	Genesis (World).png
+W	Genesis II (World).png
+J	Genjin Collection (Japan) (SGB Enhanced).png
+J	Genjin Cottsu (Japan) (SGB Enhanced).png
+J	Genki Bakuhatsu Gambaruger (Japan).png
+UE	George Foreman's KO Boxing (USA, Europe).png
+J	Gerry Anderson's Thunderbirds (Japan).png
+U	Getaway, The - High Speed II (USA).png
+W	Ghost Town (World).png
+J	Ghostbusters II (Japan) (En).png
+UE	Ghostbusters II (USA, Europe).png
+J	Ginga - Card _ Puzzle Collection (Japan) (En,Ja).png
+E	Gluecksrad (Germany).png
+J	Go Go Ackman (Japan) (SGB Enhanced).png
+J	Go! Go! Hitchhike (Japan) (SGB Enhanced).png
+J	Go! Go! Tank (Japan) (En).png
+U	Go! Go! Tank (USA).png
+E	Goal! (Europe).png
+U	Goal! (USA).png
+J	God Medicine - Fantasy Sekai no Tanjou (Japan).png
+J	God Medicine - Fukkokuban (Japan) (SGB Enhanced).png
+UE	Godzilla (USA, Europe).png
+J	Gojira-kun - Kaijuu Daikoushin (Japan).png
+W	Golf (World).png
+E	Golf Classic (Europe) (SGB Enhanced).png
+J	Goukaku Boy GOLD - Shikakui Atama o Maruku Suru - Joushiki no Sho (Japan) (Imagineer).png
+J	Goukaku Boy GOLD - Shikakui Atama o Maruku Suru - Kanji no Tatsujin (Japan) (Imagineer).png
+J	Goukaku Boy GOLD - Shikakui Atama o Maruku Suru - Keisan no Tatsujin (Japan) (Imagineer).png
+J	Goukaku Boy GOLD - Shikakui Atama o Maruku Suru - Nanmon no Sho (Japan) (Imagineer).png
+J	Goukaku Boy GOLD - Shikakui Atama o Maruku Suru - Zukei no Tatsujin (Japan).png
+J	Goukaku Boy Series - 99 Nendo Ban Eitango Center 1500 (Japan).png
+J	Goukaku Boy Series - Eijukugo Target 1000 (Japan).png
+J	Goukaku Boy Series - Eiken 2kyuu Level no Kaiwa Hyougen 333 (Japan).png
+J	Goukaku Boy Series - Eitango Target 1900 (Japan).png
+J	Goukaku Boy Series - Gakken - Kanyouku Kotowaza 210 (Japan).png
+J	Goukaku Boy Series - Gakken - Rekishi 512 (Japan).png
+J	Goukaku Boy Series - Gakken - Yojijukugo 288 (Japan).png
+J	Goukaku Boy Series - Kirihara Shoten Hinshutsu Eibunpou Gohou Mondai 1000 (Japan).png
+J	Goukaku Boy Series - Koukou Nyuushi Derujun - Chuugaku Eijukugo 350 (Japan) (Imagineer).png
+J	Goukaku Boy Series - Koukou Nyuushi Derujun - Chuugaku Eitango 1700 (Japan) (Imagineer).png
+J	Goukaku Boy Series - Koukou Nyuushi Derujun - Kanji Mondai no Seifuku (Japan).png
+J	Goukaku Boy Series - Koukou Nyuushi Derujun - Rekishi Nendai Anki Point 240 (Japan).png
+J	Goukaku Boy Series - Koukou Nyuushi Derujun - Rika Anki Point 250 (Japan).png
+J	Goukaku Boy Series - Nihonshi Target 201 (Japan).png
+J	Goukaku Boy Series - Shikakui Atama o Maruku Suru - Kokugo Battle Hen (Japan) (Imagineer).png
+J	Goukaku Boy Series - Shikakui Atama o Maruku Suru - Rika Battle Hen (Japan) (Imagineer).png
+J	Goukaku Boy Series - Shikakui Atama o Maruku Suru - Sansuu Battle Hen (Japan) (Imagineer).png
+J	Goukaku Boy Series - Shikakui Atama o Maruku Suru - Shakai Battle Hen (Japan) (Imagineer).png
+J	Goukaku Boy Series - Shikakui Atama o Maruku Suru - Suuji de Asobou Sansuu Hen (Japan).png
+J	Goukaku Boy Series - Yamakawa Ichimonittou - Nihonshi B Yougo Mondaishuu (Japan).png
+J	Goukaku Boy Series - Yamakawa Ichimonittou - Sekaishi B Yougo Mondaishuu (Japan).png
+J	Goukaku Boy Series - Z-Kai Kyuukyoku no Eigo Koubun 285 (Japan).png
+J	Goukaku Boy Series - Z-Kai Kyuukyoku no Eijukugo 1017 (Japan).png
+J	Goukaku Boy Series - Z-Kai Kyuukyoku no Eitango 1500 (Japan).png
+J	Goukaku Boy Series - Z-Kai Reibun de Oboeru - Chuugaku Eitango 1132 (Japan).png
+J	Goukaku Boy Series - Z-Kai Reibun de Oboeru - Kyuukyoku no Kobun Tango (Japan).png
+U	Gradius - The Interstellar Assault (USA).png
+J	Grander Musashi RV (Japan) (SGB Enhanced).png
+U	Grave Rogue (U).png
+U	Grave Rogue 2 (U).png
+U	Great Greed (USA).png
+W	Gremlins 2 - The New Batch (World).png
+W	Gun Law (World).png
+W	Guns_Riders (World).png
+W	Gunship (World).png
+U	HAL Wrestling (USA).png
+E	Hammerin' Harry (Europe).png
+W	Harbour Attack (World).png
+U	Harvest Moon GB (USA) (SGB Enhanced).png
+UJ	Hatris (Japan, USA) (En).png
+J	Hayaoshi Quiz - Ouza Ketteisen (Japan) (SGB Enhanced).png
+W	He Fucked the Girl Out of Me (World).png
+J	Head On (Japan) (En).png
+W	Heart Knight (World).png
+U	Heavyweight Championship Boxing (USA).png
+U	Heiankyo Alien (USA).png
+J	Heiankyou Alien (Japan) (En).png
+J	Heisei Tensai Bakabon (Japan).png
+J	Heracles no Eikou - Ugokidashita Kamigami (Japan).png
+UE	Hercules (USA, Europe) (SGB Enhanced).png
+J	Hero Shuugou!! Pinball Party (Japan).png
+J	Hiden Inyou Kikouhou - Ca Da (Japan).png
+J	Higashio Osamu Kanshuu Pro Yakyuu Stadium '91 (Japan).png
+J	Higashio Osamu Kanshuu Pro Yakyuu Stadium '92 (Japan).png
+U	High Stakes Gambling (USA).png
+J	Hiryuu no Ken Gaiden (Japan).png
+UE	Hit the Ice - VHL - The Official Video Hockey League (USA, Europe).png
+J	Hitori de Dekirumon! - Cooking Densetsu (Japan).png
+J	Hoi Hoi - Game Boy Ban (Japan).png
+J	Hokuto no Ken - Seizetsu Juuban Shoubu (Japan).png
+J	Home Alone (Japan).png
+UE	Home Alone (USA, Europe).png
+UE	Home Alone 2 - Lost in New York (USA, Europe).png
+J	Hon Shougi (Japan) (SGB Enhanced).png
+W	Hong Kong '97 (World) (2022 Update).png
+J	Hong Kong (Japan).png
+J	Honmei Boy (Japan).png
+J	Honoo no Toukyuuji - Dodge Danpei (Japan).png
+E	Hook (Europe).png
+J	Hook (Japan).png
+U	Hook (USA).png
+J	Hoshi no Kirby (Japan).png
+J	Hoshi no Kirby 2 (Japan) (SGB Enhanced).png
+J	Hudson Hawk (Japan).png
+U	Hudson Hawk (USA).png
+E	Hugo (Europe) (SGB Enhanced).png
+W	Hugo (World).png
+E	Hugo 2 (Germany).png
+E	Humans, The (Europe) (En,Fr,De,Es,It).png
+U	Humans, The (USA).png
+UE	Hunchback of Notre Dame, The - 5 Foolishly Fun Topsy Turvy Games (USA, Europe) (SGB Enhanced).png
+UE	Hunt for Red October, The (USA, Europe).png
+J	Hyper Black Bass '95 (Japan) (En,Ja).png
+J	Hyper Black Bass (Japan) (En,Ja).png
+E	Hyper Dunk (Europe).png
+W	Hyper Lode Runner (World) (Rev 1).png
+W	If (World).png
+J	Ikari no Yousai (Japan).png
+J	Ikari no Yousai 2 (Japan).png
+W	Impossible Gameboy (World).png
+U	In Your Face (USA).png
+UE	Incredible Crash Dummies, The (USA, Europe).png
+J	Indiana Jones - Saigo no Seisen (Japan).png
+UE	Indiana Jones and the Last Crusade (USA, Europe).png
+E	Indien dans la Ville, Un (Europe) (SGB Enhanced).png
+UE	InfoGenius Productivity Pak - Berlitz French Translator (USA, Europe).png
+UE	InfoGenius Productivity Pak - Berlitz Spanish Translator (USA, Europe).png
+U	InfoGenius Productivity Pak - Frommer's Travel Guide (USA).png
+U	InfoGenius Productivity Pak - Personal Organizer and Phone Book (USA).png
+U	InfoGenius Productivity Pak - Spell Checker and Calculator (USA).png
+E	InfoGenius Systems - Personal Organizer with Phone Book (Europe).png
+J	Initial D Gaiden (Japan) (SGB Enhanced).png
+W	Interblocked (World).png
+UE	International Superstar Soccer (USA, Europe) (SGB Enhanced).png
+J	Ippatsu Gyakuten! DX Bakenou (Japan).png
+UE	Iron Man X-O Manowar in Heavy Metal (USA, Europe) (SGB Enhanced).png
+J	Ishida Yoshio Tsumego Paradise (Japan).png
+J	Ishido - The Way of Stones (Japan).png
+U	Ishido - The Way of Stones (USA).png
+J	Itsudemo! Nyan to Wonderful (Japan) (SGB Enhanced).png
+J	J.League Big Wave Soccer (Japan) (SGB Enhanced).png
+J	J.League Fighting Soccer - The King of Ace Strikers (Japan).png
+J	J.League Live 95 (Japan) (SGB Enhanced).png
+J	J.League Winning Goal (Japan).png
+W	Jabberwocky (World).png
+E	Jack Nicklaus Golf (France).png
+U	Jack Nicklaus Golf (USA, Europe).png
+J	Jaleco J.Cup Soccer (Japan).png
+UE	James Bond 007 (USA, Europe) (SGB Enhanced).png
+W	Jane in the Jungle (World).png
+J	Jankenman (Japan).png
+J	Janshirou (Japan).png
+J	Janshirou II - Sekai Saikyou no Janshi (Japan).png
+J	Jantaku Boy (Japan).png
+U	Jeep Jamboree - Off-Road Adventure (USA).png
+E	Jelly Boy (Europe).png
+U	Jeopardy! (USA).png
+U	Jeopardy! - Platinum Edition (USA) (SGB Enhanced).png
+U	Jeopardy! - Sports Edition (USA).png
+U	Jeopardy! - Teen Tournament (USA) (SGB Enhanced).png
+UE	Jetsons, The - Robot Panic (USA, Europe).png
+J	Jikuu Senki Mu (Japan).png
+UE	Jimmy Connors Tennis (USA, Europe).png
+J	Jimmy Connors no Pro Tennis Tour (Japan) (En).png
+J	Jinsei Game (Japan) (SGB Enhanced).png
+J	Jinsei Game Densetsu (Japan).png
+W	Joe Blade 2 (World).png
+U	Joe _ Mac (USA).png
+E	Joe _ Mac - Caveman Ninja (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+J	Jordan vs Bird - One on One (Japan) (En).png
+UE	Jordan vs Bird - One on One (USA, Europe).png
+U	Joshua _ the Battle of Jericho (USA).png
+J	Judge Dredd (Japan) (En).png
+UE	Judge Dredd (USA, Europe).png
+UE	Jungle Book, The (USA, Europe).png
+W	Jungle Book, The (World) (Disney Classic Games).png
+E	Jungle Strike (Europe).png
+U	Jungle Strike (USA).png
+J	Jungle Wars (Japan).png
+J	Jungle no Ouja Tar-chan (Japan) (SGB Enhanced).png
+E	Jurassic Park (Europe) (En,Fr,De,Es,It).png
+U	Jurassic Park (USA).png
+UE	Jurassic Park Part 2 - The Chaos Continues (USA, Europe) (En,Fr,De,It).png
+J	Kachiuma Yosou Keiba Kizoku (Japan).png
+J	Kachiuma Yosou Keiba Kizoku EX '94 (Japan).png
+J	Kachiuma Yosou Keiba Kizoku EX '95 (Japan).png
+J	Kaeru no Tame ni Kane wa Naru (Japan).png
+J	Kaijuu Ou Gojira (Japan).png
+J	Kaisen Game - Navyblue (Japan) (En).png
+J	Kaisen Game - Navyblue 90 (Japan).png
+J	Kaisen Game - Radarmission (Japan) (En).png
+J	Kakomunja (Japan).png
+J	Kamen Rider SD - Hashire! Mighty Riders (Japan).png
+J	Kandume Monsters (Japan) (SGB Enhanced).png
+J	Karakuri Kengou Den Musashi Lord (Japan).png
+J	Karamuchou no Daijiken (Japan) (SGB Enhanced).png
+W	Karpe Diem (World).png
+J	Kaseki Sousei Reborn (Japan) (SGB Enhanced).png
+J	Kattobi Road (Japan).png
+J	Kawa no Nushi Tsuri 3 (Japan) (SGB Enhanced).png
+J	Keitai Keiba Eight Special (Japan).png
+UE	Ken Griffey Jr. Presents Major League Baseball (USA, Europe) (SGB Enhanced).png
+J	Kenyuu Densetsu Yaiba (Japan).png
+J	Kick Boxing, The (Japan) (En).png
+UE	Kid Dracula (USA, Europe).png
+UE	Kid Icarus - Of Myths and Monsters (USA, Europe).png
+J	Kidou Keisatsu Patlabor - Nerawareta Machi 1990 (Japan).png
+J	Kikou Keisatsu Metal Jack (Japan).png
+UE	Killer Instinct (USA, Europe) (SGB Enhanced).png
+E	King of Fighters '95, The (Europe) (SGB Enhanced).png
+U	King of Fighters '95, The (USA) (SGB Enhanced).png
+E	King of Fighters, The - Heat of Battle (Europe) (SGB Enhanced).png
+E	King of the Zoo (Europe).png
+U	Kingdom Crusade (USA).png
+J	Kingyo Chuuihou! - Wapiko no Wakuwaku Stamp Rally! (Japan).png
+J	Kingyo Chuuihou! 2 - Gyopi-chan o Sagase! (Japan).png
+J	Kinin Koumaroku Oni (Japan).png
+J	Kinnikuman - The Dream Match (Japan).png
+J	Kirby no Block Ball (Japan) (SGB Enhanced).png
+J	Kirby no Kirakira Kids (Japan) (SGB Enhanced).png
+J	Kirby no Pinball (Japan).png
+UE	Kirby's Block Ball (USA, Europe) (SGB Enhanced).png
+UE	Kirby's Dream Land (USA, Europe).png
+UE	Kirby's Dream Land 2 (USA, Europe) (SGB Enhanced).png
+UE	Kirby's Pinball Land (USA, Europe).png
+UE	Kirby's Star Stacker (USA, Europe) (SGB Enhanced).png
+J	Kitchen Panic (Japan).png
+J	Kiteretsu Daihyakka - Bouken Ooedo Juraki (Japan).png
+J	Kizuchi da Quiz da Gen-san da! (Japan).png
+J	Klax (Japan) (En) (Hudson Soft).png
+U	Klax (USA) (Mindscape).png
+J	Knight Quest (Japan).png
+U	Knight Quest (USA).png
+J	Koi wa Kakehiki (Japan).png
+J	Konami GB Collection Vol.1 (Japan) (SGB Enhanced).png
+J	Konami GB Collection Vol.2 (Japan) (SGB Enhanced).png
+J	Konami GB Collection Vol.3 (Japan) (SGB Enhanced).png
+J	Konami GB Collection Vol.4 (Japan) (SGB Enhanced).png
+E	Konami Golf (Europe).png
+J	Konamic Basket (Japan).png
+J	Konamic Golf (Japan) (En).png
+J	Konamic Ice Hockey (Japan).png
+J	Konamic Sports in Barcelona (Japan).png
+J	Konchuu Hakase (Japan) (SGB Enhanced).png
+J	Koro Dice (Japan) (En).png
+J	Koukiatsu Boy (Japan) (SGB Enhanced).png
+W	Krezber (World).png
+J	Krusty World (Japan) (En).png
+UE	Krusty's Fun House (USA, Europe).png
+J	Kuma no Puutarou - Takara Sagashi da Ooiri Game Battle! (Japan) (SGB Enhanced).png
+UE	Kung-Fu Master (USA, Europe).png
+J	Kuusou Kagaku Sekai Gulliver Boy - Kuusou Kagaku Puzzle Purittopon!! (Japan) (SGB Enhanced).png
+UE	Kwirk - He's A-maze-ing! (USA, Europe).png
+J	Kyoro-chan Land (Japan).png
+UE	Lamborghini American Challenge (USA, Europe).png
+-	Lasama Chuanqi - Story of Lasama (Taiwan).png
+W	Laser Squad Alter (World).png
+UE	Last Action Hero (USA, Europe).png
+E	Lawnmower Man, The (Europe).png
+U	Lazlos' Leap (USA).png
+J	Legend - Ashita e no Tsubasa (Japan).png
+E	Legend of Prince Valiant, The (Europe) (En,Fr,De).png
+E	Legend of Zelda, The - Link's Awakening (France).png
+U	Legend of Zelda, The - Link's Awakening (USA, Europe).png
+E	Legend of the River King GB (Australia) (SGB Enhanced).png
+U	Legend of the River King GB (USA) (SGB Enhanced).png
+E	Lemmings (Europe).png
+J	Lemmings (Japan) (En).png
+U	Lemmings (USA).png
+E	Lemmings 2 - The Tribes (Europe).png
+UE	Lethal Weapon (USA, Europe).png
+W	Linea, La (World).png
+E	Lingo (Europe) (En,Fr,De,Nl).png
+E	Lion King, The (Europe).png
+U	Lion King, The (USA).png
+W	Lion King, The (World) (Disney Classic Games).png
+E	Litti's Summer Sports (Germany).png
+J	Little Master - Raikuban no Densetsu (Japan).png
+J	Little Master 2 - Raikou no Kishi (Japan).png
+E	Little Mermaid, The (Europe).png
+U	Little Mermaid, The (USA).png
+W	Lock n' Chase (World).png
+J	Lolo no Daibouken (Japan).png
+UE	Looney Tunes (USA, Europe).png
+J	Looney Tunes - Bugs Bunny to Yukai na Nakama-tachi (Japan).png
+UE	Looney Tunes 2 - Tasmanian Devil in Island Chase (USA, Europe).png
+J	Looney Tunes Series - Daffy Duck (Japan) (En) (SGB Enhanced).png
+W	Loopz (World).png
+UE	Lost World, The - Jurassic Park (USA, Europe) (SGB Enhanced).png
+E	Lucky Luke (Europe) (En,Fr,De,Es).png
+J	Lucky Monkey (Japan).png
+EJ	Lucle (Japan, Europe) (En).png
+J	Lunar Lander (Japan) (En).png
+J	MVP Baseball (Japan) (En).png
+J	Mach Go Go Go (Japan) (SGB Enhanced).png
+UE	Madden 95 (USA, Europe) (SGB Enhanced).png
+UE	Madden 96 (USA, Europe) (SGB Enhanced).png
+U	Madden 97 (USA) (SGB Enhanced).png
+J	Maerchen Club (Japan).png
+J	Magic Knight Rayearth (Japan) (SGB Enhanced).png
+J	Magic Knight Rayearth 2nd. - The Missing Colors (Japan) (SGB Enhanced).png
+J	Magical Taruruuto-kun (Japan).png
+J	Magical Taruruuto-kun 2 - Raibaa Zone Panic!! (Japan).png
+E	Magnetic Soccer (Europe).png
+J	Mahoujin GuruGuru - Yuusha to Kukuri no Daibouken (Japan) (SGB Enhanced).png
+W	Mai Nurse (World) (v1.01).png
+J	Makai Toushi Sa-Ga (Japan).png
+W	Makai Toushi Sa-Ga (World) (Ja) (Rev 1) (Collection of SaGa).png	Makai Toushi Sa-Ga (Japan).png
+J	Makaimura Gaiden - The Demon Darkness (Japan).png
+W	Make Way (World).png
+U	Malibu Beach Volleyball (USA).png
+-	Mani 4 in 1 - Bubble Bobble + Elevator Action + Chase H.Q. + Sagaia (China) (En).png
+-	Mani 4 in 1 - Genki Bakuhatsu Gambaruger + Zettai Muteki Raijin-Oh + Zoids Densetsu + Miracle Adventure of Esparks - Ushinawareta Seiseki Perivron (China) (Ja).png
+-	Mani 4 in 1 - R-Type II + Saigo no Nindou + Ganso!! Yancha Maru + Shisenshou - Match-Mania (China) (Ja).png
+-	Mani 4 in 1 - Takahashi Meijin no Bouken-jima II + GB Genjin + Bomber Boy + Milon no Meikyuu Kumikyoku (China) (Ja).png
+-	Mani 4 in 1 - Tetris + Alleyway + Yakuman + Tennis (China) (Ja).png
+UE	Marble Madness (USA, Europe).png
+E	Mario _ Yoshi (Europe).png
+J	Mario no Picross (Japan) (SGB Enhanced).png
+UE	Mario's Picross (USA, Europe) (SGB Enhanced).png
+U	Mario's Picross 2 (USA) (SGB Enhanced).png
+J	Marmalade Boy (Japan) (SGB Enhanced).png
+W	Marron Helps a Friend (World).png
+U	Maru's Mission (USA).png
+W	Marzipan Beef Reverser (World).png
+J	Masakari Densetsu - Kintarou Action Hen (Japan).png
+J	Masakari Densetsu - Kintarou RPG Hen (Japan) (SGB Enhanced).png
+J	Master Karateka (Japan) (En).png
+E	Matthias Sammer Soccer (Germany) (SGB Enhanced).png
+U	Maui Mallard in Cold Shadow (USA).png
+E	Maus, Die (Europe) (En,Fr,De,Es).png
+E	Max (Europe).png
+E	McDonaldland (Europe).png
+J	Medarot - Kabuto Version (Japan) (SGB Enhanced).png
+J	Medarot - Kuwagata Version (Japan) (SGB Enhanced).png
+J	Medarot - Parts Collection (Japan) (SGB Enhanced).png
+J	Medarot - Parts Collection 2 (Japan) (SGB Enhanced).png
+E	Mega Man - Dr. Wily's Revenge (Europe).png
+U	Mega Man - Dr. Wily's Revenge (USA).png
+E	Mega Man II (Europe).png
+U	Mega Man II (USA).png
+E	Mega Man III (Europe).png
+U	Mega Man III (USA).png
+E	Mega Man IV (Europe).png
+U	Mega Man IV (USA).png
+E	Mega Man V (Europe) (SGB Enhanced).png
+U	Mega Man V (USA) (SGB Enhanced).png
+J	Megalit (Japan).png
+UE	Megalit (USA, Europe).png
+J	Megami Tensei Gaiden - Last Bible (Japan).png
+J	Megami Tensei Gaiden - Last Bible II (Japan).png
+J	Meitantei Conan - Chika Yuuenchi Satsujin Jiken (Japan) (SGB Enhanced).png
+J	Meitantei Conan - Giwaku no Gouka Ressha (Japan) (SGB Enhanced).png
+UE	Mercenary Force (USA, Europe).png
+U	Metal Masters (USA).png
+W	Metal Masters (World) (Limited Run Games).png
+W	Meteorite (World).png
+W	Metroid II - Return of Samus (World).png
+E	Mickey Mouse (Europe).png
+J	Mickey Mouse (Japan) (En).png
+UE	Mickey Mouse - Magic Wands! (USA, Europe) (SGB Enhanced).png
+J	Mickey Mouse II (Japan) (En).png
+J	Mickey Mouse IV - Mahou no Labyrinth (Japan) (En).png
+J	Mickey Mouse V (Japan).png
+J	Mickey's Chase (Japan).png
+E	Mickey's Dangerous Chase (Europe).png
+U	Mickey's Dangerous Chase (USA).png
+UE	Mickey's Ultimate Challenge (USA, Europe).png
+UE	Micro Machines (USA, Europe).png
+E	Micro Machines 2 - Turbo Tournament (Europe).png
+J	Midori no Makibaou (Japan) (SGB Enhanced).png
+UE	Mighty Morphin Power Rangers (USA, Europe) (SGB Enhanced).png
+UE	Mighty Morphin Power Rangers - The Movie (USA, Europe) (SGB Enhanced).png
+J	Migrain (Japan) (En).png
+J	Mikeneko Holmes no Kishidou (Japan).png
+J	Milon no Meikyuu Kumikyoku (Japan).png
+UE	Milon's Secret Castle (USA, Europe).png
+U	Miner 2049er Starring Bounty Bob (USA).png
+J	Minesweeper - Soukaitei (Japan) (En).png
+J	Mini 4 Boy (Japan) (SGB Enhanced).png
+J	Mini 4 Boy II (Japan) (SGB Enhanced).png
+J	Mini Yonku GB Let's _ Go!! (Japan) (SGB Enhanced).png
+J	Mini Yonku GB Let's _ Go!! - All-Star Battle Max (Japan) (SGB Enhanced).png
+J	Mini-Putt (Japan) (En).png
+J	Miracle Adventure of Esparks - Ushinawareta Seiseki Perivron (Japan).png
+UE	Missile Command (USA, Europe).png
+J	Mogu Mogu Gombo - Harukanaru Chou Ryouri Densetsu (Japan) (SGB Enhanced).png
+J	Mogura de Pon! (Japan).png
+J	Moguranya (Japan) (SGB Enhanced).png
+UE	Mole Mania (USA, Europe) (SGB Enhanced).png
+J	Momotarou Collection (Japan) (SGB Enhanced).png
+J	Momotarou Collection 2 (Japan) (SGB Enhanced).png
+J	Momotarou Dengeki (Japan).png
+J	Momotarou Dengeki 2 (Japan) (SGB Enhanced).png
+J	Momotarou Densetsu Gaiden (Japan).png
+J	Momotarou Dentetsu jr. - Zenkoku Ramen Meguri no Maki (Japan) (SGB Enhanced).png
+W	Mona and the Witch's Hat (World).png
+E	Monde Perdu, Le - Jurassic Park (France) (En) (SGB Enhanced).png
+J	Money Idol Exchanger (Japan) (SGB Enhanced).png
+E	Monopoly (Europe) (En,Fr,De).png
+J	Monopoly (Japan).png
+U	Monopoly (USA).png
+J	Monster Maker (Japan).png
+J	Monster Maker - Barcode Saga (Japan).png
+J	Monster Maker 2 - Uru no Hiken (Japan).png
+E	Monster Max (Europe) (En,Fr,De,Es,It,Nl).png
+J	Monster Race (Japan) (SGB Enhanced).png
+J	Monster Race Okawari (Japan) (SGB Enhanced).png
+J	Monster Truck (Japan) (En).png
+UE	Monster Truck Wars (USA, Europe).png
+E	Montezuma's Return! (Europe) (En,Fr,De,Es,It).png
+W	Monty on the Run (World).png
+UE	Mortal Kombat (USA, Europe).png
+J	Mortal Kombat - Shinken Kourin Densetsu (Japan) (En).png
+E	Mortal Kombat 3 (Europe).png
+U	Mortal Kombat 3 (USA, Europe).png
+UE	Mortal Kombat II (USA, Europe).png
+J	Mortal Kombat II - Kyuukyoku Shinken (Japan) (En).png
+J	Mortal Kombat _ Mortal Kombat II (Japan).png
+UE	Mortal Kombat _ Mortal Kombat II (USA, Europe).png
+E	Motocross Maniacs (Europe).png
+J	Motocross Maniacs (Japan) (En).png
+U	Motocross Maniacs (USA).png
+U	Mouse Trap Hotel (USA).png
+U	Mr. Chin's Gourmet Paradise (USA).png
+E	Mr. Do! (Europe).png
+U	Mr. Do! (USA).png
+J	Mr. Go no Baken Tekichuu Jutsu (Japan).png
+E	Mr. Nutz (Europe).png
+E	Ms. Pac-Man (Europe).png
+U	Ms. Pac-Man (USA).png
+UE	Muhammad Ali Heavyweight Boxing (USA, Europe).png
+E	Mulan (Europe) (SGB Enhanced).png
+U	Mulan (USA) (SGB Enhanced).png
+W	My Dinner with Andre (World) (v1.1).png
+J	Mysterium (Japan).png
+U	Mysterium (USA).png
+E	Mystic Quest (Europe).png
+W	Mystic Quest (World) (Collection of Mana).png
+E	Mystical Ninja Starring Goemon (Europe) (SGB Enhanced).png
+U	Mystical Ninja Starring Goemon (USA) (SGB Enhanced).png
+UE	NBA All-Star Challenge (USA, Europe).png
+J	NBA All-Star Challenge 2 (Japan) (En).png
+UE	NBA All-Star Challenge 2 (USA, Europe).png
+UE	NBA Jam (USA, Europe).png
+J	NBA Jam - Tournament Edition (Japan) (En).png
+UE	NBA Jam - Tournament Edition (USA, Europe).png
+UE	NBA Live 96 (USA, Europe) (SGB Enhanced).png
+U	NFL Football (USA).png
+J	NFL Quarterback Club '95 (Japan) (En).png
+UE	NFL Quarterback Club (USA, Europe).png
+UE	NFL Quarterback Club 96 (USA, Europe).png
+UE	NFL Quarterback Club II (USA, Europe).png
+UE	NHL 96 (USA, Europe) (SGB Enhanced).png
+UE	NHL Hockey 95 (USA, Europe) (SGB Enhanced).png
+U	NIV Bible _ the 20 Lost Levels of Joshua (USA).png
+J	Nada Asatarou _ Kojima Takeo no Jissen Mahjong Kyoushitsu (Japan) (SGB Enhanced).png
+J	Nada Asatarou no Powerful Mahjong - Tsugi no Itte 100 Dai (Japan).png
+UE	Nail 'n Scale (USA, Europe).png
+J	Nakajima Satoru - F-1 Hero GB - World Championship '91 (Japan).png
+J	Nakajima Satoru Kanshuu - F-1 Hero GB '92 - The Graded Driver (Japan).png
+J	Namco Classic (Japan).png
+J	Namco Gallery Vol.2 (Japan) (SGB Enhanced).png
+J	Namco Gallery Vol.3 (Japan) (SGB Enhanced).png
+J	Nangoku Shounen Papuwa-kun - Ganmadan no Yabou (Japan).png
+J	Nanonote (Japan).png
+UE	Navy SEALs (USA, Europe).png
+J	Navyblue 98 (Japan).png
+J	Nectaris GB (Japan) (SGB Enhanced).png
+J	Nekketsu Kouha Kunio-kun - Bangai Rantou Hen (Japan).png
+J	Nekketsu Koukou Dodgeball-bu - Kyouteki! Dodge Soldier no Maki (Japan).png
+J	Nekketsu Koukou Soccer-bu - World Cup Hen (Japan).png
+J	Nekketsu! Beach Volley Da yo Kunio-kun (Japan) (SGB Enhanced).png
+W	Neko Can Dream (World) (En).png
+J	Nekojara Monogatari (Japan).png
+E	Nemesis (Europe).png
+J	Nemesis (Japan) (En).png
+U	Nemesis (USA).png
+J	Nemesis II (Japan) (En).png
+E	Nemesis II - The Return of the Hero (Europe).png
+J	Nettou Garou Densetsu 2 - Aratanaru Tatakai (Japan) (SGB Enhanced).png
+J	Nettou Real Bout Garou Densetsu Special (Japan) (SGB Enhanced).png
+J	Nettou Samurai Spirits (Japan) (SGB Enhanced).png
+J	Nettou Samurai Spirits - Zankurou Musouken (Japan) (SGB Enhanced).png
+J	Nettou The King of Fighters '95 (Japan) (SGB Enhanced).png
+J	Nettou The King of Fighters '96 (Japan) (SGB Enhanced).png
+J	Nettou Toushinden (Japan) (SGB Enhanced).png
+J	Nettou World Heroes 2 Jet (Japan) (SGB Enhanced).png
+J	New Chessmaster, The (Japan) (En,Ja).png
+UE	New Chessmaster, The (USA, Europe).png
+J	Nichibutsu Mahjong - Yoshimoto Gekijou (Japan).png
+E	Nigel Mansell's World Championship (Europe).png
+E	Nigel Mansell's World Championship Racing (Europe).png
+U	Nigel Mansell's World Championship Racing (USA).png
+J	Nihon Daihyou Team - Eikou no Eleven (Japan) (SGB Enhanced).png
+J	Nihon Daihyou Team France de Ganbare! - J.League Supporter Soccer (Japan) (SGB Enhanced).png
+J	Nikkan Berutomo Club (Japan) (SGB Enhanced).png
+UE	Ninja Boy (USA, Europe).png
+UE	Ninja Boy 2 (USA, Europe).png
+U	Ninja Gaiden Shadow (USA).png
+J	Ninja Ryuuken Den - Matenrou Kessen (Japan).png
+U	Ninja Taro (USA).png
+J	Ninku (Japan) (SGB Enhanced).png
+J	Ninku Dai-2-dan - Ninku Sensou Hen (Japan) (SGB Enhanced).png
+J	Nintama Rantarou GB (Japan) (SGB Enhanced).png
+J	Nintama Rantarou GB - Eawase Challenge Puzzle (Japan) (SGB Enhanced).png
+UE	Nintendo World Cup (USA, Europe).png
+J	Nobunaga no Yabou - Game Boy Ban (Japan).png
+U	Nobunaga's Ambition (USA).png
+J	Nontan to Issho - Kurukuru Puzzle (Japan).png
+J	Noobow (Japan).png
+UE	Oddworld Adventures (USA, Europe).png
+J	Oira Jajamaru! Sekai Daibouken (Japan).png
+W	Olympic Skier (World).png
+UE	Olympic Summer Games (USA, Europe) (SGB Enhanced).png
+W	Oni (World) (Digital).png
+J	Oni II - Oni Densetsu (Japan).png
+J	Oni III - Kuro no Hakaishin (Japan).png
+J	Oni IV - Kijin no Ketsuzoku (Japan).png
+J	Oni V - Oni wo Tsugumono (Japan) (SGB Enhanced).png
+J	Onigashima Pachinkoten (Japan).png
+U	Operation C (USA).png
+W	Operation C (World) (Contra Anniversary Collection).png
+W	Opossum a la Mode (World).png
+J	Osawagase! Penguin Boy (Japan).png
+E	Othello (Europe).png
+J	Othello (Japan) (En).png
+J	Othello World (Japan) (SGB Enhanced).png
+J	Otogibanashi Taisen (Japan) (SGB Enhanced).png
+E	Otto's Ottifanten - Baby Bruno's Alptraum (Europe) (En,Fr,De,Es).png
+U	Out of Gas (USA).png
+W	Out on a Limb (World).png
+J	Outburst (Japan).png
+J	Oyatsu Quiz Mogu Mogu Q (Japan) (SGB Enhanced).png
+J	P-Man GB (Japan).png
+UE	PGA European Tour (USA, Europe) (SGB Enhanced).png
+UE	PGA Tour 96 (USA, Europe) (SGB Enhanced).png
+U	Pac-Attack (USA) (SGB Enhanced).png
+E	Pac-In-Time (Europe) (SGB Enhanced).png
+J	Pac-In-Time (Japan) (En) (SGB Enhanced).png
+U	Pac-In-Time (USA) (SGB Enhanced).png
+E	Pac-Man (Europe).png
+J	Pac-Man (Japan) (En).png
+U	Pac-Man (USA).png
+E	Pac-Panic (Europe) (SGB Enhanced).png
+J	Pac-Panic (Japan) (En) (SGB Enhanced).png
+J	Pachi-Slot Hisshou Guide GB (Japan) (SGB Enhanced).png
+J	Pachi-Slot Kids (Japan).png
+J	Pachi-Slot Kids 2 (Japan).png
+J	Pachi-Slot Kids 3 (Japan).png
+J	Pachi-Slot World Cup '94 (Japan).png
+J	Pachinko CR Daiku no Gen-san GB (Japan) (SGB Enhanced).png
+J	Pachinko Data Card - Chou Ataru-kun (Japan) (SGB Enhanced).png
+J	Pachinko Kaguya Hime (Japan).png
+J	Pachinko Monogatari Gaiden (Japan) (SGB Enhanced).png
+J	Pachinko Saiyuuki (Japan).png
+J	Pachinko Time (Japan).png
+J	Pachio-kun (Japan).png
+J	Pachio-kun - Puzzle Castle (Japan).png
+J	Pachio-kun 2 (Japan).png
+J	Pachio-kun 3 (Japan).png
+J	Pachio-kun Game Gallery (Japan).png
+E	Pagemaster, The (Europe) (SGB Enhanced).png
+U	Pagemaster, The (USA) (SGB Enhanced).png
+J	Painter Momopie (Japan).png
+E	Palamedes (Europe).png
+J	Palamedes (Japan) (En).png
+U	Panel Action Bingo (USA).png
+J	Panel no Ninja Kesamaru (Japan).png
+E	Pang (Europe).png
+UE	Paperboy (USA, Europe).png
+W	Paperboy 2 (World).png
+J	Parasol Henbee (Japan).png
+W	Parasol Islands (World).png
+E	Parasol Stars - Rainbow Islands II (Europe).png
+E	Parodius (Europe).png
+J	Parodius Da! (Japan).png
+J	Peetan (Japan).png
+J	Peke to Poko no Daruman Busters (Japan).png
+J	Penguin Land (Japan).png
+W	Penguin Migrants (World) (v1.0).png
+U	Penguin Wars (USA).png
+J	Penguin-kun Wars VS. (Japan).png
+J	Penta Dragon (Japan).png
+J	Phantasm (Japan).png
+E	Phantom Air Mission (Europe).png
+W	Phobos Dere .GB (World).png
+J	Picross 2 (Japan) (SGB Enhanced).png
+E	Pierre le Chef is... Out to Lunch (Europe).png
+J	Pinball - 66hiki no Wani Daikoushin! (Japan).png
+UE	Pinball - Revenge of the 'Gator (USA, Europe).png
+E	Pinball Deluxe (Europe).png
+UE	Pinball Dreams (USA, Europe).png
+UE	Pinball Fantasies (USA, Europe).png
+E	Pinball Mania (Europe).png
+W	Pineapple Kid (World).png
+J	Pingu - Sekai de 1ban Genki na Penguin (Japan).png
+E	Pinocchio (Europe).png
+U	Pinocchio (USA).png
+J	Pipe Dream (Japan) (En).png
+U	Pipe Dream (USA).png
+UE	Pit-Fighter (USA, Europe).png
+J	Pitman (Japan) (En).png
+W	Plants Eat My Zombies (World) (v1.1).png
+U	Play Action Football (USA).png
+UE	Pocahontas (USA, Europe) (SGB Enhanced).png
+J	Pocket Bass Fishing (Japan).png
+J	Pocket Battle (Japan).png
+E	Pocket Bomberman (Europe) (SGB Enhanced).png
+J	Pocket Bomberman (Japan) (SGB Enhanced).png
+J	Pocket Camera (Japan) (Rev 1) (SGB Enhanced).png
+J	Pocket Densha (Japan) (SGB Enhanced).png
+J	Pocket Family GB (Japan) (SGB Enhanced).png
+J	Pocket Golf (Japan).png
+J	Pocket Kanjirou (Japan) (SGB Enhanced).png
+J	Pocket Kyoro-chan (Japan) (SGB Enhanced).png
+J	Pocket Love (Japan) (SGB Enhanced).png
+J	Pocket Love 2 (Japan) (SGB Enhanced).png
+J	Pocket Mahjong (Japan).png
+J	Pocket Monsters - Aka (Japan) (SGB Enhanced).png	Pocket Monsters - Aka (Japan) (Rev 1) (SGB Enhanced).png
+J	Pocket Monsters - Ao (Japan) (SGB Enhanced).png
+J	Pocket Monsters - Midori (Japan) (SGB Enhanced).png
+J	Pocket Monsters - Pikachu (Japan) (SGB Enhanced).png
+J	Pocket Puyo Puyo Tsuu (Japan) (SGB Enhanced).png
+J	Pocket Shougi (Japan) (SGB Enhanced).png
+J	Pocket Sonar (Japan).png
+J	Pocket Stadium (Japan).png
+W	Pogo Pete (World).png
+E	Pokemon - Blaue Edition (Germany) (SGB Enhanced).png
+UE	Pokemon - Blue Version (USA, Europe) (SGB Enhanced).png
+-	Pokemon - Brown Version.png
+E	Pokemon - Edicion Amarilla - Edicion Especial Pikachu (Spain) (CGB+SGB Enhanced).png
+E	Pokemon - Edicion Azul (Spain) (SGB Enhanced).png
+E	Pokemon - Edicion Roja (Spain) (SGB Enhanced).png
+E	Pokemon - Gelbe Edition - Special Pikachu Edition (Germany) (CGB+SGB Enhanced).png
+UE	Pokemon - Green Version (USA, Europe) (SGB Enhanced).png
+UE	Pokemon - Red Version (USA, Europe) (SGB Enhanced).png
+E	Pokemon - Rote Edition (Germany) (SGB Enhanced).png
+E	Pokemon - Version Bleue (France) (SGB Enhanced).png
+E	Pokemon - Version Jaune - Edition Speciale Pikachu (France) (CGB+SGB Enhanced).png
+E	Pokemon - Version Rouge (France) (SGB Enhanced).png
+E	Pokemon - Versione Blu (Italy) (SGB Enhanced).png
+E	Pokemon - Versione Gialla - Speciale Edizione Pikachu (Italy) (CGB+SGB Enhanced).png
+E	Pokemon - Versione Rossa (Italy) (SGB Enhanced).png
+UE	Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced).png
+J	Pokonyan! - Yume no Daibouken (Japan) (SGB Enhanced).png
+J	Ponta to Hinako no Chindouchuu - Yuujou Hen (Japan).png
+E	Pop Up (Europe).png
+E	Pop'n TwinBee (Europe).png
+J	Popeye (Japan) (En).png
+E	Popeye 2 (Europe).png
+J	Popeye 2 (Japan).png
+U	Popeye 2 (USA).png
+E	Populous (Europe).png
+J	Populous Gaiden (Japan) (En).png
+W	Porklike (World) (v1.0.3).png
+J	Power Mission (Japan) (En).png
+U	Power Mission (USA).png
+J	Power Pro GB (Japan) (SGB Enhanced).png
+E	Power Racer (Europe).png
+U	Power Racer (USA).png
+UE	Prehistorik Man (USA, Europe).png
+J	Pri Pri - Primitive Princess! (Japan) (En).png
+UE	Primal Rage (USA, Europe).png
+E	Prince of Persia (Europe) (En,Fr,De,Es,It).png
+J	Prince of Persia (Japan).png
+U	Prince of Persia (USA).png
+J	Pro Mahjong Kiwame GB (Japan) (SGB Enhanced).png
+J	Pro Soccer (Japan).png
+J	Pro Wrestling (Japan).png
+E	Probotector (Europe).png
+W	Probotector (World) (Contra Anniversary Collection).png
+E	Probotector 2 (Europe) (SGB Enhanced).png
+E	Prophecy - The Viking Child (Europe) (En,Fr,De,Es,It).png
+U	Prophecy - The Viking Child (USA).png
+U	Punisher, The - The Ultimate Payback (USA).png
+J	Purikura Pocket - Fukanzen Joshikousei Manual (Japan) (SGB Enhanced).png
+J	Purikura Pocket 2 - Kareshi Kaizou Daisakusen (Japan) (SGB Enhanced).png
+J	Purikura Pocket 3 - Talent Debut Daisakusen (Japan) (SGB Enhanced).png
+W	Purple Turtles (World).png
+J	Puyo Puyo (Japan) (SGB Enhanced).png
+J	Puzzle Bobble GB (Japan).png
+J	Puzzle Boy (Japan).png
+J	Puzzle Boy II (Japan).png
+J	Puzzle Nintama Rantarou GB (Japan) (SGB Enhanced).png
+J	Puzznic (Japan) (En).png
+U	Pyramids of Ra (USA).png
+J	Q Billion (Japan) (En).png
+U	Q Billion (USA).png
+J	Q-bert for Game Boy (Japan).png
+UE	Q-bert for Game Boy (USA, Europe).png
+W	QIX (World).png
+J	Quarth (Japan).png
+UE	Quarth (USA, Europe).png
+W	Quick Draw (World).png
+J	Quiz Nihon Mukashibanashi - Athena no Hatena (Japan).png
+J	Quiz Sekai wa Show by Shoubai!! (Japan).png
+J	R-Type (Japan) (En).png
+UE	R-Type (USA, Europe).png
+E	R-Type II (Europe).png
+J	R-Type II (Japan) (En).png
+E	Race Days (Europe).png
+U	Race Days (USA).png
+UE	Race Drivin' (USA, Europe).png
+J	Racing Damashii (Japan).png
+UE	Radar Mission (USA, Europe).png
+W	Raffles (World).png
+UE	Raging Fighter (USA, Europe).png
+J	Rampart (Japan).png
+UE	Rampart (USA, Europe).png
+J	Ranma 1-2 (Japan).png
+J	Ranma 1-2 - Kakugeki Mondou!! (Japan).png
+J	Ranma 1-2 - Netsuretsu Kakutou Hen (Japan).png
+J	Ray-Thunder (Japan).png
+U	Real Ghostbusters, The (USA).png
+J	Red Arremer - Makaimura Gaiden (Japan).png
+J	Red October o Oe! (Japan) (En).png
+W	Remute - Living Electronics (World) (Album).png
+U	Ren _ Stimpy Show, The - Space Cadet Adventures (USA).png
+UE	Ren _ Stimpy Show, The - Veediots! (USA, Europe).png
+J	Renju Club - Gomoku Narabe (Japan) (SGB Enhanced).png
+J	Rentaiou (Japan).png
+E	Reservoir Rat (Europe) (En,Fr,De,Es,It).png
+U	Retro Handheld Simulator (U).png
+U	Retro Maker Simulator (U).png
+W	Retroid (World).png
+W	Rewind Time (World).png
+W	Rex Run (World).png
+W	Rhythm Land (World).png
+E	Riddick Bowe Boxing (Europe).png
+U	Riddick Bowe Boxing (USA).png
+W	Rig Attack (World).png
+J	Ring Rage (Japan) (En).png
+U	Ring Rage (USA).png
+UE	Road Rash (USA, Europe).png
+J	Roadster (Japan) (En).png
+E	Robin Hood - Prince of Thieves (Spain).png
+U	Robin Hood - Prince of Thieves (USA).png
+J	RoboCop (Japan) (En).png
+U	RoboCop (USA).png
+E	RoboCop (USA, Europe) (Rev 1).png
+J	RoboCop 2 (Japan).png
+UE	RoboCop 2 (USA, Europe).png
+E	RoboCop Versus The Terminator (Europe).png
+U	RoboCop Versus The Terminator (USA).png
+J	Rock'n! Monster!! (Japan) (SGB Enhanced).png
+-	Rockman 8 (Taiwan).png
+J	Rockman World (Japan) (En).png
+J	Rockman World 2 (Japan).png
+J	Rockman World 3 (Japan).png
+J	Rockman World 4 (Japan).png
+J	Rockman World 5 (Japan) (SGB Enhanced).png
+E	Rodland (Europe).png
+U	Roger Clemens' MVP Baseball (USA).png
+U	Rolan's Curse (USA).png
+U	Rolan's Curse II (USA).png
+J	Rubble Saver (Japan) (En).png
+J	Rubble Saver II (Japan) (En).png
+U	Rugrats Movie, The (USA) (SGB Enhanced).png
+J	SD Gundam - SD Sengokuden - Kunitori Monogatari (Japan).png
+J	SD Gundam Gaiden - Lacroan' Heroes (Japan).png
+J	SD Hiryuu no Ken Gaiden (Japan) (SGB Enhanced).png
+J	SD Hiryuu no Ken Gaiden 2 (Japan) (SGB Enhanced).png
+J	SD Lupin Sansei - Kinko Yaburi Daisakusen (Japan).png
+J	SD Sengokuden 2 - Tenka Touitsu Hen (Japan).png
+J	SD Sengokuden 3 - Chijou Saikyou Hen (Japan).png
+J	Sa-Ga 2 - Hihou Densetsu (Japan).png
+W	Sa-Ga 2 - Hihou Densetsu (World) (Ja) (Rev 1) (Collection of SaGa).png
+J	Sa-Ga 3 - Jikuu no Hasha (Japan).png
+W	Sa-Ga 3 - Jikuu no Hasha (World) (Ja) (Collection of SaGa).png
+W	Sacred Meat (World) (v1.1).png
+J	Sagaia (Japan) (En).png
+J	Saigo no Nindou (Japan) (En).png
+J	Sakigake!! Otoko Juku - Meioutou Kessen (Japan).png
+W	Sam Mallard - The Case of the Missing Swan (World) (SGB Enhanced).png
+J	Same Game (Japan) (SGB Enhanced).png
+UE	Samurai Shodown (USA, Europe) (SGB Enhanced).png
+J	Sangokushi - Game Boy Ban (Japan).png
+J	Sanrio Carnival (Japan).png
+J	Sanrio Carnival 2 (Japan).png
+J	Sanrio Uranai Party (Japan).png
+E	Schiffe Versenken (Germany) (En,Fr,De,Es).png
+J	Scotland Yard (Japan).png
+E	Sea Battle (Europe) (En,Fr,De,Es).png
+J	Seaside Volley (Japan).png
+J	Seiken Densetsu - Final Fantasy Gaiden (Japan).png
+J	Seisenshi - Saint Paradise - Saikyou no Senshitachi (Japan).png
+J	Selection - Erabareshi Mono (Japan).png
+J	Selection I _ II - Erabareshi Mono _ Ankoku no Fuuin (Japan) (SGB Enhanced).png
+J	Selection II - Ankoku no Fuuin (Japan).png
+J	Sengoku Ninja-kun (Japan).png
+E	Sensible Soccer - European Champions (Europe).png
+U	Serpent (USA).png
+E	Shadow Warriors (Europe).png
+J	Shanghai (Japan).png
+U	Shanghai (USA).png
+J	Shanghai Pocket (Japan) (SGB Enhanced).png
+W	Shapeshifter, The (World).png
+U	Shaq Fu (USA) (SGB Enhanced).png
+W	Shark Attack (World).png
+W	Sheep It Up (World) (Digital).png
+J	Shikinjou (Japan).png
+J	Shin Keiba Kizoku Pocket Jockey (Japan) (SGB Enhanced).png
+J	Shin Nihon Pro Wrestling - Toukon Sanjuushi (Japan).png
+J	Shin SD Gundam Gaiden - Knight Gundam Monogatari (Japan) (SGB Enhanced).png
+J	Shinri Game 2, The - Oosaka Hen (Japan).png
+J	Shinri Game, The (Japan).png
+J	Shinseiki GPX - Cyber Formula (Japan).png
+J	Shippo de Bun (Japan).png
+J	Shippuu! Iron Leaguer (Japan).png
+J	Shisenshou - Match-Mania (Japan) (En).png
+W	Shock Lobster (World).png
+J	Shougi (Japan).png
+J	Shougi Saikyou (Japan) (SGB Enhanced).png
+J	Shounen Ashibe - Yuuenchi Panic (Japan).png
+J	Shuyaku Sentai Irem Fighter (Japan).png
+W	Side Pocket (World).png
+UE	Simpsons, The - Bart _ the Beanstalk (USA, Europe).png
+J	Simpsons, The - Bart no Jack to Mame no Ki (Japan) (En).png
+UE	Simpsons, The - Bart vs. the Juggernauts (USA, Europe).png
+UE	Simpsons, The - Itchy _ Scratchy - Miniature Golf Madness (USA, Europe).png
+E	Skate or Die - Bad 'N Rad (Europe).png
+U	Skate or Die - Bad 'N Rad (USA).png
+U	Skate or Die - Tour de Thrash (USA).png
+W	Skinner _ The Superintendent (World).png
+W	Slender - The 8 Pages (World).png
+UE	Small Soldiers (USA, Europe) (SGB Enhanced).png
+W	Smickeonn - The Game (World).png
+E	Smurfs Nightmare, The (Europe) (En,Fr,De,Es).png
+E	Smurfs Travel the World, The (Europe) (En,Fr,De,Es).png
+E	Smurfs, The (Europe) (En,Fr,De,Es).png
+U	Smurfs, The (USA, Europe) (En,Fr,De) (Rev 1) (SGB Enhanced).png	Smurfs, The (Europe) (En,Fr,De,Es).png
+W	Snakebird (World).png
+W	Snaky Pocket (World).png
+UE	Sneaky Snakes (USA, Europe).png
+J	Snoopy - Magic Show (Japan) (En).png
+J	Snoopy no Hajimete no Otsukai (Japan) (SGB Enhanced).png
+UE	Snoopy's Magic Show (USA, Europe).png
+J	Snow Bros. Jr. (Japan).png
+E	Snow Brothers (Europe).png
+U	Snow Brothers (USA).png
+E	Soccer (Europe, Australia) (En,Fr,De) (SGB Enhanced).png
+J	Soccer (Japan) (En).png
+J	Soccer Boy (Japan) (En).png
+U	Soccer Mania (USA).png
+W	SolarStriker (World).png
+J	Soldam (Japan).png
+J	Solitaire (Japan) (En).png
+UE	Solitaire FunPak (USA, Europe).png
+E	Solomon's Club (Europe).png
+J	Solomon's Club (Japan).png
+U	Solomon's Club (USA).png
+W	Song of Morus - Ghostly Night (World).png
+J	Soreyuke! Speedy Gonzales (Japan).png
+J	Soreyuke!! Kid (Japan).png
+J	Soukoban (Japan).png
+J	Soukoban 2 (Japan).png
+E	Space Invaders (Europe) (SGB Enhanced).png
+J	Space Invaders (Japan) (En).png
+U	Space Invaders (USA) (SGB Enhanced).png
+E	Spanky's Quest (Europe).png
+U	Spanky's Quest (USA).png
+J	Spartan X (Japan).png
+UE	Speedball 2 - Brutal Deluxe (USA, Europe).png
+UE	Speedy Gonzales (USA, Europe).png
+UE	Spider-Man - X-Men - Arcade's Revenge (USA, Europe).png
+UE	Spider-Man 2 (USA, Europe).png
+UE	Spider-Man 3 - Invasion of the Spider-Slayers (USA, Europe).png
+W	Spiky Harold (World).png
+E	Spirit of F-1, The (Europe).png
+U	Spiritual Warfare (USA).png
+E	Spirou (Europe) (En,Fr,De,Es) (SGB Enhanced).png
+E	Splitz (Europe).png
+J	Splitz - Nigaoe 15 Game (Japan) (En).png
+J	Sports Collection (Japan).png
+U	Sports Illustrated - Championship Football _ Baseball (USA).png
+U	Sports Illustrated - Golf Classic (USA) (SGB Enhanced).png
+U	Sports Illustrated for Kids - The Ultimate Triple Dare! (USA).png
+J	Spot (Japan).png
+J	Spot - Cool Adventure (Japan) (En).png
+U	Spot - The Cool Adventure (USA).png
+E	Spot - The Video Game (Europe).png
+U	Spot - The Video Game (USA).png
+U	Spud's Adventure (USA).png
+E	Spy vs Spy - Operation Boobytrap (Europe).png
+U	Spy vs Spy - Operation Boobytrap (USA).png
+U	Square Deal - The Game of Two-Dimensional Poker (USA).png
+J	Star Sweep (Japan) (SGB Enhanced).png
+UE	Star Trek - 25th Anniversary (USA, Europe).png
+E	Star Trek - The Next Generation (Spain).png
+U	Star Trek - The Next Generation (USA, Europe).png
+E	Star Trek Generations - Beyond the Nexus (Europe) (SGB Enhanced).png
+U	Star Trek Generations - Beyond the Nexus (USA) (SGB Enhanced).png
+E	Star Wars (Europe).png
+U	Star Wars (USA).png
+W	Star Wars (World) (Limited Run Games).png
+U	Star Wars - The Empire Strikes Back (USA).png
+E	Star Wars - The Empire Strikes Back (USA, Europe).png
+W	Star Wars - The Empire Strikes Back (World) (Limited Run Games).png
+E	StarHawk (Europe).png
+W	StarHawk (World) (Limited Run Games).png
+UE	Stargate (USA, Europe).png
+U	Stop That Roach! (USA).png
+J	Street Fighter II (Japan) (SGB Enhanced).png
+UE	Street Fighter II (USA, Europe) (SGB Enhanced).png
+J	Street Racer (Japan) (En).png
+UE	Street Racer (USA, Europe).png
+U	Sumo Fighter (USA).png
+J	Sumou Fighter - Toukaidou Basho (Japan).png
+E	Sunsoft Grand Prix (Europe).png
+J	Super B-Daman - Fighting Phoenix (Japan) (SGB Enhanced).png
+E	Super Battletank (Europe).png
+U	Super Battletank (USA).png
+J	Super Bikkuriman - Densetsu no Sekiban (Japan).png
+U	Super Black Bass (USA).png
+J	Super Black Bass Pocket (Japan) (SGB Enhanced).png
+J	Super Black Bass Pocket 2 (Japan) (SGB Enhanced).png
+J	Super Bombliss (Japan) (En) (SGB Enhanced).png
+U	Super Breakout (USA).png
+UE	Super Chase H.Q. (USA, Europe).png
+J	Super Chinese Fighter GB (Japan) (SGB Enhanced).png
+J	Super Chinese Land (Japan).png
+J	Super Chinese Land 1-2-3' (Japan) (SGB Enhanced).png
+J	Super Chinese Land 2 (Japan).png
+J	Super Chinese Land 3 (Japan) (SGB Enhanced).png
+-	Super Donkey Kong 3 (Taiwan).png
+J	Super Donkey Kong GB (Japan) (SGB Enhanced).png
+W	Super Hard Bouncer (World) (v1.0).png
+E	Super Hunchback (Europe).png
+J	Super Hunchback (Japan).png
+U	Super Hunchback (USA).png
+E	Super James Pond (Europe).png
+E	Super Kick Off (Europe) (En,Fr,De,It,Nl).png
+W	Super Mario Land (World).png
+UE	Super Mario Land 2 - 6 Golden Coins (USA, Europe).png
+J	Super Mario Land 2 - 6-tsu no Kinka (Japan).png
+-	Super Mario Land 2 DX [Hack by toruzz].png	Super Mario Land 2 - 6 Golden Coins (USA, Europe).png
+J	Super Momotarou Dentetsu (Japan).png
+J	Super Momotarou Dentetsu II (Japan).png
+UE	Super Off Road (USA, Europe).png
+J	Super Pachinko Taisen (Japan) (SGB Enhanced).png
+UE	Super R.C. Pro-Am (USA, Europe).png
+J	Super Robot Taisen (Japan).png
+U	Super Scrabble (USA).png
+J	Super Snakey (Japan) (SGB Enhanced).png
+UE	Super Star Wars - Return of the Jedi (USA, Europe) (SGB Enhanced).png
+J	Super Street Basketball (Japan) (En).png
+J	Super Street Basketball 2 (Japan) (En) (SGB Enhanced).png
+UE	Superman (USA, Europe) (SGB Enhanced).png
+W	Sushi Gun (World).png
+J	Suzuki Aguri no F-1 Super Driving (Japan).png
+UE	Swamp Thing (USA, Europe).png
+U	Sword of Hope II, The (USA).png
+E	Sword of Hope, The (Spain).png
+U	Sword of Hope, The (USA).png
+J	T2 - The Arcade Game (Japan) (En).png
+UE	T2 - The Arcade Game (USA, Europe).png
+J	TV Champion (Japan) (SGB Enhanced).png
+W	TV-Chan's Great Escape! (World).png
+J	Taikyoku Renju (Japan) (En,Ja).png
+UE	Tail 'Gator (USA, Europe).png
+W	Tail 'Gator (World) (Limited Run Games).png
+J	Taito Chase H.Q. (Japan).png
+J	Taito Variety Pack (Japan).png
+J	Taiyou no Tenshi Marlowe - Ohanabatake wa Dai-panic (Japan).png
+J	Taiyou no Yuusha - Fighbird GB (Japan).png
+J	Takahashi Meijin no Bouken-jima II (Japan).png
+J	Takahashi Meijin no Bouken-jima III (Japan).png
+J	Takeda Nobuhiro no Ace Striker (Japan).png
+E	TaleSpin (Europe).png
+U	TaleSpin (USA).png
+E	Tamagotchi (France) (SGB Enhanced).png
+U	Tamagotchi (USA, Europe) (SGB Enhanced).png
+UE	Tarzan - Lord of the Jungle (USA, Europe).png
+J	Tasmania Monogatari (Japan).png
+U	Tasmania Story (USA).png
+E	Taz-Mania (Europe).png
+U	Taz-Mania 2 (USA).png
+U	Tecmo Bowl (USA).png
+J	Tecmo Bowl GB (Japan) (En).png
+E	Teenage Mutant Hero Turtles - Fall of the Foot Clan (Europe).png
+E	Teenage Mutant Hero Turtles II - Back from the Sewers (Europe).png
+E	Teenage Mutant Hero Turtles III - Radical Rescue (Europe).png
+J	Teenage Mutant Ninja Turtles (Japan).png
+U	Teenage Mutant Ninja Turtles - Fall of the Foot Clan (USA).png
+J	Teenage Mutant Ninja Turtles 2 (Japan) (En).png
+J	Teenage Mutant Ninja Turtles 3 - Turtles Kikiippatsu (Japan).png
+U	Teenage Mutant Ninja Turtles II - Back from the Sewers (USA).png
+U	Teenage Mutant Ninja Turtles III - Radical Rescue (USA).png
+J	Teke Teke! Asmik-kun World (Japan).png
+J	Tekichuu Rush (Japan).png
+J	Tekkyu Fight! - The Great Battle Gaiden (Japan).png
+J	Tenchi o Kurau (Japan).png
+J	Tenjin Kaisen (Japan).png
+W	Tennis (World).png
+UE	Terminator 2 - Judgment Day (USA, Europe).png
+E	Tesserae (Europe) (En,Fr,De,Es,It).png
+U	Tesserae (USA).png
+J	Tetris (Japan) (En).png
+W	Tetris (World) (Rev 1).png
+U	Tetris 2 (USA).png
+E	Tetris 2 (USA, Europe) (SGB Enhanced).png
+UE	Tetris Attack (USA, Europe) (SGB Enhanced).png
+UE	Tetris Blast (USA, Europe) (SGB Enhanced).png
+J	Tetris Flash (Japan) (En) (SGB Enhanced).png
+J	Tetris Plus (Japan) (SGB Enhanced).png
+UE	Tetris Plus (USA, Europe) (SGB Enhanced).png
+-	The Binding of Isaac_ Game Boy Edition.png
+W	There's Nothing to Do in This Town (World).png
+W	Thin Ice Rescue, The (World).png
+W	TimberMan (World).png
+E	Tintin - Prisoners of the Sun (Europe) (En,Fr,De).png
+E	Tintin in Tibet (Europe) (En,Fr,De,Nl) (SGB Enhanced).png
+J	Tiny Toon Adventures (Japan).png
+UE	Tiny Toon Adventures - Babs' Big Break (USA, Europe).png
+E	Tiny Toon Adventures - Wacky Sports (Europe).png
+U	Tiny Toon Adventures - Wacky Sports (USA).png
+J	Tiny Toon Adventures 2 - Buster Bunny no Kattobi Daibouken (Japan).png
+UE	Tiny Toon Adventures 2 - Montana's Movie Madness (USA, Europe).png
+J	Tiny Toon Adventures 3 - Dokidoki Sport Festival (Japan).png
+E	Tip Off (Europe).png
+UE	Titus the Fox (USA, Europe).png
+W	Tobu Tobu Girl (World).png
+J	Tokio Senki - Eiyuu Retsuden (Japan).png
+J	Tokoro's Mahjong Jr. (Japan) (SGB Enhanced).png
+J	Tokyo Disneyland - Fantasy Tour (Japan) (SGB Enhanced).png
+J	Tokyo Disneyland - Mickey no Cinderella-jou Mystery Tour (Japan) (SGB Enhanced).png
+UE	Tom _ Jerry (USA, Europe).png
+UE	Tom and Jerry - Frantic Antics! (USA, Europe).png
+J	Tom to Jerry (Japan) (En).png
+J	Tom to Jerry Part 2 (Japan) (En).png
+UE	Top Gun - Guts _ Glory (USA, Europe).png
+U	Top Rank Tennis (USA).png
+E	Top Ranking Tennis (Europe).png
+J	Torpedo Range (Japan) (En).png
+U	Torpedo Range (USA).png
+UE	Total Carnage (USA, Europe).png
+J	Totsugeki Valations (Japan).png
+J	Totsugeki! Ponkotsu Tank (Japan).png
+J	Tottemo! Lucky Man - Lucky Cookie Minna Daisuki!! (Japan) (SGB Enhanced).png
+U	Toxic Crusaders (USA).png
+E	Toy Story (Europe) (SGB Enhanced).png
+U	Toy Story (USA) (SGB Enhanced).png
+UE	Track Meet (USA, Europe).png
+J	Track Meet - Mezase! Barcelona (Japan) (En).png
+UE	Track _ Field (USA, Europe).png
+J	Trappers Tengoku - Spy vs Spy (Japan).png
+UE	Trax (USA, Europe).png
+W	Treasure Island (World).png
+E	Trip World (Europe).png
+J	Trip World (Japan) (En).png
+W	Trip World (World) (Limited Run Games).png
+UE	True Lies (USA, Europe).png
+J	Trump Boy (Japan).png
+J	Trump Boy II (Japan).png
+J	Trump Collection GB (Japan).png
+J	Tsumego Series 1 - Fujisawa Hideyuki Meiyo Kisei (Japan) (SGB Enhanced).png
+J	Tsumeshougi - Hyakuban Shoubu (Japan).png
+J	Tsumeshougi - Kanki Godan (Japan) (SGB Enhanced).png
+J	Tsumeshougi - Mondai Teikyou Shougi Sekai (Japan).png
+J	Tsuri Sensei (Japan) (SGB Enhanced).png
+J	Tumble Pop (Japan) (En).png
+UE	Tumble Pop (USA, Europe).png
+U	Turn and Burn - The F-14 Dogfight Simulator (USA).png
+J	Turok - Battle of the Bionosaurs (Japan).png
+UE	Turok - Battle of the Bionosaurs (USA, Europe) (En,Fr,De,Es).png
+UE	Turrican (USA, Europe).png
+J	Twin (Japan).png
+J	TwinBee da!! (Japan).png
+J	Uchiiwai - Kyoudaijingi no Puzzle Game (Japan).png
+J	Uchuu Senkan Yamato (Japan).png
+J	Uchuu no Kishi Tekkaman Blade (Japan).png
+U	Ultima - Runes of Virtue (USA).png
+U	Ultima - Runes of Virtue II (USA).png
+J	Ultima - Ushinawareta Runes (Japan).png
+J	Ultima - Ushinawareta Runes 2 (Japan).png
+U	Ultra Golf (USA).png
+J	Ultraman (Japan).png
+J	Ultraman Ball (Japan) (SGB Enhanced).png
+J	Ultraman Chou Toushi Gekiden (Japan) (SGB Enhanced).png
+J	Ultraman Club - Tekikaijuu o Hakken seyo! (Japan).png
+J	Umi no Nushi Tsuri 2 (Japan) (SGB Enhanced).png
+J	Undercover Cops Gaiden - Hakaishin Garumaa (Japan).png
+UE	Universal Soldier (USA, Europe).png
+J	Uno - Small World (Japan).png
+J	Uno 2 - Small World (Japan) (SGB Enhanced).png
+J	Uoozu (Japan).png
+UE	Urban Strike (USA, Europe) (SGB Enhanced).png
+J	Urusei Yatsura - Miss Tomobiki o Sagase! (Japan).png
+E	V-Rally - Championship Edition (Europe) (En,Fr,De).png
+J	VS Battler (Japan) (En).png
+W	Vampire Night Shift (World).png
+J	Vattle Giuce (Japan) (En).png
+UE	Vegas Stakes (USA, Europe) (SGB Enhanced).png
+J	Velious - Roland no Majuu (Japan).png
+J	Velious II - Fukushuu no Jashin (Japan).png
+J	Versus Hero - Kakutou Ou e no Michi (Japan).png
+J	Virtual Wars (Japan).png
+J	Vitamina Oukoku Monogatari (Japan).png
+J	Volley Fire (Japan).png
+UE	WCW - The Main Event (USA, Europe).png
+J	WWF King of the Ring (Japan) (En).png
+UE	WWF King of the Ring (USA, Europe).png
+UE	WWF Raw (USA, Europe).png
+J	WWF Superstars (Japan).png
+UE	WWF Superstars (USA, Europe).png
+J	WWF Superstars 2 (Japan) (En).png
+UE	WWF Superstars 2 (USA, Europe).png
+UE	WWF War Zone (USA, Europe).png
+W	Waifu Clicker (World).png
+UE	Wario Blast Featuring Bomberman! (USA, Europe) (SGB Enhanced).png
+W	Wario Land - Super Mario Land 3 (World).png
+UE	Wario Land II (USA, Europe) (SGB Enhanced).png
+E	Waterworld (Europe).png
+UE	Wave Race (USA, Europe).png
+U	Wayne's World (USA).png
+UE	We're Back! - A Dinosaur's Story (USA, Europe).png
+J	Wedding Peach - Jamapii Panic (Japan) (SGB Enhanced).png
+J	Welcome Nakayoshi Park (Japan).png
+W	What Friends Are For (World).png
+U	Wheel of Fortune (USA).png
+E	Who Framed Roger Rabbit (Spain).png
+U	Who Framed Roger Rabbit (USA).png
+U	Wild Snake (USA) (SGB Enhanced).png
+J	Winner's Horse (Japan).png
+E	Winter Gold (Europe).png
+U	Winter Olympic Games (USA).png
+W	Wishing Sarah (World) (v1.1).png
+W	Wizard of Wor (World).png
+J	Wizardry Gaiden 1 - Joou no Junan (Japan) [T-En by Tangyi_Chang].png	Wizardry Gaiden I - Joou no Junan (Japan).png
+J	Wizardry Gaiden I - Joou no Junan (Japan).png
+J	Wizardry Gaiden II - Kodai Koutei no Noroi (Japan).png
+J	Wizardry Gaiden III - Yami no Seiten (Japan).png
+UE	Wizards _ Warriors X - The Fortress of Fear (USA, Europe).png
+U	WordZap (USA).png
+U	Wordtris (USA).png
+J	World Beach Volley - 1991 GB Cup (Japan) (En).png
+E	World Beach Volley - 1992 GB Cup (Europe).png
+J	World Bowling (Japan) (En).png
+U	World Bowling (USA).png
+U	World Circuit Series (USA).png
+UE	World Cup 98 (USA, Europe) (SGB Enhanced).png
+J	World Cup Striker (Japan) (En).png
+E	World Cup USA 94 (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv).png
+J	World Cup USA 94 (Japan) (En,Fr,De,Es,It,Nl,Pt,Sv).png
+UE	World Heroes 2 Jet (USA, Europe) (SGB Enhanced).png
+J	World Ice Hockey (Japan) (En).png
+J	World Soccer GB (Japan) (SGB Enhanced).png
+E	Worms (Europe).png
+J	X (Japan).png
+UE	Xenon 2 (USA, Europe).png
+J	Xenon 2 - Megablast (Japan) (En).png
+J	Yakuman (Japan).png
+-	Yakuza GB.png
+E	Yannick Noah Tennis (France) (En).png
+E	Yogi Bear's Gold Rush (Europe).png
+U	Yogi Bear's Gold Rush (USA).png
+J	Yomihon Yumegoyomi - Tenjin Kaisen 2 (Japan).png
+U	Yoshi (USA).png
+J	Yoshi no Cookie (Japan).png
+J	Yoshi no Panepon (Japan) (SGB Enhanced).png
+J	Yoshi no Tamago (Japan).png
+UE	Yoshi's Cookie (USA, Europe).png
+W	You Are a Skeleton _ That Is a Problem (World).png
+J	Yousei Monogatari - Rod Land (Japan).png
+J	Yu Yu Hakusho (Japan).png
+J	Yu Yu Hakusho Dai-2-dan - Ankoku Bujutsukai Hen (Japan).png
+J	Yu Yu Hakusho Dai-3-dan - Makai no Tobira Hen (Japan).png
+J	Yu Yu Hakusho Dai-4-dan - Makai Touitsu Hen (Japan) (SGB Enhanced).png
+J	Yu-Gi-Oh! Duel Monsters (Japan) (SGB Enhanced).png
+W	Yuuto Ichika Makes Friends (World) (En,Ja).png
+W	Yvonne Goes to Carbonic (World) (v4.2).png
+W	Zagan Warrior (World).png
+J	Zelda no Densetsu - Yume o Miru Shima (Japan).png
+W	Zelda's Adventure (World) (v1.3.0).png
+E	Zen - Intergalactic Ninja (Europe).png
+U	Zen - Intergalactic Ninja (USA).png
+J	Zen-Nihon Pro Wrestling Jet (Japan) (SGB Enhanced).png
+J	Zerd no Densetsu (Japan).png
+J	Zerd no Densetsu 2 - Xerd!! Gishin no Ryouiki (Japan).png
+J	Zettai Muteki Raijin-Oh (Japan).png
+J	Zoids Densetsu (Japan).png
+E	Zool - Ninja of the 'Nth' Dimension (Europe).png
+U	Zool - Ninja of the 'Nth' Dimension (USA).png
+J	Zoop (Japan) (En).png
+UE	Zoop (USA, Europe).png
+UE	seaQuest DSV (USA, Europe) (SGB Enhanced).png
+#from Nintendo_-_Game_Boy_Color
+UE	007 - The World Is Not Enough (USA, Europe).png
+E	10-Pin Bowling (Europe).png
+U	10-Pin Bowling (USA) (Rumble Version).png
+E	102 Dalmatas - Cachorros Al Rescate (Spain).png
+-	102 Dalmatas - Cachorros al Rescate (2000)(Disney)(ES).png
+-	102 Dalmatians - Puppies to the Rescue (2000)(Disney)(EU-US).png
+UE	102 Dalmatians - Puppies to the Rescue (USA, Europe).png
+E	102 Dalmatiens a la Rescousse, Les (France).png
+-	102 Dalmatiner (2000)(Disney)(DE).png
+E	102 Dalmatiner (Germany).png
+UE	1942 (USA, Europe).png
+U	3-D Ultra Pinball - Thrillride (USA).png	3-D Ultra Pinball - Thrillride (2000)(Sierra)(US).png
+E	3D Pocket Pool (Europe).png	3D Pocket Pool (Europe) (En,Fr,De,Es,It,Nl).png
+E	4x4 World Trophy (Europe)[GBC].png	4x4 World Trophy (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+UE	720 Degrees (USA, Europe) (GB Compatible).png
+E	A Bug's Life (1998)(THQ)(EU).png
+U	A Bug's Life (1998)(THQ)(US).png
+UE	Action Man - Search for Base X (USA, Europe).png
+E	Adventures of the Smurfs, The (Europe).png	Adventures of the Smurfs, The (Europe) (En,Fr,De,Es,It,Nl).png
+J	AirForce Delta (Japan).png
+U	AirForce Delta (USA).png
+E	Aladdin (Europe).png	Aladdin (Europe) (En,Fr,De,Es,It,Nl).png
+U	Aladdin (USA).png
+E	Alfred's Adventure (Europe).png	Alfred's Adventure (Europe) (En,Fr,De,Es,It).png
+UE	Alice in Wonderland (USA, Australia).png
+UE	Aliens - Thanatos Encounter (USA, Europe).png
+E	All Star Tennis 2000 (Europe)[GBC].png	All Star Tennis 2000 (Europe) (AZTP) (GB Compatible).png
+UE	All-Star Baseball 2000 (USA, Europe).png
+U	All-Star Baseball 2001 (USA).png
+E	Alone in the Dark - The New Nightmare (Europe).png	Alone in the Dark - The New Nightmare (Europe) (En,Fr,De,Es,It,Nl).png
+U	Alone in the Dark - The New Nightmare (USA).png	Alone in the Dark - The New Nightmare (USA) (En,Fr,Es).png
+J	Animal Breeder 3 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Animal Breeder 4 (Japan).png
+J	Animastar GB (Japan).png
+E	Animorphs (Europe).png	Animorphs (Europe) (En,Fr,De,Es,It).png
+U	Animorphs (USA).png
+E	Anpfiff - Der RTL Fussball-Manager (Germany).png
+E	Antz (Europe)[GBC].png	Antz (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+U	Antz (USA)[GBC].png	Antz (USA) (En,Fr,Es) (GB Compatible).png
+E	Antz Racing (Europe).png	Antz Racing (Europe) (En,Fr,De,Es,It,Nl).png
+U	Antz Racing (USA).png	Antz Racing (USA) (En,Fr,De,Es,It,Nl).png
+E	Antz World Sportz (Europe).png	Antz World Sportz (Europe) (En,Fr,De,Es,It,Nl).png
+J	Aqualife (Japan) (SGB Enhanced) (GB Compatible).png
+J	Arle no Bouken - Mahou no Jewel (Japan) (SGB Enhanced) (GB Compatible).png
+U	Armada - FX Racers (USA).png
+UE	Armorines - Project S.W.A.R.M. (USA, Europe) (En,De).png
+UE	Army Men (USA, Europe).png	Army Men (USA, Europe) (En,Fr,De).png
+UE	Army Men - Air Combat (USA, Europe).png	Army Men - Air Combat (USA, Europe) (En,Fr,De).png
+UE	Army Men - Sarge's Heroes 2 (USA, Europe).png	Army Men - Sarge's Heroes 2 (USA, Europe) (En,Fr,De).png
+UE	Army Men 2 (USA, Europe).png	Army Men 2 (USA, Europe) (En,Fr,De).png
+U	Arthur's Absolutely Fun Day! (USA).png
+E	Asterix - Search for Dogmatix (Europe).png	Asterix - Sur la Trace D'Idefix (Europe) (En,Fr,De,Es,It,Nl).png
+E	Asterix - Sur la Trace D'Idefix (Europe) (En,Fr,De,Es,It,Nl).png
+E	Asterix _ Obelix (Europe).png	Asterix _ Obelix (Europe) (En,Fr,De,Es).png
+E	Asterix _ Obelix Contre Cesar (Europe) (En,Fr,De,Es,Nl) (GB Compatible).png
+E	Asterix _ Obelix vs Caesar (Europe)[GBC].png	Asterix _ Obelix Contre Cesar (Europe) (En,Fr,De,Es,Nl) (GB Compatible).png
+UE	Asteroids (USA, Europe) (GB Compatible).png
+UE	Atlantis - The Lost Empire (USA, Europe).png
+J	Atsumete Asobu Kuma no Pooh-san - Mori no Takaramono (Japan).png
+E	Austin Powers - Oh, Behave! (Europe).png	Austin Powers - Oh, Behave! (Europe) (En,Fr,De,Es,It).png
+U	Austin Powers - Oh, Behave! (USA).png
+E	Austin Powers - Welcome to My Underground Lair! (Europe).png	Austin Powers - Welcome to My Underground Lair! (Europe) (En,Fr,De,Es,It).png
+U	Austin Powers - Welcome to My Underground Lair! (USA).png
+E	Aventures de Buzz l'Eclair, Les (France).png
+J	Azarashi Sentai Inazuma - Dokidoki Daisakusen! (Japan).png
+E	Azure Dreams (Europe)[GBC][SGB].png	Azure Dreams (Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+U	Azure Dreams (USA) (SGB Enhanced) (GB Compatible).png
+J	B-Daman Bakugaiden - Victory e no Michi (Japan) (SGB Enhanced) (GB Compatible).png
+J	B-Daman Bakugaiden V - Final Mega Tune (Japan).png
+E	Babe and Friends (Europe)[GBC].png	Babe and Friends (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Babe and Friends (USA) (GB Compatible).png
+E	Baby Felix - Halloween (Europe).png	Baby Felix - Halloween (Europe) (En,Fr,De,Es,It,Nl).png
+E	Backgammon (Europe)[GBC].png	Backgammon (Europe) (En,Fr,De,Es) (GB Compatible).png
+J	Backgammon (Japan) (GB Compatible).png
+J	Bad Badtz-Maru Robo Battle (Japan).png
+J	Bakukyuu Renpatsu!! Super B-Daman - Gekitan! Rising Valkyrie!! (Japan) (SGB Enhanced) (GB Compatible).png
+J	Bakusou Dekotora Densetsu GB Special - Otoko Dokyou no Tenka Touitsu (Japan).png
+J	Bakusou Senki Metal Walker GB - Koutetsu no Yuujou (Japan) (GB Compatible).png
+J	Bakuten Shoot Beyblade (Japan).png
+U	Ballistic (USA) (GB Compatible).png
+J	Balloon Fight GB (Japan) (SGB Enhanced, GB Compatible) (NP).png
+E	Barbie - Aventura Submarina (Spain) (GB Compatible).png
+E	Barbie - Avventure nell'Oceano (Italy) (GB Compatible).png
+E	Barbie - Chasse au Tresor Sous-Marine (France) (GB Compatible).png
+E	Barbie - Diepzee Avontuur (Netherlands) (GB Compatible).png
+UE	Barbie - Fashion Pack Games (USA, Europe) (GB Compatible).png
+U	Barbie - Magic Genie Adventure (USA).png
+E	Barbie - Meeres Abenteuer (Germany) (GB Compatible).png
+U	Barbie - Ocean Discovery (USA) (GB Compatible).png
+-	Barbie - Ocean Discovery (United Kingdom) (GB Compatible).png
+E	Barbie - Pet Rescue (Europe).png	Barbie - Pet Rescue (Europe) (En,Fr,De,Es,It).png
+U	Barbie - Pet Rescue (USA).png
+E	Barca Total 2000 (Europe).png	Barca Total 2000 (Europe) (En,Fr,De,Es,It,Nl,Ca).png
+J	Barcode Taisen Bardigun (Japan) (SGB Enhanced) (GB Compatible).png
+J	Barcode Taisen Bardigun Rev 1 (Japan)[GBC][SGB].png	Barcode Taisen Bardigun (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+UE	Bass Masters Classic (USA, Europe) (GB Compatible).png
+E	Batman - Chaos in Gotham (Europe).png	Batman - Chaos in Gotham (Europe) (En,Fr,De,Es,It,Nl).png
+U	Batman - Chaos in Gotham (USA).png
+J	Batman Beyond - Return of the Joker (Japan) (NP).png
+U	Batman Beyond - Return of the Joker (USA).png
+E	Batman of the Future - Return of the Joker (Europe).png	Batman of the Future - Return of the Joker (Europe) (En,Fr,De).png
+J	Battle Fishers (Japan).png
+E	BattleTanx (Europe).png	BattleTanx (Europe) (En,Fr,De).png
+U	BattleTanx (USA).png
+UE	Battleship (USA, Europe) (GB Compatible).png
+E	Beach'n Ball (Europe).png	Beach'n Ball (Europe) (En,Fr,De,Es,It).png
+J	Beatmania GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Beatmania GB - Gotcha Mix 2 (Japan).png
+J	Beatmania GB 2 - Gotcha Mix (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Beauty and the Beast - A Board Game Adventure (USA, Australia) (SGB Enhanced) (GB Compatible).png
+E	Benjamin Bluemchen - Ein verrueckter Tag im Zoo (Germany).png
+J	Beyblade - Fighting Tournament (Japan).png
+E	Bibi Blocksberg - Im Bann der Hexenkugel (Germany).png
+E	Bibi und Tina - Fohlen Felix in Gefahr (Germany).png
+J	Bikkuriman 2000 - Charging Card GB (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Billy Bob's Huntin' 'n' Fishin' (USA, Europe).png
+J	Biohazard Gaiden (Japan).png
+UE	Bionic Commando - Elite Forces (USA, Australia).png
+UE	Black Bass - Lure Fishing (USA, Europe) (GB Compatible).png
+J	Black Onyx, The (Japan).png
+UE	Blade (USA, Europe).png
+UE	Blaster Master - Enemy Below (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Blue's Clues - Blue's Alphabet Book (USA).png
+U	Boarder Zone (USA).png
+-	Boarder Zone.png	Boarder Zone (USA).png
+E	Bob et Bobette - Les Dompteurs du Temps (Europe) (Fr,Nl).png
+E	Bob the Builder - Fix it Fun! (Europe).png	Bob the Builder - Fix it Fun! (Europe) (En,Fr,It).png
+U	Bob the Builder - Fix it Fun! (USA).png
+J	Boku no Camp-jou (Japan).png
+J	Bokujou Monogatari 2 GB (Japan).png	Bokujou Monogatari 2 GB (Japan) (GB Compatible).png
+J	Bokujou Monogatari 3 GB - Boy Meets Girl (Japan).png
+J	Bokujou Monogatari 3 GB - Boy Meets Girl Rev 1 (Japan).png	Bokujou Monogatari 3 GB - Boy Meets Girl (Japan) (Rev 1).png
+J	Bomberman Max - Ain Version (Japan).png
+U	Bomberman Max - Blue Champion (USA).png
+J	Bomberman Max - Hikari no Yuusha (Japan).png
+U	Bomberman Max - Red Challenger (USA).png
+J	Bomberman Max - Yami no Senshi (Japan).png
+E	Bomberman Quest (Europe)[GBC][SGB].png	Bomberman Quest (Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+J	Bomberman Quest (Japan).png	Bomberman Quest (Japan) (SGB Enhanced) (GB Compatible).png
+U	Bomberman Quest (USA).png	Bomberman Quest (USA) (SGB Enhanced) (GB Compatible).png
+-	Bomberman Selection (Korea).png
+J	Bouken! Dondoko Shima (Japan).png
+-	Bouken! Dondoko Shima.png	Bouken! Dondoko Shima (Japan).png
+J	Brave Saga - Shinshou Astaria (Japan).png
+UE	Buffy the Vampire Slayer (USA, Europe).png
+E	Bug's Life, A (Europe).png	Bug's Life, A (Europe) (SGB Enhanced) (GB Compatible).png
+U	Bug's Life, A (USA).png	Bug's Life, A (USA) (SGB Enhanced) (GB Compatible).png
+J	Bugs Bunny - Crazy Castle 3 (Japan) (GB Compatible).png
+UE	Bugs Bunny - Crazy Castle 3 (USA, Europe) (GB Compatible).png
+E	Bugs Bunny - Crazy Castle 4 (Europe).png	Bugs Bunny in - Crazy Castle 4 (Europe).png
+J	Bugs Bunny - Crazy Castle 4 (Japan).png
+U	Bugs Bunny - Crazy Castle 4 (USA).png	Bugs Bunny in - Crazy Castle 4 (USA).png
+E	Bugs Bunny _ Lola Bunny - Operation Carrot Patch (Europe)[GBC].png	Bugs Bunny _ Lola Bunny - Operation Carrot Patch (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+E	Bugs Bunny et le Chateau des Catastrophes (France).png	Bugs Bunny et le Chateau des Catastrophes (France) (En).png
+E	Bugs Bunny in - Crazy Castle 4 (Europe).png
+U	Bugs Bunny in - Crazy Castle 4 (USA).png
+E	Bundesliga Stars 2001 (Germany).png
+J	Burai Senshi Color (Japan).png
+J	Burger Burger Pocket - Hamburger Simulation (Japan).png	Burger Burger Pocket - Hamburger Simulation (Japan) (SGB Enhanced) (GB Compatible).png
+J	Burger Paradise International (Japan).png
+-	Burger Paradise International.png	Burger Paradise International (Japan).png
+UE	Bust-A-Move 4 (USA, Europe) (GB Compatible).png
+UE	Bust-A-Move Millennium (USA, Europe).png
+UE	Buzz Lightyear of Star Command (USA, Europe).png
+UE	Caesars Palace II (USA, Europe).png
+E	Cannon Fodder (Europe).png	Cannon Fodder (Europe) (En,Fr,De,Es,It).png
+U	Cannon Fodder (USA).png	Cannon Fodder (USA) (En,Fr,De,Es,It).png
+E	Captain Buzz Lightyear - Star Command (Germany).png
+J	Cardcaptor Sakura - Itsumo Sakura-chan to Issho (Japan) (GB Compatible).png
+J	Cardcaptor Sakura - Itsumo Sakura-chan to Issho Rev 1 (Japan)[GBC].png	Cardcaptor Sakura - Itsumo Sakura-chan to Issho (Japan) (Rev 1) (GB Compatible).png
+J	Cardcaptor Sakura - Itsumo Sakura-chan to Issho Rev 2 (Japan)[GBC].png	Cardcaptor Sakura - Itsumo Sakura-chan to Issho (Japan) (Rev 2) (GB Compatible).png
+J	Cardcaptor Sakura - Tomoeda Shougakkou Daiundoukai (Japan).png
+E	Carl Lewis Athletics 2000 (Europe).png	Carl Lewis Athletics 2000 (Europe) (En,Fr,De,Es,It,Nl).png
+E	Carmageddon - Carpocalypse Now (Germany).png
+U	Carmageddon - Carpocalypse Now (USA, Europe).png	Carmageddon - Carpocalypse Now (USA, Europe) (En,Fr,Es,It).png
+E	Casper (Europe) (En,Es,It).png
+U	Casper (USA).png
+U	Castlevania - The Adventure DX (USA).png
+U	Castlevania II - Belmont's Revenge DX (USA).png
+UE	Caterpillar Construction Zone (USA, Europe).png	Caterpillar Construction Zone (USA, Europe) (GB Compatible).png
+E	Catwoman (Europe).png
+U	Catwoman (USA).png
+E	Catz (Europe).png
+U	Catz (USA).png
+U	Centipede (USA) (GB Compatible).png
+E	Centipede (USA, Europe)[GBC].png	Centipede (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+UE	Championship Motocross 2001 featuring Ricky Carmichael (USA, Europe).png
+E	Chase H.Q. - Secret Police (Europe) (SGB Enhanced) (GB Compatible).png
+U	Chase H.Q. - Secret Police (USA) (SGB Enhanced) (GB Compatible).png
+J	Checkmate (Japan) (En,Ja) (GB Compatible).png
+J	Chee-Chai Alien (Japan) (Rumble Version).png
+UE	Chessmaster (USA, Europe) (GB Compatible).png
+J	Chi to Ase to Namida no Koukou Yakyuu (Japan).png
+J	Chibi Maruko-chan - Go Chounai Minna de Game Da yo! (Japan).png
+UE	Chicken Run (USA, Europe).png	Chicken Run (USA, Europe) (En,Fr,De,Es,It).png
+J	Chiki Chiki Machine Mou Race (Japan).png
+J	Choro Q - Hyper Customable GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Classic Bubble Bobble (Europe) (SGB Enhanced) (GB Compatible).png
+U	Classic Bubble Bobble (USA) (SGB Enhanced) (GB Compatible).png
+E	Colin McRae Rally (Europe).png
+J	Columns GB - Tezuka Osamu Characters (Japan) (SGB Enhanced) (GB Compatible).png
+J	Command Master (Japan).png
+UE	Commander Keen (USA, Europe).png
+UE	Conker's Pocket Tales (USA, Europe)[GBC][SGB].png	Conker's Pocket Tales (USA, Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+E	Cool Bricks (Europe).png	Cool Bricks (Europe) (En,Fr,De,Es,It).png
+E	Cool Hand (Europe)[GBC].png	Cool Hand (Europe) (En,Fr,De) (GB Compatible).png
+E	Crazy Bikers (Europe).png
+UE	Croc (USA, Europe).png
+UE	Croc 2 (USA, Europe).png
+E	Cross Country Racing (Europe)[GBC][SGB].png	Cross Country Racing (Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+J	Cross Hunter - Monster Hunter Version (Japan).png
+J	Cross Hunter - Treasure Hunter Version (Japan).png
+J	Cross Hunter - X Hunter Version (Japan).png
+U	Cruis'n Exotica (USA).png
+U	Crystalis (USA).png
+U	Cubix - Robots for Everyone - Race 'n Robots (USA).png	Cubix - Robots for Everyone - Race 'n Robots (USA) (En,Fr,De,Es,It).png
+UE	CyberTiger (USA, Europe).png
+J	Cyborg Kuro-chan - Devil Fukkatsu (Japan).png
+J	Cyborg Kuro-chan 2 - White Woods no Gyakushuu (Japan).png
+J	DT - Lords of Genomes (Japan).png	DT - Lords of Genomes (Japan) (SGB Enhanced) (GB Compatible).png
+J	DX Jinsei Game (Japan).png
+J	DX Monopoly GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Daa! Daa! Daa! - Totsuzen Card de Battle de Uranai de! (Japan).png
+UE	Daffy Duck - Fowl Play (USA, Europe) (GB Compatible).png
+J	Daffy Duck - Subette Koron de Oogane Mochi (Japan) (GB Compatible).png
+J	Daikaijuu Monogatari - Poyon no Dungeon Room (Japan) (SGB Enhanced) (GB Compatible).png
+J	Daikaijuu Monogatari - Poyon no Dungeon Room 2 (Japan).png
+J	Daikaijuu Monogatari - The Miracle of the Zone II (Japan) (SGB Enhanced) (GB Compatible).png
+J	Daikatana GB (Japan) (NP).png
+J	Daiku no Gen-san - Kachikachi no Tonkachi ga Kachi (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dance Dance Revolution GB (Japan).png
+J	Dance Dance Revolution GB - Disney Mix (Japan).png
+J	Dance Dance Revolution GB 2 (Japan).png
+J	Dance Dance Revolution GB 3 (Japan).png
+J	Dancing Furby (Japan) (GB Compatible).png
+J	Data-Navi Pro Yakyuu (Japan).png
+J	Data-Navi Pro Yakyuu 2 (Japan).png
+UE	Dave Mirra Freestyle BMX (USA, Europe).png
+E	David Beckham Soccer (Europe).png	David Beckham Soccer (Europe) (En,Fr,De,Es,It).png
+E	David O'Leary's Total Soccer 2000 (Europe).png	David O'Leary's Total Soccer 2000 (Europe) (En,Fr,De,Es,It,Nl).png
+E	Deadly Skies (Europe).png	Deadly Skies (Europe) (En,Fr,De).png
+J	Dear Daniel no Sweet Adventure - Kitty-chan o Sagashite (Japan) (SGB Enhanced) (GB Compatible).png
+U	Deer Hunter (USA).png
+J	Deja Vu I _ II (Japan).png
+E	Deja Vu I _ II - The Casebooks of Ace Harding (Europe) (En,Fr).png
+U	Deja Vu I _ II - The Casebooks of Ace Harding (USA).png
+J	Dejiko no Mahjong Party (Japan).png
+E	Denki Blocks! (Europe).png	Denki Blocks! (Europe) (En,Fr,De,Es,It).png
+J	Densha de Go! (Japan).png
+J	Densha de Go! 2 (Japan).png
+UE	Dexter's Laboratory - Robot Rampage (USA, Europe).png
+J	Dino Breeder 3 - Gaia Fukkatsu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dino Breeder 4 (Japan) (SGB Enhanced) (GB Compatible).png
+E	Dinosaur (Europe).png	Dinosaur (Europe) (En,Fr,De,Es,It).png
+U	Dinosaur (USA).png
+E	Dinosaur'us (Europe).png	Dinosaur'us (Europe) (En,Fr,De,Es,It,Nl).png
+E	Diva Starz (Europe).png
+U	Diva Starz - Mall Mania (USA).png
+E	Dogz (Europe).png
+U	Dogz (USA).png
+J	Dokapon! - Millennium Quest (Japan) (SGB Enhanced) (GB Compatible).png
+J	Doki x Doki Sasete!! (Japan).png
+J	Dokidoki Densetsu - Mahoujin Guruguru (Japan).png
+J	Donald Duck - Daisy o Sukue! (Japan).png
+E	Donald Duck - Goin' Quackers (Europe).png	Donald Duck - Quack Attack (Europe) (En,Fr,De,Es,It).png
+U	Donald Duck - Goin' Quackers (USA).png	Donald Duck - Goin' Quackers (USA) (En,Fr,De,Es,It).png
+E	Donald Duck - Quack Attack (Europe) (En,Fr,De,Es,It).png
+J	Donkey Kong 2001 (Japan).png
+UE	Donkey Kong Country (USA, Europe).png	Donkey Kong Country (USA, Europe) (En,Fr,De,Es,It).png
+J	Donkey Kong GB - Dinky Kong _ Dixie Kong (Japan).png
+U	Donkey Kong Land - DX (USA).png
+U	Donkey Kong Land 2 - DX (USA).png
+U	Donkey Kong Land III DX (USA).png
+J	Doraemon - Aruke Aruke Labyrinth (Japan) (GB Compatible).png
+J	Doraemon - Kimi to Pet no Monogatari (Japan) (GB Compatible).png
+J	Doraemon Kart 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Doraemon Memories - Nobita no Omoide Daibouken (Japan) (GB Compatible).png
+J	Doraemon no Quiz Boy (Japan).png
+J	Doraemon no Quiz Boy 2 (Japan).png
+J	Doraemon no Quiz Boy Rev 1 (Japan).png	Doraemon no Quiz Boy (Japan) (Rev 1).png
+J	Doraemon no Study Boy - Gakushuu Kanji Game (Japan).png
+J	Doraemon no Study Boy - Kanji Yomikaki Master (Japan).png
+J	Doraemon no Study Boy - Kuku Game (Japan).png
+E	Doug - La Grande Aventure (France).png
+E	Doug's Big Game (Europe).png
+U	Doug's Big Game (USA).png
+U	Dr. Mario DX (USA).png
+J	Dr. Rin ni Kiitemite! - Koi no Rin Fuusui (Japan).png
+E	Dracula - Crazy Vampire (Europe).png	Dracula - Crazy Vampire (Europe) (En,Fr,De,Es,It).png
+U	Dracula - Crazy Vampire (USA).png
+J	Dragon Ball Z - Densetsu no Chou Senshi-tachi (Japan).png
+E	Dragon Ball Z - Guerreros de Leyenda (Spain).png
+E	Dragon Ball Z - I Leggendari Super Guerrieri (Italy).png
+E	Dragon Ball Z - Legendaere Superkaempfer (Germany).png
+E	Dragon Ball Z - Legendary Super Warriors (Europe).png
+U	Dragon Ball Z - Legendary Super Warriors (USA).png
+E	Dragon Ball Z - Les Guerriers Legendaires (France).png
+U	Dragon Dance (USA) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest I _ II (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest III - Soshite Densetsu e... (Japan).png
+E	Dragon Quest Monsters (Germany) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest Monsters - Terry no Wonderland (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest Monsters - Terry no Wonderland Rev 1 (Japan)[GBC][SGB].png	Dragon Quest Monsters - Terry no Wonderland (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest Monsters 2 - Maruta no Fushigi na Kagi - Ruka no Tabidachi Rev 1 (Japan)[GBC][SGB].png	Dragon Quest Monsters 2 - Maruta no Fushigina Kagi - Ruka no Tabidachi (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest Monsters 2 - Maruta no Fushigina Kagi - Iru no Bouken (Japan) (SGB Enhanced) (GB Compatible).png
+J	Dragon Quest Monsters 2 - Maruta no Fushigina Kagi - Ruka no Tabidachi (Japan) (SGB Enhanced) (GB Compatible).png
+U	Dragon Tales - Dragon Adventures (USA).png
+E	Dragon Tales - Dragon Wings (Europe).png
+U	Dragon Tales - Dragon Wings (USA).png
+U	Dragon Warrior I _ II (USA) (SGB Enhanced) (GB Compatible).png
+U	Dragon Warrior III (USA).png
+UE	Dragon Warrior Monsters (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Dragon Warrior Monsters 2 - Cobi's Journey (USA) (SGB Enhanced) (GB Compatible).png
+U	Dragon Warrior Monsters 2 - Tara's Adventure (USA) (SGB Enhanced) (GB Compatible).png
+UE	Dragon's Lair (USA, Europe).png	Dragon's Lair (USA, Europe) (En,Ja,Fr,De,Es,Zh).png
+U	Driver (2000)(Crawfish Interactive - Infogrames - Reflections)(US).png
+E	Driver (Europe).png	Driver (Europe) (En,Fr,De,Es,It).png
+U	Driver - You Are the Wheelman (USA).png	Driver - You Are the Wheelman (USA) (En,Fr,De,Es,It).png
+E	Dropzone (Europe) (GB Compatible).png
+E	Duke Nukem (Europe).png	Duke Nukem (Europe) (En,Fr,De,Es,It).png
+U	Duke Nukem (USA).png	Duke Nukem (USA) (En,Fr,De,Es,It).png
+E	Dukes of Hazzard, The - Racing for Home (Europe).png	Dukes of Hazzard, The - Racing for Home (Europe) (En,Fr,De).png
+U	Dukes of Hazzard, The - Racing for Home (USA).png
+J	Dungeon Savior (Japan) (SGB Enhanced) (GB Compatible).png
+U	E.T. - The Extra-Terrestrial - Digital Companion (USA).png
+E	E.T. - The Extra-Terrestrial - Escape from Planet Earth (Europe).png	E.T. - The Extra-Terrestrial - Escape from Planet Earth (Europe) (En,Fr,De,Es,It,Nl).png
+U	E.T. - The Extra-Terrestrial - Escape from Planet Earth (USA).png
+E	E.T. - The Extra-Terrestrial and the Cosmic Garden (Europe).png	E.T. - The Extra-Terrestrial and the Cosmic Garden (Europe) (En,Fr,De,Es,It,Nl).png
+U	E.T. - The Extra-Terrestrial and the Cosmic Garden (USA).png
+UE	ECW Hardcore Revolution (USA, Europe).png
+U	ESPN International Track _ Field (USA).png
+U	ESPN National Hockey Night (USA).png
+UE	Earthworm Jim - Menace 2 the Galaxy (USA, Europe) (GB Compatible).png
+E	Elevator Action EX (Europe).png	Elevator Action EX (Europe) (En,Fr,De,Es,It).png
+J	Elevator Action EX (Japan).png
+J	Elie no Atelier GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Emperor's New Groove, The (Europe).png	Emperor's New Groove, The (Europe) (En,Fr,De,Es,It).png
+U	Emperor's New Groove, The (USA).png
+J	Estpolis Denki - Yomigaeru Densetsu (Japan).png
+E	European Super League (Europe).png	European Super League (Europe) (En,Fr,De,Es,It).png
+E	Evel Knievel (Europe)[GBC].png	Evel Knievel (Europe) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+U	Evel Knievel (USA) (GB Compatible).png
+E	Extreme Ghostbusters (Europe).png	Extreme Ghostbusters (Europe) (En,Fr,De,Es,It,Pt).png
+UE	Extreme Sports with the Berenstain Bears (USA, Europe).png	Extreme Sports with the Berenstain Bears (USA, Europe) (En,Fr,De,Es,It).png
+E	F-1 World Grand Prix (Europe).png	F-1 World Grand Prix (Europe) (En,Fr,De,Es).png
+UE	F-18 Thunder Strike (USA, Europe).png
+E	F.A. Premier League Stars 2001, The (Europe).png
+-	F1 Championship Season 2000 (Brazil).png	F1 Championship Season 2000 (Brazil) (En,Fr,De,Es,It).png
+E	F1 Championship Season 2000 (Europe).png	F1 Championship Season 2000 (Europe) (En,Fr,De,Es,It).png
+E	F1 Racing Championship (Europe).png	F1 Racing Championship (Europe) (En,Fr,De,Es,It).png
+E	F1 World Grand Prix II for Game Boy Color (Europe).png	F1 World Grand Prix II for Game Boy Color (Europe) (En,Fr,De,Es).png
+J	F1 World Grand Prix II for Game Boy Color (Japan) (En,Ja).png
+U	F1 World Grand Prix II for Game Boy Color (USA).png	F1 World Grand Prix II for Game Boy Color (USA) (En,Fr,De,Es).png
+UE	FIFA 2000 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+J	Fairy Kitty no Kaiun Jiten - Yousei no Kuni no Uranai Shugyou (Japan) (SGB Enhanced) (GB Compatible).png
+J	Fairy Kitty no Kaiun Jiten - Yousei no Kuni no Uranai Shugyou Rev 1 (Japan)[GBC][SGB].png	Fairy Kitty no Kaiun Jiten - Yousei no Kuni no Uranai Shugyou (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Ferret Monogatari (Japan).png
+U	Final Fantasy Adventure DX (USA).png
+E	Fish Files, The (Europe).png	Fish Files, The (Europe) (En,Fr,De,Es,It).png
+E	Fix _ Foxi - Episode 1 - Lupo (Europe).png	Fix _ Foxi - Episode 1 - Lupo (Europe) (En,Fr,De).png
+E	Flintstones, The - Burgertime in Bedrock (Europe).png	Flintstones, The - Burgertime in Bedrock (Europe) (En,Fr,De,Es,It).png
+U	Flintstones, The - Burgertime in Bedrock (USA).png
+E	Flipper _ Lopaka (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da).png
+U	Force 21 (USA).png	Force 21 (USA) (En,Fr,De).png
+U	Formula One 2000 (USA).png
+E	Fort Boyard (Europe).png	Fort Boyard (Europe) (En,Fr,De,Es,It,Nl,Pt).png
+E	Freestyle Scooter (Europe).png
+E	Frogger (Europe)[GBC].png	Frogger (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+U	Frogger (USA) (GB Compatible).png
+U	Frogger 2 (USA).png
+U	Frogger 2 Rev 1 (USA).png	Frogger 2 (USA) (Rev 1).png
+U	Frogger Rev 1 (USA)[GBC].png	Frogger (USA) (GB Compatible).png
+U	Frogger Rev 2 (USA)[GBC].png	Frogger (USA) (GB Compatible).png
+J	From TV Animation One Piece - Maboroshi no Grand Line Boukenki! (Japan) (SGB Enhanced) (GB Compatible).png
+J	From TV Animation One Piece - Yume no Luffy Kaizokudan Tanjou! (Japan) (SGB Enhanced) (GB Compatible).png
+J	From TV Animation One Piece - Yume no Luffy Kaizokudan Tanjou! Rev 1 (Japan)[GBC][SGB].png	From TV Animation One Piece - Yume no Luffy Kaizokudan Tanjou! (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Front Line - The Next Mission (Japan).png
+J	Front Row (Japan).png
+J	Fushigi no Dungeon - Fuurai no Shiren GB 2 - Sabaku no Majou (Japan) (AFMJ).png
+J	GB Harobots (Japan).png
+J	GB Karan Koron Gakuen - Hanafuda Mahjong (Japan).png
+J	Gaiamaster Duel - Card Attackers (Japan).png
+J	Gakkyuu Ou Yamazaki (Japan) (Rev 1) (GB Compatible).png
+J	Gakkyuu Ou Yamazaki Rev 1 (Japan)[GBC].png	Gakkyuu Ou Yamazaki (Japan) (Rev 1) (GB Compatible).png
+U	Galaga - Destination Earth (USA).png
+J	Gambler Densetsu Tetsuya - Shinjuku Tenun Hen (Japan).png
+J	Gambler Densetsu Tetsuya - Shinjuku Tenun Hen Rev 1 (Japan).png	Gambler Densetsu Tetsuya - Shinjuku Tenun Hen (Japan) (Rev 1).png
+E	Game Boy Gallery 3 (Australia) (SGB Enhanced) (GB Compatible).png
+J	Game Boy Gallery 3 (Japan) (SGB Enhanced) (GB Compatible).png
+E	Game Boy Gallery 4 (Australia) (SGB Enhanced) (GB Compatible).png
+J	Game Boy Wars 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Game Boy Wars 3 (Japan).png
+J	Game Conveni 21 (Japan).png	Game Conveni 21 (Japan) (GB Compatible).png
+UE	Game _ Watch Gallery 2 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+UE	Game _ Watch Gallery 3 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+E	Games Frenzy (Europe).png	Games Frenzy (Europe) (En,Fr,De).png
+J	Ganbare Goemon - Mononoke Douchuu Tobidase Nabebugyou! (Japan) (SGB Enhanced) (GB Compatible).png
+J	Ganbare Goemon - Seikuushi Dynamites Arawaru!! (Japan).png
+J	Ganbare Goemon - Tengutou no Gyakushuu (Japan) (GB Compatible).png
+J	Ganbare! Nippon! Olympic 2000 (Japan).png
+E	Geheimnis der Happy Hippo-Insel, Das (Germany).png
+J	Gekisou Dangun Racer - Onsoku Buster Dangun Dan (Japan).png
+J	Gem Gem Monster (Japan) (SGB Enhanced) (GB Compatible).png
+J	Gensou Maden Saiyuuki - Sabaku no Shijin (Japan).png
+-	Gensou Maden Saiyuuki - Sabaku no Shijin.png	Gensou Maden Saiyuuki - Sabaku no Shijin (Japan).png
+J	Get Chuu Club - Minna no Konchuu Daizukan (Japan) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+UE	Gex - Enter the Gecko (USA, Europe) (GB Compatible).png
+E	Gex 3 - Deep Cover Gecko (Europe).png	Gex 3 - Deep Cover Gecko (Europe) (En,Fr,De,Es,It).png
+U	Gex 3 - Deep Pocket Gecko (USA).png
+UE	Ghosts'n Goblins (USA, Europe) (GB Compatible).png
+E	Gift (Europe).png
+J	Glocal Hexcite (Japan) (SGB Enhanced) (GB Compatible).png
+U	Gobs of Games (USA).png	Gobs of Games (USA) (En,Fr,De).png
+E	Godzilla - The Series (Europe)[GBC].png	Godzilla - The Series (Europe) (En,Fr,De) (GB Compatible).png
+U	Godzilla - The Series (USA)[GBC].png	Godzilla - The Series (USA) (En,Fr,De) (GB Compatible).png
+E	Godzilla - The Series - Monster Wars (Europe).png	Godzilla - The Series - Monster Wars (Europe) (En,Fr,De).png
+U	Godzilla - The Series - Monster Wars (USA).png	Godzilla - The Series - Monster Wars (USA) (En,Fr,De).png
+E	Gold and Glory - The Road to El Dorado (Europe).png	Gold and Glory - The Road to El Dorado (Europe) (En,Fr,De,Es,It,Nl).png
+U	Gold and Glory - The Road to El Dorado (USA).png
+E	Golden Goal (Europe)[GBC].png	Golden Goal (Europe) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+J	Golf Daisuki! (Japan)[GBC][SGB].png	Golf Daisuki! (Japan) (En) (SGB Enhanced) (GB Compatible).png
+J	Golf Ou - The King of Golf (Japan) (SGB Enhanced) (GB Compatible).png
+J	Golf de Ohasuta (Japan) (GB Compatible).png
+J	Gonta no Okiraku Daibouken (Japan).png
+J	Goraku Ou Tango! (Japan) (GB Compatible).png
+E	Grand Theft Auto (Europe)[GBC].png	Grand Theft Auto (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Grand Theft Auto (USA) (GB Compatible).png
+E	Grand Theft Auto 2 (Europe).png	Grand Theft Auto 2 (Europe) (En,Fr,De,Es,It).png
+U	Grand Theft Auto 2 (USA).png
+J	Grandia - Parallel Trippers (Japan).png
+J	Granduel - Shinki Dungeon no Hihou (Japan).png
+J	Great Battle Pocket, The (Japan) (SGB Enhanced) (GB Compatible).png
+E	Gremlins - Unleashed (Europe).png	Gremlins - Unleashed (Europe) (En,Fr,De,Es,It,Pt).png
+J	Grinch (Japan).png
+E	Grinch, The (Europe).png	Grinch, The (Europe) (En,Fr,De).png
+U	Grinch, The (USA).png
+J	Guruguru Garakutas (Japan) (SGB Enhanced) (GB Compatible).png
+J	Guruguru Town Hanamaru-kun (Japan).png
+E	Gute Zeiten Schlechte Zeiten Quiz (Germany) (GB Compatible).png
+J	Gyouten Ningen Batseelor - Doctor Guy no Yabou (Japan).png
+E	Halloween Racer (Europe).png	Halloween Racer (Europe) (En,Fr,De,Es,It,Pt).png
+J	Hamster Club (Japan) (GB Compatible).png
+J	Hamster Club - Awasete Chuu (Japan).png
+J	Hamster Club - Oshiema Chuu (Japan).png
+J	Hamster Club 2 (Japan) (GB Compatible).png
+J	Hamster Monogatari GB + Magi Ham no Mahou Shoujo (Japan).png
+J	Hamster Paradise (Japan) (SGB Enhanced) (GB Compatible).png
+J	Hamster Paradise 2 (Japan).png
+J	Hamster Paradise 2 Rev 1 (Japan).png	Hamster Paradise 2 (Japan) (Rev 1).png
+J	Hamster Paradise 3 (Japan).png
+J	Hamster Paradise 4 (Japan).png
+E	Hamtaro - Ham-Hams Unite! (Europe).png	Hamtaro - Ham-Hams Unite! (Europe) (En,Fr,De,Es,It).png
+U	Hamtaro - Ham-Hams Unite! (USA).png
+J	Hamunaptra - Ushinawareta Sabaku no Miyako (Japan).png
+J	Hana Yori Dango - Another Love Story (Japan).png
+J	Hanasaka Tenshi Tenten-kun no Beat Breaker (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Hands of Time (USA, Europe).png	Hands of Time (USA, Europe) (En,Fr,De,Es,It,Nl).png
+U	Harley-Davidson Motor Cycles - Race Across America (USA).png
+UE	Harry Potter and the Chamber of Secrets (USA, Europe).png	Harry Potter and the Chamber of Secrets (USA, Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,Da).png
+UE	Harry Potter and the Sorcerer's Stone (USA, Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi).png
+J	Harry Potter to Kenja no Ishi (Japan).png
+E	Harvest Moon 2 GBC (Europe) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon 2 GBC (USA) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon 3 GBC (USA).png
+E	Harvest Moon GB (Europe) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon GB (USA)[GBC][SGB].png	Harvest Moon GBC (USA) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon GBC (USA) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon GBC 2 (USA) (SGB Enhanced) (GB Compatible).png
+U	Harvest Moon GBC 3 (USA).png
+J	Hello Kitty no Beads Factory (Japan) (SGB Enhanced) (GB Compatible).png
+J	Hello Kitty no Happy House (Japan).png
+J	Hello Kitty no Magical Museum (Japan) (SGB Enhanced) (GB Compatible).png
+J	Hello Kitty no Sweet Adventure - Daniel-kun ni Aitai (Japan) (SGB Enhanced) (GB Compatible).png
+J	Hello Kitty to Dear Daniel no Dream Adventure (Japan).png
+U	Hello Kitty's Cube Frenzy (USA) (GB Compatible).png
+E	Hercules - The Legendary Journeys (Europe).png	Hercules - The Legendary Journeys (Europe) (En,Fr,De,Es,It,Nl).png
+J	Hero Hero-kun (Japan).png
+E	Heroes of Might and Magic (Europe).png	Heroes of Might and Magic (Europe) (En,Fr,De).png
+U	Heroes of Might and Magic (USA).png	Heroes of Might and Magic (USA) (En,Fr,De).png
+U	Heroes of Might and Magic II (USA).png	Heroes of Might and Magic II (USA) (En,Fr,De).png
+UE	Hexcite - The Shapes of Victory (USA, Europe) (SGB Enhanced) (GB Compatible).png
+J	Hiryuu no Ken - Retsuden GB (Japan).png
+J	Hissatsu Pachinko Boy - CR Monster House (Japan).png
+U	Hole in One Golf (USA) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+E	Hollywood Pinball (Europe)[GBC].png	Hollywood Pinball (Europe) (En,Fr,De,It) (GB Compatible).png
+J	Hollywood Pinball (Japan) (GB Compatible).png
+E	Holy Magic Century (Europe)[GBC][SGB].png	Holy Magic Century (Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+J	Honkaku Hanafuda GB (Japan).png
+J	Honkaku Shougi - Shougi Ou (Japan) (SGB Enhanced) (GB Compatible).png
+J	Honkaku Taisen Shougi Ayumu (Japan) (GB Compatible).png
+J	Honkaku Yonin Uchi Mahjong - Mahjong Ou (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Hot Wheels - Stunt Track Driver (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Hoyle Card Games (USA).png
+U	Hoyle Casino (USA).png
+E	Hugo - Black Diamond Fever (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi).png
+E	Hugo - The Evil Mirror (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da,Fi).png
+E	Hugo 2 1-2 (Germany) (GB Compatible).png
+J	Hunter x Hunter - Hunter no Keifu (Japan).png
+J	Hunter x Hunter - Kindan no Hihou (Japan).png
+-	Hype - The Time Quest (Brazil).png	Hype - The Time Quest (Brazil) (En).png
+E	Hype - The Time Quest (Europe).png	Hype - The Time Quest (Europe) (En,Fr,De,Es,It,Nl,Sv,Da).png
+J	Hyper Olympic - Winter 2000 (Japan).png
+J	Hyper Olympic Series - Track _ Field GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Ide Yousuke no Mahjong Kyoushitsu GB (Japan).png
+UE	Indiana Jones and the Infernal Machine (USA, Europe).png	Indiana Jones and the Infernal Machine (USA, Europe) (En,Fr,De).png
+W	Infinity (World) (v1.1) (Incube8 Games).png
+E	Inspector Gadget - Operation Madkactus (Europe).png	Inspector Gadget - Operation Madkactus (Europe) (En,Fr,De,Es,It,Nl).png
+U	Inspector Gadget - Operation Madkactus (USA).png
+E	International Karate 2000 (Europe).png
+U	International Rally (USA) (SGB Enhanced) (GB Compatible).png
+E	International Superstar Soccer 2000 (Europe).png
+U	International Superstar Soccer 2000 (USA).png
+E	International Superstar Soccer 99 (Europe) (SGB Enhanced) (GB Compatible).png
+U	International Superstar Soccer 99 (USA) (SGB Enhanced) (GB Compatible).png
+E	International Track _ Field (Europe)[GBC][SGB].png	International Track _ Field (Europe) (En,Fr,De,It) (SGB Enhanced) (GB Compatible).png
+U	International Track _ Field (USA) (SGB Enhanced) (GB Compatible).png
+E	International Track _ Field - Summer Games (Europe).png
+J	It's a World Rally (Japan) (SGB Enhanced) (GB Compatible).png
+J	Itsudemo Pachinko GB - CR Monster House (Japan).png
+J	J.League Excite Stage GB (Japan).png
+J	J.League Excite Stage Tactics (Japan).png
+J	Jack no Daibouken - Daimaou no Gyakushuu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Jagainu-kun (Japan).png	Jagainu-kun (Japan) (GB Compatible).png
+J	Jaguar Mishin Sashi Senyou Soft - Mario Family (Japan).png
+J	Jankyuusei - Cosplay Paradise (Japan).png
+E	Janosch - Das grosse Panama-Spiel (Germany).png
+E	Jay und die Spielzeugdiebe (Germany).png
+U	Jeff Gordon XS Racing (USA) (GB Compatible).png
+J	Jeremy McGrath Supercross 2000 (Japan)[Nintendo Power][possible proto].png	Jeremy McGrath Supercross 2000 (Japan) (En) (Possible Proto) (NP).png
+UE	Jeremy McGrath Supercross 2000 (USA, Europe).png
+J	Jet de Go! - Let's Go by Airliner (Japan).png
+E	Jim Henson's Bear in the Big Blue House (Europe).png	Jim Henson's Bear in the Big Blue House (Europe) (En,Fr,De,Es,It,Nl).png
+U	Jim Henson's Bear in the Big Blue House (USA) (En,Fr,De,Es,It,Nl).png
+E	Jim Henson's Muppets (Europe).png	Jim Henson's Muppets (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+U	Jim Henson's Muppets (USA).png
+E	Jimmy White's Cueball (Europe).png
+J	Jinsei Game - Tomodachi Takusan Tsukurou yo! (Japan) (SGB Enhanced) (GB Compatible).png
+J	Jisedai Begoma Battle Beyblade (Japan).png
+J	Jissen ni Yakudatsu Tsumego (Japan) (Rev 1).png
+J	Jissen ni Yakudatsu Tsumego Rev 1 (Japan).png	Jissen ni Yakudatsu Tsumego (Japan) (Rev 1).png
+E	John Romero's Daikatana (Europe) (En,Fr,It).png
+J	Joryuu Janshi ni Chousen GB - Watashi-tachi ni Chousen Shitene! (Japan) (SGB Enhanced) (GB Compatible).png
+U	JumpStart Dino Adventure - Field Trip (USA).png
+E	Jungle Book, The - Mowgli's Wild Adventure (Europe).png	Jungle Book, The - Mowgli's Wild Adventure (Europe) (En,Fr,De,Es,It).png
+U	Jungle Book, The - Mowgli's Wild Adventure (USA).png	Jungle Book, The - Mowgli's Wild Adventure (USA) (En,Fr,De,Es,It).png
+J	Juukou Senki Bullet Battlers (Japan) (SGB Enhanced) (GB Compatible).png
+J	K.O. - The Pro Boxing (Japan).png
+E	Kaept'n Blaubaer - Die verrueckte Schatzsuche (Germany).png
+J	Kaitei Densetsu!! Treasure World (Japan).png	Kaitei Densetsu!! Treasure World (Japan) (GB Compatible).png
+J	Kakurenbo Battle - Monster Tactics (Japan).png
+-	Kakurenbo Battle - Monster Tactics.png	Kakurenbo Battle - Monster Tactics (Japan).png
+J	Kakutou Ryouri Densetsu Bistro Recipe - Gekitou Foodon Battle Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kakutou Ryouri Densetsu Bistro Recipe - Kettou Bistgarm Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kanji Boy (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kanji Boy 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kanji Boy 3 (Japan).png
+J	Kanji de Puzzle (Japan) (GB Compatible).png
+-	Kanji de Puzzle.png	Kanji de Puzzle (Japan) (GB Compatible).png
+J	Kanzume Monsters Parfait (Japan) (SGB Enhanced) (GB Compatible).png
+E	Kapt'n Blaubar - Die verruckte Schatzsuche (Germany).png	Kaept'n Blaubaer - Die verrueckte Schatzsuche (Germany).png
+J	Karamuchou wa Oosawagi! - Okawari! (Japan) (SGB Enhanced, GB Compatible) (NP).png
+J	Karamuchou wa Oosawagi! - Polinkies to Okashina Nakama-tachi (Japan) (SGB Enhanced) (GB Compatible).png
+-	Karamuchou wa Oosawagi! - Polinkies to Okashina Nakama-tachi [GBC][SGB].png	Karamuchou wa Oosawagi! - Polinkies to Okashina Nakama-tachi (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kaseki Sousei Reborn II - Monster Digger (Japan) (SGB Enhanced) (GB Compatible).png
+J	Katou Hifumi Kudan - Shougi Kyoushitsu (Japan) (SGB Enhanced) (GB Compatible).png
+-	Katou Hifumi Kudan - Shougi Kyoushitsu [GBC][SGB].png	Katou Hifumi Kudan - Shougi Kyoushitsu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kawa no Nushi Tsuri 4 (Japan) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+J	Kawa no Nushi Tsuri 4 Rev 1 (Japan)[GBC][SGB][Rumble][Nintendo Power][possible proto].png	Kawa no Nushi Tsuri 4 (Japan) (Rev 1) (Possible Proto) (Rumble Version) (SGB Enhanced, GB Compatible) (NP).png
+J	Kawaii Pet Shop Monogatari (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kawaii Pet Shop Monogatari 2 (Japan) (GB Compatible).png
+J	Kawaii Pet Shop Monogatari 2 Rev 1 (Japan)[GBC].png	Kawaii Pet Shop Monogatari 2 (Japan) (Rev 1) (GB Compatible).png
+E	Keep the Balance (Europe).png	Keep the Balance (Europe) (En,Fr,De,Es,It).png
+J	Keibajou e Ikou! Wide (Japan) (GB Compatible).png
+J	Keitai Denjuu Telefang - Power Version (Japan) (GB Compatible).png
+J	Keitai Denjuu Telefang - Speed Version (Japan) (GB Compatible).png
+U	Kelly Club (USA).png
+U	Ken Griffey Jr.'s Slugfest (USA).png
+J	Kettou Transformers Beast Wars - Beast Senshi Saikyou Ketteisen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kidou Senkan Nadesico - Ruri Ruri Mahjong (Japan).png
+J	Kikansha Thomas - Sodor-tou no Nakama-tachi (Japan).png
+J	Kindaichi Shounen no Jikenbo - 10 Nenme no Shoutaijou (Japan) (SGB Enhanced) (GB Compatible).png
+-	Kindaichi Shounen no Jikenbo - 10 Nenme no Shoutaijou [GBC][SGB].png	Kindaichi Shounen no Jikenbo - 10 Nenme no Shoutaijou (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kinniku Banzuke GB - Chousensha wa Kimida! (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kinniku Banzuke GB 2 - Mezase! Muscle Champion (Japan) (SGB Enhanced) (GB Compatible).png
+J	Kinniku Banzuke GB 3 - Shinseiki Survival Retsuden! (Japan).png
+U	Kirby - Tilt 'n' Tumble (USA).png
+U	Kirby's Dream Land - DX (USA).png
+U	Kirby's Dream Land 2 - DX (USA).png
+E	Kirikou (Europe).png	Kirikou (Europe) (En,Fr,De,Es,It,Pt).png
+J	Kisekae Series 2 - Oshare Nikki (Japan).png
+J	Kisekae Series 2 - Oshare Nikki Rev 1 (Japan).png	Kisekae Series 2 - Oshare Nikki (Japan) (Rev 1).png
+J	Kisekae Series 3 - Kisekae Hamster (Japan).png
+UE	Klax (USA, Europe).png
+E	Klustar (Europe)[GBC].png	Klustar (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Klustar (USA) (GB Compatible).png
+-	Knights of the Zodiac - The Phoenix Returns.png
+UE	Knockout Kings (USA, Europe).png
+E	Koenig der Loewen, Der - Simbas grosses Abenteuer (Germany).png
+J	Koguru Guruguru - Guruguru to Nakayoshi (Japan) (SGB Enhanced, GB Compatible) (NP).png
+E	Konami GB Collection Vol.1 (Europe) (GB Compatible).png
+E	Konami GB Collection Vol.2 (Europe) (GB Compatible).png
+E	Konami GB Collection Vol.3 (Europe) (GB Compatible).png
+E	Konami GB Collection Vol.4 (Europe) (GB Compatible).png
+E	Konami Winter Games (Europe).png
+J	Konchuu Fighters (Japan).png
+J	Konchuu Hakase 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Konchuu Hakase 2 Rev 1 (Japan)[GBC][SGB].png	Konchuu Hakase 2 (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Konchuu Hakase 3 (Japan).png
+J	Korokoro Kirby (Japan).png
+J	Koto Battle - Tengai no Moribito (Japan).png
+J	Koushien Pocket (Japan) (SGB Enhanced) (GB Compatible).png
+E	LEGO Alpha Team (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da).png
+U	LEGO Alpha Team (USA).png
+E	LEGO Island 2 - The Brickster's Revenge (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da).png
+U	LEGO Island 2 - The Brickster's Revenge (USA).png	LEGO Island 2 - The Brickster's Revenge (USA) (En,Fr,Es).png
+E	LEGO Racers (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da).png
+U	LEGO Racers (USA).png	LEGO Racers (USA) (En,Fr,Es).png
+E	LEGO Stunt Rally (Europe) (En,Fr,De,Es,It,Nl,Pt,Sv,No,Da).png
+U	LEGO Stunt Rally (USA).png
+E	LNF Stars 2001 (France).png
+E	Land Before Time, The (Europe).png	Land Before Time, The (Europe) (En,Fr,De,Es,It).png
+U	Land Before Time, The (USA).png
+U	Las Vegas Cool Hand (USA) (GB Compatible).png
+E	Laura (Europe).png	Laura (Europe) (En,Fr,De,Es,It,Nl,Sv,Da).png
+U	Laura (USA).png
+E	Le Mans 24 Hours (Europe).png	Le Mans 24 Hours (Europe) (En,Fr,De,Es,It).png
+E	Legend of Zelda, The - Link's Awakening DX (France) (SGB Enhanced) (GB Compatible).png
+U	Legend of Zelda, The - Link's Awakening DX (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Legend of Zelda, The - Link's Awakening DX - Redux (USA).png
+E	Legend of Zelda, The - Link's Awakening DX Rev 1 (France)[GBC][SGB].png	Legend of Zelda, The - Link's Awakening DX (France) (Rev 1) (SGB Enhanced) (GB Compatible).png
+U	Legend of Zelda, The - Link's Awakening DX Rev 1 (USA, Europe)[GBC][SGB].png	Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 1) (SGB Enhanced) (GB Compatible).png
+UE	Legend of Zelda, The - Link's Awakening DX Rev 2 (USA, Europe)[GBC][SGB].png	Legend of Zelda, The - Link's Awakening DX (USA, Europe) (Rev 2) (SGB Enhanced) (GB Compatible).png
+UE	Legend of Zelda, The - Oracle of Ages (USA, Australia).png
+UE	Legend of Zelda, The - Oracle of Seasons (USA, Australia).png
+E	Legend of the River King 2 (Europe) (SGB Enhanced) (GB Compatible).png
+U	Legend of the River King 2 (USA) (SGB Enhanced) (GB Compatible).png
+E	Legend of the River King GB (Europe) (SGB Enhanced) (GB Compatible).png
+U	Legend of the River King GBC (USA) (SGB Enhanced) (GB Compatible).png
+J	Lemmings VS (Japan).png
+U	Lemmings _ Oh No! More Lemmings (USA).png
+U	Lil' Monster (USA) (SGB Enhanced) (GB Compatible).png
+UE	Lion King, The - Simba's Mighty Adventure (USA, Europe).png
+J	Little Magic (Japan).png
+E	Little Mermaid II, The - Pinball Frenzy (Europe).png	Little Mermaid II, The - Pinball Frenzy (Europe) (En,Fr,De,Es,It).png
+U	Little Mermaid II, The - Pinball Frenzy (USA)[rumble].png	Little Mermaid II, The - Pinball Frenzy (USA) (En,Fr,De,Es,It) (Rumble Version).png
+U	Little Nicky (USA).png
+J	Lode Runner - Domudomu Dan no Yabou (Japan) (GB Compatible).png
+J	Lodoss-tou Senki - Eiyuu Kishiden GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Logical (Europe).png
+U	Logical (USA).png
+E	Looney Tunes (Europe) (GB Compatible).png
+U	Looney Tunes (USA) (GB Compatible).png
+U	Looney Tunes - Carrot Crazy (USA)[GBC].png	Looney Tunes - Carrot Crazy (USA) (En,Fr,Es) (GB Compatible).png
+U	Looney Tunes - Marvin Strikes Back! (USA).png	Marvin Strikes Back! (USA) (En,Fr,Es).png
+U	Looney Tunes - Twouble! (USA)[GBC].png	Looney Tunes - Twouble! (USA) (En,Fr,Es) (GB Compatible).png
+U	Looney Tunes Collector - Alert! (USA).png	Looney Tunes Collector - Alert! (USA) (En,Fr,Es).png
+E	Looney Tunes Collector - Martian Alert! (Europe).png	Looney Tunes Collector - Martian Alert! (Europe) (En,Fr,De,Es,It,Nl).png
+J	Looney Tunes Collector - Martian Quest! (Japan).png
+E	Looney Tunes Collector - Martian Revenge! (Europe).png	Looney Tunes Collector - Martian Revenge! (Europe) (En,Fr,De,Es,It,Nl).png
+E	Looney Tunes Racing (Europe).png	Looney Tunes Racing (Europe) (En,Fr,De,Es,It,Nl).png
+U	Looney Tunes Racing (USA).png	Looney Tunes Racing (USA) (En,Fr,De,Es,It,Nl).png
+J	Loppi Puzzle Magazine - Hirameku Puzzle Dai-2-gou (Japan) (SGB Enhanced, GB Compatible) (NP).png
+J	Loppi Puzzle Magazine - Hirameku Puzzle Dai-2-gou Rev 1 (Japan)[GBC][SGB][NP].png	Loppi Puzzle Magazine - Hirameku Puzzle Dai-2-gou (Japan) (Rev 1) (SGB Enhanced, GB Compatible) (NP).png
+J	Loppi Puzzle Magazine - Hirameku Puzzle Dai-3-gou (Japan) (SGB Enhanced, GB Compatible) (NP).png
+J	Loppi Puzzle Magazine - Hirameku Puzzle Soukangou (Japan) (SGB Enhanced, GB Compatible) (NP).png
+J	Loppi Puzzle Magazine - Kangaeru Puzzle Dai-2-gou (Japan) (SGB Enhanced, GB Compatible) (NP).png
+J	Loppi Puzzle Magazine - Kangaeru Puzzle Soukangou (Japan) (SGB Enhanced, GB Compatible) (NP).png
+-	Los Caballeros del Zodiaco - El Retorno del Fenix.png
+J	Love Hina Party (Japan).png
+J	Love Hina Pocket (Japan).png
+J	Love Hina Pocket Rev 1 (Japan).png	Love Hina Pocket (Japan) (Rev 1).png
+J	Luca no Puzzle de Daibouken! (Japan) (SGB Enhanced) (GB Compatible).png
+E	Lucky Luke (Europe).png	Lucky Luke (Europe) (En,Fr,De,Es).png
+U	Lucky Luke (USA).png	Lucky Luke (USA) (En,Fr,De,Es).png
+E	Lucky Luke - Desperado Train (Europe).png	Lucky Luke - Desperado Train (Europe) (En,Fr,De,Es,It,Nl).png
+E	Lufia - The Legend Returns (Europe) (En,De).png
+U	Lufia - The Legend Returns (USA).png
+UE	MTV Sports - Pure Ride (USA, Europe).png
+UE	MTV Sports - Skateboarding Featuring Andy MacDonald (USA, Europe).png
+UE	MTV Sports - T.J. Lavin's Ultimate BMX (USA, Europe).png
+E	M_M's Minis Madness (Europe).png
+U	M_M's Minis Madness (USA).png
+J	Macross 7 - Ginga no Heart o Furuwasero!! (Japan).png
+UE	Madden NFL 2000 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Madden NFL 2001 (USA).png
+U	Madden NFL 2002 (USA).png
+U	Magi Nation (USA).png
+J	Magical Chase GB - Minarai Mahoutsukai Kenja no Tani e (Japan).png
+E	Magical Drop (Europe).png	Magical Drop (Europe) (En,Fr,De).png
+U	Magical Drop (USA).png
+E	Magical Tetris Challenge (Europe).png	Magical Tetris Challenge (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+U	Magical Tetris Challenge (USA).png
+E	Magical Tetris Challenge Rev 1 (Europe).png	Magical Tetris Challenge (Europe) (En,Fr,De,Es,It,Nl,Sv) (Rev 1).png
+J	Mahjong Joou (Japan) (SGB Enhanced) (GB Compatible).png
+J	Mahjong Quest (Japan) (SGB Enhanced) (GB Compatible).png
+J	Majokko Mari-chan no Kisekae Monogatari (Japan) (SGB Enhanced) (GB Compatible).png
+J	Majokko Mari-chan no Kisekae Monogatari Rev 1 (Japan)[GBC][SGB].png	Majokko Mari-chan no Kisekae Monogatari (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+UE	Marble Madness (USA, Europe).png
+J	Marie no Atelier GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Mario Golf (Europe).png
+U	Mario Golf (USA).png
+J	Mario Golf GB (Japan).png
+E	Mario Tennis (Europe).png
+U	Mario Tennis (USA).png
+J	Mario Tennis GB (Japan).png
+U	Marvin Strikes Back! (USA) (En,Fr,Es).png
+UE	Mary-Kate _ Ashley - Get a Clue! (USA, Europe) (GB Compatible).png
+UE	Mary-Kate and Ashley - Crush Course (USA, Europe).png
+UE	Mary-Kate and Ashley - Pocket Planner (USA, Europe) (GB Compatible).png
+UE	Mary-Kate and Ashley - Winners Circle (USA, Europe).png
+E	Mask of Zorro, The (Europe).png
+U	Mask of Zorro, The (USA).png
+UE	Mat Hoffman's Pro BMX (USA, Europe).png
+UE	Matchbox Emergency Patrol (USA, Europe).png
+E	Maus, Die (Europe).png	Maus, Die (Europe) (En,Fr,De,Es).png
+E	Maus, Die - Verrueckte Olympiade (Germany).png
+E	Maya the Bee - Garden Adventures (Europe).png	Maya the Bee - Garden Adventures (Europe) (En,Fr,De,Es).png
+E	Maya the Bee _ Her Friends (Europe)[GBC].png	Maya the Bee _ Her Friends (Europe) (En,Fr,De) (GB Compatible).png
+J	McDonald's Monogatari - Honobono Tenchou Ikusei Game (Japan).png
+-	McDonald's Monogatari - Honobono Tenchou Ikusei Game.png	McDonald's Monogatari - Honobono Tenchou Ikusei Game (Japan).png
+J	Medarot 2 - Kabuto Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Medarot 2 - Kuwagata Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Medarot 2 - Parts Collection (Japan) (SGB Enhanced) (GB Compatible).png
+J	Medarot 3 - Kabuto Version (Japan).png
+J	Medarot 3 - Kuwagata Version (Japan).png
+J	Medarot 3 - Parts Collection - Z kara no Chousenjou (Japan).png
+J	Medarot 4 - Kabuto Version (Japan).png
+J	Medarot 4 - Kuwagata Version (Japan).png
+J	Medarot 5 - Susutake Mura no Tenkousei - Kabuto (Japan).png
+J	Medarot 5 - Susutake Mura no Tenkousei - Kuwagata (Japan).png
+J	Medarot Cardrobottle - Kabuto Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Medarot Cardrobottle - Kuwagata Version (Japan) (SGB Enhanced) (GB Compatible).png
+U	Mega Man World - Dr. Wily's Revenge DX (USA).png
+U	Mega Man World 2 DX (USA).png
+U	Mega Man World 3 DX (USA).png
+U	Mega Man World 4 DX (USA).png
+U	Mega Man World 5 DX (USA).png
+UE	Mega Man Xtreme (USA, Europe) (GB Compatible).png
+UE	Mega Man Xtreme 2 (USA, Europe).png
+J	Megami Tensei Gaiden - Last Bible (Japan) (SGB Enhanced) (GB Compatible).png
+J	Megami Tensei Gaiden - Last Bible II (Japan) (SGB Enhanced) (GB Compatible).png
+J	Meitantei Conan - Karakuri Jiin Satsujin Jiken (Japan) (SGB Enhanced) (GB Compatible).png
+J	Meitantei Conan - Kigantou Hihou Densetsu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Meitantei Conan - Norowareta Kouro (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Men in Black - The Series (USA, Europe).png	Men in Black - The Series (USA, Europe) (SGB Enhanced) (GB Compatible).png
+E	Men in Black 2 - The Series (Europe).png	Men in Black 2 - The Series (Europe) (En,Fr,De).png
+U	Men in Black 2 - The Series (USA).png	Men in Black 2 - The Series (USA) (En,Fr,De).png
+E	Merlin (Europe).png	Merlin (Europe) (En,Fr,De,Es,It,Nl).png
+J	MetaFight EX (Japan).png
+J	Metal Gear - Ghost Babel (Japan).png
+E	Metal Gear Solid (Europe).png	Metal Gear Solid (2000)(Konami)(EU)(M5).png
+U	Metal Gear Solid (USA).png
+U	Metal Walker (USA) (GB Compatible).png
+J	Metamode (Japan).png
+U	Metroid II - Return of Samus DX (USA).png
+U	Mia Hamm Soccer Shootout (USA).png
+UE	Mickey's Racing Adventure (USA, Europe).png	Mickey's Racing Adventure (USA, Europe) (En,Fr,De,Es,It).png
+UE	Mickey's Speedway USA (USA, Europe).png	Mickey's Speedway USA (USA, Europe) (En,Fr,De,Es).png
+UE	Micro Machines 1 and 2 - Twin Turbo (USA, Europe).png
+UE	Micro Machines V3 (USA, Europe).png
+E	Micro Maniacs (Europe).png
+E	Microsoft - The 6 in 1 Puzzle Collection Entertainment Pack (Europe).png	Microsoft - The 6 in 1 Puzzle Collection Entertainment Pack (Europe) (En,Fr,De,Es,It).png
+U	Microsoft - The 6 in 1 Puzzle Collection Entertainment Pack (USA).png
+E	Microsoft - The Best of Entertainment Pack (Europe).png
+U	Microsoft - The Best of Entertainment Pack (USA).png
+E	Microsoft Pinball Arcade (Europe).png
+U	Microsoft Pinball Arcade (USA).png
+UE	Midway Presents Arcade Hits - Joust _ Defender (USA, Europe) (GB Compatible).png
+UE	Midway Presents Arcade Hits - Moon Patrol _ Spy Hunter (USA, Europe) (GB Compatible).png
+U	Millennium Winter Sports (USA).png
+J	Minna no Shougi - Shokyuu Hen (Japan) (GB Compatible).png
+J	Minna no Shougi - Shokyuu Hen Rev 1 (Japan)[GBC].png	Minna no Shougi - Shokyuu Hen (Japan) (Rev 1) (GB Compatible).png
+J	Minnie _ Friends - Yume no Kuni o Sagashite (Japan).png
+E	Missile Command (Europe).png
+U	Missile Command (USA) (Rumble Version).png
+E	Mission - Impossible (Europe).png	Mission - Impossible (Europe) (En,Fr,De,Es,It).png
+U	Mission - Impossible (USA).png	Mission - Impossible (USA) (En,Fr,Es).png
+E	Mission - Impossible Rev 1 (Europe)[possible proto].png	Mission - Impossible (Europe) (En,Fr,De,Es,It) (Rev 1) (Possible Proto).png
+J	Mizuki Shigeru no Shin Youkaiden (Japan).png
+-	Mizuki Shigeru no Shin Youkaiden.png	Mizuki Shigeru no Shin Youkaiden (Japan).png
+J	Mobile Golf (Japan).png
+J	Mobile Trainer (Japan).png
+J	Momotarou Densetsu 1-2 (Japan).png
+E	Monkey Puncher (Europe) (SGB Enhanced) (GB Compatible).png
+J	Monopoly (Japan) (SGB Enhanced) (GB Compatible).png
+U	Monopoly (USA) (GB Compatible).png
+E	Monster AG, Die (Germany).png
+J	Monster Farm Battle Card GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Monster Race 2 (Japan) (SGB Enhanced) (GB Compatible).png
+U	Monster Rancher Battle Card GB (USA) (SGB Enhanced) (GB Compatible).png
+U	Monster Rancher Explorer (USA).png
+J	Monster Traveler (Japan).png	Monster Traveler (Japan) (Rev 1).png
+UE	Monsters, Inc. (USA, Europe).png
+E	Monsters, Inc. Rev 1 (Europe).png	Monsters, Inc. (Europe) (Rev 1).png
+E	Montezuma's Return! (Europe)[GBC].png	Montezuma's Return! (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Montezuma's Return! (USA) (En,Es) (GB Compatible).png
+J	Moomin no Daibouken (Japan).png
+E	Moomin's Tale (Europe).png	Moomin's Tale (Europe) (En,Fr,De).png
+E	Moorhuhn 2 - Die Jagd geht weiter (Germany).png
+E	Moorhuhn 3 - ...Es Gibt Huhn! (Europe).png	Moorhuhn 3 - ...Es Gibt Huhn! (Europe) (En,Fr,De,Es,It).png
+UE	Mortal Kombat 4 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	Motocross Maniacs 2 (USA).png
+E	Mr. Driller (Europe).png
+J	Mr. Driller (Japan).png
+U	Mr. Driller (USA).png
+E	Mr. Nutz (Europe).png	Mr. Nutz (Europe) (En,Fr,De,Es,It,Nl).png
+U	Mr. Nutz (USA).png	Mr. Nutz (USA) (En,Fr,Es).png
+U	Ms. Pac-Man - Special Color Edition (USA) (SGB Enhanced) (GB Compatible).png
+E	Ms. Pac-Man - Special Colour Edition (Europe) (SGB Enhanced) (GB Compatible).png
+E	Mummy Returns, The (Europe).png	Mummy Returns, The (Europe) (En,Fr,De,Es,It).png
+U	Mummy Returns, The (USA).png
+E	Mummy, The (Europe).png	Mummy, The (Europe) (En,Fr,De).png
+U	Mummy, The (USA).png
+J	Muteki Ou Tri-Zenon (Japan).png
+UE	NASCAR 2000 (USA, Europe).png
+U	NASCAR Challenge (USA) (Rumble Version).png
+U	NASCAR Heat (USA).png
+U	NASCAR Racers (USA).png
+U	NBA 3 on 3 Featuring Kobe Bryant (USA) (SGB Enhanced) (GB Compatible).png
+U	NBA Hoopz (USA).png
+UE	NBA Jam 2001 (USA, Europe).png
+UE	NBA Jam 99 (USA, Europe) (GB Compatible).png
+E	NBA Pro 99 (Europe) (SGB Enhanced) (GB Compatible).png
+U	NBA Show Time - NBA on NBC (USA).png
+U	NBA in the Zone (USA)[GBC][SGB].png	NBA in the Zone (USA) (Rev 1) (SGB Enhanced) (GB Compatible).png
+E	NBA in the Zone 2000 (Europe).png
+U	NBA in the Zone 2000 (USA).png
+UE	NFL Blitz (USA, Europe) (GB Compatible).png
+U	NFL Blitz 2000 (USA).png
+U	NFL Blitz 2001 (USA).png
+UE	NFL Blitz Rev 1 (USA, Europe)[GBC].png	NFL Blitz (USA, Europe) (GB Compatible).png
+UE	NHL 2000 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+U	NHL Blades of Steel (USA).png
+U	NHL Blades of Steel 2000 (USA).png
+U	NSYNC - Get to the Show (USA).png
+E	NYR - New York Race (Europe).png	NYR - New York Race (Europe) (En,Fr,De,Es,It,Pt).png
+J	Nakayoshi Cooking Series 1 - Oishii Cake-ya-san (Japan).png
+J	Nakayoshi Cooking Series 2 - Oishii Panya-san (Japan).png
+J	Nakayoshi Cooking Series 3 - Tanoshii Obentou (Japan).png
+J	Nakayoshi Cooking Series 4 - Tanoshii Dessert (Japan).png
+J	Nakayoshi Cooking Series 5 - Cake o Tsukurou (Japan).png
+J	Nakayoshi Pet Series 1 - Kawaii Hamster (Japan) (GB Compatible).png
+J	Nakayoshi Pet Series 2 - Kawaii Usagi (Japan) (GB Compatible).png
+J	Nakayoshi Pet Series 3 - Kawaii Koinu (Japan).png
+J	Nakayoshi Pet Series 4 - Kawaii Koneko (Japan).png
+J	Nakayoshi Pet Series 5 - Kawaii Hamster 2 (Japan).png
+J	Naminori Yarou! (Japan) (NP).png
+E	Nations, The - Land of Legends (Europe) (En,De).png
+J	Net de Get - Minigame @ 100 (Japan).png
+J	Network Boukenki Bugsite - Alpha Version (Japan).png
+J	Network Boukenki Bugsite - Beta Version (Japan).png
+E	New Addams Family Series, The (Europe).png	New Addams Family Series, The (Europe) (En,Fr,De,Es,It,Pt).png
+UE	New Adventures of Mary-Kate _ Ashley, The (USA, Europe) (GB Compatible).png
+U	Nicktoons Racing (USA).png
+J	Nintama Rantarou - Ninjutsu Gakuen ni Nyuugaku Shiyou no Dan (Japan).png
+J	Nisemon Puzzle da Mon! - Feromon Kyuushutsu Daisakusen! (Japan).png
+E	No Fear - Downhill Mountain Biking (Europe).png
+J	Nobunaga no Yabou - Game Boy Ban 2 (Japan) (SGB Enhanced) (GB Compatible).png
+E	Noddy and the Birthday Party (Europe).png	Noddy and the Birthday Party (Europe) (En,Fr,De,Es).png
+J	Nushi Tsuri Adventure - Kite no Bouken (Japan) (Rumble Version).png
+E	O'Leary Manager 2000 (Europe).png	O'Leary Manager 2000 (Europe) (En,Fr,De,Es,It,Nl,Ca).png
+E	Oddworld Adventures 2 (Europe)[GBC].png	Oddworld Adventures 2 (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Oddworld Adventures 2 (USA)[GBC].png	Oddworld Adventures 2 (USA) (En,Fr,De,Es,It) (GB Compatible).png
+J	Ohasuta Dance Dance Revolution GB (Japan).png
+-	Ohasuta Dance Dance Revolution GB (United Kingdom).png	Ohasuta Dance Dance Revolution GB (Japan).png
+J	Ohasuta Yama-chan _ Raymond (Japan) (SGB Enhanced) (GB Compatible).png
+J	Oide Rascal (Japan).png
+J	Ojarumaru - Mangan Jinja no Ennichi de Ojaru! (Japan) (GB Compatible).png
+J	Ojarumaru - Tsukiyo ga Ike no Takaramono (Japan) (GB Compatible).png
+E	Original Moorhuhn Jagd, Die (Germany).png
+J	Othello Millennium (Japan) (GB Compatible).png
+J	Other Life - Azure Dreams GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Ottifanten - Kommando Stoertebeker (Germany).png
+J	Ou Dorobou Jing - Angel Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Ou Dorobou Jing - Devil Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Owarai Yoiko no Geemumichi - Oyaji Sagashite 3 Choume (Japan) (SGB Enhanced) (GB Compatible).png
+E	Pac-Man - Special Color Edition (Europe)[GBC][SGB].png	Pac-Man - Special Colour Edition (Europe) (SGB Enhanced) (GB Compatible).png
+U	Pac-Man - Special Color Edition (USA) (SGB Enhanced) (GB Compatible).png
+E	Pac-Man - Special Colour Edition (Europe) (SGB Enhanced) (GB Compatible).png
+J	Pachinko CR Mouretsu Genshijin T (Japan) (GB Compatible).png
+J	Pachinko Hisshou Guide - Data no Ousama (Japan) (GB Compatible).png
+J	Pachipachi Pachisurou - New Pulsar Hen (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Paperboy (USA, Europe).png
+E	Papyrus (Europe).png	Papyrus (Europe) (En,Fr,De,Es,It,Nl).png
+J	Perfect Choro Q (Japan).png
+UE	Perfect Dark (USA, Europe)[rumble].png	Perfect Dark (USA, Europe) (En,Fr,De,Es,It) (Rumble Version).png
+J	Phantom Zona (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pia Carrot e Youkoso!! 2.2 (Japan).png
+UE	Pitfall - Beyond the Jungle (USA, Europe) (GB Compatible).png
+J	Pitfall GB (Japan) (GB Compatible).png
+E	Planet of the Apes (Europe).png	Planet of the Apes (Europe) (En,Fr,De,Es,It,Nl).png
+U	Planet of the Apes (USA).png	Planet of the Apes (USA) (En,Fr,De,Es,It,Nl).png
+E	Player Manager 2001 (Europe) (En,Fr).png
+J	Pocket Billiards - Funk the 9 Ball (Japan).png
+UE	Pocket Bomberman (USA, Europe) (SGB Enhanced) (GB Compatible).png
+J	Pocket Bowling (Japan)[GBC].png	Pocket Bowling (Japan) (En) (GB Compatible).png
+U	Pocket Bowling (USA) (GB Compatible).png
+J	Pocket Color Billiards (Japan).png
+J	Pocket Color Block (Japan)[GBC][SGB].png	Pocket Color Block (Japan) (En) (SGB Enhanced) (GB Compatible).png
+J	Pocket Color Mahjong (Japan) (GB Compatible).png
+J	Pocket Color Trump (Japan) (GB Compatible).png
+J	Pocket Cooking (Japan).png
+J	Pocket Densha 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Family GB 2 (Japan).png
+J	Pocket GI Stable (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket GT (Japan).png
+J	Pocket Hanafuda (Japan).png
+J	Pocket King (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Lure Boy (Japan).png
+J	Pocket Monsters - Crystal Version (Japan).png
+-	Pocket Monsters Eun (Korea).png
+-	Pocket Monsters Geum (Korea).png
+J	Pocket Monsters Gin (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Monsters Gin Rev 1 (Japan)[GBC][SGB].png	Pocket Monsters Gin (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Monsters Kin (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Monsters Kin Rev 1 (Japan)[GBC][SGB].png	Pocket Monsters Kin (Japan) (SGB Enhanced) (GB Compatible).png
+E	Pocket Music (Europe).png	Pocket Music (Europe) (En,Fr,De,Es,It).png
+J	Pocket Pro Wrestling - Perfect Wrestler (Japan).png
+J	Pocket Pro Yakyuu (Japan).png
+J	Pocket Puyo Puyo Sun (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pocket Puyo Puyo-n (Japan).png
+J	Pocket Puyo Puyo-n Rev 1 (Japan).png	Pocket Puyo Puyo-n (Japan) (Rev 1).png
+J	Pocket Puyo Puyo-n Rev 2 (Japan).png	Pocket Puyo Puyo-n (Japan) (Rev 2).png
+E	Pocket Racing (Europe).png
+E	Pocket Soccer (Europe).png	Pocket Soccer (Europe) (En,Fr,De,Es,It,Pt).png
+U	Pokemon - Blue Version DX (USA).png
+E	Pokemon - Crystal Version (Australia).png	Pokemon - Crystal Version (USA).png
+U	Pokemon - Crystal Version (USA).png
+UE	Pokemon - Crystal Version Rev 1 (USA, Europe).png	Pokemon - Crystal Version (USA).png
+E	Pokemon - Edicion Cristal (Spain).png
+E	Pokemon - Edicion Oro (Spain) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Edicion Plata (Spain) (SGB Enhanced) (GB Compatible).png
+UE	Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Goldene Edition (Germany) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Kristall-Edition (Germany).png
+U	Pokemon - Red Version DX (USA).png
+E	Pokemon - Silberne Edition (Germany) (SGB Enhanced) (GB Compatible).png
+UE	Pokemon - Silver Version (USA, Europe) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Version Argent (France) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Version Cristal (France).png
+E	Pokemon - Version Or (France) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Versione Argento (Italy) (SGB Enhanced) (GB Compatible).png
+E	Pokemon - Versione Cristallo (Italy).png
+E	Pokemon - Versione Oro (Italy) (SGB Enhanced) (GB Compatible).png
+U	Pokemon - Yellow Version - Special Pikachu Edition DX (USA).png
+J	Pokemon Card GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pokemon Card GB 2 - GR Dan Sanjou! (Japan).png
+U	Pokemon Picross (USA).png
+J	Pokemon Pinball (Japan) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+UE	Pokemon Pinball (USA, Australia) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+UE	Pokemon Puzzle Challenge (USA, Australia).png
+UE	Pokemon Trading Card Game (USA, Australia) (SGB Enhanced) (GB Compatible).png
+U	Pokemon Trading Card Game 2 - The Invasion of Team GR (USA).png
+E	Pokemon Trading Card Game Rev 1 (Europe)[GBC][SGB][en-es-it].png	Pokemon Trading Card Game (Europe) (En,Es,It) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Pokemon de Panepon (Japan).png
+U	Polaris SnoCross (USA) (Rumble Version).png
+UE	Pong - The Next Level (USA, Europe).png
+E	Pooh and Tigger's Hunny Safari (Europe).png	Pooh and Tigger's Hunny Safari (Europe) (En,Fr,De,Es,It,Nl).png
+U	Pooh and Tigger's Hunny Safari (USA).png
+J	Pop'n Music GB (Japan).png
+J	Pop'n Music GB - Animation Melody (Japan).png
+J	Pop'n Music GB - Disney Tunes (Japan).png
+E	Pop'n Pop (Europe).png
+J	Pop'n Pop (Japan).png
+U	Portal Runner (USA).png
+J	Power Pro Kun Pocket (Japan) (SGB Enhanced) (GB Compatible).png
+J	Power Pro Kun Pocket 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Power Pro Kun Pocket Rev 1 (Japan)[GBC][SGB].png	Power Pro Kun Pocket (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+E	Power Quest (Europe)[GBC][SGB].png	Power Quest (Europe) (En-US,En-GB,Fr,De,Es,It) (SGB Enhanced) (GB Compatible).png
+U	Power Quest (USA)[GBC][SGB].png	Power Quest (USA) (En-US,En-GB,Fr,De,Es,It) (SGB Enhanced) (GB Compatible).png
+U	Power Spike - Pro Beach Volleyball (USA).png
+E	Power Spike - Pro Beach Volleyball (USA, Europe).png	Power Spike - Pro Beach Volleyball (USA).png
+E	Powerpuff Girls, The - Bad Mojo Jojo (Europe).png
+U	Powerpuff Girls, The - Bad Mojo Jojo (USA).png
+E	Powerpuff Girls, The - Bad Mojo Jojo Rev 1 (Europe).png	Powerpuff Girls, The - Bad Mojo Jojo (USA).png
+E	Powerpuff Girls, The - Bad Mojo Jojo Rev 2 (Europe).png	Powerpuff Girls, The - Bad Mojo Jojo (USA).png
+E	Powerpuff Girls, The - Battle Him (Europe).png
+U	Powerpuff Girls, The - Battle Him (USA).png
+U	Powerpuff Girls, The - Battle Him Rev 1 (USA).png	Powerpuff Girls, The - Battle Him (Europe).png
+E	Powerpuff Girls, The - Bulle Contre Lui (France).png
+E	Powerpuff Girls, The - L'Affreux Mojo Jojo (France).png
+E	Powerpuff Girls, The - Paint the Townsville Green (Europe).png
+U	Powerpuff Girls, The - Paint the Townsville Green (USA).png
+U	Powerpuff Girls, The - Paint the Townsville Green Rev 1 (USA).png	Powerpuff Girls, The - Paint the Townsville Green (USA).png
+U	Powerpuff Girls, The - Paint the Townsville Green Rev 2 (USA).png	Powerpuff Girls, The - Paint the Townsville Green (USA).png
+E	Powerpuff Girls, The - Panique a Townsville (France).png
+E	Prince Naseem Boxing (Europe).png	Prince Naseem Boxing (Europe) (En,Fr,De).png
+UE	Prince of Persia (USA, Europe)[GBC].png	Prince of Persia (USA, Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Pro Darts (USA).png
+E	Pro Foot (France)[GBC].png	Pro Foot (France) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+J	Pro Mahjong Kiwame II GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pro Mahjong Tsuwamono GB (Japan) (SGB Enhanced) (GB Compatible).png
+J	Pro Mahjong Tsuwamono GB 2 (Japan).png
+E	Pro Pool (Europe).png	Pro Pool (Europe) (En,Fr,De).png
+U	Pro Pool (USA).png	Pro Pool (USA) (En,Fr,De).png
+U	Project S-11 (USA).png
+E	Puchi Carat (Europe) (SGB Enhanced) (GB Compatible).png
+J	Puchi Carat (Japan) (SGB Enhanced) (GB Compatible).png
+E	Pumuckls Abenteuer bei den Piraten (Germany).png
+E	Pumuckls Abenteuer im Geisterschloss (Germany).png
+J	Puyo Puyo Gaiden - Puyo Wars (Japan) (SGB Enhanced) (GB Compatible).png
+J	Puzz Loop (Japan) (GB Compatible).png
+J	Puzzle Bobble 4 (Japan) (GB Compatible).png
+J	Puzzle Bobble Millennium (Japan).png
+U	Puzzle Master (USA) (GB Compatible).png
+J	Puzzle de Shoubuyo! - Wootama-chan (Japan) (GB Compatible).png
+E	Puzzled (Europe).png	Puzzled (Europe) (En,Fr,De).png
+U	Puzzled (USA).png
+U	Q-bert (USA).png
+E	Qix Adventure (Europe).png
+J	Qix Adventure (Japan).png
+U	Quest - Brian's Journey (USA) (GB Compatible).png
+U	Quest - Fantasy Challenge (USA) (SGB Enhanced) (GB Compatible).png
+E	Quest for Camelot (Europe)[GBC][SGB].png	Quest for Camelot (Europe) (En,Fr,De,Es,It,Nl) (SGB Enhanced) (GB Compatible).png
+U	Quest for Camelot (USA, Australia)[GBC][SGB].png	Quest for Camelot (USA, Australia) (En,Fr,Es) (SGB Enhanced) (GB Compatible).png
+J	Qui Qui (Japan) (GB Compatible).png
+J	R-Type DX (Japan)[GBC].png	R-Type DX (Japan) (En) (GB Compatible).png
+UE	R-Type DX (USA, Europe) (GB Compatible).png
+J	RPG Tsukuru GB (Japan).png
+J	RPG Tsukuru GB Rev 1 (Japan)[NP][possible proto].png	RPG Tsukuru GB (Japan) (Rev 1) (Possible Proto) (NP).png
+U	Racin' Ratz (USA).png
+E	Rainbow Islands (Europe).png	Rainbow Islands (Europe) (En,Fr,De,Es,It).png
+J	Raku x Raku - Cut Shuu (Japan).png
+J	Raku x Raku - Mishin (Japan) (GB Compatible).png
+J	Raku x Raku - Moji (Japan).png
+UE	Rampage - World Tour (USA, Europe) (GB Compatible).png
+UE	Rampage 2 - Universal Tour (USA, Europe).png
+U	Rampart (USA).png
+U	Rats! (USA) (En,Es) (GB Compatible).png
+E	Rayman (Europe).png	Rayman (Europe) (En,Fr,De,Es,It,Nl).png
+U	Rayman (USA).png	Rayman (USA) (En,Fr,De,Es,It,Nl).png
+J	Rayman - Mister Dark no Wana (Japan).png
+U	Rayman 2 (USA).png	Rayman 2 (USA) (En,Fr,De,Es,It).png
+E	Rayman 2 Forever (Europe).png	Rayman 2 Forever (Europe) (En,Fr,De,Es,It).png
+E	Razmoket a Paris, Les - Le Film (France).png
+E	Razmoket, Les - 100% Angelica (France).png
+E	Razmoket, Les - Voyage dans le Temps (France).png
+U	Razor Freestyle Scooter (USA).png
+E	Ready 2 Rumble Boxing (Europe).png
+U	Ready 2 Rumble Boxing (USA) (Rumble Version).png
+J	Real Pro Yakyuu! - Central League Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Real Pro Yakyuu! - Pacific League Hen (Japan) (SGB Enhanced) (GB Compatible).png
+U	Rescue Heroes - Fire Frenzy (USA).png
+E	Reservoir Rat (Europe)[GBC].png	Reservoir Rat (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+E	Resident Evil Gaiden (Europe).png	Resident Evil Gaiden (Europe) (En,Fr,De,Es,It).png
+U	Resident Evil Gaiden (USA).png
+E	Return of the Ninja (Europe).png
+U	Return of the Ninja (USA).png
+W	Return of the Ninja (World) (Limited Run Games).png
+U	Revelations - The Demon Slayer (USA) (SGB Enhanced) (GB Compatible).png
+UE	Rhino Rumble (USA, Europe).png
+E	Rip-Tide Racer (Europe)[GBC].png	Rip-Tide Racer (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+UE	Road Champs - BXS Stunt Biking (USA, Europe).png
+UE	Road Rash (USA, Europe).png
+E	Roadsters (Europe)[GBC].png	Roadsters (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+U	Roadsters (USA)[GBC].png	Roadsters (USA) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+E	Robin Hood (Europe).png	Robin Hood (Europe) (En,Fr,De,Es,It,Nl).png
+E	RoboCop (Europe).png	RoboCop (Europe) (En,Fr,De,Es,It,Nl).png
+U	Robopon - Sun Version (USA) (SGB Enhanced) (GB Compatible).png
+J	Robot Poncots - Comic Bom Bom Special Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Robot Poncots - Moon Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Robot Poncots - Star Version (Japan) (SGB Enhanced) (GB Compatible).png
+J	Robot Poncots - Sun Version (Japan) (SGB Enhanced) (GB Compatible).png
+E	Robot Wars - Metal Mayhem (Europe).png	Robot Wars - Metal Mayhem (Europe) (En,Fr,De,It,Nl,Sv).png
+UE	Rocket Power - Gettin' Air (USA, Europe).png
+E	Rocket Power - La Glisse de l'Extreme (France).png
+J	Rockman X - Cyber Mission (Japan) (GB Compatible).png
+J	Rockman X2 - Soul Eraser (Japan).png
+U	Rocky Mountain - Trophy Hunter (USA).png
+E	Roi Lion, Le - La Formidable Aventure de Simba (France).png
+E	Roi Lion, Le - La Formidable Aventure de Simba Rev 1 (France).png	Roi Lion, Le - La Formidable Aventure de Simba (France).png
+J	Rokumon Tengai Mon-Colle-Knight GB (Japan).png
+-	Rokumon Tengai Mon-Colle-Knight GB.png	Rokumon Tengai Mon-Colle-Knight GB (Japan).png
+E	Roland Garros French Open (Europe).png	Roland Garros French Open (Europe) (En,Fr,De,Es,It,Nl).png
+E	Ronaldo V-Football (Europe)[GBC].png	Ronaldo V-Football (Europe) (En,Fr,De,Es,It,Nl,Pt) (GB Compatible).png
+U	Ronaldo V-Soccer (USA)[GBC].png	Ronaldo V-Soccer (USA) (En,Fr,Es,Pt) (GB Compatible).png
+E	Roswell Conspiracies - Aliens, Myths _ Legends (Europe).png	Roswell Conspiracies - Aliens, Myths _ Legends (Europe) (En,Fr,De).png
+U	Roswell Conspiracies - Aliens, Myths _ Legends (USA).png	Roswell Conspiracies - Aliens, Myths _ Legends (USA) (En,Fr,De).png
+J	Rox (Japan)[GBC].png	Rox (Japan) (En) (GB Compatible).png
+UE	Rox (USA, Europe) (GB Compatible).png
+UE	Rugrats - Time Travelers (USA, Europe) (GB Compatible).png
+UE	Rugrats - Totally Angelica (USA, Europe).png
+E	Rugrats - Typisch Angelica (Germany).png
+E	Rugrats Movie, The (Europe) (SGB Enhanced) (GB Compatible).png
+U	Rugrats Movie, The (USA) (SGB Enhanced) (GB Compatible).png
+E	Rugrats en Paris - La pelicula (Spain) (En,Es).png
+UE	Rugrats in Paris - The Movie (USA, Europe).png
+J	SD Hiryuu no Ken EX (Japan) (SGB Enhanced) (GB Compatible).png
+E	SWiV (Europe).png	SWiV (Europe) (En,Fr,De,Es,It).png
+UE	Saban's Power Rangers - Lightspeed Rescue (USA, Europe).png
+UE	Saban's Power Rangers - Time Force (USA, Europe).png
+UE	Sabrina - The Animated Series - Spooked! (USA, Europe).png
+UE	Sabrina - The Animated Series - Zapped! (USA, Europe).png
+J	Sakata Gorou Kudan no Renju Kyoushitsu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Sakura Taisen GB - Geki Hana Gumi Nyuutai! (Japan).png
+J	Sakura Taisen GB 2 - Thunderbolt Sakusen (Japan).png
+J	Samurai Kid (Japan).png
+UE	San Francisco Rush 2049 (USA, Europe).png
+J	Sangokushi - Game Boy Ban 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Sanrio Timenet - Kako Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Sanrio Timenet - Kako Hen Rev 1 (Japan)[GBC][SGB].png	Sanrio Timenet - Kako Hen (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Sanrio Timenet - Mirai Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Sanrio Timenet - Mirai Hen Rev 1 (Japan)[GBC][SGB].png	Sanrio Timenet - Mirai Hen (Japan) (SGB Enhanced) (GB Compatible).png
+E	Santa Claus Junior (Europe).png
+J	Saru Puncher (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Scooby-Doo! - Classic Creep Capers (USA, Europe).png
+E	Scrabble (Europe).png
+J	Sei Hai Densetsu (Japan) (SGB Enhanced) (GB Compatible).png
+J	Seme COM Dungeon - Drururuaga (Japan) (GB Compatible).png
+J	Senkai Ibunroku Juntei Taisen - TV Animation Senkaiden Houshin Engi Yori (Japan) (SGB Enhanced) (GB Compatible).png
+E	Sesame Street - Elmo's 123s (Europe) (GB Compatible).png
+U	Sesame Street - Elmo's 123s (USA) (GB Compatible).png
+E	Sesame Street - Elmo's ABCs (Europe) (GB Compatible).png
+U	Sesame Street - Elmo's ABCs (USA) (GB Compatible).png
+E	Sesame Street - The Adventures of Elmo in Grouchland (Europe) (GB Compatible).png
+U	Sesame Street - The Adventures of Elmo in Grouchland (USA) (GB Compatible).png
+E	Sesame Street Sports (Europe).png
+U	Sesame Street Sports (USA).png
+E	Sewing Machine Operation Software (Europe) (En,Fr,De,It) (GB Compatible).png
+U	Sewing Machine Operation Software (USA) (En,Fr,Es) (GB Compatible).png
+U	Sgt. Rock - On the Frontline (USA).png
+UE	Shadowgate Classic (USA, Europe)[GBC].png	Shadowgate Classic (USA, Europe) (En,Fr,De,Es,Sv) (GB Compatible).png
+E	Shadowgate Classic Rev 1 (Europe)[GBC].png	Shadowgate Classic (Europe) (En,Fr,De,Es,Sv) (Rev 1) (GB Compatible).png
+J	Shadowgate Return (Japan) (GB Compatible).png
+J	Shaman King Card Game - Chou Senjiryakketsu - Funbari Hen (Japan).png
+J	Shaman King Card Game - Chou Senjiryakketsu - Meramera Hen (Japan).png
+UE	Shamus (USA, Europe).png	Shamus (USA, Europe) (GB Compatible).png
+E	Shanghai Pocket (Europe) (SGB Enhanced) (GB Compatible).png
+U	Shanghai Pocket (USA) (SGB Enhanced) (GB Compatible).png
+E	Shanghai Pocket Rev 1 (Europe)[GBC][SGB].png	Shanghai Pocket (Europe) (SGB Enhanced) (GB Compatible).png
+U	Shantae (USA).png
+W	Shantae (World) (Switch).png
+UE	Shaun Palmer's Pro Snowboarder (USA, Australia).png
+E	Shelly Club (Europe).png	Shelly Club (Europe) (En,Fr,De,Es,It).png
+J	Shin Megami Tensei Devil Children - Aka no Sho (Japan) (SGB Enhanced) (GB Compatible).png
+J	Shin Megami Tensei Devil Children - Aka no Sho Rev 1 (Japan)[GBC][SGB].png	Shin Megami Tensei Devil Children - Aka no Sho (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Shin Megami Tensei Devil Children - Kuro no Sho (Japan) (SGB Enhanced) (GB Compatible).png
+J	Shin Megami Tensei Devil Children - Kuro no Sho Rev 1 (Japan)[GBC][SGB].png	Shin Megami Tensei Devil Children - Kuro no Sho (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Shin Megami Tensei Devil Children - Shiro no Sho (Japan).png
+J	Shin Megami Tensei Trading Card - Card Summoner (Japan).png
+J	Shinseiki Evangelion - Mahjong Hokan Keikaku (Japan).png
+J	Shougi 2 (Japan) (GB Compatible).png
+J	Shougi 3 (Japan) (GB Compatible).png
+UE	Shrek - Fairy Tale Freakdown (USA, Europe).png	Shrek - Fairy Tale Freakdown (USA, Europe) (En,Fr,De,Es,It).png
+J	Shutokou Racing, The (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Simpsons, The - Night of the Living Treehouse of Horror (USA, Europe).png
+E	Smurfs Nightmare, The (Europe).png	Smurfs Nightmare, The (Europe) (En,Fr,De,Es).png
+U	Smurfs Nightmare, The (USA).png
+J	Snobow Champion (Japan).png
+E	Snoopy Tennis (Europe).png	Snoopy Tennis (Europe) (En,Fr,De,Es,It,Nl).png
+J	Snoopy Tennis (Japan).png
+U	Snoopy Tennis (USA).png	Snoopy Tennis (USA) (En,Fr,Es).png
+E	Snow White and the Seven Dwarfs (Europe).png	Snow White and the Seven Dwarfs (Europe) (En,Fr,De,Es,It,Nl,Sv,No,Da).png
+U	Snow White and the Seven Dwarfs (USA).png
+E	SnowCross (Europe).png	SnowCross (Europe) (En,Fr,De,Es,It,Pt).png
+E	Soccer Manager (Europe).png	Soccer Manager (Europe) (En,Fr,De,Es).png
+J	Solomon (Japan).png
+J	Soreike! Anpanman - 5-tsu no Tou no Ousama (Japan).png
+J	Soreike! Anpanman - Fushigina Nikoniko Album (Japan) (SGB Enhanced) (GB Compatible).png
+J	Soukoban Densetsu - Hikari to Yami no Kuni (Japan) (SGB Enhanced) (GB Compatible).png
+J	Soul Getter - Houkago Bouken RPG (Japan) (GB Compatible).png
+UE	Space Invaders (USA, Europe) (GB Compatible).png
+J	Space Invaders X (Japan)[GBC].png	Space Invaders X (Japan) (En) (GB Compatible).png
+U	Space Marauder (USA).png
+J	Space-Net - Cosmo Blue (Japan).png
+J	Space-Net - Cosmo Red (Japan).png
+E	Spacestation Silicon Valley (Europe)[GBC].png	Spacestation Silicon Valley (Europe) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+U	Spawn (USA).png
+UE	Speedy Gonzales - Aztec Adventure (USA, Europe) (GB Compatible).png
+E	Spider-Man (France).png
+J	Spider-Man (Japan).png
+U	Spider-Man (USA, Europe).png
+UE	Spider-Man 2 - The Sinister Six (USA, Europe).png
+E	Spirou - The Robot Invasion (Europe).png	Spirou - The Robot Invasion (Europe) (En,Fr,De,Es,It,Nl,Da).png
+UE	SpongeBob SquarePants - Legend of the Lost Spatula (USA, Europe).png
+E	Spy vs Spy (Europe).png	Spy vs Spy (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+J	Spy vs Spy (Japan).png
+U	Spy vs Spy (USA).png
+J	Spy vs Spy Rev 1 (Japan)[NP].png	Spy vs Spy (Japan).png
+J	Star Ocean - Blue Sphere (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Star Wars - Yoda Stories (USA, Europe) (GB Compatible).png
+E	Star Wars Episode I - Obi-Wan's Adventures (Europe).png	Star Wars Episode I - Obi-Wan's Adventures (Europe) (En,Fr,De,Es,It).png
+U	Star Wars Episode I - Obi-Wan's Adventures (USA).png
+UE	Star Wars Episode I - Racer (USA, Europe) (Rumble Version).png
+E	Stranded Kids (Europe)[GBC][SGB].png	Stranded Kids (Europe) (En,Fr,De) (SGB Enhanced) (GB Compatible).png
+E	Street Fighter Alpha - Warriors' Dreams (Europe).png
+J	Street Fighter Alpha - Warriors' Dreams (Japan).png
+U	Street Fighter Alpha - Warriors' Dreams (USA).png
+UE	Stuart Little - The Journey Home (USA, Europe).png
+J	Super Black Bass - Real Fight (Japan) (Rumble Version).png
+J	Super Black Bass Pocket 3 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Super Bombliss DX (Japan)[GBC][SGB].png	Super Bombliss DX (Japan) (En) (SGB Enhanced) (GB Compatible).png
+U	Super Breakout (USA) (GB Compatible).png
+E	Super Breakout! (Europe)[GBC].png	Super Breakout (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+J	Super Chinese Fighter EX (Japan).png
+J	Super Doll Licca-chan - Kisekae Daisakusen (Japan).png
+J	Super Gals! Kotobuki Ran (Japan).png
+J	Super Gals! Kotobuki Ran 2 - Miracle Getting (Japan).png
+J	Super Mario Bros. Deluxe (Japan) (NP).png
+UE	Super Mario Bros. Deluxe (USA, Europe).png
+J	Super Mario Bros. Deluxe Rev 1 (Japan)[NP].png	Super Mario Bros. Deluxe (Japan) (Rev 1) (NP).png
+UE	Super Mario Bros. Deluxe Rev 1 (USA, Europe).png	Super Mario Bros. Deluxe (USA, Europe).png
+E	Super Mario Bros. Deluxe Rev 2 (Europe).png	Super Mario Bros. Deluxe (Europe) (Rev 2).png
+U	Super Mario Land - DX (USA).png
+U	Super Mario Land 2 - 6 Golden Coins DX (USA).png
+J	Super Me-Mail GB - Me-Mail Bear no Happy Mail Town (Japan).png
+E	Super Nenas, Las - El Malvado Mojo Jojo (Spain).png
+E	Super Nenas, Las - Lucha Con Ese (Spain).png
+E	Super Nenas, Las - Panico en Townsville (Spain).png
+J	Super Real Fishing (Japan) (Rumble Version).png
+J	Super Robot Pinball (Japan).png
+J	Super Robot Taisen - Link Battler (Japan) (SGB Enhanced) (GB Compatible).png
+E	Supercross Freestyle (Europe).png	Supercross Freestyle (Europe) (En,Fr,De,Es,It).png
+E	Supreme Snowboarding (Europe).png	Supreme Snowboarding (Europe) (En,Fr,De).png
+U	Survival Kids (USA) (SGB Enhanced) (GB Compatible).png
+J	Survival Kids - Kotou no Boukensha (Japan) (SGB Enhanced) (GB Compatible).png
+J	Survival Kids 2 - Dasshutsu!! Futago-Jima! Rev 1 (Japan)[GBC][SGB][NP][possible proto].png	Survival Kids 2 - Dasshutsu!! Futago-jima! (Japan) (Rev 1) (Possible Proto) (SGB Enhanced, GB Compatible) (NP).png
+J	Survival Kids 2 - Dasshutsu!! Futago-jima! (Japan) (SGB Enhanced) (GB Compatible).png
+U	Survival Kids 2 - Escape the Twin Islands! (USA).png
+E	Suzuki Alstare Extreme Racing (Europe).png	Suzuki Alstare Extreme Racing (Europe) (En,Fr,De,Es,It,Nl).png
+J	Sweet Ange (Japan) (SGB Enhanced) (GB Compatible).png
+E	Swing (Germany).png
+J	Sylvanian Families - Otogi no Kuni no Pendant (Japan) (SGB Enhanced) (GB Compatible).png
+J	Sylvanian Families 2 - Irozuku Mori no Fantasy (Japan).png
+J	Sylvanian Families 2 - Irozuku Mori no Fantasy Rev 1 (Japan)[possible proto].png	Sylvanian Families 2 - Irozuku Mori no Fantasy (Japan) (Rev 1) (Possible Proto).png
+J	Sylvanian Families 3 - Hoshi Furu Yoru no Sunadokei (Japan).png
+J	Sylvanian Melodies - Mori no Nakama to Odori Masho! (Japan) (SGB Enhanced) (GB Compatible).png
+E	Sylvester _ Tweety - Breakfast on the Run (Europe)[GBC].png	Sylvester _ Tweety - Breakfast on the Run (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+-	TG Rally 2 (United Kingdom).png
+U	TNN Outdoors Fishing Champ (USA) (SGB Enhanced) (GB Compatible).png
+UE	TOCA Touring Car Championship (USA, Europe).png
+E	Tabaluga (Germany) (GB Compatible).png
+J	Taisen Tsume Shougi (Japan) (NP) (GB Compatible).png
+J	Taito Memorial - Bubble Bobble (Japan) (SGB Enhanced) (GB Compatible).png
+J	Taito Memorial - Chase H.Q. - Secret Police (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tales of Phantasia - Narikiri Dungeon (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tanimura Hitoshi Ryuu Pachinko Kouryaku Daisakusen - Don Quijote ga Iku (Japan) (SGB Enhanced) (GB Compatible).png
+E	Tarzan (France).png
+J	Tarzan (Japan).png
+U	Tarzan (USA, Europe).png
+E	Tasmanian Devil - Munching Madness (Europe)[GBC].png	Tasmanian Devil - Munching Madness (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Tasmanian Devil - Munching Madness (USA)[GBC].png	Tasmanian Devil - Munching Madness (USA) (En,Fr,De,Es,It) (GB Compatible).png
+E	Taxi 2 (France).png
+E	Taxi 3 (France).png
+UE	Tech Deck Skateboarding (USA, Europe).png
+U	Test Drive 2001 (USA).png
+E	Test Drive 6 (Europe)[GBC].png	Test Drive 6 (Europe) (En,Fr,De,Es,It) (GB Compatible).png
+U	Test Drive 6 (USA) (GB Compatible).png
+U	Test Drive Cycles (USA).png
+U	Test Drive Le Mans (USA).png	Test Drive Le Mans (USA) (En,Fr,Es).png
+U	Test Drive Off-Road 3 (USA) (Rumble Version) (SGB Enhanced) (GB Compatible).png
+J	Tetris Adventure - Susume Mickey to Nakama-tachi (Japan).png
+J	Tetris Adventure - Susume Mickey to Nakama-tachi Rev 1 (Japan).png	Tetris Adventure - Susume Mickey to Nakama-tachi (Japan) (Rev 1).png
+W	Tetris DX (World) (SGB Enhanced) (GB Compatible).png
+-	Tetris DX [GBC][SGB].png	Tetris DX (World) (SGB Enhanced) (GB Compatible).png
+E	Three Lions (Europe)[GBC].png	Three Lions (United Kingdom) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+-	Three Lions (United Kingdom) (En,Fr,De,Es,It,Nl,Sv) (GB Compatible).png
+E	Thunderbirds (Europe).png
+UE	Tiger Woods PGA Tour 2000 (USA, Europe) (GB Compatible).png
+E	Tintin - Le Temple Du Soleil (Europe).png	Tintin - Le Temple Du Soleil (Europe) (En,Fr,De).png
+E	Tintin au Tibet (Europe).png	Tintin au Tibet (Europe) (En,Fr,De,Es,It,Nl,Sv).png
+E	Tiny Toon Adventures - Buster Saves the Day (Europe).png	Tiny Toon Adventures - Buster Saves the Day (Europe) (En,Fr,De,Es,It).png
+U	Tiny Toon Adventures - Buster Saves the Day (USA).png
+E	Tiny Toon Adventures - Dizzy's Candy Quest (Europe).png	Tiny Toon Adventures - Dizzy's Candy Quest (Europe) (En,Fr,De,Es,It,Nl).png
+E	Titi - Le Tour du Monde en 80 Chats (France).png
+E	Titus the Fox (Europe) (GB Compatible).png
+U	Titus the Fox (USA) (GB Compatible).png
+UE	Toki Tori (USA, Europe).png	Toki Tori (USA, Europe) (En,Ja,Fr,De,Es).png
+J	Tokimeki Memorial Pocket - Culture Hen - Komorebi no Melody (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tokimeki Memorial Pocket - Sport Hen - Koutei no Photograph (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tokoro-san no Setagaya C.C. (Japan) (GB Compatible).png
+E	Tom Clancy's Rainbow Six (Europe).png	Tom Clancy's Rainbow Six (USA, Europe) (En,Fr,De).png
+U	Tom Clancy's Rainbow Six (USA, Europe) (En,Fr,De).png
+UE	Tom and Jerry (USA, Europe).png
+U	Tom and Jerry - Mouse Hunt (USA).png	Tom and Jerry - Mouse Hunt (USA) (En,Fr,Es).png
+E	Tom and Jerry - Mousehunt (Europe).png	Tom and Jerry - Mousehunt (Europe) (En,Fr,De,Es,It).png
+E	Tom and Jerry - Mousehunt Rev 1 (Europe).png	Tom and Jerry - Mousehunt (Europe) (En,Fr,De,Es,It) (Rev 1).png
+E	Tom and Jerry in - Mouse Attacks! (Europe).png	Tom and Jerry in - Mouse Attacks! (Europe) (En,Fr,De,Es,It,Nl,Da).png
+U	Tom and Jerry in - Mouse Attacks! (USA).png
+U	Tom and Jerry in - Mouse Attacks! Rev 1 (USA).png	Tom and Jerry in - Mouse Attacks! (USA).png
+UE	Tomb Raider (USA, Europe).png	Tomb Raider (USA, Europe) (En,Fr,De,Es,It).png
+UE	Tomb Raider - Curse of the Sword (USA, Europe).png
+E	Tonic Trouble (Europe).png	Tonic Trouble (Europe) (En,Fr,De,Es,It,Nl).png
+U	Tonka Construction Site (USA).png
+E	Tonka Raceway (Europe).png
+U	Tonka Raceway (USA).png
+UE	Tony Hawk's Pro Skater (USA, Europe).png
+UE	Tony Hawk's Pro Skater 2 (USA, Europe).png
+UE	Tony Hawk's Pro Skater 3 (USA, Europe).png
+U	Toobin' (USA).png
+E	Toonsylvania (Europe).png	Toonsylvania (Europe) (En,Fr,De,Es,It,Nl).png
+U	Toonsylvania (USA).png
+E	Tootuff (Europe).png	Tootuff (Europe) (En,Fr,De,Es,It,Nl).png
+J	Top Gear Pocket (Japan)[rumble].png	Top Gear Pocket (Japan) (En) (Rumble Version).png
+U	Top Gear Pocket (USA) (Rumble Version).png
+J	Top Gear Pocket 2 (Japan) (Rumble Version).png
+U	Top Gear Pocket 2 (USA).png
+E	Top Gear Rally (Europe) (Rumble Version).png
+E	Top Gear Rally 2 (Europe).png
+UE	Top Gun - Fire Storm (USA, Europe).png	Top Gun - Fire Storm (USA, Europe) (En,Fr,De,Es,It,Nl).png
+J	Totsugeki! Papparatai (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tottoko Hamutarou - Tomodachi Daisakusen Dechu (Japan).png
+J	Tottoko Hamutarou - Tomodachi Daisakusen Dechu Rev 1 (Japan).png	Tottoko Hamutarou - Tomodachi Daisakusen Dechu (Japan) (Rev 1).png
+J	Tottoko Hamutarou 2 - Hamu-chan Zu Daishuugou Dechu (Japan).png
+UE	Towers - Lord Baniff's Deceit (USA, Europe).png
+UE	Toy Story 2 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+UE	Toy Story Racer (USA, Europe).png
+J	Trade _ Battle Card Hero (Japan) (SGB Enhanced) (GB Compatible).png
+E	Trick Boarder (Europe).png
+U	Trick Boarder (USA).png
+J	Trickboarder GP (Japan).png
+W	Trip World DX (World) (Limited Run Games).png
+UE	Triple Play 2001 (USA, Europe).png
+U	Trouballs (USA).png
+J	Tsuri Sensei 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	Tsuriiko!! (Japan).png
+UE	Turok - Rage Wars (USA, Europe).png	Turok - Rage Wars (USA, Europe) (En,Fr,De,Es).png
+J	Turok 2 - Jikku Senshi (Japan) (GB Compatible).png
+J	Turok 2 - Seeds of Evil (Japan)[GBC].png	Turok 2 - Jikku Senshi (Japan) (GB Compatible).png
+U	Turok 2 - Seeds of Evil (USA)[GBC].png	Turok 2 - Seeds of Evil (USA, Europe) (En,Fr,De,Es) (GB Compatible).png
+E	Turok 2 - Seeds of Evil (USA, Europe) (En,Fr,De,Es) (GB Compatible).png
+UE	Turok 3 - Shadow of Oblivion (USA, Europe).png	Turok 3 - Shadow of Oblivion (USA, Europe) (En,Fr,De,Es).png
+E	Tweenies - Doodles' Bones (Europe) (En,De,Es,It).png
+J	Tweety Sekaiisshuu - 80 Hiki no Neko o Sagase! (Japan).png
+E	Tweety's High-Flying Adventure (Europe) (En,Es,It).png
+U	Tweety's High-Flying Adventure (USA).png
+W	Tyrannosaurus Tex (World) (Piko Interactive).png
+E	UEFA 2000 (Europe).png	UEFA 2000 (Europe) (En,Fr,De,Es,It,Nl).png
+J	Uchuujin Tanaka Tarou de - RPG Tsukuru GB 2 (Japan).png
+E	Ultimate Fighting Championship (Europe).png
+U	Ultimate Fighting Championship (USA).png
+UE	Ultimate Paintball (USA, Europe).png
+E	Ultimate Surfing (Europe).png
+U	Ultimate Surfing (USA).png
+E	Uno (Europe)[GBC].png	Uno (Europe) (En,Fr,De,Es,It,Nl) (GB Compatible).png
+U	Uno (USA) (GB Compatible).png
+E	V-Rally - Championship Edition (Europe).png	V-Rally - Championship Edition (Europe) (En,Fr,De,Es).png
+J	V-Rally - Championship Edition (Japan).png
+U	V-Rally - Edition 99 (USA).png	V-Rally - Edition 99 (USA) (En,Fr,Es).png
+E	VIP (Europe).png	VIP (Europe) (En,Fr,De,Es,It).png
+U	VIP (USA).png	VIP (USA) (En,Fr,Es).png
+E	Vegas Games (Europe).png	Vegas Games (Europe) (En,Fr,De).png
+U	Vegas Games (USA).png
+U	Vigilante 8 (USA) (Rumble Version).png
+E	Visiteurs, Les (France) (GB Compatible).png
+UE	WCW Mayhem (USA, Europe).png
+U	WDL - World Destruction League - Thunder Tanks (USA).png	WDL - World Destruction League - Thunder Tanks (USA) (En,Fr,De).png
+UE	WWF Attitude (USA, Europe).png
+UE	WWF Betrayal (USA, Europe).png
+UE	WWF WrestleMania 2000 (USA, Europe) (GB Compatible).png
+E	Wacky Races (Europe).png	Wacky Races (Europe) (En,Fr,De,Es,It,Nl).png
+U	Wacky Races (USA).png	Wacky Races (USA) (En,Fr,Es).png
+UE	Walt Disney World Quest - Magical Racing Tour (USA, Europe).png
+J	Warau Inu no Bouken - Silly Go Lucky! (Japan).png
+U	Wario Land - Super Mario Land 3 DX (USA).png
+J	Wario Land 2 (Japan) (SGB Enhanced) (GB Compatible).png
+UE	Wario Land 2 (USA, Europe) (SGB Enhanced) (GB Compatible).png
+-	Wario Land 3 (En,Ja).png	Wario Land 3 (World) (En,Ja).png
+J	Wario Land 3 (Japan).png
+W	Wario Land 3 (World) (En,Ja).png
+U	Warlocked (USA).png
+U	Warriors of Might and Magic (USA).png	Warriors of Might and Magic (USA) (En,Fr,De).png
+J	Watashi no Kitchen (Japan).png
+J	Watashi no Kitchen Rev 1 (Japan).png	Watashi no Kitchen (Japan) (Rev 1).png
+J	Watashi no Restaurant (Japan).png
+E	Wendy - Der Traum von Arizona (Germany).png
+UE	Wendy - Every Witch Way (USA, Europe).png
+E	Wetrix (Europe).png	Wetrix (Europe) (En,Fr,De).png
+J	Wetrix GB (Japan) (SGB Enhanced) (GB Compatible).png
+U	Who Wants to Be a Millionaire - 2nd Edition (USA).png
+U	Wild Thornberrys, The - Rambler (USA).png
+E	Wings of Fury (Europe)[de-en-fr].png	Wings of Fury (1999)(Red Orb)(EU)(M3)[de-en-fr].png
+U	Wings of Fury (USA).png	Wings of Fury (1999)(Red Orb)(US).png
+E	Winnie the Pooh - Adventures in the 100 Acre Wood (Europe).png	Winnie the Pooh - Adventures in the 100 Acre Wood (Europe) (En,Fr,De,Es,It,Nl,Da).png
+U	Winnie the Pooh - Adventures in the 100 Acre Wood (USA).png
+J	Wizardry Empire (Japan).png
+J	Wizardry Empire - Fukkatsu no Tsue (Japan).png
+J	Wizardry Empire Rev 1 (Japan).png	Wizardry Empire (Japan) (Rev 1).png
+J	Wizardry I - Proving Grounds of the Mad Overlord (Japan).png	Wizardry I - Proving Grounds of the Mad Overlord (Japan) (En,Ja).png
+J	Wizardry II - Llylgamyn no Isan (Japan).png	Wizardry II - Llylgamyn no Isan (Japan) (En,Ja).png
+J	Wizardry III - Diamond no Kishi (Japan).png	Wizardry III - Diamond no Kishi (Japan) (En,Ja).png
+E	Woody Woodpecker (Europe).png	Woody Woodpecker (Europe) (En,Fr,De,Es,It).png
+U	Woody Woodpecker (USA).png
+E	Woody Woodpecker Racing (Europe).png
+U	Woody Woodpecker Racing (USA).png
+J	Woody Woodpecker no Go! Go! Racing (Japan).png
+J	World Soccer GB 2 (Japan) (SGB Enhanced) (GB Compatible).png
+J	World Soccer GB 2000 (Japan).png
+E	Worms Armageddon (Europe).png	Worms Armageddon (Europe) (En,Fr,De,Es,It,Nl).png
+U	Worms Armageddon (USA).png	Worms Armageddon (USA) (En,Fr,Es).png
+W	Worms Armageddon (World) (Limited Run Games).png
+J	X-Men - Mutant Academy (Japan).png
+UE	X-Men - Mutant Academy (USA, Europe).png
+UE	X-Men - Mutant Academy Rev 1 (USA, Europe).png	X-Men - Mutant Academy (USA, Europe).png
+UE	X-Men - Mutant Wars (USA, Europe).png
+E	X-Men - Wolverine's Rage (Europe).png
+U	X-Men - Wolverine's Rage (USA).png
+UE	Xena - Warrior Princess (USA, Europe).png	Xena - Warrior Princess (USA, Europe) (En,Fr,De,Es,It,Nl).png
+U	Xtreme Sports (USA).png
+W	Xtreme Sports (World) (Limited Run Games).png
+E	Xtreme Wheels (Europe).png
+J	Xtreme Wheels (Japan)[NP][poss proto].png	Xtreme Wheels (Japan) (Possible Proto) (NP).png
+U	Xtreme Wheels (USA).png
+J	Yakouchuu GB (Japan).png
+UE	Yars' Revenge (USA, Europe) (GB Compatible).png
+U	Yoda Stories (USA)[t +1 Capital].png	Yoda Stories (1999)(THQ)(US)[t +1 Capital].png
+U	Yogi Bear - Great Balloon Blast (USA).png
+E	Yu-Gi-Oh! - Dark Duel Stories (Europe).png
+U	Yu-Gi-Oh! - Dark Duel Stories (USA).png
+E	Yu-Gi-Oh! - Das Dunkle Duell (Germany).png
+E	Yu-Gi-Oh! - Duel des Tenebres (France).png
+E	Yu-Gi-Oh! - Duelo en las Tinieblas (Spain).png
+J	Yu-Gi-Oh! - Monster Capsule GB (Japan) (SGB Enhanced) (GB Compatible).png
+E	Yu-Gi-Oh! - Racconti Oscuri (Italy).png
+J	Yu-Gi-Oh! Duel Monsters 4 - Battle of Great Duelist - Jounouchi Deck (Japan).png
+J	Yu-Gi-Oh! Duel Monsters 4 - Battle of Great Duelist - Kaiba Deck (Japan).png
+J	Yu-Gi-Oh! Duel Monsters 4 - Battle of Great Duelist - Yuugi Deck (Japan).png
+J	Yu-Gi-Oh! Duel Monsters II - Dark Duel Stories (Japan) (SGB Enhanced) (GB Compatible).png
+J	Yu-Gi-Oh! Duel Monsters III - Tri Holy God Advant (Japan).png
+U	Zebco Fishing! (USA).png	Zebco Fishing! (USA) (Rumble Version).png
+J	Zelda no Densetsu - Fushigi no Kinomi - Daichi no Shou (Japan).png
+J	Zelda no Densetsu - Fushigi no Kinomi - Jikuu no Shou (Japan).png
+J	Zelda no Densetsu - Yume o Miru Shima DX (Japan) (SGB Enhanced) (GB Compatible).png
+J	Zelda no Densetsu - Yume o Miru Shima DX Rev 1 (Japan)[GBC][SGB].png	Zelda no Densetsu - Yume o Miru Shima DX (Japan) (SGB Enhanced) (GB Compatible).png
+J	Zelda no Densetsu - Yume o Miru Shima DX Rev 2 (Japan)[GBC][SGB].png	Zelda no Densetsu - Yume o Miru Shima DX (Japan) (SGB Enhanced) (GB Compatible).png
+J	Zen-Nihon Shounen Soccer Taikai - Mezase Nihon Ichi! (Japan).png
+E	Zidane - Football Generation (Europe).png	Zidane - Football Generation (Europe) (En,Fr,De,Es,It).png
+U	Zoboomafoo - Playtime in Zobooland (USA).png
+J	Zoids - Jashin Fukkatsu! Genobreaker Hen (Japan) (SGB Enhanced) (GB Compatible).png
+J	Zoids - Jashin Fukkatsu! Genobreaker Hen Rev 1 (Japan)[GBC][SGB].png	Zoids - Jashin Fukkatsu! Genobreaker Hen (Japan) (Rev 1) (SGB Enhanced) (GB Compatible).png
+J	Zoids - Shirogane no Juukishin Liger Zero (Japan).png
+J	Zok Zok Heroes (Japan).png

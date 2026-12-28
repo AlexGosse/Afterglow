@@ -1,14 +1,14 @@
 AFTERGLOW 1
-update 27
+update 28
 needs 21
-news Wii Remotes switch off with the Wii
-news Only when you turn it off in Afterglow
+news Missing covers load by themselves in Games
+news You can turn that off: Settings, Covers
 news Not yet tried on a real Wii
-file 1102304 f3b526512b97e321ab047cd60ec420fdd20d3edca35901e9d03a4449a121b90a nes.core /apps/wiiflow/cores/nes.core
-file 529152 3bc779aa448e756a37f3d379caa29e15732a56f4a95a23cf522d5cf671c9f69f snes.core /apps/wiiflow/cores/snes.core
-file 1052448 bfc1a4caa4bb17a397fed73d859b60fa0df9da3faf1b6a54bf3b48bfd6129443 gba.core /apps/wiiflow/cores/gba.core
-file 519360 659f3ab3924014d11db9fdcde924a867262a16f28136e40a5aa30f05169af5f0 n64.core /apps/wiiflow/cores/n64.core
+file 1102304 df98f15e8872373cc935b68d2822cd43099476b1497f7101193334bb724190b9 nes.core /apps/wiiflow/cores/nes.core
+file 529152 d44608dd1f0e7488f6eb09561d127151846b8fb36cc70798675ceff3e3092368 snes.core /apps/wiiflow/cores/snes.core
+file 1052448 bfe00fe28ff9072a732f56a7e5cbd91d234169b22f4819f9c9e722cc8b98e1f5 gba.core /apps/wiiflow/cores/gba.core
+file 519360 b54764887cbadbad06f4993428aef7184c541ffcce8078614847294be268cf42 n64.core /apps/wiiflow/cores/n64.core
 file 291104 b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
 file 5060576 bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b games.dol /apps/wiiflow/games.dol
-file 3223200 5cf180a81effbe3533175419a466b9577c6acd14e0932ac9c64142b1ab682f00 start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIQCntWDv/mzmsFGn4WNjCIpqAQ2aPIYbV1yYBNwEPBCYNgIgLNz2vxBUxOJlXCcqrZhY6xeNW9rsqQGszlvXm6QyPl8=
+file 3315232 3e2c87959ecbbd7267b1dd1f30fe849019124dae2b49276032dd62c5e767a28c start-menu.dol /apps/wiiflow/boot.dol
+sign MEYCIQCnx9Mjp0ft7LsbtzakCNiFP28f+6NcT8O5QHQkC42TCwIhAI3QYFAWBzU3YG0vdlqd6B6TBluMCNG7VcDMp9/3oKIS

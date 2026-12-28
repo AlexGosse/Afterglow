@@ -31603,7 +31603,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..04b6a63
+index 0000000..42f7104
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31613,7 +31613,7 @@ index 0000000..04b6a63
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"27"
++#define UPDATE_NUMBER	"28"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31891,6 +31891,83 @@ index 0000000..7583d2a
 +	return input && resting;
 +}
 +
++#endif
+diff --git a/loader/include/covername.h b/loader/include/covername.h
+new file mode 100644
+index 0000000..eec11fa
+--- /dev/null
++++ b/loader/include/covername.h
+@@ -0,0 +1,15 @@
++/* Finds an older game's box picture by the name of its file. GPLv2 or later. */
++#ifndef __COVERNAME_H__
++#define __COVERNAME_H__
++#include <stdbool.h>
++
++#define NAME_KEY	96
++
++/* The title without what differs between two lists of games: "Legend of Zelda, The - A Link to the Past (U) [!].smc" becomes
++ * "legendofzeldaalinktopast". shorter: up to the first " - ". False: nothing is left. */
++bool Name_Key(const char *file, bool shorter, char key[NAME_KEY]);
++/* Which of "UWEJ" (USA, world, Europe, Japan) the brackets say; "" when they don't. */
++void Name_Regions(const char *file, char to[5]);
++/* How well a picture for these regions suits a game of those: the smaller, the better. */
++int Name_Distance(const char *game, const char *picture);
++#endif
+diff --git a/loader/include/coverpic.h b/loader/include/coverpic.h
+new file mode 100644
+index 0000000..17bb4ed
+--- /dev/null
++++ b/loader/include/coverpic.h
+@@ -0,0 +1,22 @@
++/* A cover from a downloaded picture. Everything happens in memory and without floating point, so any thread may do it. GPLv2 or later. */
++#ifndef __COVERPIC_H__
++#define __COVERPIC_H__
++#include <stdbool.h>
++#include <gctypes.h>
++
++#define PIC_W	224	/* a cover made here; the menu's own small ones are half of it */
++#define PIC_H	312
++
++typedef struct
++{
++	u8 *png;	/* the file for the card, or NULL: what was downloaded is right as it is */
++	u32 size;
++	u8 *thumb;	/* the menu's small picture, with its head as shelffix.c writes it */
++	u32 thumbSize;
++} CoverPic;
++
++/* box: any shape, a wide one gets a cover around it. Else the picture is a cover already. over(): not 0 ends it.
++ * False: not a picture that can be read. Free both pieces with CoverPic_Free(). */
++bool CoverPic_Make(const u8 *data, u32 size, bool box, int (*over)(void), CoverPic *to);
++void CoverPic_Free(CoverPic *pic);
++#endif
+diff --git a/loader/include/covers.h b/loader/include/covers.h
+new file mode 100644
+index 0000000..70d4fc6
+--- /dev/null
++++ b/loader/include/covers.h
+@@ -0,0 +1,22 @@
++/* Gets the covers that the games list has none for: from the card, or over Wi-Fi from GameTDB (GameCube, Wii) and the libretro
++ * project (older games). Only for games that are there, each picture once. GPLv2 or later. */
++#ifndef __COVERS_H__
++#define __COVERS_H__
++#include <gctypes.h>
++#include <stdbool.h>
++
++/* MAIN THREAD */
++bool Covers_Step(void);		/* a small piece; false: nothing to do now. For the games page's step() */
++bool Covers_Watch(int page);	/* before the pages' steps: ends the loading when another page needs the network. True: not over yet */
++bool Covers_Stop(void);		/* before a game or program starts, or IOS does. False: its thread waits for an answer of the network */
++void Covers_NewList(void);	/* the games list has changed */
++
++/* DRAWING THREAD */
++enum { COVERS_OFF, COVERS_WAIT, COVERS_CONNECT, COVERS_LOAD, COVERS_NO_WIFI, COVERS_FAILED, COVERS_FULL, COVERS_DONE };
++int Covers_State(int *done, int *all, int *missing);	/* missing: the games that no picture was found for */
++void Covers_Again(void);	/* look for those once more, too */
++
++/* ---- given by quickmenu.c; MAIN THREAD */
++void Quick_CoverCame(void);	/* the list has a new picture */
++bool Quick_MeleeWaits(void);	/* Melee is on the main menu, and should be ready as soon as the games list is left */
 +#endif
 diff --git a/loader/include/draw.h b/loader/include/draw.h
 new file mode 100644
@@ -32343,10 +32420,10 @@ index 0000000..e7613dc
 +#endif
 diff --git a/loader/include/pagehost.h b/loader/include/pagehost.h
 new file mode 100644
-index 0000000..c1dbd54
+index 0000000..41cceac
 --- /dev/null
 +++ b/loader/include/pagehost.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,37 @@
 +/* Runs the pages of page.h for quickmenu.c. GPLv2. */
 +#ifndef __PAGEHOST_H__
 +#define __PAGEHOST_H__
@@ -32359,6 +32436,7 @@ index 0000000..c1dbd54
 +void Host_Arguments(int argc, char **argv);	// before anything else can overwrite them
 +void Host_AddArgument(const char *name, const char *value);	// value may be NULL: then not
 +bool Host_Plain(void);				// no arguments at all
++int Host_Page(void);				// the open one, or HOST_NONE; given by quickmenu.c
 +int Host_First(void);				// the page to begin with, or HOST_NONE
 +bool Host_Online(void);				// was a page opened that may have used the network?
 +
@@ -32918,10 +32996,10 @@ index 0000000..05c6180
 +#endif
 diff --git a/loader/include/settings.h b/loader/include/settings.h
 new file mode 100644
-index 0000000..1c81472
+index 0000000..7cc4439
 --- /dev/null
 +++ b/loader/include/settings.h
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,104 @@
 +/* What the Settings page changes, and where it is kept. GPLv2. */
 +#ifndef __SETTINGS_H__
 +#define __SETTINGS_H__
@@ -32945,6 +33023,7 @@ index 0000000..1c81472
 +	int sky;
 +	int gameSize;	/* games of older consoles: GAME_TRUE or GAME_FULL */
 +	int gameSmooth;	/* 1: soft edges between their pixels */
++	int covers;	/* 1: missing covers are loaded over Wi-Fi */
 +} Settings;
 +
 +/* The drawing thread writes and reads it; the main thread only reads it once drawing goes on. */
@@ -33027,10 +33106,10 @@ index 0000000..1c81472
 +#endif
 diff --git a/loader/include/shelf.h b/loader/include/shelf.h
 new file mode 100644
-index 0000000..0107cac
+index 0000000..46c51b9
 --- /dev/null
 +++ b/loader/include/shelf.h
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,32 @@
 +/* The games list inside the start menu, from sd:/wiiflow/shelf.txt. The games list program (games.dol) writes
 + * that file and stays the way to everything that isn't in here. GPLv2. */
 +#ifndef __SHELF_H__
@@ -33046,6 +33125,10 @@ index 0000000..0107cac
 +bool Shelf_Valid(void);		// the list can be used, and the games list program isn't needed for it
 +bool Shelf_Program(char *path, u32 size);	// what the selected game starts with; false: nothing selected for long enough
 +const char *Shelf_Line(int i);	// a game's line, as in home_favorites.txt; NULL: no such game
++/* for covers.c: the list is final and may be added to; a game (its path) got its small picture; and then the file */
++bool Shelf_Settled(void);
++bool Shelf_SetPicture(const char *path, const char *thumb);
++void Shelf_Save(void);
 +void Shelf_Note(const char *text);	// shown for two seconds in place of the title
 +
 +/* DRAWING THREAD */
@@ -33061,10 +33144,10 @@ index 0000000..0107cac
 +#endif
 diff --git a/loader/include/shelffix.h b/loader/include/shelffix.h
 new file mode 100644
-index 0000000..ddd1c4f
+index 0000000..34dc2fc
 --- /dev/null
 +++ b/loader/include/shelffix.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,25 @@
 +/* Puts the games list (shelf.txt) right after games came or went, without the games list program. GPLv2. */
 +#ifndef __SHELFFIX_H__
 +#define __SHELFFIX_H__
@@ -33078,6 +33161,14 @@ index 0000000..ddd1c4f
 + * FIX_CANT: something is there that only the games list program understands. FIX_LATER: given up because something was
 + * picked. FIX_ONCE: right for now, but not to be written, because the USB drive isn't there. */
 +int ShelfFix(const char *const *line, int lines, const char *const *folder, int folders, u32 hash, char **out);
++
++/* MAIN THREAD. What covers.c needs to know about one line: what is the game's path, id its ID (or empty), cover the file that its cover
++ * is read from, or would be, and thumb the menu's small picture of it. COVER_THERE: thumb wasn't in the line, but is on the card.
++ * COVER_NO: nothing to do, because it has one, there can't be one, or somebody's own can't be read. */
++enum { COVER_NO, COVER_THERE, COVER_NOT_THERE };
++int ShelfFix_Cover(const char *line, char *cover, u32 coverSize, char *thumb, u32 thumbSize, char *what, u32 whatSize, char id[8]);
++/* 0 to 3: a game for the SNES, NES, N64 or Game Boy (Advance); -1: something else */
++int ShelfFix_System(const char *line);
 +
 +/* given by quickmenu.c: a button was pressed that main has to act on */
 +bool Quick_Waiting(void);
@@ -36172,10 +36263,10 @@ index 0000000..6bcfe5c
 +#define GH_KEY { 0x04, 0x89, 0x25, 0xbe, 0xc7, 0x52, 0x72, 0xe5, 0x44, 0x3b, 0xad, 0xf6, 0x14, 0x1c, 0xdf, 0xc4, 0x2a, 0xc6, 0x63, 0x7e, 0xcc, 0x7d, 0x95, 0xb7, 0x10, 0xae, 0xf4, 0x5f, 0xa1, 0x4a, 0x3b, 0x1c, 0xb8, 0x6a, 0x76, 0x4d, 0x1e, 0x34, 0xd8, 0xa1, 0x4e, 0xd1, 0x30, 0xe8, 0x8d, 0x99, 0xc6, 0x09, 0x1d, 0x66, 0x89, 0x92, 0x8a, 0x8e, 0xfd, 0x2c, 0x38, 0xb6, 0x08, 0x63, 0xe4, 0x99, 0xfa, 0xa7, 0x8a }
 diff --git a/loader/pages/up_https.c b/loader/pages/up_https.c
 new file mode 100644
-index 0000000..73e10fc
+index 0000000..03a7887
 --- /dev/null
 +++ b/loader/pages/up_https.c
-@@ -0,0 +1,305 @@
+@@ -0,0 +1,337 @@
 +/* See up_https.h. TLS 1.2 is BearSSL's (../bearssl). GPL v2 or later. */
 +#include <gccore.h>
 +#include <network.h>
@@ -36213,7 +36304,7 @@ index 0000000..73e10fc
 +	unsigned char from[BR_SSL_BUFSIZE_INPUT], to[2048 + BR_SSL_BUFSIZE_OUTPUT - 16384];
 +	char head[HEAD], host[128], path[3000];
 +	unsigned char piece[PIECE] ATTRIBUTE_ALIGN(32);
-+	int sock;
++	int sock, plain;		/* plain: port 80, without TLS */
 +	u64 last;			/* when something came or went */
 +	int (*over)(void);
 +} Web;
@@ -36236,7 +36327,7 @@ index 0000000..73e10fc
 +	if (w->over()) return WEB_STOPPED;
 +	if (he == NULL || he->h_length != 4 || he->h_addr_list[0] == NULL) return WEB_NO_HOST;
 +	memset(&a, 0, sizeof a);
-+	a.sin_len = 8; a.sin_family = AF_INET; a.sin_port = htons(443);
++	a.sin_len = 8; a.sin_family = AF_INET; a.sin_port = htons(w->plain ? 80 : 443);
 +	memcpy(&a.sin_addr, he->h_addr_list[0], 4);
 +	if ((s = net_socket(AF_INET, SOCK_STREAM, IPPROTO_IP)) < 0) return WEB_LOST;
 +	w->sock = s;
@@ -36284,10 +36375,37 @@ index 0000000..73e10fc
 +		w->last = gettime();
 +	}
 +}
++static int take_plain(Web *w, void *to, int cap)
++{
++	int r;
++	while (waited(w)) {
++		if (!ready(w->sock, POLLIN)) continue;
++		r = net_recv(w->sock, to, cap > 8192 ? 8192 : cap, 0);
++		if (r == -EAGAIN) { usleep(5000); continue; }
++		if (r > 0) w->last = gettime();
++		return r > 0 ? r : 0;
++	}
++	return 0;
++}
++static int give_plain(Web *w, const char *s)
++{
++	int left = strlen(s), r;
++	while (left) {
++		if (!waited(w)) return 0;
++		if (!ready(w->sock, POLLOUT)) continue;
++		r = net_send(w->sock, s, left, 0);
++		if (r == -EAGAIN) { usleep(5000); continue; }
++		if (r <= 0) return 0;
++		s += r; left -= r;
++		w->last = gettime();
++	}
++	return 1;
++}
 +static int take(Web *w, void *to, int cap)
 +{
 +	unsigned char *b;
 +	size_t n;
++	if (w->plain) return take_plain(w, to, cap);
 +	if (!run(w, BR_SSL_RECVAPP)) return 0;
 +	b = br_ssl_engine_recvapp_buf(&w->ssl.eng, &n);
 +	if ((int)n > cap) n = cap;
@@ -36298,6 +36416,7 @@ index 0000000..73e10fc
 +static int give(Web *w, const char *s)
 +{
 +	int left = strlen(s);
++	if (w->plain) return give_plain(w, s);
 +	while (left) {
 +		unsigned char *b;
 +		size_t n;
@@ -36394,7 +36513,7 @@ index 0000000..73e10fc
 +	int split;
 +	if ((r = reach(w)) != WEB_OK) return r;
 +	w->last = gettime();
-+	begin(w);
++	if (!w->plain) begin(w);
 +	if (!give(w, "GET ") || !give(w, w->path) || !give(w, " HTTP/1.1\r\nHost: ") || !give(w, w->host)
 +		|| !give(w, "\r\nUser-Agent: Afterglow\r\nAccept: ")
 +		|| !give(w, strcasecmp(w->host, "api.github.com") ? "*/*" : "application/vnd.github.raw+json")	/* the file itself */
@@ -36459,12 +36578,13 @@ index 0000000..73e10fc
 +	}
 +	return WEB_OK;
 +}
-+int up_https_get(const char *host, const char *path, int (*sink)(void *, const void *, int, unsigned), void *c, int (*over)(void))
++static int get(int plain, const char *host, const char *path, int (*sink)(void *, const void *, int, unsigned), void *c, int (*over)(void))
 +{
 +	Web *w = memalign(32, sizeof *w);
 +	int r = WEB_REFUSED, hop;
 +	if (w == NULL) return WEB_LOST;
 +	w->over = over;
++	w->plain = plain;
 +	up_https_code = 0;
 +	snprintf(w->host, sizeof w->host, "%s", host);
 +	snprintf(w->path, sizeof w->path, "%s", path);
@@ -36473,6 +36593,7 @@ index 0000000..73e10fc
 +		r = once(w, sink, c);
 +		if (w->sock >= 0) net_close(w->sock);
 +		if (r != 2) break;
++		if (plain) { r = WEB_REFUSED; break; }
 +		r = WEB_REFUSED;
 +		/* only GitHub's own */
 +		if (strcasecmp(w->host, "github.com") && !ends(w->host, ".github.com") && !ends(w->host, ".githubusercontent.com")) break;
@@ -36481,12 +36602,14 @@ index 0000000..73e10fc
 +	free(w);
 +	return r;
 +}
++int up_https_get(const char *host, const char *path, int (*sink)(void *, const void *, int, unsigned), void *c, int (*over)(void)) { return get(0, host, path, sink, c, over); }
++int up_http_get(const char *host, const char *path, int (*sink)(void *, const void *, int, unsigned), void *c, int (*over)(void)) { return get(1, host, path, sink, c, over); }
 diff --git a/loader/pages/up_https.h b/loader/pages/up_https.h
 new file mode 100644
-index 0000000..120cb28
+index 0000000..7cd450c
 --- /dev/null
 +++ b/loader/pages/up_https.h
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,13 @@
 +/* Loads one file over HTTPS. The connection is encrypted, but it doesn't check who is at the other end: the certificates that
 + * servers have change over the years and the Wii's clock is often wrong. So whoever calls this has to check what arrived
 + * (up_github.c: a signature, then a check value for each file). GPL v2 or later. */
@@ -36497,6 +36620,8 @@ index 0000000..120cb28
 +/* sink gets the pieces, at most 32 KB each, and says 0 to end it. size: what the server says, for the first call too; 0 when it doesn't.
 + * over() is asked often; not 0 ends it. host and path: without "https://". */
 +int up_https_get(const char *host, const char *path, int (*sink)(void *c, const void *d, int n, unsigned size), void *c, int (*over)(void));
++/* The same without encryption and without following the server elsewhere, for what is public and harmless (covers). */
++int up_http_get(const char *host, const char *path, int (*sink)(void *c, const void *d, int n, unsigned size), void *c, int (*over)(void));
 +#endif
 diff --git a/loader/pages/up_link.c b/loader/pages/up_link.c
 new file mode 100644
@@ -39602,6 +39727,1191 @@ index 0000000..1b8e83a
 +bool Big_RoomTaken(void)
 +{
 +	return taken;
++}
+diff --git a/loader/source/covername.c b/loader/source/covername.c
+new file mode 100644
+index 0000000..f52431b
+--- /dev/null
++++ b/loader/source/covername.c
+@@ -0,0 +1,122 @@
++/* See covername.h. The tool that makes the lists of pictures (tools/covers/make-lists.py) uses this same file. GPLv2 or later. */
++#include <ctype.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <strings.h>
++#include "covername.h"
++
++static const char *const from[] = { "ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii", "xiii", "brothers", "the", "and", "version" };
++static const char *const into[] = { "2", "3", "4", "6", "7", "8", "9", "11", "12", "13", "bros", "", "", "" };
++
++/* the letter without its accent, for U+00C0 to U+00FF; 0: none */
++static int plain(int c)
++{
++	static const char letters[] = "aaaaaaaceeeeiiiidnooooo ouuuuypsaaaaaaaceeeeiiiidnooooo ouuuuypy";
++	return c >= 0xC0 && c <= 0xFF && letters[c - 0xC0] != ' ' ? letters[c - 0xC0] : 0;
++}
++
++static int endOf(const char *file)	/* where the title ends */
++{
++	const char *const dot = strrchr(file, '.');
++	const int len = dot != NULL && dot != file && strlen(dot) <= 5 && strchr(dot, ' ') == NULL && strchr(dot, ')') == NULL ? dot - file : (int)strlen(file);
++	int i;
++	for (i = 1; i < len; i++)
++		if ((file[i] == '(' || file[i] == '[') && (file[i - 1] == ' ' || file[i - 1] == '_'))
++			return i - 1;
++	return len;
++}
++
++bool Name_Key(const char *file, bool shorter, char key[NAME_KEY])
++{
++	const int end = endOf(file);
++	char word[NAME_KEY];
++	int i, n = 0, w = 0;
++	unsigned k;
++	for (i = 0; i <= end; i++)
++	{
++		int c = i < end ? (unsigned char)file[i] : ' ';
++		if (shorter && i > 0 && strncmp(file + i, " - ", 3) == 0)
++			c = ' ';
++		if (c == '\'' || c == '.')
++			continue;	/* "Yoshi's", "Dr." */
++		if ((c & 0xE0) == 0xC0 && i + 1 < end)
++			c = plain((c & 31) << 6 | (file[++i] & 63));
++		if (c > 0 && c < 0x80 && isalnum(c))
++		{
++			if (w < NAME_KEY - 1)
++				word[w++] = tolower(c);
++			continue;
++		}
++		if (c >= 0x80)
++			continue;
++		word[w] = 0;
++		for (k = 0; k < sizeof(from) / sizeof(from[0]); k++)
++			if (strcmp(word, from[k]) == 0)
++				strcpy(word, into[k]);
++		w = 0;
++		if (n + strlen(word) >= NAME_KEY)
++			break;
++		strcpy(key + n, word);
++		n += strlen(word);
++		word[0] = 0;
++		if (shorter && i > 0 && i < end && strncmp(file + i, " - ", 3) == 0)
++			break;
++	}
++	key[n] = 0;
++	return n > 0;
++}
++
++static void add(char to[5], char region)
++{
++	const int n = strlen(to);
++	if (strchr(to, region) == NULL && n < 4)
++	{
++		to[n] = region;
++		to[n + 1] = 0;
++	}
++}
++
++void Name_Regions(const char *file, char to[5])
++{
++	static const struct { const char *word; char region; } known[] = {
++		{ "USA", 'U' }, { "US", 'U' }, { "U", 'U' }, { "Canada", 'U' }, { "World", 'W' }, { "W", 'W' }, { "Europe", 'E' }, { "EU", 'E' }, { "E", 'E' },
++		{ "Germany", 'E' }, { "France", 'E' }, { "Spain", 'E' }, { "Italy", 'E' }, { "Australia", 'E' }, { "UK", 'E' }, { "Netherlands", 'E' },
++		{ "Sweden", 'E' }, { "Scandinavia", 'E' }, { "G", 'E' }, { "F", 'E' }, { "S", 'E' }, { "Japan", 'J' }, { "JP", 'J' }, { "J", 'J' } };
++	const char *p = file;
++	unsigned k;
++	to[0] = 0;
++	while ((p = strchr(p, '(')) != NULL)
++	{
++		p++;
++		if (strncmp(p, "JU)", 3) == 0 || strncmp(p, "UE)", 3) == 0)
++		{
++			add(to, p[0]);
++			add(to, p[1]);
++		}
++		for (;;)
++		{
++			const int n = strcspn(p, ",)");
++			for (k = 0; k < sizeof(known) / sizeof(known[0]); k++)
++				if ((int)strlen(known[k].word) == n && strncmp(p, known[k].word, n) == 0)
++					add(to, known[k].region);
++			p += n;
++			if (*p != ',')
++				break;
++			p += strspn(p, ", ");
++		}
++	}
++}
++
++int Name_Distance(const char *game, const char *picture)
++{
++	static const char *const order = "UWEJ";
++	int i;
++	for (i = 0; game[i] != 0; i++)
++		if (strchr(picture, game[i]) != NULL)
++			return 0;
++	for (i = 0; order[i] != 0; i++)
++		if (strchr(picture, order[i]) != NULL)
++			return 1 + i;
++	return 9;
++}
+diff --git a/loader/source/coverpic.c b/loader/source/coverpic.c
+new file mode 100644
+index 0000000..171ca32
+--- /dev/null
++++ b/loader/source/coverpic.c
+@@ -0,0 +1,328 @@
++/* See coverpic.h. GPLv2 or later. */
++#include <malloc.h>
++#include <setjmp.h>
++#include <stdlib.h>
++#include <string.h>
++#include <png.h>
++#include "draw.h"
++#include "coverpic.h"
++
++#define MOST		2048		/* pixels to a side */
++#define WHOLE_MOST	0x400000	/* bytes, for the pictures that only make sense as a whole */
++#define FILE_MOST	0x60000
++#define FAR_W		8		/* the picture behind a wide box: so few dots that it is only colors */
++#define FAR_H		11
++
++/* ------------------------------------------------------------ to another size, row by row */
++typedef struct { u32 w, h, toW, toH, ty; u32 *sum; u8 *out; } Scale;
++
++static bool scaleStart(Scale *s, u32 w, u32 h, u32 toW, u32 toH)
++{
++	memset(s, 0, sizeof(*s));
++	s->w = w;
++	s->h = h;
++	s->toW = toW;
++	s->toH = toH;
++	s->sum = calloc(toW, 4 * sizeof(u32));
++	s->out = memalign(32, toW * toH * 3);
++	return s->sum != NULL && s->out != NULL;
++}
++
++static void scaleEnd(Scale *s)
++{
++	free(s->sum);
++	free(s->out);
++	s->sum = NULL;
++	s->out = NULL;
++}
++
++static void scaleRow(Scale *s, u32 y, const u8 *row)
++{
++	u32 x;
++	while (s->ty < s->toH && s->ty * s->h / s->toH <= y)
++	{
++		u8 *const to = s->out + s->ty * s->toW * 3;
++		for (x = 0; x < s->toW; x++)
++		{
++			u32 from = x * s->w / s->toW, end = (x + 1) * s->w / s->toW;
++			u32 *const sum = &s->sum[x * 4];
++			if (end <= from)
++				end = from + 1;
++			for (; from < end; from++, sum[3]++)
++			{
++				sum[0] += row[from * 3];
++				sum[1] += row[from * 3 + 1];
++				sum[2] += row[from * 3 + 2];
++			}
++		}
++		if (y + 1 < (s->ty + 1) * s->h / s->toH)
++			return;		/* more rows belong to this one */
++		for (x = 0; x < s->toW * 3; x++)
++			to[x] = s->sum[x / 3 * 4 + x % 3] / s->sum[x / 3 * 4 + 3];
++		memset(s->sum, 0, s->toW * 4 * sizeof(u32));
++		s->ty++;
++	}
++}
++
++/* ------------------------------------------------------------ reading */
++typedef struct { const u8 *data; u32 left; } Source;
++
++static void takeBytes(png_structp png, png_bytep to, png_size_t n)
++{
++	Source *const s = png_get_io_ptr(png);
++	if (n > s->left)
++		png_error(png, "cut short");
++	memcpy(to, s->data, n);
++	s->data += n;
++	s->left -= n;
++}
++
++static void failed(png_structp png, png_const_charp text)
++{
++	longjmp(png_jmpbuf(png), 1);
++}
++
++static void warned(png_structp png, png_const_charp text)
++{
++}
++
++/* four parts to three; what can be seen through gets the dark of the menu */
++static void solid(u8 *row, u32 w)
++{
++	static const u8 dark[3] = { 26, 12, 48 };
++	u32 x, k;
++	for (x = 0; x < w; x++)
++	{
++		const u32 a = row[x * 4 + 3];
++		for (k = 0; k < 3; k++)
++			row[x * 3 + k] = (row[x * 4 + k] * a + dark[k] * (255 - a)) / 255;
++	}
++}
++
++/* The size that the picture gets, and the picture in it. behind may be NULL. */
++typedef struct { png_structp png; png_infop info; u8 *row, *whole; u8 **rows; Scale art, behind; } Reading;
++
++static bool readPicture(Reading *r, const u8 *data, u32 size, bool box, int (*over)(void))
++{
++	Source from = { data, size };
++	u32 w, h, y, toW, toH;
++	int passes;
++	r->png = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, failed, warned);
++	r->info = r->png != NULL ? png_create_info_struct(r->png) : NULL;
++	if (r->info == NULL || setjmp(png_jmpbuf(r->png)))
++		return false;
++	png_set_read_fn(r->png, &from, takeBytes);
++	png_read_info(r->png, r->info);
++	w = png_get_image_width(r->png, r->info);
++	h = png_get_image_height(r->png, r->info);
++	if (w < 32 || h < 32 || w > MOST || h > MOST)
++		return false;
++	png_set_expand(r->png);
++	png_set_strip_16(r->png);
++	png_set_gray_to_rgb(r->png);
++	png_set_filler(r->png, 255, PNG_FILLER_AFTER);
++	passes = png_set_interlace_handling(r->png);
++	png_read_update_info(r->png, r->info);
++	if (png_get_rowbytes(r->png, r->info) != w * 4)
++		return false;
++	if (!box)
++	{
++		toW = COVER_W;
++		toH = COVER_H;
++	}
++	else if (w * 100 >= h * 63 && w * 100 <= h * 81)	/* nearly a cover's shape */
++	{
++		toW = PIC_W;
++		toH = PIC_H;
++	}
++	else
++	{
++		toW = PIC_W - 12;
++		toH = toW * h / w;
++		if (toH > PIC_H - 16)
++		{
++			toH = PIC_H - 16;
++			toW = toH * w / h;
++		}
++		if (toW < 8 || toH < 8 || !scaleStart(&r->behind, w, h, FAR_W, FAR_H))
++			return false;
++	}
++	if (!scaleStart(&r->art, w, h, toW, toH))
++		return false;
++	if (passes > 1)
++	{
++		if (w * h * 4 > WHOLE_MOST || (r->whole = malloc(w * h * 4)) == NULL || (r->rows = malloc(h * sizeof(u8*))) == NULL)
++			return false;
++		for (y = 0; y < h; y++)
++			r->rows[y] = r->whole + y * w * 4;
++		png_read_image(r->png, r->rows);
++	}
++	else if ((r->row = malloc(w * 4)) == NULL)
++		return false;
++	for (y = 0; y < h; y++)
++	{
++		u8 *const row = passes > 1 ? r->rows[y] : r->row;
++		if (over())
++			return false;
++		if (passes == 1)
++			png_read_row(r->png, row, NULL);
++		solid(row, w);
++		scaleRow(&r->art, y, row);
++		if (r->behind.out != NULL)
++			scaleRow(&r->behind, y, row);
++	}
++	return r->art.ty == r->art.toH;
++}
++
++static void readingEnd(Reading *r)
++{
++	if (r->png != NULL)
++		png_destroy_read_struct(&r->png, r->info != NULL ? &r->info : NULL, NULL);
++	free(r->row);
++	free(r->whole);
++	free(r->rows);
++	r->row = r->whole = NULL;
++	r->rows = NULL;
++}
++
++/* ------------------------------------------------------------ the cover around a wide or square box */
++static u8 *around(const Scale *art, const Scale *behind)
++{
++	u8 *const out = memalign(32, PIC_W * PIC_H * 3);
++	const u32 left = (PIC_W - art->toW) / 2, top = (PIC_H - art->toH) / 2;
++	u32 x, y, k;
++	if (out == NULL)
++		return NULL;
++	for (y = 0; y < PIC_H; y++)
++		for (x = 0; x < PIC_W; x++)
++		{
++			/* the few dots, softly from one to the next */
++			const u32 fx = x * (FAR_W - 1) * 256 / PIC_W, fy = y * (FAR_H - 1) * 256 / PIC_H;
++			const u8 *const a = behind->out + ((fy >> 8) * FAR_W + (fx >> 8)) * 3, *const b = a + FAR_W * 3;
++			u32 light = 118;
++			/* a soft shadow around the box */
++			const u32 dx = x < left ? left - x : x >= left + art->toW ? x - left - art->toW + 1 : 0;
++			const u32 dy = y < top + 3 ? top + 3 - y : y >= top + 3 + art->toH ? y - top - art->toH - 2 : 0, d = dx > dy ? dx : dy;
++			if (d < 9)
++				light = light * (5 + d) / 14;
++			for (k = 0; k < 3; k++)
++			{
++				const u32 up = a[k] * (256 - (fx & 255)) + a[k + 3] * (fx & 255), low = b[k] * (256 - (fx & 255)) + b[k + 3] * (fx & 255);
++				out[(y * PIC_W + x) * 3 + k] = ((up * (256 - (fy & 255)) + low * (fy & 255)) >> 16) * light >> 8;
++			}
++		}
++	for (y = 0; y < art->toH; y++)
++		memcpy(out + ((top + y) * PIC_W + left) * 3, art->out + y * art->toW * 3, art->toW * 3);
++	return out;
++}
++
++/* ------------------------------------------------------------ writing */
++typedef struct { u8 *data; u32 size; } Sink;
++
++static void giveBytes(png_structp png, png_bytep from, png_size_t n)
++{
++	Sink *const s = png_get_io_ptr(png);
++	if (s->size + n > FILE_MOST)
++		png_error(png, "too big");
++	memcpy(s->data + s->size, from, n);
++	s->size += n;
++}
++
++static void flushed(png_structp png)
++{
++}
++
++static bool writePicture(const u8 *rgb, CoverPic *to)
++{
++	Sink sink = { memalign(32, FILE_MOST), 0 };
++	png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, failed, warned);
++	png_infop info = png != NULL ? png_create_info_struct(png) : NULL;
++	volatile bool ok = false;
++	int y;
++	if (info != NULL && sink.data != NULL && setjmp(png_jmpbuf(png)) == 0)
++	{
++		png_set_write_fn(png, &sink, giveBytes, flushed);
++		png_set_IHDR(png, info, PIC_W, PIC_H, 8, PNG_COLOR_TYPE_RGB, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
++		png_set_compression_level(png, 4);
++		png_write_info(png, info);
++		for (y = 0; y < PIC_H; y++)
++			png_write_row(png, (png_bytep)rgb + y * PIC_W * 3);
++		png_write_end(png, NULL);
++		ok = true;
++	}
++	if (png != NULL)
++		png_destroy_write_struct(&png, info != NULL ? &info : NULL);
++	if (!ok)
++	{
++		free(sink.data);
++		return false;
++	}
++	to->png = sink.data;
++	to->size = sink.size;
++	return true;
++}
++
++/* tiles of 4 x 4, as the graphics chip wants them */
++static bool makeThumb(const u8 *rgb, u32 fileSize, CoverPic *to)
++{
++	u8 *const out = memalign(32, 32 + COVER_SIZE);
++	u32 x, y;
++	if (out == NULL)
++		return false;
++	memset(out, 0, 32);
++	memcpy(out, "THM1", 4);
++	out[4] = fileSize >> 24; out[5] = fileSize >> 16; out[6] = fileSize >> 8; out[7] = fileSize;
++	for (y = 0; y < COVER_H; y++)
++		for (x = 0; x < COVER_W; x++)
++		{
++			const u8 *const p = rgb + (y * COVER_W + x) * 3;
++			const u32 c = (p[0] >> 3) << 11 | (p[1] >> 2) << 5 | p[2] >> 3;
++			u8 *const at = out + 32 + ((y / 4) * (COVER_W / 4) + x / 4) * 32 + ((y & 3) * 4 + (x & 3)) * 2;
++			at[0] = c >> 8;
++			at[1] = c;
++		}
++	to->thumb = out;
++	to->thumbSize = 32 + COVER_SIZE;
++	return true;
++}
++
++bool CoverPic_Make(const u8 *data, u32 size, bool box, int (*over)(void), CoverPic *to)
++{
++	Reading *const r = calloc(1, sizeof(*r));	/* not on the stack: setjmp() may not bring that back */
++	Scale half;
++	u8 *cover = NULL;
++	bool ok;
++	u32 y;
++	memset(to, 0, sizeof(*to));
++	memset(&half, 0, sizeof(half));
++	if (r == NULL)
++		return false;
++	ok = readPicture(r, data, size, box, over);
++	readingEnd(r);
++	if (ok && !box)
++		ok = makeThumb(r->art.out, size, to);
++	else if (ok)
++	{
++		cover = r->behind.out != NULL ? around(&r->art, &r->behind) : r->art.out;
++		ok = cover != NULL && !over() && writePicture(cover, to) && scaleStart(&half, PIC_W, PIC_H, COVER_W, COVER_H);
++		for (y = 0; ok && y < PIC_H; y++)
++			scaleRow(&half, y, cover + y * PIC_W * 3);
++		ok = ok && makeThumb(half.out, to->size, to);
++		scaleEnd(&half);
++		if (cover != r->art.out)
++			free(cover);
++	}
++	scaleEnd(&r->art);
++	scaleEnd(&r->behind);
++	free(r);
++	if (!ok)
++		CoverPic_Free(to);
++	return ok;
++}
++
++void CoverPic_Free(CoverPic *pic)
++{
++	free(pic->png);
++	free(pic->thumb);
++	memset(pic, 0, sizeof(*pic));
++}
+diff --git a/loader/source/covers.c b/loader/source/covers.c
+new file mode 100644
+index 0000000..f60c25b
+--- /dev/null
++++ b/loader/source/covers.c
+@@ -0,0 +1,717 @@
++/* See covers.h. The main thread looks what is missing and does everything on the card; a thread of its own loads the pictures and
++ * makes covers of them. It works through a round: a list of wishes that doesn't change meanwhile, with copies of all it needs, so
++ * that the games list may change at any time.
++ *
++ * The network is only started when a cover is missing, in the open games list. After that Melee needs a fresh IOS, as after the
++ * Wi-Fi page (see refresh() in quickmenu.c); Host_Dirty() takes care of it. GPLv2 or later. */
++#include <gccore.h>
++#include <malloc.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++#include <ogc/lwp_watchdog.h>
++#include "ff_utf8.h"
++#include "page.h"
++#include "pagehost.h"
++#include "settings.h"
++#include "shelf.h"
++#include "shelffix.h"
++#include "big.h"
++#include "covername.h"
++#include "coverpic.h"
++#include "covers.h"
++#include "mii_cover_png.h"
++#include "../pages/up_https.h"
++#include "../pages/up_github.h"
++
++extern bool Updates_NetPending(void);
++
++#ifndef TDB_HOST
++#define TDB_HOST	"art.gametdb.com"
++#endif
++#ifndef BOX_HOST
++#define BOX_HOST	"raw.githubusercontent.com"
++#endif
++#define BOX_PLACE	"/libretro-thumbnails/"
++#define LIST_PLACE	"/" GH_PLACE "/updates/covers/"	/* made by tools/covers/make-lists.py */
++
++#define NONE_FILE	"sd:/wiiflow/no_covers.txt"	/* "<day><tab><game>" lines: not found on that day */
++#define NONE_MAX	0x8000
++#define NONE_DAYS	30
++#define ROUND		100		/* wishes at a time */
++#define FILE_MAX	0x180000	/* a picture */
++#define STACK		(64 * 1024)
++#define TROUBLES	3		/* failures in a row, until it stops for this time */
++#define ROUNDS		20		/* at most, until the Wii is switched on again: never the same over and over */
++#define SPARE_MB	24		/* what stays free on the card */
++
++enum { SYS_SNES, SYS_NES, SYS_N64, SYS_GBA, SYS_GB, LISTS };	/* the first four as ShelfFix_System() says it */
++static const char *const listName[LISTS] = { "snes", "nes", "n64", "gba", "gb" };
++
++typedef struct
++{
++	char what[260];			/* the game: path as in the list */
++	char cover[400], thumb[64];	/* the files to make */
++	char id[8];			/* GameCube and Wii; else */
++	int list;
++	char key[NAME_KEY], brief[NAME_KEY], regions[5];
++	int distance;			/* of the picture found so far */
++	char repo[64], file[204];
++} Wish;
++
++/* ------------------------------------------------------------ both threads */
++static Wish *wish = NULL;
++static int wishes = 0;
++static volatile int stopping = 0, ended = 1;	/* ended: the thread is through */
++static volatile int trouble = 0;		/* it gave up */
++enum { NOTHING, GOT, NOT_THERE };
++static volatile int handed = NOTHING;		/* from the thread to the main thread, which sets it back */
++static int handedAt;
++static CoverPic pic;
++static u8 *picFile;				/* GameTDB's file goes to the card as it is */
++static u32 picSize;
++
++/* ------------------------------------------------------------ the loading thread */
++typedef struct { u8 *data; u32 have, cap; } Bytes;
++
++static int over(void)
++{
++	return stopping;
++}
++
++static int keep(void *c, const void *d, int n, unsigned size)
++{
++	Bytes *const b = c;
++	if (b->data == NULL)
++	{
++		b->cap = size != 0 ? size : FILE_MAX;
++		if (b->cap > FILE_MAX || (b->data = memalign(32, b->cap)) == NULL)
++			return 0;
++	}
++	if (b->have + n > b->cap)
++		return 0;
++	memcpy(b->data + b->have, d, n);
++	b->have += n;
++	return 1;
++}
++
++static int load(int (*get)(const char*, const char*, int (*)(void*, const void*, int, unsigned), void*, int (*)(void)),
++	const char *host, const char *path, Bytes *b)
++{
++	free(b->data);
++	memset(b, 0, sizeof(*b));
++	return get(host, path, keep, b, over);
++}
++
++/* letters that may not stand in an address as they are */
++static void escape(const char *s, char *to, u32 size)
++{
++	static const char hex[] = "0123456789ABCDEF";
++	u32 n = 0;
++	for (; *s != 0 && n + 4 < size; s++)
++	{
++		const u8 c = *s;
++		if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || strchr("-_.~", c) != NULL)
++			to[n++] = c;
++		else
++		{
++			to[n++] = '%';
++			to[n++] = hex[c >> 4];
++			to[n++] = hex[c & 15];
++		}
++	}
++	to[n] = 0;
++}
++
++/* GameCube and Wii: by the game's ID, first the cover of its own region */
++static int fromTDB(const Wish *w, Bytes *b)
++{
++	static const struct { char region; const char *place; } own[] = { { 'E', "US" }, { 'N', "US" }, { 'P', "EN" }, { 'J', "JA" }, { 'K', "KO" },
++		{ 'Q', "KO" }, { 'T', "KO" }, { 'D', "DE" }, { 'F', "FR" }, { 'S', "ES" }, { 'I', "IT" }, { 'H', "NL" }, { 'U', "AU" }, { 'W', "ZH" } };
++	const char *place[4] = { "EN", "US", "EN", "JA" };
++	char path[64];
++	int i, k, r = WEB_MISSING;
++	static bool plain = false;	/* the encrypted way didn't work */
++	for (i = 0; i < (int)(sizeof(own) / sizeof(own[0])); i++)
++		if (own[i].region == w->id[3])
++			place[0] = own[i].place;
++	for (i = 0; i < 4 && r == WEB_MISSING && !stopping; i++)
++	{
++		for (k = 0; k < i && strcmp(place[k], place[i]) != 0; k++);
++		if (k < i)
++			continue;
++		snprintf(path, sizeof(path), "/wii/cover/%s/%s.png", place[i], w->id);
++		if (!plain)
++		{
++			r = load(up_https_get, TDB_HOST, path, b);
++			if (r == WEB_LOST && up_https_code == 0 && !stopping)
++			{
++				/* no word of an answer: perhaps the two don't have a cipher in common */
++				r = load(up_http_get, TDB_HOST, path, b);
++				plain = r == WEB_OK || r == WEB_MISSING;
++			}
++		}
++		else
++			r = load(up_http_get, TDB_HOST, path, b);
++	}
++	return r;
++}
++
++/* a list of pictures comes by, line by line */
++typedef struct { int list, n; char line[700], repo[64]; } Reader;
++
++static void listLine(Reader *r)
++{
++	char *name, *file, key[NAME_KEY], brief[NAME_KEY] = "";
++	int i, distance;
++	if (strncmp(r->line, "#from ", 6) == 0)
++	{
++		snprintf(r->repo, sizeof(r->repo), "%s", r->line + 6);
++		return;
++	}
++	name = strchr(r->line, '\t');
++	if (name == NULL || r->repo[0] == 0)
++		return;
++	*name++ = 0;
++	file = strchr(name, '\t');
++	if (file != NULL)
++		*file++ = 0;
++	else
++		file = name;
++	if (strlen(file) >= sizeof(wish->file) || strchr(file, '/') != NULL || !Name_Key(name, false, key))
++		return;
++	if (strstr(name, " - ") != NULL)
++		Name_Key(name, true, brief);
++	for (i = 0; i < wishes; i++)
++	{
++		Wish *const w = &wish[i];
++		if (w->id[0] != 0 || w->list != r->list)
++			continue;
++		distance = Name_Distance(w->regions[0] != 0 ? w->regions : "U", r->line);
++		/* "Street Fighter II Turbo" is there as "Street Fighter II Turbo - Hyper Fighting"; only when nothing fits as a whole */
++		if (strcmp(w->key, key) != 0)
++		{
++			if (w->brief[0] == 0 || strcmp(w->brief, brief) != 0)
++				continue;
++			distance += 100;
++		}
++		if (distance < w->distance)
++		{
++			w->distance = distance;
++			strcpy(w->repo, r->repo);
++			strcpy(w->file, file);
++		}
++	}
++}
++
++static int readList(void *c, const void *d, int n, unsigned size)
++{
++	Reader *const r = c;
++	const char *p = d;
++	for (; n > 0; n--, p++)
++		if (*p == '\n')
++		{
++			r->line[r->n] = 0;
++			if (r->n > 0)
++				listLine(r);
++			r->n = 0;
++		}
++		else if (r->n < (int)sizeof(r->line) - 1)
++			r->line[r->n++] = *p;
++	return 1;
++}
++
++static int lookUp(int list)
++{
++	Reader *r = calloc(1, sizeof(*r));
++	char path[96];
++	int i, is;
++	if (r == NULL)
++		return WEB_LOST;
++	for (i = 0; i < wishes; i++)
++		if (wish[i].id[0] == 0 && wish[i].list == list)
++			wish[i].distance = 1000;
++	r->list = list;
++	snprintf(path, sizeof(path), LIST_PLACE "%s.txt", listName[list]);
++	is = up_https_get(BOX_HOST, path, readList, r, over);
++	free(r);
++	return is;
++}
++
++static int fromBoxes(const Wish *w, Bytes *b)
++{
++	static char path[900];
++	char repo[200], file[640];
++	if (w->file[0] == 0)
++		return WEB_MISSING;
++	escape(w->repo, repo, sizeof(repo));
++	escape(w->file, file, sizeof(file));
++	snprintf(path, sizeof(path), BOX_PLACE "%s/master/Named_Boxarts/%s", repo, file);
++	return load(up_https_get, BOX_HOST, path, b);
++}
++
++static void handOver(int i, int what)
++{
++	handedAt = i;
++	__sync_synchronize();
++	handed = what;
++	while (handed != NOTHING && !stopping)
++		usleep(5000);
++}
++
++static void *loading(void *unused)
++{
++	bool known[LISTS] = { false }, asked[LISTS] = { false };
++	Bytes b = { NULL, 0, 0 };
++	int i, failures = 0;
++	for (i = 0; i < wishes && !stopping && failures < TROUBLES; i++)
++	{
++		const Wish *const w = &wish[i];
++		int r = WEB_OK;
++		if (w->id[0] == 0 && !known[w->list])
++		{
++			if (asked[w->list])
++				continue;	/* not in this round, then */
++			r = lookUp(w->list);
++			known[w->list] = r == WEB_OK;
++			asked[w->list] = true;
++			if (r != WEB_OK)
++			{
++				failures++;
++				continue;
++			}
++		}
++		r = w->id[0] != 0 ? fromTDB(w, &b) : fromBoxes(w, &b);
++		if (r == WEB_LOST && !stopping)
++		{
++			usleep(500000);
++			r = w->id[0] != 0 ? fromTDB(w, &b) : fromBoxes(w, &b);
++		}
++		if (stopping)
++			break;
++		if (r == WEB_OK && CoverPic_Make(b.data, b.have, w->id[0] == 0, over, &pic))
++		{
++			failures = 0;
++			picFile = b.data;
++			picSize = b.have;
++			handOver(i, GOT);
++			CoverPic_Free(&pic);
++		}
++		else if (stopping)
++			break;
++		else if (r == WEB_MISSING || r == WEB_OK)	/* or it isn't a picture */
++		{
++			failures = 0;
++			handOver(i, NOT_THERE);
++		}
++		else
++			failures++;
++	}
++	free(b.data);
++	trouble = failures;
++	__sync_synchronize();
++	ended = 1;
++	return NULL;
++}
++
++/* ------------------------------------------------------------ the main thread */
++static enum { LOOK, READY_TO_LOAD, CONNECTING, LOADING, REST } at = LOOK;
++static int lookAt = 0;			/* the next line of the list */
++static lwp_t thread = LWP_THREAD_NULL;
++static u8 *stack = NULL;
++static char *none = NULL;		/* NONE_FILE */
++static bool noneRead = false, noneChanged = false, listChanged = false;
++static volatile bool again = false, atOnce = false;
++static int rounds = 0;
++static u64 connectFrom, openFrom = 0;
++static volatile int shown = COVERS_WAIT, doneCount = 0, allCount = 0, missingCount = 0;
++
++int Covers_State(int *done, int *all, int *missing)
++{
++	*done = doneCount;
++	*all = allCount;
++	*missing = missingCount;
++	return settings.covers ? shown : COVERS_OFF;
++}
++
++void Covers_Again(void)
++{
++	atOnce = true;
++	again = true;
++}
++
++void Covers_NewList(void)
++{
++	if (at == LOOK || at == READY_TO_LOAD || at == REST)
++	{
++		at = LOOK;
++		lookAt = 0;
++		wishes = 0;
++		missingCount = 0;
++	}
++	/* else the round goes on: its games are found by their paths */
++}
++
++static int today(void)
++{
++	return time(NULL) / 86400;
++}
++
++static const char *nameOf(const char *what)	/* for the file: without the drive, so that a game may move */
++{
++	const char *const c = strchr(what, ':');
++	return c != NULL ? c + 1 : what;
++}
++
++static bool wasMissing(const char *what)
++{
++	const char *line, *next;
++	const u32 len = strlen(what);
++	if (!noneRead)
++	{
++		u32 size = 0;
++		noneRead = true;
++		none = (char*)Page_ReadFile(NONE_FILE, &size);
++		if (none != NULL && (size > NONE_MAX || strlen(none) != size))
++		{
++			free(none);
++			none = NULL;
++		}
++	}
++	for (line = none; line != NULL && *line != 0; line = next)
++	{
++		const u32 n = strcspn(line, "\r\n");
++		const char *const name = memchr(line, '\t', n);
++		next = line + n + strspn(line + n, "\r\n");
++		if (name != NULL && line + n - (name + 1) == len && strncmp(name + 1, what, len) == 0)
++			return abs(today() - atoi(line)) < NONE_DAYS;
++	}
++	return false;
++}
++
++static void nowMissing(const char *what)
++{
++	const u32 had = none != NULL ? strlen(none) : 0;
++	char *to;
++	if (wasMissing(what))
++		return;
++	if (had + strlen(what) + 16 > NONE_MAX)
++		return;
++	to = memalign(32, had + strlen(what) + 16);
++	if (to == NULL)
++		return;
++	sprintf(to, "%s%d\t%s\n", had > 0 ? none : "", today(), what);
++	free(none);
++	none = to;
++	noneChanged = true;
++}
++
++static void writeNone(void)
++{
++	if (noneChanged)
++		Page_WriteFile(NONE_FILE, none != NULL ? none : "", none != NULL ? strlen(none) : 0);
++	noneChanged = false;
++}
++
++static bool room(void)
++{
++	DWORD clusters = 0;
++	FATFS *fs = NULL;
++	static const WCHAR sd[] = { 's', 'd', ':', '/', 0 };
++	if (f_getfree(sd, &clusters, &fs) != FR_OK || fs == NULL)
++		return true;	/* writing will tell */
++	return (u64)clusters * fs->csize * 512 > (u64)SPARE_MB << 20;
++}
++
++/* the folders on the way to a file; they may be there */
++static void folders(const char *path)
++{
++	char part[400];
++	char *p;
++	snprintf(part, sizeof(part), "%s", path);
++	for (p = strchr(part, '/'); p != NULL && (p = strchr(p + 1, '/')) != NULL; *p = '/')
++	{
++		*p = 0;
++		f_mkdir_char(part);
++	}
++}
++
++static bool isDrawn(const char *what)	/* the program with a cover in here */
++{
++	const char *const name = strrchr(what, '/');
++	return name != NULL && strcasecmp(name, "/Create a Mii") == 0;
++}
++
++/* One game: true when it has its picture now, or needs none. */
++static void lookAtOne(int i, const char *line)
++{
++	static char cover[400], thumb[64], what[300], id[8];
++	Wish *w;
++	int is = ShelfFix_Cover(line, cover, sizeof(cover), thumb, sizeof(thumb), what, sizeof(what), id);
++	const char *ext;
++	if (is == COVER_NOT_THERE && id[0] == 0 && isDrawn(what))
++	{
++		folders(cover);
++		if (Page_WriteFile(cover, mii_cover_png, mii_cover_png_size))
++			is = ShelfFix_Cover(line, cover, sizeof(cover), thumb, sizeof(thumb), what, sizeof(what), id);
++		if (is != COVER_THERE)
++			return;
++	}
++	if (is == COVER_THERE)
++	{
++		if (Shelf_SetPicture(what, thumb))
++			listChanged = true;
++		return;
++	}
++	ext = strrchr(what, '.');
++	if (is != COVER_NOT_THERE || (id[0] == 0 && ShelfFix_System(line) < 0))
++		return;		/* a program */
++	if (wasMissing(nameOf(what)))
++	{
++		missingCount++;
++		return;
++	}
++	if (strlen(what) >= sizeof(w->what))
++		return;
++	if (wish == NULL)
++		wish = malloc(ROUND * sizeof(*wish));
++	if (wish == NULL || wishes == ROUND)
++		return;
++	w = &wish[wishes];
++	memset(w, 0, sizeof(*w));
++	strcpy(w->what, what);
++	strcpy(w->cover, cover);
++	strcpy(w->thumb, thumb);
++	strcpy(w->id, id);
++	if (id[0] == 0)
++	{
++		const char *const file = strrchr(what, '/') + 1;
++		w->list = ShelfFix_System(line);
++		if (w->list == SYS_GBA && ext != NULL && (strcasecmp(ext, ".gb") == 0 || strcasecmp(ext, ".gbc") == 0 || strcasecmp(ext, ".sgb") == 0))
++			w->list = SYS_GB;
++		if (!Name_Key(file, false, w->key))
++			return;
++		if (strstr(file, " - ") == NULL)
++			strcpy(w->brief, w->key);
++		Name_Regions(file, w->regions);
++	}
++	wishes++;
++}
++
++static void saveList(void)
++{
++	if (listChanged)
++		Shelf_Save();
++	listChanged = false;
++}
++
++static void roundOver(void)	/* the thread is through */
++{
++	LWP_JoinThread(thread, NULL);
++	thread = LWP_THREAD_NULL;
++	free(stack);
++	free(wish);
++	stack = NULL;
++	wish = NULL;
++	wishes = 0;
++	handed = NOTHING;
++}
++
++static void take(void)		/* what the thread has for the card */
++{
++	const Wish *const w = &wish[handedAt];
++	if (handed == GOT)
++	{
++		const u8 *const data = pic.png != NULL ? pic.png : picFile;
++		const u32 size = pic.png != NULL ? pic.size : picSize;
++		folders(w->cover);
++		folders(w->thumb);
++		if (!Page_WriteFile(w->cover, data, size) || !Page_WriteFile(w->thumb, pic.thumb, pic.thumbSize))
++		{
++			shown = COVERS_FULL;
++			stopping = 1;
++		}
++		else if (Shelf_SetPicture(w->what, w->thumb))
++		{
++			listChanged = true;
++			Quick_CoverCame();
++		}
++	}
++	else
++	{
++		nowMissing(nameOf(w->what));
++		missingCount++;
++	}
++	doneCount++;
++	__sync_synchronize();
++	handed = NOTHING;
++}
++
++bool Covers_Stop(void)
++{
++	int i;
++	if (thread != LWP_THREAD_NULL)
++	{
++		stopping = 1;
++		for (i = 0; !ended && i < 100; i++)
++			usleep(10000);
++		if (!ended)
++			return false;
++		roundOver();
++	}
++	free(wish);
++	wish = NULL;
++	wishes = lookAt = missingCount = 0;
++	writeNone();
++	saveList();
++	if (at != REST)		/* that stays: nothing is missing, or it can't be had now */
++		at = LOOK;
++	if (shown == COVERS_CONNECT || shown == COVERS_LOAD)
++		shown = COVERS_WAIT;
++	return true;
++}
++
++bool Covers_Watch(int page)
++{
++	if (page != HOST_GAMES)
++		openFrom = 0;
++	if ((at != LOADING && at != CONNECTING) || page == HOST_GAMES || page == HOST_SETTINGS || (page == HOST_NONE && !Quick_MeleeWaits()))
++		return false;
++	return !Covers_Stop();
++}
++
++static void giveUp(int why)
++{
++	atOnce = false;
++	shown = why;
++	at = REST;
++	writeNone();
++	saveList();
++}
++
++static bool start(void)
++{
++	stopping = 0;
++	ended = 0;
++	trouble = 0;
++	handed = NOTHING;
++	doneCount = 0;
++	allCount = wishes;
++	stack = memalign(32, STACK);
++	/* below the main thread, as the Updates page's */
++	if (stack == NULL || LWP_CreateThread(&thread, loading, NULL, stack, STACK, 50) < 0)
++	{
++		thread = LWP_THREAD_NULL;
++		ended = 1;
++		free(stack);
++		stack = NULL;
++		return false;
++	}
++	return true;
++}
++
++bool Covers_Step(void)
++{
++	const char *line;
++	if (again && (at == REST || at == LOOK))
++	{
++		free(none);
++		none = NULL;
++		noneRead = noneChanged = true;
++		again = false;
++		rounds = 0;
++		at = LOOK;
++		lookAt = wishes = missingCount = 0;
++		shown = COVERS_WAIT;
++	}
++	switch (at)
++	{
++	case LOOK:
++		if (!Shelf_Settled() || Quick_Waiting() || Big_RoomTaken())
++			return false;
++		line = Shelf_Line(lookAt);
++		if (line == NULL || wishes == ROUND)
++		{
++			saveList();
++			at = wishes > 0 && rounds < ROUNDS ? READY_TO_LOAD : REST;
++			if (at == REST)
++				shown = COVERS_DONE;
++			return true;
++		}
++		lookAtOne(lookAt++, line);
++		return true;
++	case READY_TO_LOAD:
++		if (!settings.covers || (Host_Page() != HOST_GAMES && !(atOnce && Host_Page() == HOST_SETTINGS)) || Quick_Waiting() || Updates_NetPending())
++			return false;
++		/* whoever only passes through on the way to a game gets there as fast as ever */
++		if (openFrom == 0)
++			openFrom = gettime();
++		if (!atOnce && ticks_to_millisecs(gettime() - openFrom) < 1500)
++			return false;
++		if (!room())
++		{
++			giveUp(COVERS_FULL);
++			return false;
++		}
++		Host_Dirty();
++		Page_NetStart();
++		connectFrom = gettime();
++		shown = COVERS_CONNECT;
++		at = CONNECTING;
++		return true;
++	case CONNECTING:
++		if (!settings.covers)
++		{
++			at = READY_TO_LOAD;
++			return false;
++		}
++		switch (Page_NetState(NULL, NULL))
++		{
++		case NET_OK:
++			if (!start())
++			{
++				giveUp(COVERS_FAILED);
++				return false;
++			}
++			shown = COVERS_LOAD;
++			rounds++;
++			atOnce = false;
++			at = LOADING;
++			return true;
++		case NET_FAILED:
++			giveUp(COVERS_NO_WIFI);
++			return false;
++		}
++		if (ticks_to_secs(gettime() - connectFrom) > 40)
++			giveUp(COVERS_NO_WIFI);
++		return false;
++	case LOADING:
++		if (!settings.covers)
++			stopping = 1;
++		if (handed != NOTHING && !stopping)
++		{
++			take();
++			return true;
++		}
++		if (!ended)
++			return false;
++		roundOver();
++		if (shown == COVERS_FULL || trouble >= TROUBLES || (trouble > 0 && doneCount == 0))
++			giveUp(shown == COVERS_FULL ? COVERS_FULL : COVERS_FAILED);
++		else
++		{
++			/* the next round, or what an address in the list was missing for */
++			const bool more = doneCount == allCount || !settings.covers;
++			writeNone();
++			saveList();
++			at = more ? LOOK : REST;
++			shown = more ? COVERS_WAIT : COVERS_FAILED;
++			lookAt = missingCount = 0;
++		}
++		return true;
++	default:
++		return false;
++	}
 +}
 diff --git a/loader/source/crash.c b/loader/source/crash.c
 new file mode 100644
@@ -44516,10 +45826,10 @@ index 0000000..385154f
 +}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 0000000..80a1175
+index 0000000..7cfb45c
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1409 @@
+@@ -0,0 +1,1496 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -44532,6 +45842,7 @@ index 0000000..80a1175
 +#include "page.h"
 +#include "pagehost.h"
 +#include "settings.h"
++#include "covers.h"
 +#include "afterglow.h"
 +#include "shelf.h"
 +#include "favorite.h"
@@ -44541,20 +45852,21 @@ index 0000000..80a1175
 +#include "oldemu.h"
 +#include "play.h"
 +
-+enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_GAMECUBE, S_WII, TILES,
++enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_COVERS, S_GAMECUBE, S_WII, TILES,
 +	S_ONEGAME = TILES, S_MELEE, S_ONLINE };	// no tiles: they come out of a game in the games list
 +typedef struct { float x, y, w, h; } Box;
 +static const Box place[TILES] = {
 +	{ 48, 60, 266, 92 }, { 326, 60, 266, 92 },
 +	{ 48, 164, 127, 104 }, { 187, 164, 127, 104 }, { 326, 164, 127, 104 }, { 465, 164, 127, 104 },
-+	{ 48, 280, 173, 104 }, { 233, 280, 174, 104 }, { 419, 280, 173, 104 } };
++	{ 48, 280, 127, 104 }, { 187, 280, 127, 104 }, { 326, 280, 127, 104 }, { 465, 280, 127, 104 } };
 +static const Box panelBox = { 48, 60, 544, 324 };
-+static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Background", "Screen saver", "Favorite", "GameCube", "Wii games" };
++static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Background", "Screen saver", "Favorite", "Covers", "GameCube", "Wii games" };
 +static const char *const about[TILES] = {
 +	"Connection, file sharing and online play", "Ask AI for a change, load one from a PC, or undo",
 +	"The shape of your TV, and how far its edges reach", "How loud the music and the effects are",
 +	"What moves behind the menus", "Protects your TV when nobody is playing",
 +	"The game on the main menu, ready to start",
++	"Gets the pictures that your games list is missing",
 +	"Widescreen, memory cards and more, for every GameCube game", "Widescreen, language and more, for every Wii game" };
 +
 +#define WARM	0xFF8658FF
@@ -44625,6 +45937,10 @@ index 0000000..80a1175
 +static const char *const waitHelp[] = { "After one minute without a button", "After three minutes without a button", "After five minutes without a button", "After ten minutes without a button" };
 +static const int minutes[] = { 1, 3, 5, 10 };
 +
++static const char *const coverHelp[] = { "Only the covers that are on your card", "Missing covers come over Wi-Fi while the games list is open" };
++static const char *const looks[] = { "Start" };
++static const char *const lookHelp[] = { "Also looks for the ones that weren't found before" };
++static const Row coverRows[] = { { "Get missing covers", 2, onOff, coverHelp }, { "Look again now", 1, looks, lookHelp } };
 +static const Row screenRows[] = { { "Shape", 3, shapes, shapeHelp }, { "Edges", EDGE_MOST + 1, NULL, edgeHelp } };
 +static const Row soundRows[] = { { "Music", 11, NULL, musicHelp }, { "Effects", 11, NULL, effectHelp } };
 +static const Row lookRows[] = { { "Background", 2, skies, skyHelp }, { "Opening", 2, onOff, openingHelp } };
@@ -44807,6 +46123,7 @@ index 0000000..80a1175
 +		case S_SOUND: return soundRows;
 +		case S_LOOK: return lookRows;
 +		case S_SAVER: return saverRows;
++		case S_COVERS: return coverRows;
 +		case S_MELEE:
 +			*count = !Settings_MeleeKnown() ? 0 : leaf == LEAF_RULES ? STANDARD + 1 : leaf == LEAF_PICTURE ? ROWS(pictureRows) : ROWS(slippiRows);
 +			return leaf == LEAF_RULES ? meleeRows : leaf == LEAF_PICTURE ? pictureRows : slippiRows;
@@ -44846,6 +46163,7 @@ index 0000000..80a1175
 +		case S_SCREEN: return r == 0 ? settings.shape : settings.edge;
 +		case S_SOUND: Quick_GetSound(&music, &effects); return ((r == 0 ? music : effects) + 5) / 10;
 +		case S_LOOK: return r == 0 ? settings.sky : settings.opening;
++		case S_COVERS: return r == 0 ? settings.covers : 0;
 +		case S_SAVER:
 +			if (r == 0)
 +				return settings.saver;
@@ -44920,6 +46238,7 @@ index 0000000..80a1175
 +			Quick_SetSound(music, effects);
 +			break;
 +		case S_LOOK: if (r == 0) settings.sky = v; else settings.opening = v; break;
++		case S_COVERS: settings.covers = v; break;
 +		case S_SAVER: if (r == 0) settings.saver = v; else settings.minutes = minutes[v]; break;
 +		case S_MELEE:
 +			if (leaf == LEAF_RULES)
@@ -45177,6 +46496,34 @@ index 0000000..80a1175
 +	Draw_Icon(ICON_KNOB, x + s * .315f, t + s * .5f, s * .13f, 0xB8A8C4FF);
 +}
 +
++/* some of the covers that are there, next to each other; most: an odd number of them */
++static void coversArt(float x, float y, float size, int most)
++{
++	const int count = Shelf_Count();
++	const void *pixels, *found[7] = { NULL };
++	const char *title;
++	const float w = COVER_W * size, h = COVER_H * size;
++	int i, n = 0, k;
++	for (i = 0; i < count && n < most; i++)
++		if (Shelf_Look(i, &title, &pixels) && pixels != NULL)
++			found[n++] = pixels;
++	for (k = most / 2; k >= 0; k--)		// the one in the middle lies on top
++		for (i = -1; i <= 1; i += 2)
++		{
++			const int at = most / 2 + k * i;
++			const float z = 1 - .16f * k, cx = x + i * k * w * .8f, l = cx - w * z / 2, t = y - h * z / 2;
++			if (k == 0 && i > 0)
++				continue;
++			Draw_Nine(DRAW_SHADOW, l - 9 * size, t - 7 * size, w * z + 18 * size, h * z + 20 * size, 22 * size, CREAM);
++			if (found[at] != NULL)
++				Draw_Cover(found[at], l, t, w * z, h * z);
++			else
++				Draw_Tile(l, t, w * z, h * z, 6 * size, k == 0 ? 0xFFC45CFF : 0xFF8658FF, k == 0 ? ROSE : 0x7A2470FF);
++			if (k > 0)
++				Draw_Box(l, t, w * z, h * z, FADE(GLASS, .22f * k));
++		}
++}
++
 +/* ------------------------------------------------------------ the tiles */
 +static const char *tileValue(int i)
 +{
@@ -45203,6 +46550,13 @@ index 0000000..80a1175
 +			snprintf(s, sizeof(s), "After %d min", settings.minutes);
 +			return s;
 +		case S_FAVORITE: return Quick_FavoriteTitle();
++		case S_COVERS:
++			switch (Covers_State(&music, &effects, &i))
++			{
++				case COVERS_OFF: return "Off";
++				case COVERS_CONNECT: case COVERS_LOAD: return "Loading";
++			}
++			return "Automatic";
 +		case S_GAMECUBE: return !Options_Known() ? "" : Options_Get(NULL, OPT_GC_WIDE) == 1 ? "Widescreen" : "Original shape";
 +		case S_WII:
 +			music = Options_Known() ? Options_Get(NULL, OPT_WII_SHAPE) : -1;
@@ -45258,6 +46612,7 @@ index 0000000..80a1175
 +			else
 +				Quick_DrawFavorite(cx - 17, art - 23, 34, 47, 0);
 +			break;
++		case S_COVERS: coversArt(cx, art + 1, .28f, 3); break;
 +		case S_GAMECUBE: cubeArt(cx, art, 38, on); break;
 +		case S_WII: consoleArt(cx, art, 42, on); break;
 +	}
@@ -45322,7 +46677,7 @@ index 0000000..80a1175
 +		for (k = 0; k < of[r].n; k++)
 +		{
 +			const Box b = chip(&of[r], r, k);
-+			const bool is = onRules() && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? one.older && one.favorite : v == k;
++			const bool is = onRules() && r == STANDARD ? isStandard() : panel == S_ONEGAME && of[r].n == 1 ? one.older && one.favorite : panel == S_COVERS && r == 1 ? row == 1 : v == k;
 +			const bool cannot = is480p(r, k) && !Quick_Cable();
 +			if (is)
 +				Draw_Tile(b.x, b.y, b.w, b.h, b.h / 2, WARM, ROSE);
@@ -45410,6 +46765,30 @@ index 0000000..80a1175
 +	}
 +}
 +
++static const char *coversNow(void)
++{
++	static char s[80];
++	int done, all, missing;
++	const int is = Covers_State(&done, &all, &missing);
++	switch (is)
++	{
++		case COVERS_OFF: return "Off. Nothing is asked for on the internet";
++		case COVERS_CONNECT: return "Connecting to Wi-Fi...";
++		case COVERS_LOAD:
++			snprintf(s, sizeof(s), "Getting covers: %d of %d", done, all);
++			return s;
++		case COVERS_NO_WIFI: return "Wi-Fi isn't connected";
++		case COVERS_FAILED: return "The covers couldn't be loaded. Try again later";
++		case COVERS_FULL: return "The SD card is too full for more covers";
++		case COVERS_DONE:
++			if (missing == 0)
++				return "All your games have been looked at";
++			snprintf(s, sizeof(s), missing == 1 ? "No cover was found for 1 game" : "No covers were found for %d games", missing);
++			return s;
++	}
++	return "Open your games, and the missing covers come by themselves";
++}
++
 +static void drawPanel(void)
 +{
 +	const char *first, *second;
@@ -45444,6 +46823,11 @@ index 0000000..80a1175
 +		case S_FAVORITE:
 +			drawGames();
 +			return;
++		case S_COVERS:
++			coversArt(320, 134, .82f, 5);
++			Draw_Text(0, coversNow(), 320, 209, CREAM, .5f);
++			Draw_Text(0, "Covers from GameTDB.com, and from libretro for older games", 320, 235, SOFT, .5f);
++			break;
 +		case S_ONEGAME:
 +			Draw_Nine(DRAW_SHADOW, 66, 136, 134, 180, 24, CREAM);
 +			if (one.cover != NULL)
@@ -45569,6 +46953,8 @@ index 0000000..80a1175
 +		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
 +		keys = "A Open     B Back";
++	else if (panel == S_COVERS && row == 1)
++		keys = "A Start     B Back";
 +	else
 +		keys = "Left and right to change     B Back";
 +	Draw_Text(0, keys, 320, 424, FADE(SOFT, words), .5f);
@@ -45601,9 +46987,9 @@ index 0000000..80a1175
 +	if ((p & IN_RIGHT) && sel != S_WII) sel++;
 +	if ((p & IN_LEFT) && sel != S_WIFI) sel--;
 +	if (p & IN_DOWN)
-+		sel = sel == S_WIFI ? S_SCREEN : sel == S_UPDATES ? S_LOOK : sel == S_SCREEN ? S_FAVORITE : sel == S_SAVER ? S_WII : sel < S_FAVORITE ? S_GAMECUBE : sel;
++		sel = sel == S_WIFI ? S_SCREEN : sel == S_UPDATES ? S_LOOK : sel < S_FAVORITE ? sel + 4 : sel;
 +	if (p & IN_UP)
-+		sel = sel == S_FAVORITE ? S_SCREEN : sel == S_GAMECUBE ? S_SOUND : sel == S_WII ? S_SAVER : sel == S_LOOK || sel == S_SAVER ? S_UPDATES : S_WIFI == sel || sel == S_UPDATES ? sel : S_WIFI;
++		sel = sel >= S_FAVORITE ? sel - 4 : sel == S_LOOK || sel == S_SAVER ? S_UPDATES : sel == S_UPDATES ? sel : S_WIFI;
 +	if (in->pointer && in->moved)
 +		for (i = 0; i < TILES; i++)
 +			if (inside(place[i], in->px, in->py))
@@ -45719,6 +47105,17 @@ index 0000000..80a1175
 +	{
 +		if (p & IN_A)
 +			more = true;
++		return;
++	}
++	if (panel == S_COVERS && row == 1)
++	{
++		if ((p & IN_A) && !settings.covers)
++			Page_Sound(PAGE_SND_ERROR);
++		else if (p & IN_A)
++		{
++			Page_Sound(PAGE_SND_PICK);
++			Covers_Again();
++		}
 +		return;
 +	}
 +	if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
@@ -45931,10 +47328,10 @@ index 0000000..80a1175
 +const Page page_settings = { enter, frame, NULL, step, NULL };
 diff --git a/loader/source/pagehost.c b/loader/source/pagehost.c
 new file mode 100644
-index 0000000..d7579da
+index 0000000..5025b62
 --- /dev/null
 +++ b/loader/source/pagehost.c
-@@ -0,0 +1,385 @@
+@@ -0,0 +1,391 @@
 +/* Gives the pages what page.h promises them. The drawing itself, the sounds and the start of
 + * programs are in quickmenu.c. GPLv2. */
 +#include <gccore.h>
@@ -45948,6 +47345,7 @@ index 0000000..d7579da
 +#include "pagehost.h"
 +#include "big.h"
 +#include "play.h"
++#include "covers.h"
 +
 +static const Page *const pages[HOST_PAGES] = { &page_games, &page_wifi, &page_updates, &page_settings, &page_players, &page_play };
 +static const char *const names[HOST_PAGES] = { "games", "wifi", "updates", "settings", "players", "" };
@@ -46169,6 +47567,8 @@ index 0000000..d7579da
 +{
 +	bool more = false;
 +	int i;
++	if (Covers_Watch(page))
++		return true;	// the network belongs to one at a time
 +	if (page != HOST_NONE && opened[page] && pages[page]->step != NULL)
 +		more = pages[page]->step();
 +	// the others go on with what they began before they were left
@@ -46190,6 +47590,8 @@ index 0000000..d7579da
 +
 +bool Host_Offline(void)
 +{
++	if (!Covers_Stop())
++		return false;
 +	if (opened[HOST_UPDATES] && page_updates.stop != NULL)
 +		page_updates.stop();
 +	page_wifi.stop();
@@ -46203,6 +47605,7 @@ index 0000000..d7579da
 +void Host_Stop(void)
 +{
 +	int i;
++	Covers_Stop();
 +	ready = false;
 +	for (i = HOST_PAGES - 1; i >= 0; i--)	// the network last
 +	{
@@ -46322,10 +47725,10 @@ index 0000000..d7579da
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..f5ccdbe
+index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2106 @@
+@@ -0,0 +1,2108 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -46349,6 +47752,7 @@ index 0000000..f5ccdbe
 +#include "engine.h"
 +#include "launch.h"
 +#include "play.h"
++#include "covers.h"
 +#include "pagehost.h"
 +#include "readahead.h"
 +#include "settings.h"
@@ -48367,6 +49771,7 @@ index 0000000..f5ccdbe
 +	}
 +	at(AT_GAME);
 +	state = LOADING;
++	Covers_Stop();	/* its thread, and the memory of it */
 +	Read_Clear();
 +	Launch_AheadDrop();
 +	if (!load())
@@ -48577,10 +49982,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..1cf90a3
+index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2925 @@
+@@ -0,0 +1,2943 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -48642,6 +50047,7 @@ index 0000000..1cf90a3
 +#include "afterglow.h"
 +#include "tap.h"
 +#include "play.h"
++#include "covers.h"
 +#include "engine.h"
 +/* the pointers of the games list, so that both look the same */
 +#include "pointer1_png.h"
@@ -51030,6 +52436,13 @@ index 0000000..1cf90a3
 +	}
 +}
 +
++/* A game of the list just got its cover: the main menu may show it too. */
++void Quick_CoverCame(void)
++{
++	if (favKnown && picture == NULL)
++		findPicture();
++}
++
 +/* Points Nintendont at the Melee that is the favorite, or else the one in its settings. */
 +static bool findMelee(void)
 +{
@@ -51151,6 +52564,16 @@ index 0000000..1cf90a3
 +	return true;
 +}
 +
++int Host_Page(void)
++{
++	return page;
++}
++
++bool Quick_MeleeWaits(void)
++{
++	return melee && Favorite_IsMelee(&fav);
++}
++
 +static bool gamesListChanged = false, programChanged = false, listAsked = false;
 +static bool pagesBusy = false;	// a page has something left to do
 +
@@ -51257,7 +52680,7 @@ index 0000000..1cf90a3
 +	}
 +	if (doing(SPEED_PAGE, OldStart_Step) || doing(SPEED_PAGE, OldEmu_Step) || doing(SPEED_PAGE, Settings_Step) || doing(SPEED_PAGE, Options_Step) || doing(SPEED_COVERS, Shelf_Covers) || doing(SPEED_PROGRAM, Launch_AheadStep) || doing(SPEED_MUSIC, soundStep))
 +		return true;
-+	return aheadForGames();
++	return aheadForGames() || doing(SPEED_COVERS, Covers_Step);
 +}
 +
 +/* Melee keeps this program's IOS, and with it whatever a page has left of the network there. So that its matches
@@ -51812,10 +53235,10 @@ index 0000000..5110b22
 +}
 diff --git a/loader/source/settings.c b/loader/source/settings.c
 new file mode 100644
-index 0000000..b3c919c
+index 0000000..94e3bb0
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,443 @@
+@@ -0,0 +1,444 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -51834,7 +53257,7 @@ index 0000000..b3c919c
 +
 +extern FATFS *devices[2];
 +
-+Settings settings = { .shape = SHAPE_AUTO, .edge = 0, .saver = SAVER_BOTH, .minutes = 3, .opening = 1, .sky = SKY_COAST, .gameSize = GAME_TRUE, .gameSmooth = 1 };
++Settings settings = { .shape = SHAPE_AUTO, .edge = 0, .saver = SAVER_BOTH, .minutes = 3, .opening = 1, .sky = SKY_COAST, .gameSize = GAME_TRUE, .gameSmooth = 1, .covers = 1 };
 +
 +/* value: the words in the file; without them it is a number up to most */
 +static const struct { const char *name; int *at; int most; const char *value[3]; } entry[] = {
@@ -51845,7 +53268,8 @@ index 0000000..b3c919c
 +	{ "opening", &settings.opening, 1, { "off", "on" } },
 +	{ "background", &settings.sky, 1, { "coast", "lights" } },
 +	{ "game_size", &settings.gameSize, 1, { "true", "full" } },
-+	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } } };
++	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } },
++	{ "covers", &settings.covers, 1, { "off", "on" } } };
 +#define ENTRIES	(sizeof(entry) / sizeof(entry[0]))
 +
 +/* Changes come from the drawing thread. What is written is whatever is there at that moment; a change during it has
@@ -52261,10 +53685,10 @@ index 0000000..b3c919c
 +}
 diff --git a/loader/source/shelf.c b/loader/source/shelf.c
 new file mode 100644
-index 0000000..bdf0d59
+index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,983 @@
+@@ -0,0 +1,1069 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -52290,6 +53714,7 @@ index 0000000..bdf0d59
 +#include "gamepanel.h"
 +#include "gameopts.h"
 +#include "play.h"
++#include "covers.h"
 +
 +#define SHELF		"sd:/wiiflow/shelf.txt"
 +#define SHELF_MAX	0x40000		// bytes
@@ -52384,8 +53809,24 @@ index 0000000..bdf0d59
 +	return h;
 +}
 +
++/* Lines that were changed after the file was read. They live as long as the list. */
++typedef struct Changed { struct Changed *next; char line[]; } Changed;
++static Changed *changedLines = NULL;
++
++static void freeLines(Changed *c)
++{
++	while (c != NULL)
++	{
++		Changed *const next = c->next;
++		free(c);
++		c = next;
++	}
++}
++
 +static void outdated(void)
 +{
++	freeLines(changedLines);
++	changedLines = NULL;
 +	free(items);
 +	free(text);
 +	items = NULL;
@@ -52521,6 +53962,7 @@ index 0000000..bdf0d59
 +{
 +	static short to[COVERS_MAX];
 +	List old = { text, items, count, own };
++	Changed *const oldLines = changedLines;
 +	int i, k;
 +
 +	fresh.text = newText;
@@ -52572,10 +54014,15 @@ index 0000000..bdf0d59
 +	Draw_Wait();
 +	free(old.items);
 +	free(old.text);
++	freeLines(oldLines);
++	changedLines = NULL;
++	Covers_NewList();
 +	return true;
 +}
 +
 +/* What is new or gone is put into the list here. False: something was picked, try again later. */
++static bool keepOut = false;	// right only for as long as the USB drive isn't there
++
 +static bool fix(void)
 +{
 +	const int all = count + (own >= 0);
@@ -52600,6 +54047,7 @@ index 0000000..bdf0d59
 +		return true;
 +	}
 +	size = strlen(newText);
++	keepOut = result == FIX_ONCE;
 +	if (result == FIX_DONE)
 +		Page_WriteFile(SHELF, newText, size);	// if it doesn't fit on the card, the same happens the next time
 +	return change(newText);
@@ -52647,6 +54095,68 @@ index 0000000..bdf0d59
 +		folderNow++;
 +	}
 +	return true;
++}
++
++bool Shelf_Settled(void)
++{
++	return state == VALID && !stale && check == CHECKED;
++}
++
++bool Shelf_SetPicture(const char *path, const char *thumb)
++{
++	const int all = count + (own >= 0);
++	const u32 len = strlen(path);
++	bool any = false;
++	int i, k;
++	if (state != VALID)
++		return false;
++	for (i = 0; i < all; i++)
++	{
++		const char *const line = items[i].line, *at = line, *end;
++		Changed *c;
++		for (k = 0; k < 3 && at != NULL; k++)
++			at = strchr(at, '\t') != NULL ? strchr(at, '\t') + 1 : NULL;
++		if (at == NULL || strncmp(at, path, len) != 0 || at[len] != '\t' || strstr(line, "\tplaypm=") != NULL)
++			continue;
++		at += len + 1;		// the fifth field
++		end = at + strcspn(at, "\t");
++		c = malloc(sizeof(Changed) + strlen(line) + strlen(thumb) + 1);
++		if (c == NULL)
++			continue;
++		sprintf(c->line, "%.*s%s%s", (int)(at - line), line, thumb, end);
++		c->next = changedLines;
++		changedLines = c;
++		items[i].line = c->line;
++		__sync_synchronize();
++		if (items[i].state == NO_PICTURE)
++			items[i].state = WANTED;
++		any = true;
++	}
++	return any;
++}
++
++void Shelf_Save(void)
++{
++	const int all = count + (own >= 0);
++	u32 size = 64, at;
++	char *out;
++	int i;
++	if (!Shelf_Settled() || keepOut)
++		return;
++	for (i = 0; i < folders; i++)
++		size += strlen(folder[i]) + 10;
++	for (i = 0; i < all; i++)
++		size += strlen(items[i].line) + 1;
++	out = memalign(32, size);
++	if (out == NULL)
++		return;
++	at = sprintf(out, "#shelf 1\t%d\t%08X\n", all, (unsigned int)hash);
++	for (i = 0; i < folders; i++)
++		at += sprintf(out + at, "#folder\t%s\n", folder[i]);
++	for (i = 0; i < all; i++)	// in the order of the file
++		at += sprintf(out + at, "%s\n", items[own < 0 || i < own ? i : i == own ? count : i - 1].line);
++	Page_WriteFile(SHELF, out, at);
++	free(out);
 +}
 +
 +bool Shelf_Valid(void)
@@ -53250,10 +54760,10 @@ index 0000000..bdf0d59
 +const Page page_games = { enter, frame, NULL, step, stop };
 diff --git a/loader/source/shelffix.c b/loader/source/shelffix.c
 new file mode 100644
-index 0000000..412992f
+index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,757 @@
+@@ -0,0 +1,860 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -53279,6 +54789,7 @@ index 0000000..412992f
 +#define THUMBS		"sd:/wiiflow/thumbs"
 +#define BOXES		"sd:/wiiflow/boxcovers"
 +#define FRONTS		"sd:/wiiflow/covers"
++#define PLUGINS		"sd:/wiiflow/plugins"
 +
 +extern FATFS *devices[2];
 +
@@ -53560,6 +55071,108 @@ index 0000000..412992f
 +		if (boxes[0] != 0)
 +			return;
 +	}
++}
++
++/* The same from the emulator's settings: they are there before any of its games has a cover. */
++static bool pluginFolder(const char *path, char *name, u32 size)
++{
++	static FILINFO info;
++	DIR dir;
++	bool found = false;
++	if (f_opendir_char(&dir, PLUGINS) != FR_OK)
++		return false;
++	while (!found && f_readdir(&dir, &info) == FR_OK && info.fname[0] != 0)
++	{
++		char file[128], at[200], *text, *line, *save = NULL;
++		char folder[128] = "", covers[64] = "";
++		u32 n;
++		if ((info.fattrib & AM_DIR) || info.fname[0] == '.' || !toUTF8(info.fname, file, sizeof(file)) || !endsWith(file, ".ini"))
++			continue;
++		snprintf(at, sizeof(at), PLUGINS "/%s", file);
++		text = (char*)Page_ReadFile(at, NULL);
++		for (line = text != NULL ? strtok_r(text, "\r\n", &save) : NULL; line != NULL; line = strtok_r(NULL, "\r\n", &save))
++		{
++			if (strncasecmp(line, "romDir=", 7) == 0)
++				snprintf(folder, sizeof(folder), "%s", line + 7);
++			else if (strncasecmp(line, "coverFolder=", 12) == 0)
++				snprintf(covers, sizeof(covers), "%s", line + 12);
++		}
++		free(text);
++		n = strlen(folder);
++		if (n > 0 && folder[n - 1] == '/')
++			folder[--n] = 0;
++		if (n > 0 && covers[0] != 0 && strpbrk(covers, "/:") == NULL && path[0] == '/' && strncasecmp(path + 1, folder, n) == 0 && path[n + 1] == '/')
++		{
++			snprintf(name, size, "%s", covers);
++			found = true;
++		}
++	}
++	f_closedir(&dir);
++	return found;
++}
++
++int ShelfFix_System(const char *line)
++{
++	const int s = systemOf(line);
++	return s >= SYS_SNES && s <= SYS_GBA ? s - SYS_SNES : -1;
++}
++
++int ShelfFix_Cover(const char *line, char *cover, u32 coverSize, char *thumb, u32 thumbSize, char *what, u32 whatSize, char id[8])
++{
++	static char knownFor[200], knownIs[64];	// an emulator's games lie next to each other
++	char inside[100] = "", name[256], boxes[200], fronts[200];
++	const int sys = systemOf(line);
++	const char *slash;
++	id[0] = 0;
++	field(line, 4, thumb, thumbSize);
++	if (thumb[0] != 0 && Page_FileExists(thumb) != 0)
++		return COVER_NO;
++	field(line, 3, what, whatSize);
++	slash = strrchr(what, '/');
++	if (slash == NULL || slash[1] == 0 || strlen(slash + 1) >= sizeof(name))
++		return COVER_NO;
++	if (sys == SYS_GC || sys == SYS_WII)
++	{
++		field(line, 1, id, 8);
++		if (strlen(id) != 6 || strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != 6 || strstr(line, "\tplaypm=") != NULL)
++			return COVER_NO;
++		strcpy(name, id);
++	}
++	else if (sys == SYS_APP)
++	{
++		strcpy(name, slash + 1);
++		strcpy(inside, "/homebrew");
++	}
++	else if (sys >= SYS_SNES && sys <= SYS_GBA)
++	{
++		const char *const path = afterDrive(what);
++		const u32 n = slash - path;
++		strcpy(name, slash + 1);
++		if (n >= sizeof(knownFor))
++			return COVER_NO;
++		if (strncmp(knownFor, path, n) != 0 || knownFor[n] != 0)
++		{
++			memcpy(knownFor, path, n);
++			knownFor[n] = 0;
++			if (!pluginFolder(path, knownIs, sizeof(knownIs)))
++				strcpy(knownIs, order[sys]);
++		}
++		snprintf(inside, sizeof(inside), "/%s", knownIs);
++	}
++	else
++		return COVER_NO;
++	snprintf(boxes, sizeof(boxes), BOXES "%s", inside);
++	snprintf(fronts, sizeof(fronts), FRONTS "%s", inside);
++	picture(boxes, fronts, name, thumb, thumbSize);
++	if (thumb[0] != 0)
++		return COVER_THERE;
++	snprintf(cover, coverSize, "%s/%s.png", boxes, name);
++	if (Page_FileExists(cover) != 0)
++		return COVER_NO;
++	if (snprintf(cover, coverSize, "%s/%s.png", fronts, name) >= 250 || Page_FileExists(cover) != 0)
++		return COVER_NO;
++	snprintf(thumb, thumbSize, THUMBS "/%08x.bin", coverHash(cover));
++	return COVER_NOT_THERE;
 +}
 +
 +/* ------------------------------------------------------------ a new game */
@@ -54616,3 +56229,153 @@ index 0000000..4edb7b9
 +	free(text);
 +	return ios >= 200 && ios < 254 ? ios : 0;
 +}
+diff --git a/tools/covers/make-lists.py b/tools/covers/make-lists.py
+new file mode 100644
+index 0000000..62129aa
+--- /dev/null
++++ b/tools/covers/make-lists.py
+@@ -0,0 +1,72 @@
++#!/usr/bin/env python3
++"""Makes the lists of box pictures that Afterglow looks names up in: covers/<list>.txt. Only names, no pictures.
++
++  git clone --depth 1 --filter=blob:limit=1k --no-checkout https://github.com/libretro-thumbnails/<repository>   (for each one below)
++  make-lists.py <folder with the clones> <start-menu folder, for covername.c> <folder for the lists>
++
++A line is "<regions><tab><name of the picture>", or with a third part when the file has another name than the game. A line
++"#from <repository>" says where the pictures after it are. For each title and region only the best picture is listed. GPLv2 or later."""
++import ctypes, pathlib, re, subprocess, sys, tempfile
++
++LISTS = {'snes': ['Nintendo_-_Super_Nintendo_Entertainment_System'], 'nes': ['Nintendo_-_Nintendo_Entertainment_System'],
++         'n64': ['Nintendo_-_Nintendo_64'], 'gb': ['Nintendo_-_Game_Boy', 'Nintendo_-_Game_Boy_Color'], 'gba': ['Nintendo_-_Game_Boy_Advance']}
++# pictures of something else than the game as it was sold
++ODD = re.compile(r'\((?:[^)]*\b)?(?:Beta|Proto|Sample|Demo|Kiosk|Promo|Manual|Pirate|Hack|Program|Test)\b[^)]*\)|\[b\]', re.I)
++clones, menu, out = map(pathlib.Path, sys.argv[1:4])
++lib = tempfile.mktemp(suffix='.so')
++subprocess.run(['gcc', '-O2', '-shared', '-fPIC', '-I', menu / 'loader/include', menu / 'loader/source/covername.c', '-o', lib], check=True)
++c = ctypes.CDLL(lib)
++
++def key(name):
++    b = ctypes.create_string_buffer(96)
++    return b.value.decode() if c.Name_Key(name.encode(), 0, b) else ''
++
++def regions(name):
++    b = ctypes.create_string_buffer(5)
++    c.Name_Regions(name.encode(), b)
++    return b.value.decode() or '-'
++
++def git(repo, *a, **k):
++    return subprocess.run(['git', '-C', clones / repo, *a], capture_output=True, check=True, **k).stdout
++
++out.mkdir(parents=True, exist_ok=True)
++for name, repos in LISTS.items():
++    text = []
++    for repo in repos:
++        text.append('#from ' + repo)
++        entries = [e.split('\t', 1) for e in git(repo, 'ls-tree', '-z', 'HEAD:Named_Boxarts').decode().split('\0') if e]
++        there = {n for _, n in entries}
++        links = {n: i.split()[2] for i, n in entries if i.startswith('120000')}
++        ids = sorted(set(links.values()))
++        target = {}
++        if ids:
++            raw = git(repo, 'cat-file', '--batch', input='\n'.join(ids).encode())
++            at = 0
++            for i in ids:
++                end = raw.index(b'\n', at)
++                size = int(raw[at:end].split()[2])
++                target[i] = raw[end + 1:end + 1 + size].decode()
++                at = end + 2 + size
++        best = {}
++        for _, n in entries:
++            if not n.endswith('.png') or '\t' in n or ODD.search(n):
++                continue
++            file, hops = n, 0
++            while file in links and hops < 5:
++                file, hops = target[links[file]].removeprefix('./'), hops + 1
++            if file in links or file not in there or '/' in file or len(file.encode()) > 200 or not key(n):
++                continue
++            # few remarks first, and the picture itself before another name for it
++            worth = (n.count('(') + n.count('['), file != n, len(n), n)
++            for r in regions(n):
++                k = key(n), r
++                if k not in best or worth < best[k][0]:
++                    best[k] = worth, n, file
++        lines = {}
++        for (_, r), (_, n, file) in best.items():
++            lines.setdefault((n, file), []).append(r)
++        for (n, file), r in sorted(lines.items()):
++            text.append(''.join(sorted(r, key='UWEJ-'.index)) + '\t' + n + ('\t' + file if file != n else ''))
++    data = '\n'.join(text) + '\n'
++    (out / (name + '.txt')).write_text(data, encoding='utf-8')
++    print(name, len(text), 'lines', len(data.encode()), 'bytes')
+diff --git a/tools/covers/mii-cover.py b/tools/covers/mii-cover.py
+new file mode 100644
+index 0000000..ad9eee0
+--- /dev/null
++++ b/tools/covers/mii-cover.py
+@@ -0,0 +1,66 @@
++#!/usr/bin/env python3
++"""Draws the cover of "Create a Mii": mii-cover.py <Outfit.ttf> <out.png>. An own drawing, nothing in it is Nintendo's. GPLv2 or later."""
++import sys
++import numpy as np
++from PIL import Image, ImageDraw, ImageFont, ImageFilter
++W, H, S = 224, 312, 4
++CREAM, WARM, ROSE, INK = (255, 244, 226), (255, 138, 92), (206, 42, 124), (36, 16, 50)
++stops = [(0, (30, 14, 62)), (.38, (92, 32, 98)), (.62, (214, 74, 104)), (.74, (255, 168, 100)), (.745, (112, 40, 104)), (1, (26, 12, 48))]
++t = np.linspace(0, 1, H * S)
++sky = np.stack([np.interp(t, [p for p, _ in stops], [c[i] for _, c in stops]) for i in range(3)], 1)
++im = Image.fromarray(np.repeat(sky[:, None], W * S, 1).astype('uint8'))
++s = lambda *v: tuple(round(x * S) for x in v)
++
++def layer(draw, blur=0, strength=1):
++    global im
++    l = Image.new('RGBA', im.size, (0, 0, 0, 0))
++    draw(ImageDraw.Draw(l))
++    if blur:
++        l = l.filter(ImageFilter.GaussianBlur(blur * S))
++    if strength < 1:
++        l.putalpha(l.getchannel('A').point(lambda a: int(a * strength)))
++    im = Image.alpha_composite(im.convert('RGBA'), l).convert('RGB')
++
++SEA = H * .7425
++layer(lambda d: d.ellipse(s(20, 88, 204, 272), fill=(255, 190, 110, 255)), 26, .55)
++layer(lambda d: d.pieslice(s(30, SEA - 82, 194, SEA + 82), 180, 360, fill=(255, 204, 128, 255)))
++def glitter(d):
++    for i, w in enumerate((70, 56, 60, 40, 30)):
++        y = SEA + 7 + i * 9
++        d.rounded_rectangle(s(112 - w, y, 112 + w, y + 2.2), S, fill=(255, 176, 110, 170 - i * 26))
++layer(glitter)
++
++def person(d):
++    d.rounded_rectangle(s(62, 196, 162, 300), 38 * S, fill=ROSE)                 # the shirt
++    d.rectangle(s(62, 246, 162, 262), fill=ROSE)
++    d.rounded_rectangle(s(98, 176, 126, 210), 13 * S, fill=(238, 206, 178))      # the neck
++    d.ellipse(s(60, 88, 164, 192), fill=(255, 232, 208))                         # the head
++    d.ellipse(s(52, 132, 68, 154), fill=(255, 232, 208))
++    d.ellipse(s(156, 132, 172, 154), fill=(255, 232, 208))
++    d.pieslice(s(55, 74, 169, 186), 180, 360, fill=INK)                          # the hair
++    d.pieslice(s(28, 100, 118, 152), 270, 360, fill=INK)
++    d.polygon(s(60, 128, 108, 128, 66, 146), fill=INK)
++    for x in (92, 132):
++        d.ellipse(s(x - 5, 138, x + 5, 153), fill=INK)
++        d.ellipse(s(x - 1, 140, x + 3, 145), fill=CREAM)
++    d.arc(s(97, 146, 127, 172), 25, 155, fill=INK, width=4 * S)
++    for x in (80, 144):
++        d.ellipse(s(x - 8, 156, x + 8, 165), fill=(255, 176, 150))
++layer(lambda d: d.ellipse(s(56, 90, 168, 200), fill=(20, 6, 30, 255)), 9, .45)
++layer(person)
++layer(lambda d: d.rectangle(s(0, 252, W, H), fill=(26, 12, 48, 255)))
++layer(lambda d: d.rectangle(s(0, 251, W, 253), fill=(*WARM, 255)))
++layer(lambda d: d.ellipse(s(150, 194, 194, 238), fill=(20, 6, 30, 255)), 4, .5)
++def plus(d):
++    d.ellipse(s(150, 192, 194, 236), fill=CREAM)
++    d.rounded_rectangle(s(160, 211, 184, 217), 3 * S, fill=ROSE)
++    d.rounded_rectangle(s(169, 202, 175, 226), 3 * S, fill=ROSE)
++layer(plus)
++font = ImageFont.truetype(sys.argv[1], 31 * S)
++try:
++    font.set_variation_by_axes([600])
++except OSError:
++    pass
++ImageDraw.Draw(im).text(s(112, 282), 'Create a Mii', font=font, fill=CREAM, anchor='mm')
++im = im.resize((W, H), Image.LANCZOS)
++im.save(sys.argv[2], optimize=True)

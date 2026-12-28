@@ -4,11 +4,13 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**In development.** The current version is update 27. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Melee can't be tested in the emulator at all, and update 26 changed the program that starts it, so Melee's start and the new L-cancel flash are untested. "Remote order" (HOME menu of Wii games) is untested on a real Wii too: the one in update 22, made in a different way, could freeze the console, so don't use update 22.
+**In development.** The current version is update 28. It has been tested in an emulator and on a PC, but **has not run on a real Wii yet**. Melee can't be tested in the emulator at all, and update 26 changed the program that starts it, so Melee's start and the new L-cancel flash are untested. "Remote order" (HOME menu of Wii games) is untested on a real Wii too: the one in update 22, made in a different way, could freeze the console, so don't use update 22.
 
 ## Updates
 
 For a Wii that already has Afterglow, update 21 or newer: open Settings, Updates, "Get an update from GitHub". Since update 23 the Wii reads the branch [`updates`](../../tree/updates), and since update 25 it tries a second GitHub server when the first one fails. Older versions only look at [Releases](../../releases), so they get update 23 first. The Wii checks a signature and every file before it changes anything, and "Undo the last change" brings the version from before back.
+
+Box art isn't part of this repository or of an update. While Games is open and Wi-Fi is set up, the Wii loads the covers that are missing on its card: for Wii and GameCube games from [GameTDB](https://www.gametdb.com), for older games from [libretro-thumbnails](https://github.com/libretro-thumbnails). Settings, Covers turns that off. The branch `updates` holds lists of the pictures' names in `covers/`, so that the Wii finds the right one.
 
 There is no installer for a Wii without Afterglow yet. An update holds only the programs, not everything a new card needs.
 

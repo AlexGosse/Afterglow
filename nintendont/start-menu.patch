@@ -35906,11 +35906,11 @@ index 0000000..879c97d
 +#endif
 diff --git a/loader/pages/up_github.c b/loader/pages/up_github.c
 new file mode 100644
-index 0000000..7f3a8cd
+index 0000000..70f1ebe
 --- /dev/null
 +++ b/loader/pages/up_github.c
 @@ -0,0 +1,313 @@
-+/* See up_github.h. Updates are on the branch "updates" of the repository: afterglow.txt in its top folder is the list, and a folder
++/* See up_github.h. Updates are on the branch "updates" of the repository: afterglow-v2.txt in its top folder is the list, and a folder
 + * with the update's number holds the changed programs as single files. The branch is read from raw.githubusercontent.com or, when that
 + * doesn't give it, from api.github.com. When there is nothing new, or neither works, the newest release is asked too; it has the same
 + * list and the files beside it. The list:
@@ -36070,8 +36070,8 @@ index 0000000..7f3a8cd
 +	int r = WEB_LOST, i;
 +	for (i = 0; i < TRIES && !over(); i++) {
 +		text_have = 0; text[0] = 0;
-+		r = up_https_get(hosts[from], from == FROM_RAW ? GH_RAW "afterglow.txt" : from == FROM_API ? GH_API "afterglow.txt" GH_BRANCH
-+			: "/" GH_PLACE "/releases/latest/download/afterglow.txt", keep_text, NULL, over);
++		r = up_https_get(hosts[from], from == FROM_RAW ? GH_RAW "afterglow-v2.txt" : from == FROM_API ? GH_API "afterglow-v2.txt" GH_BRANCH
++			: "/" GH_PLACE "/releases/latest/download/afterglow-v2.txt", keep_text, NULL, over);
 +		if (r != WEB_LOST && r != WEB_NO_HOST) break;
 +		usleep(1000000);
 +	}
@@ -36255,12 +36255,12 @@ index 0000000..56794ff
 +#endif
 diff --git a/loader/pages/up_github_key.h b/loader/pages/up_github_key.h
 new file mode 100644
-index 0000000..6bcfe5c
+index 0000000..1af1789
 --- /dev/null
 +++ b/loader/pages/up_github_key.h
 @@ -0,0 +1,2 @@
 +/* The public half of the key that releases are signed with (release/sign.py). The private half is not in this repository. */
-+#define GH_KEY { 0x04, 0x89, 0x25, 0xbe, 0xc7, 0x52, 0x72, 0xe5, 0x44, 0x3b, 0xad, 0xf6, 0x14, 0x1c, 0xdf, 0xc4, 0x2a, 0xc6, 0x63, 0x7e, 0xcc, 0x7d, 0x95, 0xb7, 0x10, 0xae, 0xf4, 0x5f, 0xa1, 0x4a, 0x3b, 0x1c, 0xb8, 0x6a, 0x76, 0x4d, 0x1e, 0x34, 0xd8, 0xa1, 0x4e, 0xd1, 0x30, 0xe8, 0x8d, 0x99, 0xc6, 0x09, 0x1d, 0x66, 0x89, 0x92, 0x8a, 0x8e, 0xfd, 0x2c, 0x38, 0xb6, 0x08, 0x63, 0xe4, 0x99, 0xfa, 0xa7, 0x8a }
++#define GH_KEY { 0x04, 0x29, 0xec, 0xe9, 0xc8, 0xa5, 0x21, 0x22, 0x0c, 0x17, 0x40, 0x04, 0x65, 0x2f, 0xea, 0x8a, 0xd6, 0x28, 0x12, 0x3f, 0x2e, 0x39, 0x9f, 0xf8, 0x0e, 0xa7, 0xe4, 0x3d, 0xfe, 0x99, 0x39, 0xb5, 0xb5, 0x0a, 0x68, 0x57, 0x76, 0x56, 0xfa, 0xa2, 0x4a, 0x16, 0x39, 0x1f, 0xff, 0x60, 0xfa, 0xaa, 0x18, 0x04, 0x93, 0x4b, 0x95, 0x0d, 0x1e, 0x76, 0xa5, 0xed, 0xd8, 0xec, 0xb3, 0x09, 0x08, 0x69, 0xbd }
 diff --git a/loader/pages/up_https.c b/loader/pages/up_https.c
 new file mode 100644
 index 0000000..03a7887

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Run in a fresh devkitPro PPC container from the Afterglow checkout.
+set -euo pipefail
+root=$PWD
+version=$(awk '/^\+#define UPDATE_NUMBER/ {gsub(/"/,"",$3);print $3}' nintendont/start-menu.patch)
+[[ $version =~ ^[0-9]{1,4}$ ]]
+mkdir build-menu
+cd build-menu
+git clone -q --depth 1 -b v1.13.3 https://github.com/project-slippi/Nintendont.git menu
+cd menu
+test "$(git rev-parse HEAD)" = bea169ecd170f9b49b73c49e831189afd0dc8c9b
+git apply --whitespace=nowarn "$root/nintendont/start-menu.patch"
+cp -r "$root/nintendont/cores" .
+cp "$root"/nintendont/start-menu-data/* loader/data/
+asset() {
+  curl -fsSL --retry 3 "https://raw.githubusercontent.com/Fledge68/WiiFlow_Lite/69c0d4d61984f4ed6fca51b4520320cadfac960d/data/$1" -o "loader/data/$2"
+  test "$(git hash-object "loader/data/$2")" = "$3"
+}
+asset wfstub.bin menu_stub.bin 6c1e3eb544abcb57425413065aac6d6726205e96
+asset images/player1_point.png pointer1.png 73ce749c69d53ad6164016f426091ad51c09b9f0
+asset images/player2_point.png pointer2.png ac67f4e5e010681140eb13cac217ed66cf3f4e3b
+asset images/player3_point.png pointer3.png 2c0d538930cdeddf7dfbde4f00327337715f0e3e
+asset images/player4_point.png pointer4.png 4d8d0d027efe3b2538512eed9fbb3367a0e50ae8
+git add -Af
+git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
+git tag "v1.13.3-afterglow$version"
+make -C cores -j4
+make -j4
+mkdir -p "$root/card/apps/wiiflow/cores"
+cp loader/loader.dol "$root/card/apps/wiiflow/boot.dol"
+for core in nes snes n64 gba; do
+  cp "loader/cores-out/$core.core" "$root/card/apps/wiiflow/cores/"
+done

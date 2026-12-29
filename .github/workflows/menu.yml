@@ -1,0 +1,34 @@
+name: Afterglow Wii menu
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'nintendont/start-menu.patch'
+      - 'nintendont/start-menu-data/**'
+      - 'nintendont/cores/**'
+      - 'nintendont/build-menu.sh'
+      - '.github/workflows/menu.yml'
+permissions:
+  contents: read
+concurrency:
+  group: afterglow-menu
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build menu and matching cores
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868 \
+            bash nintendont/build-menu.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wii-menu
+          path: card/
+          if-no-files-found: error

@@ -1,12 +1,12 @@
 AFTERGLOW 1
-update 29
+update 30
 needs 29
-news Retry missing covers with Settings, Covers, Look again now
-file 1104384 9cd014bf8d2833cb6482d6969e3b9e6a5c14512b9505096704bb3dd4e8f2dd5f nes.core /apps/wiiflow/cores/nes.core
-file 529440 bebf8eca65dee5b1caef0b8fb89e0fcc6a0453260c96beacee2079f090f3c934 snes.core /apps/wiiflow/cores/snes.core
-file 1052160 a77bfecf62a79188a1f343e8e309b7939e60df2b470abac624c578f65173e442 gba.core /apps/wiiflow/cores/gba.core
-file 519296 4a176f2b4a68172ba63b8b2ec79b7dab2d6ed4e2e92dbb3847f01e486566c195 n64.core /apps/wiiflow/cores/n64.core
+news Afterglow menu update 30
+file 1104384 f879d4607d722f6dd9eb0a384814e3c47d06e03dcd1590d4c9295bf10f8baa89 nes.core /apps/wiiflow/cores/nes.core
+file 529440 2eb6475cd4828f62bacecaf2324dfee6ad68910098e1c017d3e22635adb391f8 snes.core /apps/wiiflow/cores/snes.core
+file 1052160 494235f1cd8dd635b63e99fd81d1457b8a1abb31ea77f0507811318127853493 gba.core /apps/wiiflow/cores/gba.core
+file 519296 bff63bc328b25e8967c83ee16ef3a73e8e944087d3ea5003ac86c7f8fb3ba4a9 n64.core /apps/wiiflow/cores/n64.core
 file 291104 b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
 file 5060576 bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b games.dol /apps/wiiflow/games.dol
-file 3315552 f24652c83477ecca4017e04d727c1b1c63d85b263f38779ffefe1cc870da42ac start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIQD+pSU6v1f+UFBTsQQWzQ0YlrSEpGv5rBkU5BBlD4yRvgIgCA+uIYTVlGUR0GJtwrvS8PXk6ILd4YECY7zF5ai1vJQ=
+file 3317632 e58a269b4601233976f73a76c871fadf65485c330ff21fadcaac4aa51d8b6d39 start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIEevdNvTCvFp1g9K67dMY5nuvZhX3+SQbaCdH3OD7JMqAiEA3aTNHF4GioW7C5y2suApkcCgUl3eK3HI0Ntsx63v/7g=

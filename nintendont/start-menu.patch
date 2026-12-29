@@ -909,7 +909,7 @@ index 69d5a0e..770fbbd 100644
  
  #---------------------------------------------------------------------------------
  # any extra libraries we wish to link with the project
-@@ -132,7 +143,16 @@ DEPENDS	:=	$(OFILES:.o=.d)
+@@ -132,7 +143,18 @@ DEPENDS	:=	$(OFILES:.o=.d)
  # main targets
  #---------------------------------------------------------------------------------
  $(OUTPUT).dol: $(OUTPUT).elf
@@ -920,6 +920,8 @@ index 69d5a0e..770fbbd 100644
 +	@mkdir -p $(dir $(OUTPUT))cores-out
 +	@for e in $(ENGINES); do $(OBJCOPY) -O binary -j .core.$$e $< $(dir $(OUTPUT))cores-out/$$e.core; done
 +$(OUTPUT).elf: $(OFILES) | cores.ld
++# Compact infrequent configuration paths, keeping the renderer and emulator code at full optimization.
++settings.o gameopts.o wifi_ini.o page_wifi.o page_settings.o up_undo.o up_github.o oldstart.o wiitimes.o: CFLAGS += -Os
 +engine.o: FORCE
 +FORCE:
 +cores.ld: $(CORES)/cores.py $(ENGINES:%=$(CORES)/build/%.o)
@@ -31613,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"32"
++#define UPDATE_NUMBER	"33"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -41117,8 +41119,8 @@ index 0000000..92276f9
 +#include "engines.h"
 +#undef ENGINE
 +
-+static const struct { const char *sys, *file; const Head *head; } engine[] = {
-+#define ENGINE(name) { ENGINE_SYS_##name, FOLDER #name ".core", &head_##name },
++static const struct { const char *sys, *file; const Head *head; const u8 *fileEnd, *end; } engine[] = {
++#define ENGINE(name) { ENGINE_SYS_##name, FOLDER #name ".core", &head_##name, __core_##name##_file_end, __core_##name##_end },
 +#include "engines.h"
 +#undef ENGINE
 +};
@@ -41196,11 +41198,11 @@ index 0000000..92276f9
 +		return NULL;
 +	}
 +	size = f_size(&f);
-+	memset(to, 0, sizeof(*h));
-+	// the first piece says whether the rest fits
-+	if (size < sizeof(*h) || f_read(&f, to, 0x8000 < size ? 0x8000 : size, &got) != FR_OK ||
-+		memcmp(h->build, core_build, sizeof(core_build)) != 0 || h->fileEnd != to + size ||
-+		(size > got && (f_read(&f, to + got, size - got, &got) != FR_OK || got != size - 0x8000)))
++	// The matching linker symbols live in the menu, so validate the whole read before touching the destination.
++	if (size < sizeof(*h) || size != (u32)engine[i].fileEnd - (u32)to ||
++		f_read(&f, to, size, &got) != FR_OK || got != size ||
++		memcmp(h->build, core_build, sizeof(core_build)) != 0 ||
++		h->fileEnd != engine[i].fileEnd || h->end != engine[i].end)
 +	{
 +		f_close(&f);
 +		return NULL;

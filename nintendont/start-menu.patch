@@ -31613,7 +31613,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"29"
++#define UPDATE_NUMBER	"30"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31946,7 +31946,7 @@ new file mode 100644
 index 0000000..70d4fc6
 --- /dev/null
 +++ b/loader/include/covers.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,24 @@
 +/* Gets the covers that the games list has none for: from the card, or over Wi-Fi from GameTDB (GameCube, Wii) and the libretro
 + * project (older games). Only for games that are there, each picture once. GPLv2 or later. */
 +#ifndef __COVERS_H__
@@ -31961,8 +31961,10 @@ index 0000000..70d4fc6
 +void Covers_NewList(void);	/* the games list has changed */
 +
 +/* DRAWING THREAD */
-+enum { COVERS_OFF, COVERS_WAIT, COVERS_CONNECT, COVERS_LOAD, COVERS_NO_WIFI, COVERS_FAILED, COVERS_FULL, COVERS_DONE };
++enum { COVERS_OFF, COVERS_WAIT, COVERS_QUEUED, COVERS_LIST, COVERS_SCAN, COVERS_READY, COVERS_LIMIT, COVERS_CONNECT, COVERS_LOAD, COVERS_NO_WIFI, COVERS_FAILED, COVERS_FULL, COVERS_DONE };
 +int Covers_State(int *done, int *all, int *missing);	/* missing: the games that no picture was found for */
++const char *Covers_Error(void);
++int Covers_Saved(void);
 +void Covers_Again(void);	/* look for those once more, too */
 +
 +/* ---- given by quickmenu.c; MAIN THREAD */
@@ -40195,7 +40197,7 @@ new file mode 100644
 index 0000000..a96716c
 --- /dev/null
 +++ b/loader/source/covers.c
-@@ -0,0 +1,746 @@
+@@ -0,0 +1,789 @@
 +/* See covers.h. The main thread looks what is missing and does everything on the card; a thread of its own loads the pictures and
 + * makes covers of them. It works through a round: a list of wishes that doesn't change meanwhile, with copies of all it needs, so
 + * that the games list may change at any time.
@@ -40264,6 +40266,19 @@ index 0000000..a96716c
 +static Wish *wish = NULL;
 +static int wishes = 0;
 +static volatile int stopping = 0, ended = 1;	/* ended: the thread is through */
++static volatile int lastError = 0;
++const char *Covers_Error(void)
++{
++	switch (lastError)
++	{
++		case WEB_NO_HOST: return "Server name lookup failed";
++		case WEB_LOST: return "Connection lost";
++		case WEB_REFUSED: return "Server refused request";
++		case WEB_SINK: return "Could not read download";
++		case WEB_OK: return "Could not decode cover";
++		default: return "Cover search failed";
++	}
++}
 +static volatile int trouble = 0;		/* it gave up */
 +enum { NOTHING, GOT, NOT_THERE };
 +static volatile int handed = NOTHING;		/* from the thread to the main thread, which sets it back */
@@ -40502,6 +40517,7 @@ index 0000000..a96716c
 +			asked[w->list] = true;
 +			if (r != WEB_OK)
 +			{
++				lastError = r;
 +				failures++;
 +				continue;
 +			}
@@ -40530,7 +40546,10 @@ index 0000000..a96716c
 +			handOver(i, NOT_THERE);
 +		}
 +		else
++		{
++			lastError = r;
 +			failures++;
++		}
 +	}
 +	free(b.data);
 +	trouble = failures;
@@ -40541,6 +40560,7 @@ index 0000000..a96716c
 +
 +/* ------------------------------------------------------------ the main thread */
 +static enum { LOOK, READY_TO_LOAD, CONNECTING, LOADING, REST } at = LOOK;
++static volatile int savedCount = 0, scanned = 0;
 +static int lookAt = 0;			/* the next line of the list */
 +static lwp_t thread = LWP_THREAD_NULL;
 +static u8 *stack = NULL;
@@ -40551,17 +40571,29 @@ index 0000000..a96716c
 +static u64 connectFrom, openFrom = 0;
 +static volatile int shown = COVERS_WAIT, doneCount = 0, allCount = 0, missingCount = 0;
 +
++int Covers_Saved(void)
++{
++	return savedCount;
++}
++
 +int Covers_State(int *done, int *all, int *missing)
 +{
++	const int state = shown;
 +	*done = doneCount;
 +	*all = allCount;
 +	*missing = missingCount;
-+	return settings.covers ? shown : COVERS_OFF;
++	if (!settings.covers) return COVERS_OFF;
++	if (again) return COVERS_QUEUED;
++	if (state == COVERS_SCAN) *done = scanned;
++	return state;
 +}
 +
 +void Covers_Again(void)
 +{
-+	again = true;
++	if (shown == COVERS_LOAD || shown == COVERS_CONNECT)
++		atOnce = true;  /* keep the active batch running in Settings */
++	else if (!atOnce)
++		again = true;
 +}
 +
 +void Covers_NewList(void)
@@ -40755,10 +40787,14 @@ index 0000000..a96716c
 +			shown = COVERS_FULL;
 +			stopping = 1;
 +		}
-+		else if (Shelf_SetPicture(w->what, w->thumb))
++		else
 +		{
-+			listChanged = true;
-+			Quick_CoverCame();
++			savedCount++;
++			if (Shelf_SetPicture(w->what, w->thumb))
++			{
++				listChanged = true;
++				Quick_CoverCame();
++			}
 +		}
 +	}
 +	else
@@ -40817,7 +40853,7 @@ index 0000000..a96716c
 +{
 +	stopping = 0;
 +	ended = 0;
-+	trouble = 0;
++	trouble = lastError = 0;
 +	handed = NOTHING;
 +	doneCount = 0;
 +	allCount = wishes;
@@ -40842,18 +40878,22 @@ index 0000000..a96716c
 +		free(none);
 +		none = NULL;
 +		noneRead = noneChanged = true;
-+		again = false;
++		savedCount = scanned = 0;
 +		atOnce = true;
++		again = false;
 +		rounds = 0;
 +		at = LOOK;
 +		lookAt = wishes = missingCount = 0;
-+		shown = COVERS_WAIT;
++		shown = COVERS_QUEUED;
 +	}
 +	switch (at)
 +	{
 +	case LOOK:
 +		if (!Shelf_Settled() || Quick_Waiting() || Big_RoomTaken())
++		{
++			if (atOnce) shown = Shelf_Settled() ? COVERS_QUEUED : COVERS_LIST;
 +			return false;
++		}
 +		line = Shelf_Line(lookAt);
 +		if (line == NULL || wishes == ROUND)
 +		{
@@ -40862,13 +40902,16 @@ index 0000000..a96716c
 +			if (at == REST)
 +			{
 +				atOnce = false;
-+				shown = COVERS_DONE;
++				shown = wishes > 0 ? COVERS_LIMIT : COVERS_DONE;
 +			}
 +			return true;
 +		}
 +		lookAtOne(lookAt++, line);
++		scanned = lookAt;
++		if (atOnce) shown = COVERS_SCAN;
 +		return true;
 +	case READY_TO_LOAD:
++		if (atOnce) shown = COVERS_READY;
 +		if (!settings.covers || (Host_Page() != HOST_GAMES && !(atOnce && Host_Page() == HOST_SETTINGS)) || Quick_Waiting() || Updates_NetPending())
 +			return false;
 +		/* whoever only passes through on the way to a game gets there as fast as ever */
@@ -40890,6 +40933,8 @@ index 0000000..a96716c
 +	case CONNECTING:
 +		if (!settings.covers)
 +		{
++			atOnce = false;
++			shown = COVERS_WAIT;
 +			at = READY_TO_LOAD;
 +			return false;
 +		}
@@ -40934,7 +40979,7 @@ index 0000000..a96716c
 +			if (!more || !settings.covers)
 +				atOnce = false;
 +			at = more ? LOOK : REST;
-+			shown = more ? COVERS_WAIT : COVERS_FAILED;
++			shown = more ? (atOnce ? COVERS_QUEUED : COVERS_WAIT) : COVERS_FAILED;
 +			lookAt = missingCount = 0;
 +		}
 +		return true;
@@ -45858,7 +45903,7 @@ new file mode 100644
 index 0000000..7cfb45c
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1496 @@
+@@ -0,0 +1,1523 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -46794,28 +46839,55 @@ index 0000000..7cfb45c
 +	}
 +}
 +
-+static const char *coversNow(void)
++static void drawCoverStatus(void)
 +{
-+	static char s[80];
++	char text[96];
 +	int done, all, missing;
-+	const int is = Covers_State(&done, &all, &missing);
-+	switch (is)
++	const int state = Covers_State(&done, &all, &missing);
++	const int saved = Covers_Saved();
++	const char *line = text;
++	bool busy = false;
++	switch (state)
 +	{
-+		case COVERS_OFF: return "Off. Nothing is asked for on the internet";
-+		case COVERS_CONNECT: return "Connecting to Wi-Fi...";
++		case COVERS_OFF: line = "Turn on Get missing covers first"; break;
++		case COVERS_QUEUED: line = "Starting cover search..."; busy = true; break;
++		case COVERS_LIST: line = "Waiting for game list. Open Games to refresh it"; break;
++		case COVERS_SCAN:
++			snprintf(text, sizeof(text), "Scanning game list... %d checked", done);
++			busy = true;
++			break;
++		case COVERS_READY: line = "Waiting for network access..."; busy = true; break;
++		case COVERS_CONNECT: line = "Connecting to Wi-Fi..."; busy = true; break;
 +		case COVERS_LOAD:
-+			snprintf(s, sizeof(s), "Getting covers: %d of %d", done, all);
-+			return s;
-+		case COVERS_NO_WIFI: return "Wi-Fi isn't connected";
-+		case COVERS_FAILED: return "The covers couldn't be loaded. Try again later";
-+		case COVERS_FULL: return "The SD card is too full for more covers";
++			snprintf(text, sizeof(text), "Batch: %d of %d checked    %d saved so far", done, all, saved);
++			busy = true;
++			break;
++		case COVERS_NO_WIFI: line = "Wi-Fi connection failed. Check Wi-Fi settings"; break;
++		case COVERS_FAILED:
++			snprintf(text, sizeof(text), "%s. %d saved", Covers_Error(), saved);
++			break;
++		case COVERS_FULL: line = "Check SD card space and write protection"; break;
++		case COVERS_LIMIT: line = "Batch limit reached. Press A to check again"; break;
 +		case COVERS_DONE:
-+			if (missing == 0)
-+				return "All your games have been looked at";
-+			snprintf(s, sizeof(s), missing == 1 ? "No cover was found for 1 game" : "No covers were found for %d games", missing);
-+			return s;
++			snprintf(text, sizeof(text), "Done: %d saved     %d not found", saved, missing);
++			break;
++		default: line = "Select Look again now and press A";
 +	}
-+	return "Open your games, and the missing covers come by themselves";
++	Draw_Text(1, Draw_Fit(1, line, 496), 320, 202, CREAM, .5f);
++	if (busy)
++	{
++		Draw_Tile(130, 238, 380, 10, 5, CARD, GLASS);
++		if (state == COVERS_LOAD && all > 0)
++		{
++			const float width = 380.f * (done > all ? all : done) / all;
++			if (width > 0) Draw_Box(130, 238, width, 10, ROSE);
++			Draw_Box(130 + width, 238, 4, 10, FADE(CREAM, .4f + .6f * wave(6, 0)));
++		}
++		else
++			Draw_Tile(130 + 304 * wave(3, 0), 238, 76, 10, 5, WARM, ROSE);
++	}
++	else
++		Draw_Text(0, "Covers from GameTDB.com and libretro", 320, 235, SOFT, .5f);
 +}
 +
 +static void drawPanel(void)
@@ -46854,8 +46926,7 @@ index 0000000..7cfb45c
 +			return;
 +		case S_COVERS:
 +			coversArt(320, 134, .82f, 5);
-+			Draw_Text(0, coversNow(), 320, 209, CREAM, .5f);
-+			Draw_Text(0, "Covers from GameTDB.com, and from libretro for older games", 320, 235, SOFT, .5f);
++			drawCoverStatus();
 +			break;
 +		case S_ONEGAME:
 +			Draw_Nine(DRAW_SHADOW, 66, 136, 134, 180, 24, CREAM);
@@ -46983,7 +47054,7 @@ index 0000000..7cfb45c
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
 +		keys = "A Open     B Back";
 +	else if (panel == S_COVERS && row == 1)
-+		keys = "A Start     B Back";
++		keys = in->remote ? "A or + Start     B Back" : "A or START     B Back";
 +	else
 +		keys = "Left and right to change     B Back";
 +	Draw_Text(0, keys, 320, 424, FADE(SOFT, words), .5f);
@@ -47138,9 +47209,10 @@ index 0000000..7cfb45c
 +	}
 +	if (panel == S_COVERS && row == 1)
 +	{
-+		if ((p & IN_A) && !settings.covers)
++		if (!(p & (IN_A | IN_START))) return;
++		if (!settings.covers)
 +			Page_Sound(PAGE_SND_ERROR);
-+		else if (p & IN_A)
++		else
 +		{
 +			Page_Sound(PAGE_SND_PICK);
 +			Covers_Again();
@@ -53717,7 +53789,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1069 @@
+@@ -0,0 +1,1084 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54635,6 +54707,21 @@ index 0000000..2305cbd
 +			Draw_Text(1, name[s], x + 13, 26, on ? INK : DIM, 0);
 +			x += tw + 26;
 +		}
++	// Keep the game title and controls visible during background downloads.
++	{
++		int done, all, missing;
++		const int state = Covers_State(&done, &all, &missing);
++		if (state == COVERS_CONNECT || state == COVERS_LOAD)
++		{
++			char progress[64];
++			if (state == COVERS_CONNECT)
++				strcpy(progress, "Covers: connecting to Wi-Fi...");
++			else
++				snprintf(progress, sizeof(progress), "Covers: %d of %d checked", done, all);
++			Draw_Tile(152, BOTTOM - 34, 336, 30, 15, 0x0C061AF0, 0x0C061AF0);
++			Draw_Text(0, progress, 320, BOTTOM - 30, CREAM, .5f);
++		}
++	}
 +	// the selected game along the bottom
 +	Draw_Text(1, noteLeft > 0 ? noteText : Draw_Fit(1, items[sel].title, 560), 320, 416, CREAM, .5f);
 +	Draw_Text(0, in->remote ? (small ? "A Play   1 Options   2 Bigger   Hold 2 Favorite   - + Jump   HOME Back" : "A Play   1 Options   2 See all   Hold 2 Favorite   - + Jump   HOME Back")

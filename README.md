@@ -8,7 +8,9 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ## Updates
 
-For a Wii that already has Afterglow, update 21 or newer: open Settings, Updates, "Get an update from GitHub". Since update 23 the Wii reads the branch [`updates`](../../tree/updates), and since update 25 it tries a second GitHub server when the first one fails. Older versions only look at [Releases](../../releases), so they get update 23 first. The Wii checks a signature and every file before it changes anything, and "Undo the last change" brings the version from before back.
+**Update 29 changes the release signing key.** Wiis on update 28 need a [one-time transfer from a PC](local-testing/README.md#one-time-update-from-28-to-29). Earlier versions can use Settings → Updates → Get an update from GitHub to reach 28 first. The original signed update list remains available for those consoles.
+
+From update 29 onward, use Settings → Updates → Get an update from GitHub. The Wii checks the signature and each file from the [updates branch](../../tree/updates). After installing 29, use Settings → Covers → Look again now to retry previously missed box art.
 
 Box art isn't part of this repository or of an update. While Games is open and Wi-Fi is set up, the Wii loads the covers that are missing on its card: for Wii and GameCube games from [GameTDB](https://www.gametdb.com), for older games from [libretro-thumbnails](https://github.com/libretro-thumbnails). Settings, Covers turns that off. The branch `updates` holds lists of the pictures' names in `covers/`, so that the Wii finds the right one.
 

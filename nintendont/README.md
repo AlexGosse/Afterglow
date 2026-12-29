@@ -27,4 +27,6 @@ The music is read from `sd:/wiiflow/sounds/music.agband`, see `sound/`.
 
 ## Updates from GitHub
 
-The Updates page reads a signed list, `afterglow.txt`, on the branch `updates` of this repository, and in the newest release when the branch has nothing newer or can't be read. It loads only the files that differ and checks each one before anything is replaced. `make-release.py` makes that list. The public key is in `loader/pages/up_github_key.h` of the patch. If you publish your own version, put your own key there and your own address in `up_github.c`.
+When changing the menu, increment the integer `UPDATE_NUMBER` in `start-menu.patch` in the same commit. Keep the patch hunk lengths accurate and test it against the pinned upstream revision. Push the tested changes to `main`. The [menu workflow](../.github/workflows/menu.yml) builds the menu and four matching cores. It keeps the verified update 28 Wii game launcher and games list. Changes to other applications require their own build steps.
+
+The publish job uses the repository signing secret and verifies the result against the menu's public key. It publishes a new numbered folder and `afterglow-v2.txt` together on `updates`. It refuses reused numbers. Leave the original `afterglow.txt` and the update 28 folder intact for older installations. Check the build and publish jobs before announcing an update. Never commit signing credentials.

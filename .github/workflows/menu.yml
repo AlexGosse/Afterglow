@@ -8,6 +8,8 @@ on:
       - 'nintendont/start-menu-data/**'
       - 'nintendont/cores/**'
       - 'nintendont/build-menu.sh'
+      - 'nintendont/publish-menu.py'
+      - 'nintendont/make-release.py'
       - '.github/workflows/menu.yml'
 permissions:
   contents: read
@@ -25,10 +27,39 @@ jobs:
       - name: Build menu and matching cores
         run: |
           docker run --rm -v "$PWD:/work" -w /work \
-            devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868 \
+            devkitpro/devkitppc@sha256:6e9c24976b1eab09ac349bf899c8a68a7dd154a30d5a3bace23ff9e846a18bab \
             bash nintendont/build-menu.sh
       - uses: actions/upload-artifact@v4
         with:
           name: wii-menu
           path: card/
           if-no-files-found: error
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AlexGosse/Afterglow'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: updates
+          path: updates
+      - uses: actions/download-artifact@v4
+        with:
+          name: wii-menu
+          path: card
+      - name: Sign and verify the release
+        env:
+          SIGNING_DER: ${{ secrets.AFTERGLOW_SIGNING_DER }}
+        run: python3 nintendont/publish-menu.py
+      - name: Publish the numbered directory and signed list together
+        working-directory: updates
+        run: |
+          version=$(awk '/^update / {print $2}' afterglow-v2.txt)
+          git add -f -- "$version" afterglow-v2.txt
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Update $version from $GITHUB_SHA"
+          git push origin HEAD:updates

@@ -899,13 +899,13 @@ index 69d5a0e..770fbbd 100644
  	   -DNIN_GIT_VERSION=\"$(GIT_VERSION)\" \
  	   -DDEBUG -DDEBUG_MODULE_PATCH -DARCH_IS_BIG_ENDIAN
 +CFLAGS	+= $(ENGINES:%=-DHAVE_%) -DCORE_BUILD=\"$(CORE_BUILD)\"
-+CFLAGS	+= $(EXTRA)
++CFLAGS	+= -ffunction-sections -fdata-sections $(EXTRA)
  CXXFLAGS := $(CFLAGS)
  
  # NOTE: Do NOT change to := - needed for proper expansion of $(CURDIR) later.
 -LDFLAGS	= -g $(MACHDEP) -Wl,-Map,$(notdir $@).map,-wrap,wiiuse_register
 +LDFLAGS	= -g $(MACHDEP) $(PROFWRAP) -Wl,-Map,$(notdir $@).map,-wrap,wiiuse_register,-wrap,kprintf,-wrap,_malloc_r,-wrap,_memalign_r,-wrap,_realloc_r,-wrap,_free_r,-wrap,_calloc_r,-wrap,_cpu_context_switch,-wrap,CONF_SaveChanges \
-+	-Wl,--no-check-sections -T $(CURDIR)/cores.ld $(ENGINES:%=$(CORES)/build/%.o)
++	-Wl,--gc-sections,-u,Update_Tag,--no-check-sections -T $(CURDIR)/cores.ld $(ENGINES:%=$(CORES)/build/%.o)
  
  #---------------------------------------------------------------------------------
  # any extra libraries we wish to link with the project
@@ -31613,7 +31613,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"31"
++#define UPDATE_NUMBER	"32"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -33001,7 +33001,7 @@ new file mode 100644
 index 0000000..7cc4439
 --- /dev/null
 +++ b/loader/include/settings.h
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,105 @@
 +/* What the Settings page changes, and where it is kept. GPLv2. */
 +#ifndef __SETTINGS_H__
 +#define __SETTINGS_H__
@@ -33026,6 +33026,7 @@ index 0000000..7cc4439
 +	int gameSize;	/* games of older consoles: GAME_TRUE or GAME_FULL */
 +	int gameSmooth;	/* 1: soft edges between their pixels */
 +	int covers;	/* 1: missing covers are loaded over Wi-Fi */
++	int autoWifi;	/* connect on menu startup, independent of on-demand access */
 +} Settings;
 +
 +/* The drawing thread writes and reads it; the main thread only reads it once drawing goes on. */
@@ -34120,7 +34121,7 @@ new file mode 100644
 index 0000000..0edf233
 --- /dev/null
 +++ b/loader/pages/page_wifi.c
-@@ -0,0 +1,1231 @@
+@@ -0,0 +1,1238 @@
 +/* The Wi-Fi page of the start menu, and the network that the pages share. GPL v2 or later.
 + *
 + * Three threads: the drawing thread (enter, frame) only looks at the state and leaves requests, the main thread
@@ -34141,6 +34142,7 @@ index 0000000..0edf233
 +#include "wifi_ini.h"
 +#include "wifi_net.h"
 +#include "gameopts.h"
++#include "settings.h"
 +
 +#define MENU	"sd:/apps/wiiflow/boot.dol"
 +#define FTP_DIR	"sd:/menu_apps/Wi-Fi/ftp/"
@@ -34853,6 +34855,7 @@ index 0000000..0edf233
 +	if (view.page != PAGE_MAIN)
 +		return; /* the keyboard uses the same line */
 +	view.online = online;
++	view.autoWifi = settings.autoWifi;
 +	if (net_state == NET_OK)
 +	{
 +		view.state = 1;
@@ -35110,6 +35113,11 @@ index 0000000..0edf233
 +		else if (request == ASK_NOTHING)
 +			request = ASK_TOGGLE;
 +		break;
++	case 4:
++		settings.autoWifi = !settings.autoWifi;
++		Settings_Changed();
++		note(settings.autoWifi ? "Connects when Afterglow starts." : "Connect only when needed on next startup.", false);
++		break;
 +	}
 +}
 +
@@ -35307,7 +35315,7 @@ index 0000000..0edf233
 +		{
 +			if (p & (IN_UP | IN_DOWN))
 +			{
-+				view.sel = (view.sel + ((p & IN_UP) ? 3 : 1)) % 4;
++				view.sel = (view.sel + ((p & IN_UP) ? 4 : 1)) % 5;
 +				if (testing == TEST_NOT && !want_list && !want_share && request == ASK_NOTHING)
 +					view.note[0] = 0;
 +			}
@@ -38368,7 +38376,7 @@ new file mode 100644
 index 0000000..9e4daff
 --- /dev/null
 +++ b/loader/pages/wifi_ui.c
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,66 @@
 +/* Draws the pages into a see-through picture (no Wii code, so it can be tested on a PC). the menu puts it over the sky. */
 +#include <string.h>
 +#include "wifi_ui.h"
@@ -38378,18 +38386,20 @@ index 0000000..9e4daff
 +static void bars(int x,int y,int n,C c){ int i; for(i=0;i<4;i++) box(x+i*7,y+15-4*i,5,6+4*i,1,c,i<n?255:70); }
 +
 +static void main_page(const View *v){
-+	static const char *rows[4]={"Set up Wi-Fi","Test the connection","Share files with your PC","Online play"};
-+	static const char *help[4]={"Pick a network and type its password.",
++	static const char *rows[5]={"Set up Wi-Fi","Test the connection","Share files with your PC","Online play","Auto-connect on startup"};
++	static const char *help[5]={"Pick a network and type its password.",
 +		"Checks that this Wii can reach the internet.",
 +		"Opens the SD card to your PC. Hold A on controller 1 to stop.",
-+		"Uses the Wiimmfi fan servers for Mario Kart Wii and Brawl."};
++		"Uses the Wiimmfi fan servers for Mario Kart Wii and Brawl.",
++		"Connect in the background when Afterglow starts."};
 +	int i; C st=v->state==1?GOOD:v->state==2?BAD:WAIT;
 +	text(44,34,"Wi-Fi",44,CREAM,1);
 +	card(40,98,560,78,16,0); box(60,114,14,14,7,st,255);
 +	text(86,108,v->status,23,CREAM,1); text(60,142,v->detail,18,SOFT,1);
-+	for(i=0;i<4;i++){ int y=190+i*50, on=i==v->sel; card(40,y,560,44,14,on);
-+		text(60,y+8,rows[i],23,CREAM,1);
-+		if(i==3) right(580,y+8,v->online<0?"Not set up":v->online?"On":"Off",23,on?CREAM:SOFT); }
++	for(i=0;i<5;i++){ int y=190+i*40, on=i==v->sel; card(40,y,560,36,12,on);
++		text(60,y+4,rows[i],23,CREAM,1);
++		if(i==3) right(580,y+4,v->online<0?"Not set up":v->online?"On":"Off",23,on?CREAM:SOFT);
++		if(i==4) right(580,y+4,v->autoWifi?"On":"Off",23,on?CREAM:SOFT); }
 +	text(44,398,v->note[0]?v->note:help[v->sel],18,v->note[0]?(v->note_bad?BAD:GOOD):SOFT,1);
 +	text(44,426,"A  Choose      Y or 1  Music      B  Back",18,CREAM,1); }
 +
@@ -38410,7 +38420,7 @@ index 0000000..9e4daff
 +static const struct { short x,w; } SPECIAL[5]={{40,108},{153,108},{266,108},{379,108},{492,108}};
 +char ui_key(int layer,int row,int col){ return row<4?KEYS[layer][row][col]:0; }
 +int ui_hit(int page,int x,int y){ int i;
-+	if(page==PAGE_MAIN){ for(i=0;i<4;i++) if(x>=40&&x<600&&y>=190+i*50&&y<234+i*50) return i; }
++	if(page==PAGE_MAIN){ for(i=0;i<5;i++) if(x>=40&&x<600&&y>=190+i*40&&y<226+i*40) return i; }
 +	if(page==PAGE_LIST){ for(i=0;i<LIST_ROWS;i++) if(x>=40&&x<600&&y>=98+i*42&&y<135+i*42) return i; }
 +	if(page==PAGE_KEYS&&x>=40&&x<604&&y>=190&&y<390){ int r=(y-190)/40; if(r<4) return r*10+(x-40>=560?9:(x-40)*10/564);
 +		for(i=0;i<5;i++) if(x>=SPECIAL[i].x&&x<SPECIAL[i].x+SPECIAL[i].w) return 40+i; }
@@ -38454,7 +38464,7 @@ index 0000000..1cec3d1
 +enum { PAGE_MAIN, PAGE_LIST, PAGE_KEYS };
 +typedef struct { char name[34], info[28]; int bars, saved; } Row;
 +/* online: 1 on, 0 off, -1 not set up */
-+typedef struct { int page, sel, online, state; char status[64], detail[96], note[96]; int note_bad;
++typedef struct { int page, sel, online, autoWifi, state; char status[64], detail[96], note[96]; int note_bad;
 +	Row rows[MAX_ROWS]; int nrows, top;           /* list of networks */
 +	char title[64], typed[72]; int layer;         /* keyboard: 0 small, 1 capital, 2 signs */
 +	int pointer, px, py; } View;
@@ -43844,7 +43854,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,397 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44171,12 +44181,14 @@ index 0000000..25d11f7
 +int Launch_Hold(const s16 *place, u32 from)
 +{
 +	const u32 size = rmode->fbWidth * 2 * rmode->xfbHeight;
-+	void *const shown = VIDEO_GetNextFramebuffer();
-+	if (shown == NULL || rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
++	u32 *const black = (u32*)HELD_PICTURE;
++	u32 i;
++	if (rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
 +		return 0;
-+	DCInvalidateRange(MEM_K1_TO_K0(shown), size);
-+	memcpy(HELD_PICTURE, MEM_K1_TO_K0(shown), size);
-+	DCFlushRange(HELD_PICTURE, size);
++	// Start the loading dots on legal YCbCr black, including unused PAL rows.
++	for (i = 0; i < HELD_SIZE / 4; i++)
++		black[i] = 0x10801080;
++	DCFlushRange(HELD_PICTURE, HELD_SIZE);
 +	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(HELD_PICTURE));
 +	VIDEO_Flush();
 +	VIDEO_WaitVSync();
@@ -50127,7 +50139,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2967 @@
+@@ -0,0 +1,2987 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50238,6 +50250,7 @@ index 0000000..8f66b97
 +static u8 stack[256 * 1024] ATTRIBUTE_ALIGN(32);	// the engines of play.c run here too
 +static lwp_t thread = LWP_THREAD_NULL;
 +static volatile bool running = false, quit = false, wiimotes = false;
++static volatile bool fadeWii;
 +static volatile int picked = NOTHING;
 +static bool refreshing = false;	// see refresh()
 +static volatile int page = HOST_NONE;	// the one that is open; else the home screen
@@ -51801,6 +51814,7 @@ index 0000000..8f66b97
 +	int tile = FAVORITE, wait = 0;
 +	u32 before = ~0u;	// a button held since before the menu doesn't count
 +	int shown = 0;	// pictures, while it comes up from black
++	unsigned fade = 0;
 +	float off = 0;
 +	u64 last = gettime();
 +
@@ -51817,7 +51831,7 @@ index 0000000..8f66b97
 +	started = picked != NOTHING;	// see restartForMelee(): the picture from before goes on
 +	for (;;)
 +	{
-+		const bool ending = quit;	// then the last picture stays until the game has its own: not one from half way
++		const bool ending = quit;	// Finish any Wii fade before handing off the display.
 +		bool pressed = false;
 +		const bool wasResting = calm.idle >= calm.after;
 +		const u64 time = gettime();
@@ -51831,7 +51845,7 @@ index 0000000..8f66b97
 +		calm.after = settings.minutes * 60.f;
 +		calm.which = settings.saver;
 +		calm.w = (saver != NULL ? saver->w : 208) * (wideTV ? NARROW : 1);
-+		if (ending && (picked == NOTHING || picked == POWEROFF || (started >= 1 && !startDots)))
++		if (ending && (fadeWii ? fade == 8 : (picked == NOTHING || picked == POWEROFF || (started >= 1 && !startDots))))
 +			break;
 +		last = time;
 +		if (picked != NOTHING)
@@ -51944,7 +51958,7 @@ index 0000000..8f66b97
 +		}
 +		Play_Back();
 +		drawPages(tile, &in);
-+		drawPicked(tile, in.dt, ending || (picked == FAVORITE && meleeReady && !Host_Online()));
++		drawPicked(tile, in.dt, (ending && !fadeWii) || (picked == FAVORITE && meleeReady && !Host_Online()));
 +		drawPointer();
 +		setPlain();
 +		if (calm.dark > 0)
@@ -51957,13 +51971,19 @@ index 0000000..8f66b97
 +		}
 +		if (shown < 8)
 +			darken(1 - ++shown * .125f);
++		if (fadeWii)
++		{
++			if (fade < 8)
++				fade++;
++			darken(ease(fade * .125f));
++		}
 +		Speed_Drawn(calm.dark >= 1 ? SPEED_SAVER : opens >= 0 ? SPEED_OPENING : picked != NOTHING ? SPEED_STARTING : moves != STAYS ? SPEED_MOVING :
 +			page == HOST_GAMES ? SPEED_GAMES : page == HOST_WIFI ? SPEED_WIFI : page == HOST_UPDATES ? SPEED_UPDATES :
 +			page == HOST_SETTINGS ? SPEED_SETTINGS : SPEED_HOME,
 +			pressed, Host_Online());
 +		GRRLIB_Render();
 +		drawn++;
-+		if (ending)
++		if (ending && (!fadeWii || fade == 8))
 +			break;
 +	}
 +	setSpread(true);	// as GRRLIB had it
@@ -52336,12 +52356,13 @@ index 0000000..8f66b97
 +	const bool hold = wii && addToWii(&args, &size, &at);
 +	if (Tap_Seen())
 +		turnOff();
++	fadeWii = wii && page != HOST_PLAY;	// overlap the fade with saving and ending read-ahead
 +	saveAll();
 +	if (strcmp(program, SELF) != 0)
 +		Back_Leaving(sameIOS);	// true: Nintendont, whose games come back by restarting the console
 +	Launch_AheadDrop();	// it may still be reading another program
 +	Quick_Stop();
-+	if (hold && started >= 1 && page != HOST_PLAY)
++	if (hold && fadeWii)
 +	{
 +		// the dots' place, as drawStart() has it
 +		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16, 24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
@@ -52871,7 +52892,7 @@ index 0000000..8f66b97
 +{
 +	int i;
 +	u32 type;
-+	if (refreshOff || !Host_Online() || page != HOST_NONE || picked != NOTHING || gettime() < refreshAfter ||
++	if (settings.autoWifi || refreshOff || !Host_Online() || page != HOST_NONE || picked != NOTHING || gettime() < refreshAfter ||
 +		!melee || !Favorite_IsMelee(&fav) || wantFavorite >= 0 || pagesBusy || saveSettings ||
 +		musicState == MUSIC_READING || !Host_Quiet())
 +		return false;
@@ -52975,6 +52996,14 @@ index 0000000..8f66b97
 +	while (!*stop && Shelf_Covers());
 +}
 +
++static void autoConnect(void)
++{
++	if (settings.autoWifi && picked == NOTHING && !Host_Online())
++	{
++		Host_Dirty();
++		Page_NetStart();
++	}
++}
 +bool Quick_Run(void)
 +{
 +	u64 busy = gettime();
@@ -53012,6 +53041,8 @@ index 0000000..8f66b97
 +	favKnown = true;
 +	Host_Ready();
 +	Speed_Done(true);	// the start
++	if (Page_Argument("again") == NULL && Page_Argument("melee") == NULL)
++		autoConnect();
 +
 +	for (;;)
 +	{
@@ -53029,6 +53060,7 @@ index 0000000..8f66b97
 +			else if (played == PLAY_DONE)
 +			{
 +				prepare();	// the game was where the reading ahead goes
++				autoConnect();
 +				workAt = FAVORITE_FIRST;
 +				listAsked = false;
 +				busy = gettime();
@@ -53404,7 +53436,7 @@ new file mode 100644
 index 0000000..94e3bb0
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,444 @@
+@@ -0,0 +1,445 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -53435,7 +53467,8 @@ index 0000000..94e3bb0
 +	{ "background", &settings.sky, 1, { "coast", "lights" } },
 +	{ "game_size", &settings.gameSize, 1, { "true", "full" } },
 +	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } },
-+	{ "covers", &settings.covers, 1, { "off", "on" } } };
++	{ "covers", &settings.covers, 1, { "off", "on" } } },
++	{ "wifi_auto", &settings.autoWifi, 1, { "off", "on" } } };
 +#define ENTRIES	(sizeof(entry) / sizeof(entry[0]))
 +
 +/* Changes come from the drawing thread. What is written is whatever is there at that moment; a change during it has

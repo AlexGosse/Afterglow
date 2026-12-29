@@ -282,7 +282,7 @@
  	memcpy(t->id, normalCFG.gameID, 4);
  	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
  	t->ms[6] = mine;
-@@ -72,13 +73,47 @@
+@@ -72,13 +73,43 @@
  	t->check = sum;
  }
  
@@ -298,12 +298,9 @@
 +		((u32)picture < (u32)HELD_PICTURE + HELD_SIZE && (u32)picture + bytes > (u32)HELD_PICTURE))
 +		return false;
 +	// Two channels per multiply. Bring luma to 16 and chroma to 128 together.
-+	// Borrow the first black retrace from Disc_SetVMode. Drop intermediate
-+	// steps if rendering misses a retrace instead of extending the fade.
-+	const u32 start = VIDEO_GetRetraceCount();
-+	for (u32 step = 0; step < 6; )
++	// Borrow the first black retrace from Disc_SetVMode.
++	for (u32 k = 7; k >= 2; --k)
 +	{
-+		const u32 k = 7 - step;
 +		const u32 y = (8 - k) * 0x00100010, c = (8 - k) * 0x00800080;
 +		for (u32 i = 0; i < bytes / 4; i++)
 +		{
@@ -318,7 +315,6 @@
 +		u32 *tmp = src;
 +		src = dst;
 +		dst = tmp;
-+		step = VIDEO_GetRetraceCount() - start;
 +	}
 +	return true;
 +}
@@ -334,7 +330,7 @@
  }
  
  int main()
-@@ -174,12 +209,23 @@
+@@ -174,12 +205,23 @@
  	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
  
  	/* Set an appropriate video mode */

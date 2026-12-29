@@ -36,7 +36,7 @@ git init -q "$root/build-menu/flow"
   mkdir -p "$root/card/apps/wiiflow/bins"
   cp booter.bin "$root/card/apps/wiiflow/bins/ext_booter.bin"
   cd ../..
-  make -j4 -f Makefile.main CC="powerpc-eabi-gcc -std=gnu17"
+  make -k -j4 -f Makefile.main CC="powerpc-eabi-gcc -std=gnu17"
   cp out/boot.dol "$root/card/apps/wiiflow/games.dol"
 )
 cp -r "$root/nintendont/cores" .

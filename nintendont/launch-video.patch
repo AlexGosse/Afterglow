@@ -1,0 +1,253 @@
+--- a/source/main.cpp
++++ b/source/main.cpp
+@@ -51,7 +51,7 @@
+ extern s32 wbfsDev;
+ extern u32 wbfs_part_idx;
+ extern FragList *frag_list;
+-extern bool usesMEM2;
++extern bool usesMEM2, homeInstalled;
+ }
+ 
+ the_CFG normalCFG;
+@@ -63,7 +63,8 @@
+ 	u16 sum = 0;
+ 	if(normalCFG.timesMagic != TIMES_CFG || hooktype != 0)
+ 		return;
+-	t->magic = TIMES_MAGIC;
++	// Keep the record layout and checksum. Legacy readers ignore the new status tags.
++	t->magic = TIMES_MAGIC + (!normalCFG.homeMenu ? 1 : !normalCFG.returnTo ? 2 : !homeInstalled ? 3 : 4);
+ 	memcpy(t->id, normalCFG.gameID, 4);
+ 	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
+ 	t->ms[6] = mine;
+@@ -72,13 +73,41 @@
+ 	t->check = sum;
+ }
+ 
+-/* The pictures that were on the TV while the game started: some games show their memory before they have drawn anything */
+-static void blacken(u8 *picture)
++/* After all game reads, fade the last loading picture before switching modes.
++ * Alternate the two existing 640-wide buffers. Never use them once a title owns MEM2. */
++static void fadeLoading(u8 *picture, int lines)
++{
++	const u32 bytes = 1280 * lines;
++	u32 *src = (u32*)picture, *dst = (u32*)HELD_PICTURE;
++	if (lines < 240 || lines > 576 || (u32)picture % 32 ||
++		((u32)picture < (u32)HELD_PICTURE + HELD_SIZE && (u32)picture + bytes > (u32)HELD_PICTURE))
++		return;
++	// Two channels per multiply. Bring luma to 16 and chroma to 128 together.
++	for (u32 k = 7; k >= 3; --k)
++	{
++		const u32 y = (8 - k) * 0x00100010, c = (8 - k) * 0x00800080;
++		for (u32 i = 0; i < bytes / 4; i++)
++		{
++			const u32 v = src[i], mask = 0x00ff00ff;
++			dst[i] = (((((v >> 8) & mask) * k + y) >> 3 & mask) << 8) |
++				(((v & mask) * k + c) >> 3 & mask);
++		}
++		DCFlushRange(dst, bytes);
++		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(dst));
++		VIDEO_Flush();
++		VIDEO_WaitVSync();
++		u32 *tmp = src;
++		src = dst;
++		dst = tmp;
++	}
++}
++
++static void blacken(u8 *picture, u32 size)
+ {
+ 	u32 *const p = (u32*)picture;
+-	for(u32 i = 0; i < HELD_SIZE / 4; i++)
++	for(u32 i = 0; i < size / 4; i++)
+ 		p[i] = 0x10801080;
+-	DCFlushRange(picture, HELD_SIZE);
++	DCFlushRange(picture, size);
+ }
+ 
+ int main()
+@@ -174,12 +203,22 @@
+ 	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
+ 
+ 	/* Set an appropriate video mode */
+-	Dots_End();
++	const bool held = normalCFG.BootType == TYPE_WII_GAME && normalCFG.picture != NULL && !usesMEM2 &&
++		normalCFG.pictureLines >= 240 && normalCFG.pictureLines <= 576;
++	if (held && normalCFG.dots[DOTS_RX] > 0)
++	{
++		VIDEO_SetPostRetraceCallback(NULL); // freeze the dots in their last position for the fade
++		fadeLoading(normalCFG.picture, normalCFG.pictureLines);
++	}
++	else if (!usesMEM2)
++		Dots_End();
++	else
++		VIDEO_SetPostRetraceCallback(NULL);
+ 	Disc_SetVMode(vmode, vmode_reg);
+-	if(normalCFG.BootType == TYPE_WII_GAME && normalCFG.picture != NULL && !usesMEM2)
+-	{
+-		blacken(HELD_PICTURE);
+-		blacken(normalCFG.picture);
++	if(held)
++	{
++		blacken(HELD_PICTURE, HELD_SIZE);
++		blacken(normalCFG.picture, 1280 * normalCFG.pictureLines);
+ 	}
+ 
+ 	/* Shutdown IOS subsystems */
+--- a/source/apploader.c
++++ b/source/apploader.c
+@@ -53,6 +53,7 @@
+ 	s32 padding;// [7] 4 bytes
+ } apploader_hdr ATTRIBUTE_ALIGN(32);// 16+4+4+4+4=32 bytes
+ 
++bool homeInstalled = false;
+ bool usesMEM2 = false;	/* the game brought something along for the second memory */
+ u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryString, u8 patchVidModes, int aspectRatio, u32 returnTo, 
+ 					bool patchregion , u8 private_server, const char *server_addr, u8 videoWidth, bool patchFix480p, u8 deflicker, bool SD_card, u8 bootType)
+@@ -149,7 +150,7 @@
+ 	}
+ 
+ 	if(homeMenu)
+-		HomeMenu_Install();
++		homeInstalled = HomeMenu_Install();
+ 
+ 	/* Set entry point from apploader */
+ 	return (u32)appldr_final();
+--- a/homemenu/payload.c
++++ b/homemenu/payload.c
+@@ -205,65 +205,43 @@
+ 		x += art(texts[t], x, y, color);
+ }
+ 
+-#define X	44
+-#define Y	146
+-#define W	256
+-#define ROW	38
++/* A centered two-by-two panel. Leave the lower left empty for discs without Restart. */
++#define Y 106
++#define X (((int)wide - 256) / 2 & ~1)
+ static int has(int r)
+ {
+ 	return r != RESTART || head.path != 0;
+ }
+ 
+-static int rowY(int r)
+-{
+-	int y = Y + 48;
+-	while (--r >= 0)
+-		if (has(r))
+-			y += ROW;
+-	return y;
+-}
+-
+-static void button(int x, int y, int w, int on)
+-{
+-	box(x, y, w, 32, on ? C_WARM : C_GLASS, on ? C_ROSE : C_GLASS);
+-}
+-
+-static void drawRow(int r, int on)
++static void drawAll(int row)
+ {
+ 	static const u8 word[ROWS] = { TEXT_CONTINUE, TEXT_ORDER, TEXT_RESTART, TEXT_LEAVE };
+ 	static const u8 sign[ROWS] = { SIGN_PLAY, SIGN_ONE, SIGN_AGAIN, SIGN_SUN };
+-	const int y = rowY(r);
+-	if (!has(r))
+-		return;
+-	button(X + 6, y, W - 12, on);
+-	art(sign[r], X + 16, y + 6, on ? C_INK : C_SIGN);
+-	text(word[r], X + 46, y + 6, on ? C_INK : C_SOFT);
+-}
+-
+-/* the order of the remotes: which players are there already */
+-static void drawRemotes(void)
+-{
+-	int i;
+-	text(TEXT_PRESS, X + 14, Y + 54, C_CREAM);
+-	for (i = 0; i < 4; i++)
+-	{
+-		const int on = i < place;
+-		button(X + 14 + i * 58, Y + 86, 52, on);
+-		art(SIGN_ONE + i, X + 36 + i * 58, Y + 92, on ? C_INK : C_CREAM);
+-	}
+-}
+-
+-static void drawAll(int row)
+-{
+-	const int h = rowY(ROWS) + 6 - ROW + 32 - (Y + 42);
++	static const u8 inset[ROWS] = { 32, 50, 27, 65 };
++	const int w = wide >= 512 ? 232 : ((int)wide / 2 - 12) & ~1;
++	const int middle = (wide / 2) & ~1;
+ 	int r;
+-	box(X - 2, Y + 40, W + 4, h + 4, C_RING, C_RING);
+-	box(X, Y + 42, W, h, C_GLASS, C_GLASS);
++	box(middle - w - 6, Y + 40, 2*w + 12, 212, C_INK, C_INK);
+ 	if (row == ROWS)
+-		drawRemotes();
+-	else
+-		for (r = 0; r < ROWS; r++)
+-			drawRow(r, r == row);
++		text(TEXT_PRESS, X + 38, Y + 96, C_CREAM);
++	for (r = 0; r < ROWS; r++)
++	{
++		if (row == ROWS)
++		{
++			const int x = X + 14 + r * 58;
++			box(x, Y + 132, 52, 48, r < place ? C_WARM : C_GLASS, C_GLASS);
++			art(SIGN_ONE + r, x + 22, Y + 146, C_CREAM);
++		}
++		else if (has(r))
++		{
++			const int on = r == row;
++			const int x = middle + ((r & 1) ? 4 : -w + 4);
++			const int y = Y + 46 + (r / 2) * 104;
++			box(x, y, w - 8, 96, on ? C_WARM : C_GLASS, on ? C_ROSE : 0x3E998F);
++			art(sign[r], x + w/2 - 14, y + 19, on ? C_INK : C_GOLD);
++			text(word[r], x + w/2 - 4 - inset[r], y + 54, on ? C_INK : C_CREAM);
++		}
++	}
+ }
+ 
+ /* ------------------------------------------------------------ the controllers */
+@@ -277,8 +255,8 @@
+ 		if (s[10] != 0)
+ 			continue;
+ 		any = 1;
+-		if (b & 8 || (s8)s[3] > 50) k |= UP;
+-		if (b & 4 || (s8)s[3] < -50) k |= DOWN;
++		if (b & 12 || (s8)s[3] > 50 || (s8)s[3] < -50) k |= UP;
++		if (b & 3 || (s8)s[2] > 50 || (s8)s[2] < -50) k |= DOWN;
+ 		if (b & 0x100) k |= PICK;
+ 		if (b & 0x1200) k |= BACK;
+ 	}
+@@ -308,8 +286,8 @@
+ 			continue;
+ 		}
+ 		heard[i] = 30;
+-		if (sample[0] & 0x000A) k |= UP;	/* up, or right: that is up when it is held sideways */
+-		if (sample[0] & 0x0005) k |= DOWN;
++		if (sample[0] & 0x000C) k |= UP;	/* vertical */
++		if (sample[0] & 0x0003) k |= DOWN;	/* horizontal */
+ 		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
+ 		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
+ 		if (k == 0)
+@@ -391,6 +369,8 @@
+ 	while (!done)
+ 	{
+ 		const u32 is = screen();
++		if (wide < 320 || !is || stride < wide*2 || lines < 120)
++			break;
+ 		u32 k, p;
+ 		if (mark != 0)
+ 			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
+@@ -434,9 +414,9 @@
+ 		was = k;
+ 		if (p & (UP | DOWN))
+ 		{
+-			do
+-				row = p & UP ? (row == 0 ? ROWS - 1 : row - 1) : (row == ROWS - 1 ? 0 : row + 1);
+-			while (!has(row));
++			const int next = row ^ (p & UP ? 2 : 1);
++			if (has(next))
++				row = next;
+ 			change = 1;
+ 		}
+ 		if (p & BACK)

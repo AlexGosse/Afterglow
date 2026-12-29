@@ -5,6 +5,23 @@ root=$PWD
 version=$(awk '/^\+#define UPDATE_NUMBER/ {gsub(/"/,"",$3);print $3}' nintendont/start-menu.patch)
 [[ $version =~ ^[0-9]{1,4}$ ]]
 mkdir build-menu
+# Build the last Wii loading stage from the same pinned WiiFlow revision as the games menu.
+git init -q build-menu/flow
+(
+  cd build-menu/flow
+  git fetch --depth=1 -q https://github.com/Fledge68/WiiFlow_Lite.git 69c0d4d61984f4ed6fca51b4520320cadfac960d
+  git checkout -q --detach FETCH_HEAD
+  test "$(git rev-parse HEAD)" = 69c0d4d61984f4ed6fca51b4520320cadfac960d
+  git apply --whitespace=nowarn --include='resources/wiiflow_game_booter/*' "$root/menu/afterglow-menu.patch"
+  cd resources/wiiflow_game_booter
+  sed -i 's/\r$//' source/main.cpp source/apploader.c homemenu/payload.c
+  git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
+  bash homemenu/make.sh
+  make -j4
+  test -s booter.bin
+  mkdir -p "$root/card/apps/wiiflow/bins"
+  cp booter.bin "$root/card/apps/wiiflow/bins/ext_booter.bin"
+)
 cd build-menu
 git clone -q --depth 1 -b v1.13.3 https://github.com/project-slippi/Nintendont.git menu
 cd menu

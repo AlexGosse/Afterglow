@@ -25,17 +25,17 @@ base = Path('card/apps/wiiflow')
 menu = (base / 'boot.dol').read_bytes()
 if len(point) != 65 or point not in menu or b'sd:/wiiflow/trace.txt' in menu:
     sys.exit('Unexpected signing key or Dolphin test build.')
-files = {'boot.dol', *(f'cores/{name}.core' for name in ('nes','snes','gba','n64'))}
+files = {'boot.dol', 'bins/ext_booter.bin', *(f'cores/{name}.core' for name in ('nes','snes','gba','n64'))}
 if {p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file()} != files:
     sys.exit('Missing or unexpected build outputs.')
-for name, digest in [('games.dol','bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b'),
-                     ('wii-game-starter.bin','b4ffd958d70a0a48822f52b1627c36bb5e526b2e06bcfda6e76435272eef4df8')]:
-    data = (updates / '28' / name).read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
-        sys.exit('Unexpected baseline file: ' + name)
-    target = base / ('bins/ext_booter.bin' if name.endswith('.bin') else name)
-    target.parent.mkdir(exist_ok=True)
-    target.write_bytes(data)
+# Only games.dol is still supplied by the last full release.
+games = (updates / '28/games.dol').read_bytes()
+if hashlib.sha256(games).hexdigest() != 'bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b':
+    sys.exit('Unexpected games menu.')
+(base / 'games.dol').write_bytes(games)
+starter = (base / 'bins/ext_booter.bin').read_bytes()
+if not 200000 <= len(starter) <= 524288 or b'WiiFlow External Booter' not in starter:
+    sys.exit('Unexpected Wii game starter.')
 
 with tempfile.TemporaryDirectory() as tmp:
     secret = Path(tmp) / 'key.pem'

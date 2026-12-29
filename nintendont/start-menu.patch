@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"33"
++#define UPDATE_NUMBER	"34"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -40209,7 +40209,7 @@ new file mode 100644
 index 0000000..a96716c
 --- /dev/null
 +++ b/loader/source/covers.c
-@@ -0,0 +1,811 @@
+@@ -0,0 +1,812 @@
 +/* See covers.h. The main thread looks what is missing and does everything on the card; a thread of its own loads the pictures and
 + * makes covers of them. It works through a round: a list of wishes that doesn't change meanwhile, with copies of all it needs, so
 + * that the games list may change at any time.
@@ -40862,9 +40862,9 @@ index 0000000..a96716c
 +
 +bool Covers_Watch(int page)
 +{
-+	if (page != HOST_GAMES)
++	if (page != HOST_GAMES && !(page == HOST_NONE && settings.autoWifi))
 +		openFrom = 0;
-+	if ((at != LOADING && at != CONNECTING) || page == HOST_GAMES || page == HOST_SETTINGS || (page == HOST_NONE && !Quick_MeleeWaits()))
++	if ((at != LOADING && at != CONNECTING) || page == HOST_GAMES || page == HOST_SETTINGS || (page == HOST_NONE && (settings.autoWifi || !Quick_MeleeWaits())))
 +		return false;
 +	return !Covers_Stop();
 +}
@@ -40946,7 +40946,8 @@ index 0000000..a96716c
 +		return true;
 +	case READY_TO_LOAD:
 +		if (atOnce) shown = COVERS_READY;
-+		if (!settings.covers || (Host_Page() != HOST_GAMES && !(atOnce && Host_Page() == HOST_SETTINGS)) || Quick_Waiting() || Updates_NetPending())
++		if (!settings.covers || (Host_Page() != HOST_GAMES && !(atOnce && Host_Page() == HOST_SETTINGS) &&
++			!(settings.autoWifi && Host_Page() == HOST_NONE && Page_NetState(NULL, NULL) == NET_OK)) || Quick_Waiting() || Updates_NetPending())
 +			return false;
 +		/* whoever only passes through on the way to a game gets there as fast as ever */
 +		if (openFrom == 0)
@@ -43856,7 +43857,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,395 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44183,14 +44184,12 @@ index 0000000..25d11f7
 +int Launch_Hold(const s16 *place, u32 from)
 +{
 +	const u32 size = rmode->fbWidth * 2 * rmode->xfbHeight;
-+	u32 *const black = (u32*)HELD_PICTURE;
-+	u32 i;
-+	if (rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
++	void *const shown = VIDEO_GetNextFramebuffer();
++	if (shown == NULL || rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
 +		return 0;
-+	// Start the loading dots on legal YCbCr black, including unused PAL rows.
-+	for (i = 0; i < HELD_SIZE / 4; i++)
-+		black[i] = 0x10801080;
-+	DCFlushRange(HELD_PICTURE, HELD_SIZE);
++	DCInvalidateRange(MEM_K1_TO_K0(shown), size);
++	memcpy(HELD_PICTURE, MEM_K1_TO_K0(shown), size);
++	DCFlushRange(HELD_PICTURE, size);
 +	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(HELD_PICTURE));
 +	VIDEO_Flush();
 +	VIDEO_WaitVSync();
@@ -46062,9 +46061,9 @@ index 0000000..7cfb45c
 +static const char *const waitHelp[] = { "After one minute without a button", "After three minutes without a button", "After five minutes without a button", "After ten minutes without a button" };
 +static const int minutes[] = { 1, 3, 5, 10 };
 +
-+static const char *const coverHelp[] = { "Only the covers that are on your card", "Missing covers come over Wi-Fi while the games list is open" };
++static const char *const coverHelp[] = { "Only the covers that are on your card", "All systems in Games, also at Home with auto-connect" };
 +static const char *const looks[] = { "Start" };
-+static const char *const lookHelp[] = { "Also looks for the ones that weren't found before" };
++static const char *const lookHelp[] = { "Search all game systems, including previous misses" };
 +static const Row coverRows[] = { { "Get missing covers", 2, onOff, coverHelp }, { "Look again now", 1, looks, lookHelp } };
 +static const Row screenRows[] = { { "Shape", 3, shapes, shapeHelp }, { "Edges", EDGE_MOST + 1, NULL, edgeHelp } };
 +static const Row soundRows[] = { { "Music", 11, NULL, musicHelp }, { "Effects", 11, NULL, effectHelp } };
@@ -50141,7 +50140,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2987 @@
+@@ -0,0 +1,2982 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50252,7 +50251,6 @@ index 0000000..8f66b97
 +static u8 stack[256 * 1024] ATTRIBUTE_ALIGN(32);	// the engines of play.c run here too
 +static lwp_t thread = LWP_THREAD_NULL;
 +static volatile bool running = false, quit = false, wiimotes = false;
-+static volatile bool fadeWii;
 +static volatile int picked = NOTHING;
 +static bool refreshing = false;	// see refresh()
 +static volatile int page = HOST_NONE;	// the one that is open; else the home screen
@@ -51286,7 +51284,8 @@ index 0000000..8f66b97
 +			openPage(tile == GAMES ? HOST_GAMES : HOST_SETTINGS);
 +		else
 +		{
-+			AgSound_MusicLevel(0, 150);
++			if (tile != FAVORITE || !favKnown || strcmp(fav.sys, "WII") != 0)
++				AgSound_MusicLevel(0, 150);
 +			pick(tile);
 +		}
 +	}
@@ -51816,7 +51815,6 @@ index 0000000..8f66b97
 +	int tile = FAVORITE, wait = 0;
 +	u32 before = ~0u;	// a button held since before the menu doesn't count
 +	int shown = 0;	// pictures, while it comes up from black
-+	unsigned fade = 0;
 +	float off = 0;
 +	u64 last = gettime();
 +
@@ -51833,7 +51831,7 @@ index 0000000..8f66b97
 +	started = picked != NOTHING;	// see restartForMelee(): the picture from before goes on
 +	for (;;)
 +	{
-+		const bool ending = quit;	// Finish any Wii fade before handing off the display.
++		const bool ending = quit;	// then the last picture stays until the game has its own: not one from half way
 +		bool pressed = false;
 +		const bool wasResting = calm.idle >= calm.after;
 +		const u64 time = gettime();
@@ -51847,7 +51845,7 @@ index 0000000..8f66b97
 +		calm.after = settings.minutes * 60.f;
 +		calm.which = settings.saver;
 +		calm.w = (saver != NULL ? saver->w : 208) * (wideTV ? NARROW : 1);
-+		if (ending && (fadeWii ? fade == 8 : (picked == NOTHING || picked == POWEROFF || (started >= 1 && !startDots))))
++		if (ending && (picked == NOTHING || picked == POWEROFF || (started >= 1 && !startDots)))
 +			break;
 +		last = time;
 +		if (picked != NOTHING)
@@ -51960,7 +51958,7 @@ index 0000000..8f66b97
 +		}
 +		Play_Back();
 +		drawPages(tile, &in);
-+		drawPicked(tile, in.dt, (ending && !fadeWii) || (picked == FAVORITE && meleeReady && !Host_Online()));
++		drawPicked(tile, in.dt, ending || (picked == FAVORITE && meleeReady && !Host_Online()));
 +		drawPointer();
 +		setPlain();
 +		if (calm.dark > 0)
@@ -51973,19 +51971,13 @@ index 0000000..8f66b97
 +		}
 +		if (shown < 8)
 +			darken(1 - ++shown * .125f);
-+		if (fadeWii)
-+		{
-+			if (fade < 8)
-+				fade++;
-+			darken(ease(fade * .125f));
-+		}
 +		Speed_Drawn(calm.dark >= 1 ? SPEED_SAVER : opens >= 0 ? SPEED_OPENING : picked != NOTHING ? SPEED_STARTING : moves != STAYS ? SPEED_MOVING :
 +			page == HOST_GAMES ? SPEED_GAMES : page == HOST_WIFI ? SPEED_WIFI : page == HOST_UPDATES ? SPEED_UPDATES :
 +			page == HOST_SETTINGS ? SPEED_SETTINGS : SPEED_HOME,
 +			pressed, Host_Online());
 +		GRRLIB_Render();
 +		drawn++;
-+		if (ending && (!fadeWii || fade == 8))
++		if (ending)
 +			break;
 +	}
 +	setSpread(true);	// as GRRLIB had it
@@ -52054,7 +52046,8 @@ index 0000000..8f66b97
 +	listed = i;
 +	listedBack = comesBack(&f);
 +	switchStart = oldWayHeld;
-+	AgSound_MusicLevel(0, 150);
++	if (strcmp(f.sys, "WII") != 0)
++		AgSound_MusicLevel(0, 150);
 +	pick(LISTED);
 +}
 +
@@ -52358,13 +52351,14 @@ index 0000000..8f66b97
 +	const bool hold = wii && addToWii(&args, &size, &at);
 +	if (Tap_Seen())
 +		turnOff();
-+	fadeWii = wii && page != HOST_PLAY;	// overlap the fade with saving and ending read-ahead
++	if (wii)
++		AgSound_MusicLevel(0, 110);	// overlap saving and cleanup, before the menu audio engine stops
 +	saveAll();
 +	if (strcmp(program, SELF) != 0)
 +		Back_Leaving(sameIOS);	// true: Nintendont, whose games come back by restarting the console
 +	Launch_AheadDrop();	// it may still be reading another program
 +	Quick_Stop();
-+	if (hold && fadeWii)
++	if (hold && started >= 1 && page != HOST_PLAY)
 +	{
 +		// the dots' place, as drawStart() has it
 +		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16, 24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
@@ -56362,7 +56356,7 @@ new file mode 100644
 index 0000000..4edb7b9
 --- /dev/null
 +++ b/loader/source/wiitimes.c
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,165 @@
 +/* See wiitimes.h. GPLv2. */
 +#include <gccore.h>
 +#include <malloc.h>
@@ -56386,7 +56380,7 @@ index 0000000..4edb7b9
 +
 +static Times taken;
 +static bool fresh = false, done = false;
-+static char first[96], second[120];
++static char first[144], second[120];
 +static volatile bool known = false;
 +
 +void WiiTimes_Take(const void *stub)
@@ -56395,7 +56389,7 @@ index 0000000..4edb7b9
 +	u16 sum = 0;
 +	u32 i;
 +	memcpy(&taken, (const u8*)stub + (TIMES_AT - FROM), sizeof(taken));
-+	if (taken.magic != TIMES_MAGIC)
++	if (taken.magic - TIMES_MAGIC > 4u)
 +		return;
 +	((Times*)TIMES_AT)->magic = 0;
 +	DCFlushRange((void*)(TIMES_AT & ~31), 64);
@@ -56423,7 +56417,7 @@ index 0000000..4edb7b9
 +		}
 +}
 +
-+static void show(const char *id, const unsigned *ms)
++static void show(const char *id, const unsigned *ms, unsigned home)
 +{
 +	char title[64];
 +	unsigned all = 0;
@@ -56433,6 +56427,12 @@ index 0000000..4edb7b9
 +	name(id, title, sizeof(title));
 +	#define S(n) (n) / 1000, (n) % 1000 / 100
 +	snprintf(first, sizeof(first), "Last start: %s, %u.%u seconds%s", title, S(all), ms[6] ? "" : " before the game loads");
++	if (home && home <= 4)
++	{
++		static const char *const state[] = { "", "off", "no return path", "incompatible", "installed" };
++		const size_t len = strlen(first);
++		snprintf(first + len, sizeof(first) - len, "   HOME %s", state[home]);
++	}
 +	n = snprintf(second, sizeof(second), "Menu %u.%u   System %u.%u   Card %u.%u   USB %u.%u   Settings %u.%u",
 +		S(ms[0]), S(ms[1]), S(ms[2]), S(ms[3]), S(ms[4]));
 +	if (ms[6])
@@ -56474,6 +56474,7 @@ index 0000000..4edb7b9
 +		// the older ones stay above it, but not without end
 +		const char *old = text == NULL ? "" : text;
 +		const u32 most = 80;
++		const unsigned home = taken.magic ? taken.magic - TIMES_MAGIC : 0;
 +		char *all = malloc(KEPT + most);
 +		if (size > KEPT - most && text != NULL)
 +		{
@@ -56484,12 +56485,12 @@ index 0000000..4edb7b9
 +			ms[i] = taken.ms[i];
 +		if (all != NULL)
 +		{
-+			const int n = snprintf(all, KEPT + most, "%s%.4s %u %u %u %u %u %u %u\n", old, taken.id,
-+				ms[0], ms[1], ms[2], ms[3], ms[4], ms[5], ms[6]);
++			const int n = snprintf(all, KEPT + most, "%s%.4s %u %u %u %u %u %u %u %u\n", old, taken.id,
++				ms[0], ms[1], ms[2], ms[3], ms[4], ms[5], ms[6], home);
 +			Page_WriteFile(TIMES_FILE, all, n);
 +			free(all);
 +		}
-+		show(taken.id, ms);
++		show(taken.id, ms, home);
 +	}
 +	else if (text != NULL && size > 1)
 +	{
@@ -56497,9 +56498,10 @@ index 0000000..4edb7b9
 +			text[--size] = 0;
 +		last = strrchr(text, '\n');
 +		last = last == NULL ? text : last + 1;
-+		if (sscanf(last, "%4s %u %u %u %u %u %u %u", id, &ms[0], &ms[1], &ms[2], &ms[3], &ms[4], &ms[5], &ms[6]) == 8 &&
++		unsigned home = 0;
++		if (sscanf(last, "%4s %u %u %u %u %u %u %u %u", id, &ms[0], &ms[1], &ms[2], &ms[3], &ms[4], &ms[5], &ms[6], &home) >= 8 &&
 +			strlen(id) == 4)
-+			show(id, ms);
++			show(id, ms, home);
 +	}
 +	free(text);
 +}

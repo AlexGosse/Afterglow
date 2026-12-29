@@ -53467,7 +53467,7 @@ index 0000000..94e3bb0
 +	{ "background", &settings.sky, 1, { "coast", "lights" } },
 +	{ "game_size", &settings.gameSize, 1, { "true", "full" } },
 +	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } },
-+	{ "covers", &settings.covers, 1, { "off", "on" } } },
++	{ "covers", &settings.covers, 1, { "off", "on" } },
 +	{ "wifi_auto", &settings.autoWifi, 1, { "off", "on" } } };
 +#define ENTRIES	(sizeof(entry) / sizeof(entry[0]))
 +

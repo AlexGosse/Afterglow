@@ -16,7 +16,9 @@ git init -q build-menu/flow
   cd resources/wiiflow_game_booter
   sed -i 's/\r$//' source/main.cpp source/apploader.c homemenu/payload.c
   git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
-  bash -e homemenu/make.sh
+  # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
+  sed -i 's/gcc -Os /gcc -Oz -Wl,-Map=home.map /' homemenu/make.sh
+  bash -e homemenu/make.sh || { grep -E '^\.all|_end =' homemenu/home.map || true; exit 1; }
   test -s homemenu/payload.bin
   make -j4
   test -s booter.bin

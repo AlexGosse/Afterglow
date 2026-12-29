@@ -123,27 +123,24 @@
  	return (u32)appldr_final();
 --- a/homemenu/payload.c
 +++ b/homemenu/payload.c
-@@ -108,28 +108,23 @@
+@@ -108,29 +108,17 @@
  	asm volatile("sync");
  }
  
 -/* dusk over the game, in steps: darker, and toward violet at the top and rose at the bottom */
-+/* Fade each YCbCr channel halfway toward dusk, without carries between channels.
-+ * Zero steps clears the entire visible field for the idle screen. */
- static void darken(int steps)
- {
- 	u32 y, x;
- 	for (y = 0; y < lines; y++)
- 	{
- 		u32 *p = (u32*)(fb + y * stride);
+-static void darken(int steps)
+-{
+-	u32 y, x;
+-	for (y = 0; y < lines; y++)
+-	{
+-		u32 *p = (u32*)(fb + y * stride);
 -		const u32 u = 152 - y * 22 / lines, v = 138 + y * 24 / lines;
- 		for (x = 0; x < stride; x += 32)
- 			asm volatile("dcbi 0,%0" : : "r"((u8*)p + x));
- 		for (x = 0; x < wide / 2; x++)
- 		{
+-		for (x = 0; x < stride; x += 32)
+-			asm volatile("dcbi 0,%0" : : "r"((u8*)p + x));
+-		for (x = 0; x < wide / 2; x++)
+-		{
 -			u32 w = p[x], a = w >> 24, b = w >> 8 & 0xFF, cu = w >> 16 & 0xFF, cv = w & 0xFF;
-+			u32 w = steps ? p[x] : 0x10801080;
- 			int i;
+-			int i;
 -			for (i = steps; i > 0; i--)
 -			{
 -				a = 6 + (a * 5 >> 3);	/* 16 stays 16 */
@@ -152,13 +149,22 @@
 -				cv = (cv + v) >> 1;
 -			}
 -			p[x] = a << 24 | cu << 16 | b << 8 | cv;
-+			for (i = steps; i > 0; --i)
-+				w = ((w >> 1) & 0x7f7f7f7f) + 0x084b0846;
-+			p[x] = w;
- 		}
+-		}
++/* Fade each YCbCr channel halfway toward dusk, without carries between channels.
++ * Zero steps clears the entire visible field for the idle screen. */
++static void __attribute__((noinline)) darken(int steps)
++{
++	u32 *p = (u32*)fb, *end = (u32*)(fb + lines * stride);
++	for (; p < end; p += 8)
++	{
++		int i;
++		asm volatile("dcbi 0,%0" : : "r"(p) : "memory");
++		for (i = 0; i < 8; i++)
++			p[i] = steps ? ((p[i] >> 1) & 0x7f7f7f7f) + 0x084b0846 : 0x10801080;
  	}
  }
-@@ -178,7 +173,7 @@
+ 
+@@ -178,7 +166,7 @@
  		u32 *const line = at(0, y);
  		for (i = 0; i < w; i++)
  		{
@@ -167,7 +173,7 @@
  			const u32 odd = (x + i) & 1;
  			int k = 0;
  			while (k < 3 && (art_bits[bit >> 3] << (bit & 7) & 128))
-@@ -188,6 +183,7 @@
+@@ -188,6 +176,7 @@
  			v = order[v] >> 2 * k & 3;
  			if (line == 0 || v == 0)
  				continue;
@@ -175,7 +181,7 @@
  			p[odd * 2] = (p[odd * 2] * (3 - v) + light * v) / 3;
  			if (v > 1)
  			{
-@@ -205,65 +201,43 @@
+@@ -205,65 +194,42 @@
  		x += art(texts[t], x, y, color);
  }
  
@@ -235,7 +241,7 @@
 -{
 -	const int h = rowY(ROWS) + 6 - ROW + 32 - (Y + 42);
 +	static const u8 inset[ROWS] = { 32, 50, 27, 65 };
-+	const int w = wide >= 512 ? 232 : ((int)wide / 2 - 12) & ~1;
++	const int w = (int)wide / 2 - 12;
 +	const int middle = (wide / 2) & ~1;
  	int r;
 -	box(X - 2, Y + 40, W + 4, h + 4, C_RING, C_RING);
@@ -252,8 +258,7 @@
 +		if (row == ROWS)
 +		{
 +			const int x = X + 14 + r * 58;
-+			box(x, Y + 132, 52, 48, r < place ? C_WARM : C_GLASS, C_GLASS);
-+			art(SIGN_ONE + r, x + 22, Y + 146, C_CREAM);
++			art(SIGN_ONE + r, x + 22, Y + 146, r < place ? C_GOLD : C_RING);
 +		}
 +		else if (has(r))
 +		{
@@ -268,7 +273,7 @@
  }
  
  /* ------------------------------------------------------------ the controllers */
-@@ -277,8 +251,8 @@
+@@ -277,8 +243,8 @@
  		if (s[10] != 0)
  			continue;
  		any = 1;
@@ -279,7 +284,7 @@
  		if (b & 0x100) k |= PICK;
  		if (b & 0x1200) k |= BACK;
  	}
-@@ -308,8 +282,8 @@
+@@ -308,8 +274,8 @@
  			continue;
  		}
  		heard[i] = 30;
@@ -290,7 +295,7 @@
  		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
  		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
  		if (k == 0)
-@@ -370,7 +344,7 @@
+@@ -370,7 +336,7 @@
  static void menu(void)
  {
  	const u16 sound = SOUND;
@@ -299,16 +304,16 @@
  	int row = CONTINUE, done = 0, change = 0;
  	volatile u32 *mark = 0;
  
-@@ -391,6 +365,8 @@
+@@ -391,6 +357,8 @@
  	while (!done)
  	{
  		const u32 is = screen();
-+		if (wide < 320 || !is || stride < wide*2 || lines < 120)
++		if (wide < 320 || !is || stride < wide*2 || lines < 120 || (stride & 31))
 +			break;
  		u32 k, p;
  		if (mark != 0)
  			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
-@@ -422,6 +398,29 @@
+@@ -422,6 +390,29 @@
  
  		nextFrame();
  		k = keys();
@@ -338,7 +343,7 @@
  		if (row == ROWS)
  		{
  			const int before = place;
-@@ -434,9 +433,9 @@
+@@ -434,9 +425,9 @@
  		was = k;
  		if (p & (UP | DOWN))
  		{

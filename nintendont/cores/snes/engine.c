@@ -63,7 +63,7 @@ static bool ag_load(U8 *rom, U32 size, U8 *sram, U32 sramRoom)
 	if (cart.sramSize > sramRoom)
 		cart.sramSize = sramRoom;
 	cart.sramMask = cart.sramSize - 1;
-	memset(sram, 0xFF, sramRoom);
+	memset(sram, 0xFF, cart.sramSize);
 	apuRate = (U32)((32040.0 * 32) / (cart.pal ? 21281370.0 : 21477272.7) * (1 << 20) + .5);
 	memset(&S, 0, sizeof(S));
 	memset(&C, 0, sizeof(C));

@@ -822,6 +822,13 @@ BMAPPINGLocal bmap[] = {
 	{"",					0, NULL}
 };
 
+// Preserve the original 0xFF padding on rounded banks and short reads.
+static void readBank(FCEUFILE *fp, uint8 *buffer, size_t requested, size_t capacity) {
+	const size_t got = FCEU_fread(buffer, 1, requested, fp);
+	if (got < capacity)
+		memset(buffer + got, 0xFF, capacity - got);
+}
+
 int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode) {
 	int result;
 	struct md5_context md5;
@@ -910,11 +917,9 @@ int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode) {
 	VROM_size = vrom_size_bytes >> 13;
 
 	ROM = (uint8*)FCEU_malloc(rom_size_bytes);
-	memset(ROM, 0xFF, rom_size_bytes);
 
 	if (vrom_size_bytes) {
 		VROM = (uint8*)FCEU_malloc(vrom_size_bytes);
-		memset(VROM, 0xFF, vrom_size_bytes);
 	}
 
 	// Set Vs. System flag if need
@@ -978,17 +983,16 @@ int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode) {
 
 	SetupCartPRGMapping(0, ROM, rom_size_bytes, 0);
 
-	FCEU_fread(ROM, 1, (round) ? rom_size_bytes : not_round_size, fp);
+	readBank(fp, ROM, (round) ? rom_size_bytes : not_round_size, rom_size_bytes);
 
 	if (vrom_size_bytes)
-		FCEU_fread(VROM, 1, vrom_size_bytes, fp);
+		readBank(fp, VROM, vrom_size_bytes, vrom_size_bytes);
 	
 	// Misc ROMS
 	if ((head.misc_roms & 0x03) && !(head.ROM_type & 4)) {
 		MiscROM_size = filesize - rom_size_bytes - vrom_size_bytes;
 		MiscROM = (uint8 *)FCEU_malloc(MiscROM_size);
-		memset(MiscROM, 0xFF, MiscROM_size);
-		FCEU_fread(MiscROM, 1, MiscROM_size, fp);
+		readBank(fp, MiscROM, MiscROM_size, MiscROM_size);
 		FCEU_printf(" Misc ROM size : %d\n", MiscROM_size);
 	}
 

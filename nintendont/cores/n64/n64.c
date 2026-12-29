@@ -81,6 +81,10 @@ static enum { STRAIGHT, HALVES, WORDS } order;	/* how the file has the bytes */
 static s16 placeOf[0x4000000 / PIECE];		/* of a piece of the game, -1: not there */
 static s16 holds[PIECES];
 static u32 lastUse[PIECES], uses;
+static int filled;
+#if CORE_N64_PRELOAD < PIECE || CORE_N64_PRELOAD > CORE_N64_KEEP || CORE_N64_PRELOAD % PIECE
+#error Invalid N64 preload size
+#endif
 
 static void straighten(u8 *p, u32 size)
 {
@@ -99,13 +103,16 @@ static u8 *pieceAt(u32 at)
 	int p = placeOf[i];
 	if (p < 0)
 	{
-		int j;
-		for (p = 0, j = 1; j < PIECES; j++)
-			if (lastUse[j] < lastUse[p])
-				p = j;
-		if (holds[p] >= 0)
+		if (filled < PIECES)
+			p = filled++;
+		else
+		{
+			int j;
+			for (p = 0, j = 1; j < PIECES; j++)
+				if (lastUse[j] < lastUse[p])
+					p = j;
 			placeOf[holds[p]] = -1;
-		holds[p] = -1;
+		}
 		{
 			const u32 there = rom_length - i * PIECE, n = there < PIECE ? there : PIECE;
 			u8 *const to = rom + p * PIECE;
@@ -393,15 +400,20 @@ static bool load(u8 *file, u32 size, u32 all, const char *name)
 	rom = file;
 	rom_length = size;
 	whole = size <= CORE_N64_KEEP;
-	straighten(rom, whole ? size : CORE_N64_KEEP);
-	for (i = 0; i < 0x4000000 / PIECE; i++)
-		placeOf[i] = i < PIECES ? i : -1;
-	for (i = 0; i < PIECES; i++)
+	straighten(rom, whole ? size : CORE_N64_PRELOAD);
+	if (!whole)
 	{
-		holds[i] = i;
-		lastUse[i] = 0;
+		/* Only the initial read is resident. Fill the rest on demand before evicting. */
+		filled = CORE_N64_PRELOAD / PIECE;
+		for (i = 0; i < 0x4000000 / PIECE; i++)
+			placeOf[i] = i < filled ? i : -1;
+		for (i = 0; i < filled; i++)
+		{
+			holds[i] = i;
+			lastUse[i] = 0;
+		}
+		uses = 1;
 	}
-	uses = 1;
 	memcpy(&ROM_HEADER, rom, sizeof(ROM_HEADER));
 	ROM_SETTINGS.eeprom_16kb = bigChip();
 	pal = strchr("DFIPSUXY", ROM_HEADER.Country_code) != NULL && ROM_HEADER.Country_code != 0;

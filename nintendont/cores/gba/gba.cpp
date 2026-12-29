@@ -126,12 +126,12 @@ static void colors(void)
 		systemColorMap16[i] = (i & 0x1F) << 10 | (i & 0x3E0) | (i & 0x7C00) >> 10;
 }
 
-static void *fast(u32 size)	/* main memory is quicker, but there isn't much of it */
+static void *fast(u32 size, bool clear = true)	/* main memory is quicker, but there isn't much of it */
 {
 	void *p = Core_Near(size);
 	if (p == NULL)
 		p = Core_Alloc(size);
-	if (p != NULL)
+	if (p != NULL && clear)
 		memset(p, 0, size);
 	return p;
 }
@@ -149,7 +149,7 @@ static void lookAtRom(u32 *crc)
 	marker = NOTHING;
 	*crc = crc32(crc32(0, NULL, 0), rom, romSize);
 	for (at = 0; at + 12 <= romSize && marker == NOTHING; at += 4)
-		if (rom[at] == 'E' || rom[at] == 'S' || rom[at] == 'F')
+		if (!memcmp(rom + at, "EEPR", 4) || !memcmp(rom + at, "SRAM", 4) || !memcmp(rom + at, "FLAS", 4))
 			for (u32 k = 0; k < sizeof(is) / sizeof(is[0]); k++)
 				if (memcmp(rom + at, is[k].text, is[k].length) == 0)
 				{
@@ -234,9 +234,10 @@ static bool loadAdvance(u8 *from, u32 size, u32 room)
 	bios = (u8*)fast(0x4000);
 	pix = (u8*)fast(4 * 241 * 162);
 	{
-		BasicBlock *const blocks = (BasicBlock*)fast(HASH_TABLE_SIZE * sizeof(BasicBlock));
-		BasicBlock **const pages = (BasicBlock**)fast(SMC_MAP_SIZE * sizeof(BasicBlock*));
-		u8 *const flags = (u8*)fast(SMC_MAP_SIZE);
+		/* initialize() calls flushCache(), which clears all three tables. */
+		BasicBlock *const blocks = (BasicBlock*)fast(HASH_TABLE_SIZE * sizeof(BasicBlock), false);
+		BasicBlock **const pages = (BasicBlock**)fast(SMC_MAP_SIZE * sizeof(BasicBlock*), false);
+		u8 *const flags = (u8*)fast(SMC_MAP_SIZE, false);
 		if (blocks == NULL || pages == NULL || flags == NULL)
 			return false;
 		arena = (u32*)Core_Code(0x100000, &most);

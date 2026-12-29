@@ -31603,7 +31603,7 @@ index 0000000..6b9d96e
 +#endif /* PNGLCONF_H */
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..42f7104
+index 0000000..aac1e3e
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31613,7 +31613,7 @@ index 0000000..42f7104
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"28"
++#define UPDATE_NUMBER	"29"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -40192,10 +40192,10 @@ index 0000000..171ca32
 +}
 diff --git a/loader/source/covers.c b/loader/source/covers.c
 new file mode 100644
-index 0000000..f60c25b
+index 0000000..a96716c
 --- /dev/null
 +++ b/loader/source/covers.c
-@@ -0,0 +1,717 @@
+@@ -0,0 +1,746 @@
 +/* See covers.h. The main thread looks what is missing and does everything on the card; a thread of its own loads the pictures and
 + * makes covers of them. It works through a round: a list of wishes that doesn't change meanwhile, with copies of all it needs, so
 + * that the games list may change at any time.
@@ -40232,6 +40232,7 @@ index 0000000..f60c25b
 +#ifndef BOX_HOST
 +#define BOX_HOST	"raw.githubusercontent.com"
 +#endif
++#define BOX_API	"api.github.com"
 +#define BOX_PLACE	"/libretro-thumbnails/"
 +#define LIST_PLACE	"/" GH_PLACE "/updates/covers/"	/* made by tools/covers/make-lists.py */
 +
@@ -40421,33 +40422,57 @@ index 0000000..f60c25b
 +	return 1;
 +}
 +
++/* The Updates page also tries the Contents API when the raw host is unreachable. */
++static bool retryable(int result)
++{
++	return !stopping && (result == WEB_NO_HOST || result == WEB_LOST || result == WEB_REFUSED);
++}
++
 +static int lookUp(int list)
 +{
-+	Reader *r = calloc(1, sizeof(*r));
-+	char path[96];
-+	int i, is;
++	Reader *r = malloc(sizeof(*r));
++	char path[128];
++	int i, is, attempt;
 +	if (r == NULL)
 +		return WEB_LOST;
-+	for (i = 0; i < wishes; i++)
-+		if (wish[i].id[0] == 0 && wish[i].list == list)
-+			wish[i].distance = 1000;
-+	r->list = list;
-+	snprintf(path, sizeof(path), LIST_PLACE "%s.txt", listName[list]);
-+	is = up_https_get(BOX_HOST, path, readList, r, over);
++	for (attempt = 0; attempt < 2; attempt++)
++	{
++		/* Discard partial lines and matches before trying the second host. */
++		memset(r, 0, sizeof(*r));
++		r->list = list;
++		for (i = 0; i < wishes; i++)
++			if (wish[i].id[0] == 0 && wish[i].list == list)
++			{
++				wish[i].distance = 1000;
++				wish[i].file[0] = 0;
++			}
++		if (attempt == 0)
++			snprintf(path, sizeof(path), LIST_PLACE "%s.txt", listName[list]);
++		else
++			snprintf(path, sizeof(path), "/repos/" GH_PLACE "/contents/covers/%s.txt?ref=updates", listName[list]);
++		is = up_https_get(attempt == 0 ? BOX_HOST : BOX_API, path, readList, r, over);
++		if (!retryable(is))
++			break;
++	}
 +	free(r);
 +	return is;
 +}
 +
 +static int fromBoxes(const Wish *w, Bytes *b)
 +{
-+	static char path[900];
++	static char path[960];
 +	char repo[200], file[640];
++	int result;
 +	if (w->file[0] == 0)
 +		return WEB_MISSING;
 +	escape(w->repo, repo, sizeof(repo));
 +	escape(w->file, file, sizeof(file));
 +	snprintf(path, sizeof(path), BOX_PLACE "%s/master/Named_Boxarts/%s", repo, file);
-+	return load(up_https_get, BOX_HOST, path, b);
++	result = load(up_https_get, BOX_HOST, path, b);
++	if (!retryable(result))
++		return result;
++	snprintf(path, sizeof(path), "/repos" BOX_PLACE "%s/contents/Named_Boxarts/%s?ref=master", repo, file);
++	return load(up_https_get, BOX_API, path, b);
 +}
 +
 +static void handOver(int i, int what)
@@ -40482,7 +40507,7 @@ index 0000000..f60c25b
 +			}
 +		}
 +		r = w->id[0] != 0 ? fromTDB(w, &b) : fromBoxes(w, &b);
-+		if (r == WEB_LOST && !stopping)
++		if ((r == WEB_LOST || r == WEB_NO_HOST) && !stopping)
 +		{
 +			usleep(500000);
 +			r = w->id[0] != 0 ? fromTDB(w, &b) : fromBoxes(w, &b);
@@ -40499,7 +40524,7 @@ index 0000000..f60c25b
 +		}
 +		else if (stopping)
 +			break;
-+		else if (r == WEB_MISSING || r == WEB_OK)	/* or it isn't a picture */
++		else if (r == WEB_MISSING)	/* A failed decode or allocation says nothing about availability. */
 +		{
 +			failures = 0;
 +			handOver(i, NOT_THERE);
@@ -40536,7 +40561,6 @@ index 0000000..f60c25b
 +
 +void Covers_Again(void)
 +{
-+	atOnce = true;
 +	again = true;
 +}
 +
@@ -40813,12 +40837,13 @@ index 0000000..f60c25b
 +bool Covers_Step(void)
 +{
 +	const char *line;
-+	if (again && (at == REST || at == LOOK))
++	if (again && (at == REST || at == LOOK || at == READY_TO_LOAD))
 +	{
 +		free(none);
 +		none = NULL;
 +		noneRead = noneChanged = true;
 +		again = false;
++		atOnce = true;
 +		rounds = 0;
 +		at = LOOK;
 +		lookAt = wishes = missingCount = 0;
@@ -40835,7 +40860,10 @@ index 0000000..f60c25b
 +			saveList();
 +			at = wishes > 0 && rounds < ROUNDS ? READY_TO_LOAD : REST;
 +			if (at == REST)
++			{
++				atOnce = false;
 +				shown = COVERS_DONE;
++			}
 +			return true;
 +		}
 +		lookAtOne(lookAt++, line);
@@ -40875,7 +40903,6 @@ index 0000000..f60c25b
 +			}
 +			shown = COVERS_LOAD;
 +			rounds++;
-+			atOnce = false;
 +			at = LOADING;
 +			return true;
 +		case NET_FAILED:
@@ -40904,6 +40931,8 @@ index 0000000..f60c25b
 +			const bool more = doneCount == allCount || !settings.covers;
 +			writeNone();
 +			saveList();
++			if (!more || !settings.covers)
++				atOnce = false;
 +			at = more ? LOOK : REST;
 +			shown = more ? COVERS_WAIT : COVERS_FAILED;
 +			lookAt = missingCount = 0;

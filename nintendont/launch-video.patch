@@ -123,7 +123,42 @@
  	return (u32)appldr_final();
 --- a/homemenu/payload.c
 +++ b/homemenu/payload.c
-@@ -178,7 +178,7 @@
+@@ -108,28 +108,23 @@
+ 	asm volatile("sync");
+ }
+ 
+-/* dusk over the game, in steps: darker, and toward violet at the top and rose at the bottom */
++/* Fade each YCbCr channel halfway toward dusk, without carries between channels.
++ * Zero steps clears the entire visible field for the idle screen. */
+ static void darken(int steps)
+ {
+ 	u32 y, x;
+ 	for (y = 0; y < lines; y++)
+ 	{
+ 		u32 *p = (u32*)(fb + y * stride);
+-		const u32 u = 152 - y * 22 / lines, v = 138 + y * 24 / lines;
+ 		for (x = 0; x < stride; x += 32)
+ 			asm volatile("dcbi 0,%0" : : "r"((u8*)p + x));
+ 		for (x = 0; x < wide / 2; x++)
+ 		{
+-			u32 w = p[x], a = w >> 24, b = w >> 8 & 0xFF, cu = w >> 16 & 0xFF, cv = w & 0xFF;
++			u32 w = steps ? p[x] : 0x10801080;
+ 			int i;
+-			for (i = steps; i > 0; i--)
+-			{
+-				a = 6 + (a * 5 >> 3);	/* 16 stays 16 */
+-				b = 6 + (b * 5 >> 3);
+-				cu = (cu + u) >> 1;
+-				cv = (cv + v) >> 1;
+-			}
+-			p[x] = a << 24 | cu << 16 | b << 8 | cv;
++			for (i = steps; i > 0; --i)
++				w = ((w >> 1) & 0x7f7f7f7f) + 0x084b0846;
++			p[x] = w;
+ 		}
+ 	}
+ }
+@@ -178,7 +173,7 @@
  		u32 *const line = at(0, y);
  		for (i = 0; i < w; i++)
  		{
@@ -132,7 +167,7 @@
  			const u32 odd = (x + i) & 1;
  			int k = 0;
  			while (k < 3 && (art_bits[bit >> 3] << (bit & 7) & 128))
-@@ -188,6 +188,7 @@
+@@ -188,6 +183,7 @@
  			v = order[v] >> 2 * k & 3;
  			if (line == 0 || v == 0)
  				continue;
@@ -140,7 +175,7 @@
  			p[odd * 2] = (p[odd * 2] * (3 - v) + light * v) / 3;
  			if (v > 1)
  			{
-@@ -205,65 +206,43 @@
+@@ -205,65 +201,43 @@
  		x += art(texts[t], x, y, color);
  }
  
@@ -233,7 +268,7 @@
  }
  
  /* ------------------------------------------------------------ the controllers */
-@@ -277,8 +256,8 @@
+@@ -277,8 +251,8 @@
  		if (s[10] != 0)
  			continue;
  		any = 1;
@@ -244,7 +279,7 @@
  		if (b & 0x100) k |= PICK;
  		if (b & 0x1200) k |= BACK;
  	}
-@@ -308,8 +287,8 @@
+@@ -308,8 +282,8 @@
  			continue;
  		}
  		heard[i] = 30;
@@ -255,7 +290,16 @@
  		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
  		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
  		if (k == 0)
-@@ -391,6 +370,8 @@
+@@ -370,7 +344,7 @@
+ static void menu(void)
+ {
+ 	const u16 sound = SOUND;
+-	u32 rumble[4], i, shown = 0, step = 0, was = 0xFF;
++	u32 rumble[4], i, shown = 0, step = 0, was = 0xFF, idle = 0;
+ 	int row = CONTINUE, done = 0, change = 0;
+ 	volatile u32 *mark = 0;
+ 
+@@ -391,6 +365,8 @@
  	while (!done)
  	{
  		const u32 is = screen();
@@ -264,7 +308,37 @@
  		u32 k, p;
  		if (mark != 0)
  			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
-@@ -434,9 +415,9 @@
+@@ -422,6 +398,29 @@
+ 
+ 		nextFrame();
+ 		k = keys();
++		if (k)
++			idle = 0;
++		else if (++idle == 180 * 60)
++		{
++			/* No game surface is saved. On wake redraw the controls over black.
++			 * Shift every two seconds and consume the wake press, including in Remote order. */
++			do
++			{
++				u32 seed = now();
++				darken(0);
++				art(SIGN_SUN, X + (seed & 223), 60 + ((seed >> 8) & 255), C_GOLD);
++				store();
++				for (i = 0; i < 120 && !keys(); i++)
++					nextFrame();
++			} while (i == 120);
++			darken(0);
++			store();
++			for (i = 0; i < 4; i++)
++				drop(i);
++			idle = step = 0;
++			was = 0xff;
++			continue;
++		}
+ 		if (row == ROWS)
+ 		{
+ 			const int before = place;
+@@ -434,9 +433,9 @@
  		was = k;
  		if (p & (UP | DOWN))
  		{

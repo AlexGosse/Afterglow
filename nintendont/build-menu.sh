@@ -5,16 +5,27 @@ root=$PWD
 version=$(awk '/^\+#define UPDATE_NUMBER/ {gsub(/"/,"",$3);print $3}' nintendont/start-menu.patch)
 [[ $version =~ ^[0-9]{1,4}$ ]]
 mkdir build-menu
+cd build-menu
+git clone -q --depth 1 -b v1.13.3 https://github.com/project-slippi/Nintendont.git menu
+cd menu
+test "$(git rev-parse HEAD)" = bea169ecd170f9b49b73c49e831189afd0dc8c9b
+git apply --whitespace=nowarn "$root/nintendont/start-menu.patch"
 # Build the last Wii loading stage from the same pinned WiiFlow revision as the games menu.
-git init -q build-menu/flow
+git init -q "$root/build-menu/flow"
 (
-  cd build-menu/flow
+  cd "$root/build-menu/flow"
   git fetch --depth=1 -q https://github.com/Fledge68/WiiFlow_Lite.git 69c0d4d61984f4ed6fca51b4520320cadfac960d
   git checkout -q --detach FETCH_HEAD
   test "$(git rev-parse HEAD)" = 69c0d4d61984f4ed6fca51b4520320cadfac960d
-  git apply --whitespace=nowarn --include='resources/wiiflow_game_booter/*' "$root/menu/afterglow-menu.patch"
+  git apply --whitespace=nowarn "$root/menu/afterglow-menu.patch"
+  sed -i 's/\r$//' source/menu/menu_game_boot.cpp source/gui/video.cpp
+  git apply --whitespace=nowarn "$root/nintendont/game-transition.patch"
+  cp "$root"/menu/images/*.png data/images/
+  mkdir -p data/effects out
+  cp "$root"/menu/effects/* data/effects/
+  cp "$root/build-menu/menu/loader/include/waitdots.h" resources/wiiflow_game_booter/source/waitdots.h
   cd resources/wiiflow_game_booter
-  sed -i 's/\r$//' source/main.cpp source/apploader.c homemenu/payload.c
+  sed -i 's/\r$//' source/main.cpp source/disc.h source/disc.c source/apploader.c homemenu/payload.c
   git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
   # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
   sed -i 's/gcc -Os /gcc -Oz -Wl,-Map=home.map /' homemenu/make.sh
@@ -24,12 +35,10 @@ git init -q build-menu/flow
   test -s booter.bin
   mkdir -p "$root/card/apps/wiiflow/bins"
   cp booter.bin "$root/card/apps/wiiflow/bins/ext_booter.bin"
+  cd ../..
+  make -j4 -f Makefile.main CC="powerpc-eabi-gcc -std=gnu17"
+  cp out/boot.dol "$root/card/apps/wiiflow/games.dol"
 )
-cd build-menu
-git clone -q --depth 1 -b v1.13.3 https://github.com/project-slippi/Nintendont.git menu
-cd menu
-test "$(git rev-parse HEAD)" = bea169ecd170f9b49b73c49e831189afd0dc8c9b
-git apply --whitespace=nowarn "$root/nintendont/start-menu.patch"
 cp -r "$root/nintendont/cores" .
 cp "$root"/nintendont/start-menu-data/* loader/data/
 asset() {

@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"35"
++#define UPDATE_NUMBER	"36"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -33615,7 +33615,7 @@ new file mode 100644
 index 0000000..e156221
 --- /dev/null
 +++ b/loader/include/waitdots.h
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,159 @@
 +/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
 + * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
 + * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
@@ -33655,6 +33655,8 @@ index 0000000..e156221
 +	int left, top, w, h, height;
 +	s16 place[DOTS_PLACE];
 +	u32 from;	// when the game was picked, ms
++	// Each little light has a separate strip of sky. Only touch its luma.
++	struct { u8 *row; u8 saved[48]; } light[32];
 +	u8 below[DOTS_H][DOTS_W * 2];
 +} dots;
 +
@@ -33663,15 +33665,29 @@ index 0000000..e156221
 +	static u8 line[DOTS_W * 2] ATTRIBUTE_ALIGN(32);
 +	static const u8 color[3] = { 183, 86, 166 };	// #FFB46E as Y, Cb, Cr
 +	const u32 now = (u32)ticks_to_millisecs(gettime()) - dots.from;
-+	int up[3], i, x, y;
++	int pulse[3], i, x, y;
 +	(void)retrace;
-+	if (dots.at == NULL || now < 800 || now > 600000)
++	if (dots.at == NULL)
 +		return;
 +	for (i = 0; i < 3; i++)
 +	{
-+		// sinf(seconds * 5 - i * .8) where it is above 0, nearly: a whole turn is 65536
-+		const u32 a = (now * 52152u / 1000 - i * 8344) & 0xFFFF;
-+		up[i] = a < 0x8000 ? (int)((a >> 4) * ((0x8000 - a) >> 4) >> 10) * dots.place[DOTS_RY] * 3 / 2 / 1024 : 0;
++		// Pulse in place so the next executable can inherit a visible frame.
++		const int t = (now - i * 155u) & 1023;
++		pulse[i] = (t < 512 ? t : 1024 - t) / 6;
++	}
++	for (i = 0; i < 32; ++i)
++	{
++		u8 *row = dots.light[i].row;
++		const unsigned phase = ((now >> 2) + i * 233u) & 1023;
++		const int peak = phase < 512 ? phase : 1024 - phase;
++		const int pos = 2 + phase * 43 / 1024;
++		for (x = 0; x < 48; ++x)
++		{
++			const int dist = x > pos ? x - pos : pos - x;
++			const int level = dots.light[i].saved[x] + (dist < 3 ? peak >> (2 + dist) : 0);
++			row[2*x] = level > 235 ? 235 : level;
++		}
++		DCFlushRangeNoSync(row, 96);
 +	}
 +	for (y = 0; y < dots.h; y++)
 +	{
@@ -33680,7 +33696,7 @@ index 0000000..e156221
 +		for (i = 0; i < 3; i++)
 +		{
 +			const int cx = dots.place[DOTS_X] + (i - 1) * dots.place[DOTS_STEP], rx = dots.place[DOTS_RX], ry = dots.place[DOTS_RY];
-+			const int dy = (py - dots.place[DOTS_Y] + up[i]) * 96 / ry;
++			const int dy = (py - dots.place[DOTS_Y]) * 96 / ry;
 +			int first = ((cx - rx) >> 4) - 1 - dots.left, last = ((cx + rx) >> 4) + 1 - dots.left;
 +			if (dy < -110 || dy > 110)
 +				continue;
@@ -33696,18 +33712,18 @@ index 0000000..e156221
 +					cover[k] = c < 0 ? 0 : c > 256 ? 256 : c;
 +				}
 +				u8 *p = line + x * 2;
-+				p[0] += (color[0] - p[0]) * cover[0] / 256;
-+				p[2] += (color[0] - p[2]) * cover[1] / 256;
++				p[0] += (color[0] - 34 + pulse[i] - p[0]) * cover[0] / 256;
++				p[2] += (color[0] - 34 + pulse[i] - p[2]) * cover[1] / 256;
 +				p[1] += (color[1] - p[1]) * (cover[0] + cover[1]) / 512;
 +				p[3] += (color[2] - p[3]) * (cover[0] + cover[1]) / 512;
 +			}
 +		}
 +		memcpy(dots.at + y * 1280, line, dots.w * 2);
++		DCFlushRangeNoSync(dots.at + y * 1280, dots.w * 2);
 +	}
-+	DCFlushRangeNoSync(dots.at, dots.h * 1280);
 +}
 +
-+/* picture: its cached address, without dots in it */
++/* picture: cached framebuffer, possibly handed over with dots */
 +__attribute__((unused)) static void Dots_Begin(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
 +{
 +	const int rx = place[DOTS_RX], ry = place[DOTS_RY];
@@ -33725,25 +33741,38 @@ index 0000000..e156221
 +		return;
 +	dots.height = height;
 +	dots.from = from;
++	for (y = 0; y < 32; ++y)
++	{
++		const int px = (y & 1 ? 424 : 16) + ((y * 7 / 2) % 4) * 48;
++		const int py = (24 + (y / 2) * 12 + y % 7) * height / 480;
++		int j;
++		dots.light[y].row = picture + py * 1280 + px * 2;
++		for (j = 0; j < 48; ++j)
++			dots.light[y].saved[j] = dots.light[y].row[2*j];
++	}
 +	for (y = 0; y < dots.h; y++)
 +		memcpy(dots.below[y], picture + (dots.top + y) * 1280 + dots.left * 2, dots.w * 2);
 +	__sync_synchronize();
 +	dots.at = picture + dots.top * 1280 + dots.left * 2;
++	Dots_Draw(0);
 +	VIDEO_SetPostRetraceCallback(Dots_Draw);
 +}
 +
-+/* The picture is left without them. */
++/* Leave all three dots on screen between programs. Restore only moving lights. */
 +__attribute__((unused)) static void Dots_End(void)
 +{
-+	u8 *const at = dots.at;
-+	int y;
-+	if (at == NULL)
++	int i, j;
++	if (!dots.at)
 +		return;
 +	VIDEO_SetPostRetraceCallback(NULL);
 +	dots.at = NULL;
-+	for (y = 0; y < dots.h; y++)
-+		memcpy(at + y * 1280, dots.below[y], dots.w * 2);
-+	DCFlushRange(at, dots.h * 1280);
++	for (i = 0; i < 32; ++i)
++	{
++		for (j = 0; j < 48; ++j)
++			dots.light[i].row[2*j] = dots.light[i].saved[j];
++		DCFlushRangeNoSync(dots.light[i].row, 96);
++	}
++	__sync_synchronize();
 +}
 +#endif
 diff --git a/loader/include/wiitimes.h b/loader/include/wiitimes.h
@@ -43857,7 +43886,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,396 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44187,13 +44216,14 @@ index 0000000..25d11f7
 +	void *const shown = VIDEO_GetNextFramebuffer();
 +	if (shown == NULL || rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
 +		return 0;
++	GX_DrawDone(); // finish the last display copy before reading it back
 +	DCInvalidateRange(MEM_K1_TO_K0(shown), size);
 +	memcpy(HELD_PICTURE, MEM_K1_TO_K0(shown), size);
++	Dots_Begin(HELD_PICTURE, rmode->xfbHeight, place, from);
 +	DCFlushRange(HELD_PICTURE, size);
 +	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(HELD_PICTURE));
 +	VIDEO_Flush();
 +	VIDEO_WaitVSync();
-+	Dots_Begin(HELD_PICTURE, rmode->xfbHeight, place, from);
 +	holding = true;
 +	return rmode->xfbHeight;
 +}
@@ -51644,7 +51674,7 @@ index 0000000..8f66b97
 +	if (startDots)
 +		for (i = 0; i < 3; i++)
 +		{
-+			const float up = sinf(startWait * 5.f - i * .8f);
++			const float up = game ? 0.f : sinf(startWait * 5.f - i * .8f);
 +			nine(pill, 320 - 6 + (i - 1) * 24, (game ? 384 : 274) - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
 +		}
 +}
@@ -51789,7 +51819,7 @@ index 0000000..8f66b97
 +	started += on ? dt / START_TIME : -dt / CLOSE_TIME;
 +	if (started > 1 || (on && quick))
 +		started = 1;
-+	startDots = on && !quick && startWait > .8f;
++	startDots = on && (quick || startWait > .8f);
 +	if (started <= 0 || !on)
 +	{
 +		started = 0;	// a program that wasn't there: the page again

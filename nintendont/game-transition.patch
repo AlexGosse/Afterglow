@@ -1,0 +1,55 @@
+--- a/source/menu/menu_game_boot.cpp
++++ b/source/menu/menu_game_boot.cpp
+@@ -1335,14 +1335,17 @@
+ 	if((id == "RPWE41" || id == "RPWZ41" || id == "SPXP41") && debuggerselect == 1) // Prince of Persia: The Forgotten Sands
+ 		debuggerselect = 0;
+ 		
+-	bool cheat = m_gcfg2.getBool(id, "cheat", false);	
++	// The quick launcher uses one disc and one settings file for both entries.
++	// Trust the selected entry even after an interrupted Project M launch.
++	const bool stockBrawl = m_quick && !dvd && id == "RSBE01" && hdr->settings[1] != 0x504D3336;
++	bool cheat = !stockBrawl && m_gcfg2.getBool(id, "cheat", false);	
+ 	hooktype = (u32)m_gcfg2.getInt(id, "hooktype", 0); // hooktype is defined in patchcode.h
+ 	if((cheat || debuggerselect == 1) && hooktype == 0)// cheats or gecko debugger enabled, set hooktype (0)auto to (1)vbi
+ 		hooktype = 1;
+ 	else if(!cheat && debuggerselect != 1)
+ 		hooktype = 0;
+ 
+-	const bool homeMenu = m_cfg.getBool("HOME", "home_button", true) && m_gcfg2.getBool(id, "home_menu", true);
++	const bool homeMenu = id.compare(0, 3, "RSB") != 0 && m_cfg.getBool("HOME", "home_button", true) && m_gcfg2.getBool(id, "home_menu", true);
+ 
+ 	load_wip_patches((u8 *)m_wipDir.c_str(), (u8 *) &id);
+ 
+@@ -1351,14 +1354,15 @@
+ 	u32 cheatSize = 0, gameconfigSize = 0;
+ 	if(cheat)
+ 		_loadFile(cheatFile, cheatSize, m_cheatDir.c_str(), fmt("%s.gct", id.c_str()));
+-	_loadFile(gameconfig, gameconfigSize, m_txtCheatDir.c_str(), "gameconfig.txt");
++	if (!stockBrawl)
++		_loadFile(gameconfig, gameconfigSize, m_txtCheatDir.c_str(), "gameconfig.txt");
+ 
+ 	if(has_enabled_providers() && _initNetwork() == 0)
+ 		add_game_to_card(id.c_str());
+ 
+ 	int userIOS = m_gcfg2.getInt(id, "ios", 0);
+ 	/* the start menu knows the IOS from the last time, and it runs already: no need to look what the game asks for */
+-	const bool knownIOS = m_quick && !dvd && userIOS == 0 && Home::askedIOS != 0 && Home::askedIOS == CurrentIOS.Version;
++	const bool knownIOS = !stockBrawl && m_quick && !dvd && userIOS == 0 && Home::askedIOS != 0 && Home::askedIOS == CurrentIOS.Version;
+ 	int gameIOS = dvd ? userIOS : knownIOS ? 0 : GetRequestedGameIOS(hdr);
+ 	
+ 	setLanguage(language);
+--- a/source/gui/video.cpp
++++ b/source/gui/video.cpp
+@@ -204,7 +204,11 @@
+ 		u8 *const first = (u8*)MEM_K1_TO_K0(m_frameBuf[0]);
+ 		const u32 size = m_rmode->fbWidth * 2 * std::min(Home::holds(), (int)m_rmode->xfbHeight);
+ 		memcpy(first, HELD_PICTURE, size);
+-		DCFlushRange(first, size);
++		// The new video mode may expose lines the previous mode never drew.
++		const u32 full = VIDEO_GetFrameBufferSize(m_rmode);
++		for (u32 i = size / 4; i < full / 4; ++i)
++			((u32*)first)[i] = 0x10801080;
++		DCFlushRange(first, full);
+ 		VIDEO_SetNextFramebuffer(m_frameBuf[0]);
+ 		m_curFB = 1;
+ 		Home::holdOn(first, m_rmode->xfbHeight);

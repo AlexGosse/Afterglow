@@ -25,14 +25,12 @@ base = Path('card/apps/wiiflow')
 menu = (base / 'boot.dol').read_bytes()
 if len(point) != 65 or point not in menu or b'sd:/wiiflow/trace.txt' in menu:
     sys.exit('Unexpected signing key or Dolphin test build.')
-files = {'boot.dol', 'bins/ext_booter.bin', *(f'cores/{name}.core' for name in ('nes','snes','gba','n64'))}
+files = {'boot.dol', 'games.dol', 'bins/ext_booter.bin', *(f'cores/{name}.core' for name in ('nes','snes','gba','n64'))}
 if {p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file()} != files:
     sys.exit('Missing or unexpected build outputs.')
-# Only games.dol is still supplied by the last full release.
-games = (updates / '28/games.dol').read_bytes()
-if hashlib.sha256(games).hexdigest() != 'bb5fc511d8b1b5b51a288dbc999b924de3a981d27b2b02e60ca7bf9aca84273b':
+games = (base / 'games.dol').read_bytes()
+if not 1000000 < len(games) < 12000000 or b'RSBE01' not in games:
     sys.exit('Unexpected games menu.')
-(base / 'games.dol').write_bytes(games)
 starter = (base / 'bins/ext_booter.bin').read_bytes()
 if not 200000 <= len(starter) <= 524288 or b'WiiFlow External Booter' not in starter:
     sys.exit('Unexpected Wii game starter.')

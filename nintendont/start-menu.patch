@@ -31613,7 +31613,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"30"
++#define UPDATE_NUMBER	"31"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31961,7 +31961,7 @@ index 0000000..70d4fc6
 +void Covers_NewList(void);	/* the games list has changed */
 +
 +/* DRAWING THREAD */
-+enum { COVERS_OFF, COVERS_WAIT, COVERS_QUEUED, COVERS_LIST, COVERS_SCAN, COVERS_READY, COVERS_LIMIT, COVERS_CONNECT, COVERS_LOAD, COVERS_NO_WIFI, COVERS_FAILED, COVERS_FULL, COVERS_DONE };
++enum { COVERS_OFF, COVERS_WAIT, COVERS_QUEUED, COVERS_LIST, COVERS_SCAN, COVERS_READY, COVERS_LIMIT, COVERS_MEMORY, COVERS_CONNECT, COVERS_LOAD, COVERS_NO_WIFI, COVERS_FAILED, COVERS_FULL, COVERS_DONE };
 +int Covers_State(int *done, int *all, int *missing);	/* missing: the games that no picture was found for */
 +const char *Covers_Error(void);
 +int Covers_Saved(void);
@@ -33167,7 +33167,7 @@ index 0000000..34dc2fc
 +/* MAIN THREAD. What covers.c needs to know about one line: what is the game's path, id its ID (or empty), cover the file that its cover
 + * is read from, or would be, and thumb the menu's small picture of it. COVER_THERE: thumb wasn't in the line, but is on the card.
 + * COVER_NO: nothing to do, because it has one, there can't be one, or somebody's own can't be read. */
-+enum { COVER_NO, COVER_THERE, COVER_NOT_THERE };
++enum { COVER_NO, COVER_THERE, COVER_NOT_THERE, COVER_BLOCKED };
 +int ShelfFix_Cover(const char *line, char *cover, u32 coverSize, char *thumb, u32 thumbSize, char *what, u32 whatSize, char id[8]);
 +/* 0 to 3: a game for the SNES, NES, N64 or Game Boy (Advance); -1: something else */
 +int ShelfFix_System(const char *line);
@@ -40197,7 +40197,7 @@ new file mode 100644
 index 0000000..a96716c
 --- /dev/null
 +++ b/loader/source/covers.c
-@@ -0,0 +1,789 @@
+@@ -0,0 +1,811 @@
 +/* See covers.h. The main thread looks what is missing and does everything on the card; a thread of its own loads the pictures and
 + * makes covers of them. It works through a round: a list of wishes that doesn't change meanwhile, with copies of all it needs, so
 + * that the games list may change at any time.
@@ -40264,7 +40264,7 @@ index 0000000..a96716c
 +
 +/* ------------------------------------------------------------ both threads */
 +static Wish *wish = NULL;
-+static int wishes = 0;
++static int wishes = 0, capacity = ROUND;
 +static volatile int stopping = 0, ended = 1;	/* ended: the thread is through */
 +static volatile int lastError = 0;
 +const char *Covers_Error(void)
@@ -40716,7 +40716,16 @@ index 0000000..a96716c
 +	if (is == COVER_THERE)
 +	{
 +		if (Shelf_SetPicture(what, thumb))
++		{
 +			listChanged = true;
++			Quick_CoverCame();
++			savedCount++;
++		}
++		return;
++	}
++	if (is == COVER_BLOCKED)
++	{
++		missingCount++;
 +		return;
 +	}
 +	ext = strrchr(what, '.');
@@ -40730,9 +40739,17 @@ index 0000000..a96716c
 +	if (strlen(what) >= sizeof(w->what))
 +		return;
 +	if (wish == NULL)
-+		wish = malloc(ROUND * sizeof(*wish));
-+	if (wish == NULL || wishes == ROUND)
-+		return;
++	{
++		for (capacity = ROUND; capacity > 0; capacity /= 2)
++			if ((wish = malloc(capacity * sizeof(*wish))) != NULL) break;
++		if (!wish)
++		{
++			capacity = ROUND;
++			shown = COVERS_MEMORY;
++			return;
++		}
++	}
++	if (wishes == capacity) return;
 +	w = &wish[wishes];
 +	memset(w, 0, sizeof(*w));
 +	strcpy(w->what, what);
@@ -40895,7 +40912,7 @@ index 0000000..a96716c
 +			return false;
 +		}
 +		line = Shelf_Line(lookAt);
-+		if (line == NULL || wishes == ROUND)
++		if (line == NULL || wishes == capacity)
 +		{
 +			saveList();
 +			at = wishes > 0 && rounds < ROUNDS ? READY_TO_LOAD : REST;
@@ -40907,6 +40924,11 @@ index 0000000..a96716c
 +			return true;
 +		}
 +		lookAtOne(lookAt++, line);
++		if (shown == COVERS_MEMORY)
++		{
++			giveUp(COVERS_MEMORY);
++			return false;
++		}
 +		scanned = lookAt;
 +		if (atOnce) shown = COVERS_SCAN;
 +		return true;
@@ -43822,7 +43844,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,380 @@
+@@ -0,0 +1,395 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -43948,7 +43970,22 @@ index 0000000..25d11f7
 +{
 +	if (secondSize == 0 || !Launch_AheadIs(path))
 +		Launch_AheadStart(path);
-+	while (Launch_AheadStep());
++	if (secondOpen)
++	{
++		/* Only the prefix is in the staging buffer. The launch owns DOL_ADDR
++		 * now, so read the rest from the current file position straight there. */
++		const u32 size = secondSize, left = size - secondHave;
++		UINT got = 0;
++		const bool ok = f_read(&second, DOL_ADDR + secondHave, left, &got) == FR_OK && got == left;
++		if (ok && secondHave)
++			memcpy(DOL_ADDR, SECOND_ADDR, secondHave);
++		Launch_AheadDrop();
++		if (!ok || !dolFits(DOL_ADDR, size))
++			return false;
++		DCFlushRange(DOL_ADDR, size);
++		loaded = size;
++		return true;
++	}
 +	if (secondSize == 0 || !dolFits(SECOND_ADDR, secondSize))
 +		return false;
 +	memcpy(DOL_ADDR, SECOND_ADDR, secondSize);
@@ -45903,7 +45940,7 @@ new file mode 100644
 index 0000000..7cfb45c
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1523 @@
+@@ -0,0 +1,1524 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -46867,6 +46904,7 @@ index 0000000..7cfb45c
 +			snprintf(text, sizeof(text), "%s. %d saved", Covers_Error(), saved);
 +			break;
 +		case COVERS_FULL: line = "Check SD card space and write protection"; break;
++		case COVERS_MEMORY: line = "Low memory. Restart and try again"; break;
 +		case COVERS_LIMIT: line = "Batch limit reached. Press A to check again"; break;
 +		case COVERS_DONE:
 +			snprintf(text, sizeof(text), "Done: %d saved     %d not found", saved, missing);
@@ -47288,7 +47326,7 @@ index 0000000..7cfb45c
 +	turned = turned > in->dt / .22f ? turned - in->dt / .22f : 0;
 +	if (panel >= 0)
 +	{
-+		grown += in->dt / (closing ? -.16f : .2f);
++		grown += in->dt / (closing ? -.10f : .12f);
 +		if (grown > 1)
 +			grown = 1;
 +		if (closing && grown <= 0)
@@ -47829,7 +47867,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2108 @@
+@@ -0,0 +1,2111 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -49772,6 +49810,9 @@ index 0000000..7362e23
 +	if (size < 0x100 || size > systems[sysAt].most)
 +		size = 0;
 +	first = size < systems[sysAt].keep ? size : systems[sysAt].keep;
++	// Large N64 games use the core's existing on-demand ROM cache.
++	if (first < size && systems[sysAt].keep == CORE_N64_KEEP)
++		first = CORE_N64_PRELOAD;
 +	for (i = 0; i < first; i += n)
 +	{
 +		at(AT_GAME);
@@ -50086,7 +50127,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2943 @@
+@@ -0,0 +1,2967 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51434,9 +51475,9 @@ index 0000000..8f66b97
 + * What was chosen grows out of its tile and becomes the page, and goes back into it with B. The page is there and
 + * takes buttons from the first picture on, and whatever has to be loaded is loading meanwhile: nothing waits for
 + * this. A game or a program grows the same way, and that picture stays for as long as its loading takes. */
-+#define OPEN_TIME	.22f
-+#define CLOSE_TIME	.18f
-+#define START_TIME	.26f
++#define OPEN_TIME	.12f
++#define CLOSE_TIME	.10f
++#define START_TIME	.15f
 +
 +static void *old = NULL;	// a picture of the screen before, RGB565; without the memory for it some of this is left out
 +static enum { STAYS, OPENS, CLOSES } moves = STAYS;
@@ -51830,7 +51871,7 @@ index 0000000..8f66b97
 +			{
 +				if (p)
 +				{
-+					opens = opens < OPENS_FLY - .1f ? OPENS_FLY - .1f : opens;
++					opens = OPENS_TILES;  // a skip makes the next input available immediately
 +					AgSound_IntroLand();
 +				}
 +				p = 0;
@@ -52361,6 +52402,8 @@ index 0000000..8f66b97
 +	return Page_WriteFile(TRIES_FILE, s, strlen(s));
 +}
 +
++static bool resident(const char *path);
++
 +/* The games list program, or the disc from there; at is a game's line, for where the list begins. Only comes
 + * back by restarting. */
 +static void openGames(bool disc, const char *at)
@@ -52380,7 +52423,7 @@ index 0000000..8f66b97
 +	if (devices[DEV_USB] == NULL && marks[QUICK_USB] != 0 && !refreshing)
 +		n += sprintf(args + n, "nousb") + 1;	// it was looked for already
 +	Read_Clear();
-+	if (Launch_AheadUse(GAMES_APP))
++	if (resident(GAMES_APP) || Launch_AheadUse(GAMES_APP))
 +		start(GAMES_APP, args, n, false);
 +	if (Launch_Load(GAMES_APP2))
 +		start(GAMES_APP2, NULL, 0, false);
@@ -52568,7 +52611,16 @@ index 0000000..8f66b97
 +
 +static bool engines = true;	// games that the menu can play itself need no other program
 +
-+static void prepare(void)
++static bool gamesListChanged = false, programChanged = false, listAsked = false;
++
++/* The favorite's executable is already in the launch buffer. A new title using that
++ * same loader needs its own arguments and options, but no second copy of the code. */
++static bool resident(const char *path)
++{
++	return program && !programChanged && strcasecmp(path, fav.program) == 0;
++}
++
++static void prepareWith(const char *reuse)
 +{
 +	melee = gamecube = program = meleeReady = false;
 +	Read_Clear();
@@ -52590,13 +52642,21 @@ index 0000000..8f66b97
 +	if (strcmp(fav.sys, "GC") == 0 && !gamecube && !isProgram() && strncmp(fav.args, "play", 4) != 0)
 +		fav.program[0] = 0;
 +	if (fav.program[0] != 0 && !isMissing())
-+		program = ((strcmp(fav.program, GAMES_APP) == 0 || Launch_AheadIs(fav.program)) && Launch_AheadUse(fav.program)) || Launch_Load(fav.program);
++		program = (reuse != NULL && strcasecmp(reuse, fav.program) == 0) ||
++			(Launch_AheadIs(fav.program) && Launch_AheadUse(fav.program)) || Launch_Load(fav.program);
 +	if (!program)
 +		status = "Opens in your games list";
-+	else if (gamecube && Read_StartGameCube(fav.path))
++	/* After selection there is no Read_Step before Read_Finish. Opening the
++	 * image and reading its boot layout then would prime zero bytes. */
++	else if (gamecube && picked == NOTHING && Read_StartGameCube(fav.path))
 +		status = "Getting it ready";
 +	else
 +		status = "Ready";
++}
++
++static void prepare(void)
++{
++	prepareWith(NULL);
 +}
 +
 +/* Another game for the home screen, picked in the list. Its loading ahead begins at once. */
@@ -52632,15 +52692,19 @@ index 0000000..8f66b97
 +{
 +	static char copy[2048];
 +	static Favorite f;
++	char previous[sizeof(fav.program)];
 +	const char *line = Shelf_Line(listed);
 +	if (line == NULL)
 +		return false;
 +	snprintf(copy, sizeof(copy), "%s", line);
 +	if (!Favorite_Parse(copy, &f) || Quick_IsFavorite(f.path, f.title))
 +		return false;
-+	Read_Clear();
++	if (program && !programChanged)
++		strcpy(previous, fav.program);
++	else
++		previous[0] = 0;
 +	fav = f;	// the home screen isn't shown any more
-+	prepare();
++	prepareWith(previous);
 +	return true;
 +}
 +
@@ -52675,7 +52739,6 @@ index 0000000..8f66b97
 +	return melee && Favorite_IsMelee(&fav);
 +}
 +
-+static bool gamesListChanged = false, programChanged = false, listAsked = false;
 +static bool pagesBusy = false;	// a page has something left to do
 +
 +void Page_CardChanging(const char *path)
@@ -52706,7 +52769,7 @@ index 0000000..8f66b97
 +			return false;
 +		strcpy(path, GAMES_APP);
 +	}
-+	if (strcasecmp(path, SELF) == 0 || Launch_AheadIs(path) || (strcasecmp(path, GAMES_APP) == 0 && gamesListChanged))
++	if (strcasecmp(path, SELF) == 0 || resident(path) || Launch_AheadIs(path) || (strcasecmp(path, GAMES_APP) == 0 && gamesListChanged))
 +		return false;
 +	Launch_AheadStart(path);
 +	return true;
@@ -52764,7 +52827,7 @@ index 0000000..8f66b97
 +		{
 +			// for the disc, a game's options, and when the list has to be made again
 +			listAsked = true;
-+			if (!gamesListChanged)
++			if (!gamesListChanged && !resident(GAMES_APP) && !Launch_AheadIs(GAMES_APP))
 +				Launch_AheadStart(GAMES_APP);
 +			Quick_Mark(QUICK_LIST);
 +		}
@@ -52957,6 +53020,8 @@ index 0000000..8f66b97
 +			const int played = Play_Main();
 +			if (played == PLAY_CANT)
 +			{
++				// The core shares the launch buffer, even if startup failed.
++				program = false;
 +				// the usual emulator instead
 +				listed = playListed;
 +				pick(listed < 0 ? FAVORITE : LISTED);
@@ -53789,7 +53854,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1084 @@
+@@ -0,0 +1,1140 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -53862,6 +53927,8 @@ index 0000000..2305cbd
 +static volatile int near = -1;	// a page that shows the covers elsewhere is here in the list
 +static struct { void *pixels; int item; } slot[COVERS_MAX];	// main thread
 +static int slots = 0, slotsMax = COVERS_MAX;
++// Main thread only. Invalidate when the list, picture requests or slot contents change.
++static int settledAt = -1;
 +
 +/* ------------------------------------------------------------ the main thread: the list */
 +static char *folder[FOLDERS_MAX];	// copies
@@ -54046,6 +54113,7 @@ index 0000000..2305cbd
 +	hash = FNV_START;
 +	l.text = (char*)Page_ReadFile(SHELF, &size);
 +	ok = readList(&l, size, true);
++	settledAt = -1;
 +	text = l.text;
 +	items = l.items;
 +	count = l.count;
@@ -54112,6 +54180,7 @@ index 0000000..2305cbd
 +	}
 +	for (i = 0; i < slots; i++)
 +		slot[i].item = to[i];
++	settledAt = -1;
 +	Draw_Wait();
 +	free(old.items);
 +	free(old.text);
@@ -54217,9 +54286,24 @@ index 0000000..2305cbd
 +		Changed *c;
 +		for (k = 0; k < 3 && at != NULL; k++)
 +			at = strchr(at, '\t') != NULL ? strchr(at, '\t') + 1 : NULL;
-+		if (at == NULL || strncmp(at, path, len) != 0 || at[len] != '\t' || strstr(line, "\tplaypm=") != NULL)
++		if (at == NULL || strstr(line, "\tplaypm=") != NULL)
 +			continue;
-+		at += len + 1;		// the fifth field
++		if (path[0] == '@' && (strncmp(path, "@WII/", 5) == 0 || strncmp(path, "@GC/", 4) == 0))
++		{
++			const char *id = strchr(path, '/') + 1;
++			const int sysLen = id - path - 2;
++			if (strncmp(line, path + 1, sysLen) || line[sysLen] != '\t' ||
++				strncmp(line + sysLen + 1, id, 6) || line[sysLen + 7] != '\t')
++				continue;
++			at = strchr(at, '\t');
++			if (at == NULL) continue;
++			at++;
++		}
++		else
++		{
++			if (strncmp(at, path, len) || at[len] != '\t') continue;
++			at += len + 1;
++		}
 +		end = at + strcspn(at, "\t");
 +		c = malloc(sizeof(Changed) + strlen(line) + strlen(thumb) + 1);
 +		if (c == NULL)
@@ -54230,7 +54314,10 @@ index 0000000..2305cbd
 +		items[i].line = c->line;
 +		__sync_synchronize();
 +		if (items[i].state == NO_PICTURE)
++		{
 +			items[i].state = WANTED;
++			settledAt = -1;
++		}
 +		any = true;
 +	}
 +	return any;
@@ -54280,9 +54367,10 @@ index 0000000..2305cbd
 +	const char *c;
 +	u32 n;
 +
-+	if (state != VALID || Big_RoomTaken())
++	if (state != VALID || at == settledAt || Big_RoomTaken())
 +		return false;
-+	for (d = 0; d < count && best < 0; d++)
++	settledAt = -1;
++	for (d = 0; (at + d < count || at >= d) && best < 0; d++)
 +	{
 +		if (at + d < count && items[at + d].state == WANTED)
 +			best = at + d;
@@ -54290,7 +54378,10 @@ index 0000000..2305cbd
 +			best = at - d;
 +	}
 +	if (best < 0)
++	{
++		settledAt = at;
 +		return false;
++	}
 +	if (slots < slotsMax)
 +	{
 +		slot[slots].pixels = slots == 0 ? memalign(32, COVER_SIZE) : Big_Loose(COVER_SIZE);
@@ -54308,7 +54399,10 @@ index 0000000..2305cbd
 +	if (i >= 0)
 +	{
 +		if (abs(i - at) <= abs(best - at))
++		{
++			settledAt = at;
 +			return false;	// all that fit are the nearest ones
++		}
 +		items[i].state = WANTED;
 +		items[i].cover = NULL;
 +		slot[s].item = -1;
@@ -54341,6 +54435,7 @@ index 0000000..2305cbd
 +void Shelf_OneCover(void)
 +{
 +	int i, keep = 0;
++	settledAt = -1;
 +	if (slots == 0)
 +		return;
 +	for (i = 0; i < slots; i++)
@@ -54449,6 +54544,8 @@ index 0000000..2305cbd
 +	return v < 0 ? 0 : v;
 +}
 +
++static bool has[SYSTEMS];
++
 +static void layout(void)
 +{
 +	const int cols = small ? 9 : 6;
@@ -54456,9 +54553,11 @@ index 0000000..2305cbd
 +	const float left = (640.f - cols * coverW() - (cols - 1) * gx) / 2.f;
 +	float y = small ? 6.f : 0.f;
 +	int col = 0, row = -1, sys = -1, i;
++	memset(has, 0, sizeof(has));
 +	for (i = 0; i < count; i++)
 +	{
 +		Item *t = &items[i];
++		has[t->sys] = true;
 +		if (row < 0 || col == cols || (!small && t->sys != sys))
 +		{
 +			if (row >= 0)
@@ -54482,13 +54581,32 @@ index 0000000..2305cbd
 +	scrollTo = limit(items[sel].y + coverH() / 2.f - VIEW / 2.f - (small ? 0.f : 8.f));
 +}
 +
++// Rows have increasing y coordinates even across headings and partial rows.
++static int firstAtY(float y)
++{
++	int lo = 0, hi = count;
++	while (lo < hi)
++	{
++		const int mid = lo + (hi - lo) / 2;
++		if (items[mid].y < y) lo = mid + 1;
++		else hi = mid;
++	}
++	return lo;
++}
++
 +static void moveRow(int by)
 +{
 +	const int row = items[sel].row + by;
 +	int best = -1, i;
 +	float d = 1e9f;
-+	for (i = 0; i < count; i++)
-+		if (items[i].row == row && fabsf(items[i].x - items[sel].x) < d)
++	// Only the adjacent row can win. Keep left-to-right tie breaking.
++	i = sel;
++	if (by < 0)
++		while (i > 0 && items[i - 1].row >= row) i--;
++	else
++		while (i < count && items[i].row < row) i++;
++	for (; i < count && items[i].row == row; i++)
++		if (fabsf(items[i].x - items[sel].x) < d)
 +		{
 +			d = fabsf(items[i].x - items[sel].x);
 +			best = i;
@@ -54557,7 +54675,7 @@ index 0000000..2305cbd
 +	int i;
 +
 +	if (in->pointer && in->moved && in->py > TOP && in->py < BOTTOM)
-+		for (i = 0; i < count; i++)
++		for (i = firstAtY(scroll - coverH() - 1); i < count && items[i].y <= scroll + VIEW + 1; i++)
 +		{
 +			const float y = items[i].y - scroll + TOP;
 +			if (in->px >= items[i].x && in->px < items[i].x + coverW() && in->py >= y && in->py < y + coverH())
@@ -54597,6 +54715,7 @@ index 0000000..2305cbd
 +	}
 +	if (was != sel)
 +	{
++		items[was].pop = 0;
 +		noteLeft = rested = 0;
 +		Page_Sound(PAGE_SND_MOVE);
 +		if (p & (IN_UP | IN_DOWN | IN_LEFT | IN_RIGHT | IN_NEXT | IN_PREV) || (!in->pointer && !edge))
@@ -54660,16 +54779,15 @@ index 0000000..2305cbd
 +static void draw(const PageInput *in)
 +{
 +	const float w = coverW(), h = coverH(), o = TOP - scroll;
-+	bool has[SYSTEMS] = { false };
++	const int first = firstAtY(scroll - h - 21);
 +	float total = 0, x;
-+	int sys = -1, i, s;
++	int sys = first ? items[first - 1].sys : -1, i, s;
 +
 +	Draw_Clip(TOP + 1, BOTTOM);
-+	for (i = 0; i < count; i++)
++	items[sel].pop += (1.f - items[sel].pop) * Draw_Ease(in->dt, 40);
++	for (i = first; i < count && o + items[i].y < BOTTOM + 40; i++)
 +	{
 +		Item *t = &items[i];
-+		t->pop += ((i == sel ? 1.f : 0.f) - t->pop) * Draw_Ease(in->dt, 40);
-+		has[t->sys] = true;
 +		if (!small && t->sys != sys)
 +		{
 +			sys = t->sys;
@@ -54855,6 +54973,9 @@ index 0000000..2305cbd
 +		think(in);
 +		rest.down = 0;	// not what has just opened it
 +	}
++	// Skip off-screen rows on long jumps, retaining one screen of eased motion.
++	if (scrollTo - scroll > VIEW) scroll = scrollTo - VIEW;
++	if (scroll - scrollTo > VIEW) scroll = scrollTo + VIEW;
 +	scroll = fabsf(scrollTo - scroll) < .5f ? scrollTo : scroll + (scrollTo - scroll) * Draw_Ease(in->dt, 26);
 +	draw(in);
 +	if (inPanel)
@@ -54879,7 +55000,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,860 @@
+@@ -0,0 +1,879 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55130,6 +55251,22 @@ index 0000000..b21513c
 +	return ok;
 +}
 +
++// Match Draw_ReadCover. An empty or truncated cache entry needs rebuilding.
++static bool usableThumb(const char *path)
++{
++	static u32 header[8] ATTRIBUTE_ALIGN(32);
++	FIL file;
++	UINT got;
++	bool ok;
++	if (!*path || f_open_char(&file, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	ok = f_size(&file) == sizeof(header) + COVER_SIZE &&
++		f_read(&file, header, sizeof(header), &got) == FR_OK && got == sizeof(header) &&
++		header[0] == 0x54484D31;
++	f_close(&file);
++	return ok;
++}
++
 +/* The small picture for a cover: name without folder and ".png". Empty when there is no cover. */
 +static void picture(const char *boxes, const char *fronts, const char *name, char *thumb, u32 size)
 +{
@@ -55145,9 +55282,9 @@ index 0000000..b21513c
 +		if (Page_FileExists(cover) != 1)
 +			continue;
 +		snprintf(thumb, size, THUMBS "/%08x.bin", coverHash(cover));
-+		if (Page_FileExists(thumb) != 1 && !makeThumb(cover, i == 0, thumb))
-+			thumb[0] = 0;
-+		return;
++		if (usableThumb(thumb) || makeThumb(cover, i == 0, thumb))
++			return;
++		thumb[0] = 0; // A damaged box image must not hide a usable front.
 +	}
 +}
 +
@@ -55241,19 +55378,22 @@ index 0000000..b21513c
 +	const char *slash;
 +	id[0] = 0;
 +	field(line, 4, thumb, thumbSize);
-+	if (thumb[0] != 0 && Page_FileExists(thumb) != 0)
++	if (usableThumb(thumb))
 +		return COVER_NO;
 +	field(line, 3, what, whatSize);
 +	slash = strrchr(what, '/');
-+	if (slash == NULL || slash[1] == 0 || strlen(slash + 1) >= sizeof(name))
-+		return COVER_NO;
 +	if (sys == SYS_GC || sys == SYS_WII)
 +	{
 +		field(line, 1, id, 8);
 +		if (strlen(id) != 6 || strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") != 6 || strstr(line, "\tplaypm=") != NULL)
 +			return COVER_NO;
++		// WBFS entries can have just an ID. Never use an empty path as a key.
++		if (slash == NULL)
++			snprintf(what, whatSize, "@%s/%s", order[sys], id);
 +		strcpy(name, id);
 +	}
++	else if (slash == NULL || slash[1] == 0 || strlen(slash + 1) >= sizeof(name))
++		return COVER_NO;
 +	else if (sys == SYS_APP)
 +	{
 +		strcpy(name, slash + 1);
@@ -55283,10 +55423,10 @@ index 0000000..b21513c
 +	if (thumb[0] != 0)
 +		return COVER_THERE;
 +	snprintf(cover, coverSize, "%s/%s.png", boxes, name);
-+	if (Page_FileExists(cover) != 0)
-+		return COVER_NO;
++	if (Page_FileExists(cover) < 0)
++		return COVER_BLOCKED;
 +	if (snprintf(cover, coverSize, "%s/%s.png", fronts, name) >= 250 || Page_FileExists(cover) != 0)
-+		return COVER_NO;
++		return COVER_BLOCKED; // Leave an unreadable user image intact.
 +	snprintf(thumb, thumbSize, THUMBS "/%08x.bin", coverHash(cover));
 +	return COVER_NOT_THERE;
 +}

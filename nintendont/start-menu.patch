@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1226 @@
+@@ -0,0 +1,1247 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54851,6 +54851,14 @@ index 0000000..2305cbd
 +}
 +
 +static bool has[SYSTEMS];
++#ifdef AG_SHELF_NAV
++_Static_assert(sizeof(bool) == 1 && __builtin_offsetof(Item, row) == 10 &&
++	__builtin_offsetof(Item, x) == 76 && __builtin_offsetof(Item, y) == 80,
++	"shelf_layout.S needs matching position offsets");
++extern float ag_shelf_layout(Item *, int, int, bool *, const float *, int);
++extern int ag_shelf_first(const Item *, int, float);
++extern int ag_shelf_row(const Item *, int, int, int);
++#endif
 +
 +static void layout(void)
 +{
@@ -54858,8 +54866,12 @@ index 0000000..2305cbd
 +	const float gx = small ? 4.f : 11.f, gy = small ? 5.f : 13.f;
 +	const float left = (640.f - cols * coverW() - (cols - 1) * gx) / 2.f;
 +	float y = small ? 6.f : 0.f;
-+	int col = 0, row = -1, sys = -1, i;
 +	memset(has, 0, sizeof(has));
++#ifdef AG_SHELF_NAV
++	const float geometry[] = { y, left, coverW() + gx, coverH() + gy, 34.f };
++	y = ag_shelf_layout(items, count, cols, has, geometry, !small);
++#else
++	int col = 0, row = -1, sys = -1, i;
 +	for (i = 0; i < count; i++)
 +	{
 +		Item *t = &items[i];
@@ -54879,6 +54891,7 @@ index 0000000..2305cbd
 +		t->row = row;
 +		col++;
 +	}
++#endif
 +	contentH = y + coverH() + (small ? 4.f : 14.f);
 +}
 +
@@ -54890,6 +54903,9 @@ index 0000000..2305cbd
 +// Rows have increasing y coordinates even across headings and partial rows.
 +static int firstAtY(float y)
 +{
++#ifdef AG_SHELF_NAV
++	return ag_shelf_first(items, count, y);
++#else
 +	int lo = 0, hi = count;
 +	while (lo < hi)
 +	{
@@ -54898,10 +54914,14 @@ index 0000000..2305cbd
 +		else hi = mid;
 +	}
 +	return lo;
++#endif
 +}
 +
 +static void moveRow(int by)
 +{
++#ifdef AG_SHELF_NAV
++	sel = ag_shelf_row(items, count, sel, by);
++#else
 +	const int row = items[sel].row + by;
 +	int best = -1, i;
 +	float d = 1e9f;
@@ -54919,6 +54939,7 @@ index 0000000..2305cbd
 +		}
 +	if (best >= 0)
 +		sel = best;
++#endif
 +}
 +
 +static void moveSystem(int by)

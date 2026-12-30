@@ -19,7 +19,7 @@ ZIG = os.environ.get("ZIG", "zig")
 CODE, END, SRC, DST, STACK = 0x100000, 0x1FF000, 0x200040, 0x800040, 0x9FF000
 GUARD = b"\xa5" * 32
 FORMATS = ("RGBA", "RGBA8", "RGB565")
-ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S", "resize.S", "cover_thumb.S")
+ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S", "resize.S", "cover_thumb.S", "spinner.S")
 
 
 def build(folder):
@@ -27,6 +27,7 @@ def build(folder):
     body, assembly = patch.split("diff --git a/source/gui/ag_texture.S")
     texture, font = body.split("--- a/source/gui/FreeTypeGX.cpp")
     font, menu = font.split("--- a/source/menu/menu_homescreen.cpp")
+    menu, spinner = menu.split("--- a/source/menu/home.cpp")
 
     def patched(diff):
         return "\n".join(line[1:] for line in diff.splitlines() if line.startswith((" ", "+")))
@@ -80,6 +81,12 @@ extern "C" void PREFIndices(u8 *d, const u8 *s, u32, u32) {
     *(u32 *)d = colorIndices(s, s + 4, s + 8);
 }
 """
+    plot = patched(spinner)
+    code += "typedef signed char s8;\n"
+    code += plot[plot.index("#if defined(__powerpc__)"):plot.index("static void spin(")].replace(
+        "static void plot(u8 *fb, int step)",
+        'extern "C" void PREFSpinner(u8 *fb, const u8 *, int step, int wide)'
+    ).replace("tvWide()", "wide")
     for fmt in (*FORMATS, "CMPR"):
         code += f'extern "C" void PREF{fmt}(u8 *d,const u8 *s,u32 w,u32 h) {{ _convertTo{fmt}(d,s,w,h); }}\n'
     for name, diff in zip(ASSEMBLY, assembly.split("diff --git"), strict=True):
@@ -121,6 +128,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False, source=Non
         size = width * height * 4
     elif fmt == "Cover":
         size = 112 * 156 * 2
+    elif fmt == "Spinner":
+        size = 640 * 480 * 2
     preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
     preserved[1] = STACK
 
@@ -166,7 +175,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False, source=Non
     assert original == optimized, (fmt, width, height, offset, source)
     if measure:
         assert 0 < after < before
-        print(f"GX {fmt} {width}x{height} PPC instructions: C++ {before} -> assembly {after}")
+        label = ("16:9" if height else "4:3") if fmt == "Spinner" else f"{width}x{height}"
+        print(f"GX {fmt} {label} PPC instructions: C++ {before} -> assembly {after}")
     return optimized
 
 
@@ -174,6 +184,9 @@ def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        for wide in (0, 1):
+            for step in range(8):
+                check(state, "Spinner", step, wide, b"", measure=step == 0)
         covers = random.Random(41)
         for w, h, full in ((32, 32, True), (112, 156, False), (160, 224, False),
                            (513, 339, True), (1024, 680, True), (1200, 1200, False)):

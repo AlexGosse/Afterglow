@@ -36,6 +36,9 @@ void SexyFilterReset(void)
 
 void SexyFilter2(int32 *in, int32 count)
 {
+#if NES_BROADWAY
+ nes_lowpass(in, count, &sexy2Acc);
+#else
  #ifdef moo
  static int64 acc=0;
  double x,p;
@@ -59,6 +62,7 @@ void SexyFilter2(int32 *in, int32 count)
   //*in=acc>>20;
   //in++;
  }
+#endif
 }
 
 void SexyFilter(int32 *in, int32 *out, int32 count)
@@ -73,6 +77,9 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
  if(FSettings.soundq) vmul/=4;
  else vmul*=2;			/* TODO:  Increase volume in low quality sound rendering code itself */
 
+#if NES_BROADWAY
+ nes_filter(in,out,count,mul1,mul2,vmul,&sexyAcc1,&sexyAcc2);
+#else
  while(count)
  {
   int64 ino=(int64)*in*vmul;
@@ -91,6 +98,7 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
   out++;
   count--;
  }
+#endif
 }
 
 /* Returns number of samples written to out. */
@@ -230,6 +238,11 @@ int32 NeoFilterSound(int32 *in, int32 *out, uint32 inlen, int32 *leftover)
 		const uint32 nco=(FSettings.soundq==2)?SQ2NCOEFFS:NCOEFFS;
 		const int32 *coef=(FSettings.soundq==2)?sq2coeffs:coeffs;
 		const int nev=FIRBuildEvents(in,inlen);
+#if NES_BROADWAY
+		NES_Resample state = { firEvPos, firEvDelta, firPrefix, coef, nco, mrratio, mrindex, nev };
+		count=nes_resample(in,out,max,&state);
+		x=state.phase;
+#else
 		int ei=0;
 
 		for(x=mrindex;x<max;x+=mrratio)
@@ -246,6 +259,7 @@ int32 NeoFilterSound(int32 *in, int32 *out, uint32 inlen, int32 *leftover)
 			out++;
 			count++;
 		}
+#endif
 	}
 
 	mrindex=x-max;

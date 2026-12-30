@@ -47549,7 +47549,7 @@ new file mode 100644
 index 0000000..5025b62
 --- /dev/null
 +++ b/loader/source/pagehost.c
-@@ -0,0 +1,391 @@
+@@ -0,0 +1,400 @@
 +/* Gives the pages what page.h promises them. The drawing itself, the sounds and the start of
 + * programs are in quickmenu.c. GPLv2. */
 +#include <gccore.h>
@@ -47643,6 +47643,14 @@ index 0000000..5025b62
 + * blue. The chip has finished the last picture by now, so it doesn't read the texture meanwhile. */
 +void Page_ShowBands(const unsigned char *band)
 +{
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++	_Static_assert(PAGE_W == 640 && PAGE_H == 480 && PAGE_SAME == 0 && PAGE_EMPTY == 2,
++		"page_bands.S requires the original geometry and band states");
++	extern void ag_page_bands(u16 *to, const void *from, const unsigned char *bands);
++	if (page_fb == NULL)
++		return;
++	ag_page_bands(texture, page_fb, band);
++#else
 +	const u32 size = PAGE_W * 4 * 4;
 +	int x, y, i, k;
 +	if (page_fb == NULL)
@@ -47670,6 +47678,7 @@ index 0000000..5025b62
 +		DCFlushRange(start, size);
 +	}
 +	GX_InvalidateTexAll();
++#endif
 +	shown = true;
 +}
 +

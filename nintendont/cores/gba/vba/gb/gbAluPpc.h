@@ -46,3 +46,57 @@ static inline __attribute__((always_inline)) void gbAluPpc(u8 operand)
     if (op == 7) AF.B.B0 = af;
     else AF.W = af;
 }
+
+// PowerPC rotate counts wrap at 32. Express shifts using bit positions
+// counted from the LSB, even though rlwinm's mask counts from the MSB.
+static constexpr unsigned gbRotate(unsigned from, unsigned to)
+{
+    return (to - from) & 31;
+}
+
+// CB prefix, bits 7..3. Read the whole pair to fold high-byte selection
+// into the rotate. SET/RES return a pair; shifts return just the selected
+// byte so writing A does not undo the simultaneous update of F.
+template<unsigned group, unsigned shift>
+static inline __attribute__((always_inline)) u16 gbCbPpc(u16 operand)
+{
+    const u32 v = operand;
+    const unsigned bit = (group & 7) + shift;
+    u32 value;
+    if (group >= 24) { // SET, flags untouched
+        __asm__("ori %0,%1,%2" : "=r"(value) : "r"(v), "i"(1u << bit));
+    } else if (group >= 16) { // RES: wrap mask around the excluded bit
+        __asm__("rlwinm %0,%1,0,%2,%3" : "=r"(value)
+                : "r"(v), "i"((32-bit) & 31), "i"(30-bit));
+    } else if (group >= 8) { // BIT preserves C and does not write the operand.
+        u8 flags;
+        __asm__("rlwinm %0,%1,%3,24,24\n\t"
+                "rlwimi %0,%2,0,27,27\n\t"
+                "xori %0,%0,160"
+                : "=&r"(flags) : "r"(v), "r"(AF.W), "i"(gbRotate(bit, 7)));
+        AF.B.B0 = flags;
+        return operand;
+    } else {
+        // All shifts truncate to eight bits before evaluating Z.
+        if (group == 0 || group == 2 || group == 4) {
+            __asm__("rlwinm %0,%1,%2,24,30" : "=r"(value) : "r"(v), "i"(gbRotate(shift, 1)));
+            if (group == 0) __asm__("rlwimi %0,%1,%2,31,31" : "+r"(value) : "r"(v), "i"(gbRotate(shift+7, 0)));
+            if (group == 2) __asm__("rlwimi %0,%1,28,31,31" : "+r"(value) : "r"(AF.W));
+        } else if (group == 6) {
+            __asm__("rlwinm %0,%1,%2,24,27\n\t"
+                    "rlwimi %0,%1,%3,28,31" : "=&r"(value) : "r"(v), "i"(gbRotate(shift, 4)), "i"(gbRotate(shift+4, 0)));
+        } else {
+            __asm__("rlwinm %0,%1,%2,25,31" : "=r"(value) : "r"(v), "i"(gbRotate(shift+1, 0)));
+            if (group == 1) __asm__("rlwimi %0,%1,%2,24,24" : "+r"(value) : "r"(v), "i"(gbRotate(shift, 7)));
+            if (group == 3) __asm__("rlwimi %0,%1,3,24,24" : "+r"(value) : "r"(AF.W));
+            if (group == 5) __asm__("rlwimi %0,%1,%2,24,24" : "+r"(value) : "r"(v), "i"(gbRotate(shift+7, 7)));
+        }
+        u8 flags;
+        __asm__("cntlzw %0,%1\n\t"
+                "rlwinm %0,%0,2,24,24" : "=r"(flags) : "r"(u32(value)));
+        if (group != 6)
+            __asm__("rlwimi %0,%1,%2,27,27" : "+r"(flags) : "r"(v), "i"(gbRotate(shift + (group & 1 ? 0 : 7), 4)));
+        AF.B.B0 = flags;
+    }
+    return value;
+}

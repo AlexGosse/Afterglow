@@ -1,3 +1,35 @@
+#ifdef AG_VBA_PPC
+// BIT reads (HL) here. All other (HL) operations consume the byte
+// latched one machine cycle earlier, then write after updating flags.
+#define GB_CB_REG(g, reg, shift) \
+    if (g >= 16) reg.W = gbCbPpc<g,shift>(reg.W); \
+    else if (g >= 8) gbCbPpc<g,shift>(reg.W); \
+    else if (shift) reg.B.B1 = gbCbPpc<g,shift>(reg.W); \
+    else reg.B.B0 = gbCbPpc<g,shift>(reg.W); \
+    break;
+#define GB_CB_GROUP(g) \
+ case 8*g+0: GB_CB_REG(g, BC, 8) \
+ case 8*g+1: GB_CB_REG(g, BC, 0) \
+ case 8*g+2: GB_CB_REG(g, DE, 8) \
+ case 8*g+3: GB_CB_REG(g, DE, 0) \
+ case 8*g+4: GB_CB_REG(g, HL, 8) \
+ case 8*g+5: GB_CB_REG(g, HL, 0) \
+ case 8*g+6: \
+    if (g >= 8 && g < 16) gbCbPpc<g,0>(gbReadMemory(HL.W)); \
+    else gbWriteMemory(HL.W, gbCbPpc<g,0>(rmwValue)); \
+    break; \
+ case 8*g+7: GB_CB_REG(g, AF, 8)
+ GB_CB_GROUP(0)  GB_CB_GROUP(1)  GB_CB_GROUP(2)  GB_CB_GROUP(3)
+ GB_CB_GROUP(4)  GB_CB_GROUP(5)  GB_CB_GROUP(6)  GB_CB_GROUP(7)
+ GB_CB_GROUP(8)  GB_CB_GROUP(9)  GB_CB_GROUP(10) GB_CB_GROUP(11)
+ GB_CB_GROUP(12) GB_CB_GROUP(13) GB_CB_GROUP(14) GB_CB_GROUP(15)
+ GB_CB_GROUP(16) GB_CB_GROUP(17) GB_CB_GROUP(18) GB_CB_GROUP(19)
+ GB_CB_GROUP(20) GB_CB_GROUP(21) GB_CB_GROUP(22) GB_CB_GROUP(23)
+ GB_CB_GROUP(24) GB_CB_GROUP(25) GB_CB_GROUP(26) GB_CB_GROUP(27)
+ GB_CB_GROUP(28) GB_CB_GROUP(29) GB_CB_GROUP(30) GB_CB_GROUP(31)
+#undef GB_CB_GROUP
+#undef GB_CB_REG
+#else
  case 0x00:
    // RLC B
    AF.B.B0 = (BC.B.B1 & 0x80)?C_FLAG:0;
@@ -1262,6 +1294,7 @@
    // SET 7,A
    AF.B.B1|=1<<7;
    break;
+#endif
  default:
    if (gbSystemMessage == false)
    {

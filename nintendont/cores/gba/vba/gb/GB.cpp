@@ -3799,32 +3799,103 @@ void gbDrawLine() {
 #endif
 }
 
+#ifdef AG_VBA_PPC
+static inline u16 gbReadPairPpc(const u8 *src)
+{
+	u32 value;
+	if (!((uintptr_t)src & 1)) {
+		__asm__("lhbrx %0,0,%1" : "=r"(value) : "r"(src), "m"(src[0]), "m"(src[1]));
+	} else {
+		u32 high;
+		__asm__("lbz %0,0(%2)\n\t"
+		        "lbz %1,1(%2)\n\t"
+		        "rlwimi %0,%1,8,16,23"
+		        : "=&r"(value), "=r"(high) : "b"(src), "m"(src[0]), "m"(src[1]));
+	}
+	return value;
+}
+#endif
+
 // A ROM immediate can be read as a pair only within one mapped page.
 // For mixed pages, overridden bytes and non-ROM accesses the first read
 // must remain visible to the second, including partial register updates.
-static inline void gbFetchWord(gbRegister& dest)
+static inline void gbFetchWord(gbRegister& dest, bool jump = false)
 {
 #ifdef AG_VBA_PPC
 	const u32 pc = PC.W;
 	if (pc < 0x8000 && (pc & 4095) != 4095 && !(gbCheatMap[pc] | gbCheatMap[pc+1])) {
 		const u8 *src = gbMemoryMap[pc >> 12] + (pc & 4095);
-		u32 value;
-		if (!((uintptr_t)src & 1)) {
-			__asm__("lhbrx %0,0,%1" : "=r"(value) : "r"(src), "m"(src[0]), "m"(src[1]));
-		} else {
-			u32 high;
-			__asm__("lbz %0,0(%2)\n\t"
-			        "lbz %1,1(%2)\n\t"
-			        "rlwimi %0,%1,8,16,23"
-			        : "=&r"(value), "=r"(high) : "b"(src), "m"(src[0]), "m"(src[1]));
-		}
-		PC.W = pc + 2;
-		dest.W = value;
+		PC.W = pc + (jump ? 1 : 2);
+		dest.W = gbReadPairPpc(src);
 		return;
 	}
 #endif
 	dest.B.B0 = gbReadOpcode(PC.W++);
-	dest.B.B1 = gbReadOpcode(PC.W++);
+	dest.B.B1 = gbReadOpcode(jump ? PC.W : PC.W++);
+}
+
+// Keep OAM corruption hooks and conditional cycle charges at each opcode.
+// Only plain WRAM and high RAM can take a paired access. Fall back at
+// page ends, I/O registers, mirrors, mapper regions and overridden reads.
+static inline void gbPushPair(const gbRegister& source)
+{
+#ifdef AG_VBA_PPC
+	const u32 addr = u16(SP.W - 2);
+	const bool high = addr >= 0xff80 && addr <= 0xfffd;
+	if (high || ((addr & 0xe000) == 0xc000 && (addr & 4095) != 4095)) {
+		u8 *dst = high ? gbMemory + addr : gbMemoryMap[addr >> 12] + (addr & 4095);
+		u32 upper;
+		__asm__ volatile("srwi %0,%3,8\n\t"
+		                 "stb %0,1(%4)\n\t"
+		                 "stb %3,0(%4)"
+		                 : "=&r"(upper), "=m"(dst[0]), "=m"(dst[1])
+		                 : "r"(source.W), "b"(dst));
+		SP.W = addr;
+		return;
+	}
+#endif
+	gbWriteMemory(--SP.W, source.B.B1);
+	gbWriteMemory(--SP.W, source.B.B0);
+}
+
+static inline void gbPopPair(gbRegister& dest, bool flags = false)
+{
+#ifdef AG_VBA_PPC
+	const u32 addr = SP.W;
+	const bool high = addr >= 0xff80 && addr <= 0xfffd;
+	if ((high || ((addr & 0xe000) == 0xc000 && (addr & 4095) != 4095)) &&
+	    !(gbCheatMap[addr] | gbCheatMap[addr+1])) {
+		const u8 *src = gbMemoryMap[addr >> 12] + (addr & 4095);
+		dest.W = gbReadPairPpc(src) & (flags ? 0xfff0 : 0xffff);
+		SP.W = addr + 2;
+		return;
+	}
+#endif
+	dest.B.B0 = gbReadMemory(SP.W++) & (flags ? 0xf0 : 0xff);
+	dest.B.B1 = gbReadMemory(SP.W++);
+}
+
+static inline void gbRelativeJump()
+{
+#ifdef AG_VBA_PPC
+	const u32 pc = PC.W;
+	u32 offset;
+	if (pc < 0x8000 && !gbCheatMap[pc]) {
+		const u8 *page = gbMemoryMap[pc >> 12];
+		__asm__("lbzx %0,%1,%2" : "=r"(offset)
+		        : "b"(page), "r"(pc & 4095), "m"(page[pc & 4095]));
+	} else {
+		offset = gbReadOpcode(pc);
+	}
+	u32 next;
+	__asm__("extsb %0,%1\n\t"
+	        "add %0,%0,%2\n\t"
+	        "addi %0,%0,1"
+	        : "=&b"(next) : "r"(offset), "r"(PC.W));
+	PC.W = next;
+#else
+	PC.W += (s8)gbReadOpcode(PC.W) + 1;
+#endif
 }
 
 void gbEmulate(int ticksToStop) {

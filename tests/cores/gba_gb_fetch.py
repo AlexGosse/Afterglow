@@ -24,6 +24,7 @@ static int clockTicks;
 static u32 trace;
 static u8* gbMemoryMap[16];
 #define gbCheatMap ((bool*)0x400000)
+#define gbMemory ((u8*)0x600000)
 static u8 gbReadMemory(u16 address) {
     trace = trace*37 + address + (u32(PC.W)<<16);
     return gbMemoryMap[address >> 12][address & 4095];
@@ -39,7 +40,7 @@ __attribute__((noinline))
 """ + src[src.index("u8 gbReadOpcode(u16 address)"):src.index("if (address < 0xa000)", src.index("u8 gbReadOpcode(u16 address)"))] + """
     return gbReadMemory(address);
 }
-""" + src[src.index("static inline void gbFetchWord"):src.index("void gbEmulate(int ticksToStop) {")] + """
+""" + src[src.index("#ifdef AG_VBA_PPC\nstatic inline u16 gbReadPairPpc"):src.index("void gbEmulate(int ticksToStop) {")] + """
 extern "C" void PREF_draw(u32 op, u32 pc, int n, int odd) {
     gbRegister tempRegister;
     u32* out = (u32*)0x300000;

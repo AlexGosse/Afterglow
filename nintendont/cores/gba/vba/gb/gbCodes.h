@@ -170,7 +170,7 @@
    break;
  case 0x18:
    // JR NN
-   PC.W+=(s8)gbReadOpcode(PC.W)+1;
+   gbRelativeJump();
    break;
  case 0x19:
    // ADD HL,DE
@@ -230,7 +230,7 @@
    if(AF.B.B0&Z_FLAG)
      PC.W++;
    else {
-     PC.W+=(s8)gbReadOpcode(PC.W)+1;
+     gbRelativeJump();
      clockTicks++;
    }
    break;
@@ -280,7 +280,7 @@
  case 0x28:
    // JR Z,NN
    if(AF.B.B0&Z_FLAG) {
-     PC.W+=(s8)gbReadOpcode(PC.W)+1;
+     gbRelativeJump();
      clockTicks++;
    } else
      PC.W++;
@@ -339,7 +339,7 @@
    if(AF.B.B0&C_FLAG)
      PC.W++;
    else {
-     PC.W+=(s8)gbReadOpcode(PC.W)+1;
+     gbRelativeJump();
      clockTicks++;
    }
    break;
@@ -388,7 +388,7 @@
 case 0x38:
   // JR C,NN
   if(AF.B.B0&C_FLAG) {
-    PC.W+=(s8)gbReadOpcode(PC.W)+1;
+    gbRelativeJump();
     clockTicks ++;
   } else
     PC.W++;
@@ -1173,8 +1173,7 @@ case 0x38:
  case 0xc0:
    // RET NZ
    if(!(AF.B.B0&Z_FLAG)) {
-     PC.B.B0=gbReadMemory(SP.W++);
-     PC.B.B1=gbReadMemory(SP.W++);
+     gbPopPair(PC);
      clockTicks += 3;
    }
    break;
@@ -1182,24 +1181,21 @@ case 0x38:
    // POP BC
    gbOamBugAccess(SP.W, GB_OAM_BUG_READ_INC, 1);
    gbOamBugAccess((u16)(SP.W + 1), GB_OAM_BUG_READ, 0);
-   BC.B.B0=gbReadMemory(SP.W++);
-   BC.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(BC);
    break;
  case 0xc2:
    // JP NZ,NNNN
    if(AF.B.B0&Z_FLAG)
      PC.W+=2;
    else {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W);
+     gbFetchWord(tempRegister, true);
      PC.W=tempRegister.W;
      clockTicks++;
    }
    break;
  case 0xc3:
    // JP NNNN
-   tempRegister.B.B0=gbReadOpcode(PC.W++);
-   tempRegister.B.B1=gbReadOpcode(PC.W);
+   gbFetchWord(tempRegister, true);
    PC.W=tempRegister.W;
    break;
  case 0xc4:
@@ -1208,8 +1204,7 @@ case 0x38:
      PC.W+=2;
    else {
      gbFetchWord(tempRegister);
-     gbWriteMemory(--SP.W,PC.B.B1);
-     gbWriteMemory(--SP.W,PC.B.B0);
+     gbPushPair(PC);
      PC.W=tempRegister.W;
      clockTicks += 3;
    }
@@ -1219,8 +1214,7 @@ case 0x38:
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 2);
    gbOamBugAccess((u16)(SP.W - 1), GB_OAM_BUG_WRITE, 1);
    gbOamBugAccess((u16)(SP.W - 2), GB_OAM_BUG_WRITE, 0);
-   gbWriteMemory(--SP.W,BC.B.B1);
-   gbWriteMemory(--SP.W,BC.B.B0);
+   gbPushPair(BC);
    break;
 #ifndef AG_VBA_PPC
  case 0xc6:
@@ -1234,28 +1228,24 @@ case 0x38:
 #endif
  case 0xc7:
    // RST 00
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0000;
    break;
  case 0xc8:
    // RET Z
    if(AF.B.B0&Z_FLAG) {
-     PC.B.B0=gbReadMemory(SP.W++);
-     PC.B.B1=gbReadMemory(SP.W++);
+     gbPopPair(PC);
      clockTicks += 3;
    }
    break;
  case 0xc9:
    // RET
-   PC.B.B0=gbReadMemory(SP.W++);
-   PC.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(PC);
    break;
  case 0xca:
    // JP Z,NNNN
    if(AF.B.B0&Z_FLAG) {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W);
+     gbFetchWord(tempRegister, true);
      PC.W=tempRegister.W;
      clockTicks++;
    } else
@@ -1266,8 +1256,7 @@ case 0x38:
    // CALL Z,NNNN
    if(AF.B.B0&Z_FLAG) {
      gbFetchWord(tempRegister);
-     gbWriteMemory(--SP.W,PC.B.B1);
-     gbWriteMemory(--SP.W,PC.B.B0);
+     gbPushPair(PC);
      PC.W=tempRegister.W;
      clockTicks += 3;
    } else
@@ -1276,8 +1265,7 @@ case 0x38:
  case 0xcd:
    // CALL NNNN
    gbFetchWord(tempRegister);
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=tempRegister.W;
    break;
 #ifndef AG_VBA_PPC
@@ -1292,15 +1280,13 @@ case 0x38:
 #endif
  case 0xcf:
    // RST 08
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0008;
    break;
  case 0xd0:
    // RET NC
    if(!(AF.B.B0&C_FLAG)) {
-     PC.B.B0=gbReadMemory(SP.W++);
-     PC.B.B1=gbReadMemory(SP.W++);
+     gbPopPair(PC);
      clockTicks += 3;
    }
    break;
@@ -1308,16 +1294,14 @@ case 0x38:
    // POP DE
    gbOamBugAccess(SP.W, GB_OAM_BUG_READ_INC, 1);
    gbOamBugAccess((u16)(SP.W + 1), GB_OAM_BUG_READ, 0);
-   DE.B.B0=gbReadMemory(SP.W++);
-   DE.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(DE);
    break;
  case 0xd2:
    // JP NC,NNNN
    if(AF.B.B0&C_FLAG)
      PC.W+=2;
    else {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W);
+     gbFetchWord(tempRegister, true);
      PC.W=tempRegister.W;
      clockTicks++;
    }
@@ -1333,8 +1317,7 @@ case 0x38:
      PC.W+=2;
    else {
      gbFetchWord(tempRegister);
-     gbWriteMemory(--SP.W,PC.B.B1);
-     gbWriteMemory(--SP.W,PC.B.B0);
+     gbPushPair(PC);
      PC.W=tempRegister.W;
      clockTicks += 3;
    }
@@ -1344,8 +1327,7 @@ case 0x38:
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 2);
    gbOamBugAccess((u16)(SP.W - 1), GB_OAM_BUG_WRITE, 1);
    gbOamBugAccess((u16)(SP.W - 2), GB_OAM_BUG_WRITE, 0);
-   gbWriteMemory(--SP.W,DE.B.B1);
-   gbWriteMemory(--SP.W,DE.B.B0);
+   gbPushPair(DE);
    break;
 #ifndef AG_VBA_PPC
  case 0xd6:
@@ -1359,29 +1341,25 @@ case 0x38:
 #endif
  case 0xd7:
    // RST 10
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0010;
    break;
  case 0xd8:
    // RET C
    if(AF.B.B0&C_FLAG) {
-     PC.B.B0=gbReadMemory(SP.W++);
-     PC.B.B1=gbReadMemory(SP.W++);
+     gbPopPair(PC);
      clockTicks += 3;
    }
    break;
  case 0xd9:
    // RETI
-   PC.B.B0=gbReadMemory(SP.W++);
-   PC.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(PC);
    IFF |= 0x01;
    break;
  case 0xda:
    // JP C,NNNN
    if(AF.B.B0&C_FLAG) {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W);
+     gbFetchWord(tempRegister, true);
      PC.W=tempRegister.W;
      clockTicks++;
    } else
@@ -1396,8 +1374,7 @@ case 0x38:
    // CALL C,NNNN
    if(AF.B.B0&C_FLAG) {
      gbFetchWord(tempRegister);
-     gbWriteMemory(--SP.W,PC.B.B1);
-     gbWriteMemory(--SP.W,PC.B.B0);
+     gbPushPair(PC);
      PC.W=tempRegister.W;
      clockTicks += 3;
    } else
@@ -1420,8 +1397,7 @@ case 0x38:
 #endif
  case 0xdf:
    // RST 18
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0018;
    break;
  case 0xe0:
@@ -1432,8 +1408,7 @@ case 0x38:
    // POP HL
    gbOamBugAccess(SP.W, GB_OAM_BUG_READ_INC, 1);
    gbOamBugAccess((u16)(SP.W + 1), GB_OAM_BUG_READ, 0);
-   HL.B.B0=gbReadMemory(SP.W++);
-   HL.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(HL);
    break;
  case 0xe2:
    // LD (FF00+C),A
@@ -1451,8 +1426,7 @@ case 0x38:
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 2);
    gbOamBugAccess((u16)(SP.W - 1), GB_OAM_BUG_WRITE, 1);
    gbOamBugAccess((u16)(SP.W - 2), GB_OAM_BUG_WRITE, 0);
-   gbWriteMemory(--SP.W,HL.B.B1);
-   gbWriteMemory(--SP.W,HL.B.B0);
+   gbPushPair(HL);
    break;
 #ifndef AG_VBA_PPC
  case 0xe6:
@@ -1464,8 +1438,7 @@ case 0x38:
 #endif
  case 0xe7:
    // RST 20
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0020;
    break;
  case 0xe8:
@@ -1508,8 +1481,7 @@ case 0x38:
 #endif
  case 0xef:
    // RST 28
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0028;
    break;
  case 0xf0:
@@ -1520,8 +1492,7 @@ case 0x38:
    // POP AF
    gbOamBugAccess(SP.W, GB_OAM_BUG_READ_INC, 1);
    gbOamBugAccess((u16)(SP.W + 1), GB_OAM_BUG_READ, 0);
-   AF.B.B0=gbReadMemory(SP.W++)&0xF0;
-   AF.B.B1=gbReadMemory(SP.W++);
+   gbPopPair(AF, true);
    break;
  case 0xf2:
    // LD A,(FF00+C)
@@ -1542,8 +1513,7 @@ case 0x38:
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 2);
    gbOamBugAccess((u16)(SP.W - 1), GB_OAM_BUG_WRITE, 1);
    gbOamBugAccess((u16)(SP.W - 2), GB_OAM_BUG_WRITE, 0);
-   gbWriteMemory(--SP.W,AF.B.B1);
-   gbWriteMemory(--SP.W,AF.B.B0);
+   gbPushPair(AF);
    break;
 #ifndef AG_VBA_PPC
  case 0xf6:
@@ -1555,8 +1525,7 @@ case 0x38:
 #endif
  case 0xf7:
    // RST 30
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0030;
    break;
  case 0xf8:
@@ -1610,8 +1579,7 @@ case 0x38:
 #endif
  case 0xff:
    // RST 38
-   gbWriteMemory(--SP.W,PC.B.B1);
-   gbWriteMemory(--SP.W,PC.B.B0);
+   gbPushPair(PC);
    PC.W=0x0038;
    break;
  default:

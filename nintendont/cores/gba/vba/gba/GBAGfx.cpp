@@ -276,6 +276,22 @@ void gfxDrawTextScreen(u16 control, u16 hofs, u16 vofs, u32 *line)
    else gfxDrawTextScreen<gfxReadTilePal_Dest>(control, hofs, vofs, line);
 }
 
+#ifdef AG_VBA_PPC
+// Share one register layout across the four affine background formats.
+// Keep the original C++ entry points used by all five display modes.
+#define AG_AFFINE(name, mode) \
+void name(u16 control, u16 xl, u16 xh, u16 yl, u16 yh, \
+          u16 pa, u16 pb, u16 pc, u16 pd, int &x, int &y, int changed, u32 *line) \
+{ \
+  const u16 regs[] = {control, xl, xh, yl, yh, pa, pb, pc, pd, VCOUNT, MOSAIC, DISPCNT}; \
+  ag_gba_affine(line, vram, paletteRAM, &x, &y, changed, regs, mode); \
+}
+AG_AFFINE(gfxDrawRotScreen, 2)
+AG_AFFINE(gfxDrawRotScreen16Bit, 3)
+AG_AFFINE(gfxDrawRotScreen256, 4)
+AG_AFFINE(gfxDrawRotScreen16Bit160, 5)
+#undef AG_AFFINE
+#else
 void gfxDrawRotScreen(u16 control,
 				    u16 x_l, u16 x_h,
 				    u16 y_l, u16 y_h,
@@ -706,6 +722,8 @@ void gfxDrawRotScreen16Bit160(u16 control,
     }
   }
 }
+
+#endif
 
 void gfxDrawSprites(u32 *lineOBJ)
 {

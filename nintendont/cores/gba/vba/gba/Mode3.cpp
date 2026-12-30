@@ -7,6 +7,7 @@ It doesn't support paging, scrolling, flipping, rotation or tiles.
 #include "GBA.h"
 #include "Globals.h"
 #include "GBAGfx.h"
+#include "broadway.h"
 
 static inline bool mode3CheckBlanking() {
   if(DISPCNT & 0x80) {
@@ -37,6 +38,10 @@ static inline void mode3RenderLine_Impl() {
   u32 background = (customBackdropColor == -1) ? (READ16LE(&palette[0]) | 0x30000000) : ((customBackdropColor & 0x7FFF) | 0x30000000);
 
   // Flattened GPR pointer alignment
+#ifdef AG_VBA_PPC
+  ag_gba_mix(lineMix, line2, lineOBJ, background, BLDMOD,
+             coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l2 = line2; u32* lO = lineOBJ; u32* lM = lineMix;
 
   for(u32 x = 0; x < 240u; ++x) {
@@ -65,6 +70,7 @@ static inline void mode3RenderLine_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxLastVCOUNT = VCOUNT;
 }

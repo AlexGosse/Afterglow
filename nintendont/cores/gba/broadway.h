@@ -11,5 +11,9 @@ void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
 void ag_gb_line(u16 *dest, const u16 *line, const u16 *map, int skip);
 void ag_gba_tile8(const u16 *entry, int y, const u8 *tiles, u16 *palette, u32 priority, u32 *dest);
 void ag_gba_tile4(const u16 *entry, int y, const u8 *tiles, u16 *palette, u32 priority, u32 *dest);
+void ag_gba_affine(u32 *line, const u8 *video, const u8 *palette, int *x, int *y,
+                   int changed, const u16 *registers, int mode);
+void ag_gba_mix(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
+                u32 blendControl, int alphaA, int alphaB, int brightness);
 }
 #endif

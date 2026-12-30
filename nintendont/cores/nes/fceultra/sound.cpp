@@ -1104,6 +1104,10 @@ void SetNESSoundMap(void)
 }
 
 static int32 inbuf=0;
+#if NES_BROADWAY
+extern "C" void nes_mix_apu(int32 *wave, uint32 cycles, const uint32 *pulse, const uint32 *tnd);
+#endif
+
 int FlushEmulateSound(void)
 {
   int x;
@@ -1130,6 +1134,9 @@ int FlushEmulateSound(void)
 
    if(GameExpSound.HiFill) GameExpSound.HiFill();
 
+#if NES_BROADWAY
+   nes_mix_apu(tmpo,soundtimestamp,wlookup1,wlookup2);
+#else
    /* The channel loops leave long runs of identical values, so remember the
       last conversion instead of doing both table lookups for every cycle. */
    uint32 lastb=0;
@@ -1145,6 +1152,7 @@ int FlushEmulateSound(void)
     *tmpo=lastv;
     tmpo++;
    }
+#endif
    end=NeoFilterSound(WaveHi,WaveFinal,SOUNDTS,&left);
 
    memmove(WaveHi,WaveHi+SOUNDTS-left,left*sizeof(uint32));

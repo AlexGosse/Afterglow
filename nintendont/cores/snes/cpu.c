@@ -61,6 +61,11 @@ INLINE bool idleFirst(U8 op)
 	return t[op >> 5] >> (op & 31) & 1;
 }
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define PPC_BLOCK_MOVE
+extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
+#endif
+
 #define NAME cpu_E
 #define M8 1
 #define X8 1

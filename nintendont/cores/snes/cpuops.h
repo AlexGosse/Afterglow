@@ -355,9 +355,49 @@ flags:	/* most of the time the widths stay */
 	OP(6B) COUNT(fs + 12); s = (s + 1) & 0xFFFF; RD16Z(v, s); s = (s + 2) & 0xFFFF; { U32 h; RD8Z(h, s); k = h << 16; } if (EMU) s = 0x100 | (s & 0xFF); JUMP(v + 1); NEXT;
 	OP(40) COUNT(fs + 12); PULL8(v); { U32 to; PULL16(to); if (!EMU) { U32 h; PULL8(h); k = h << 16; } JUMP(to); } goto flags;
 
+#ifdef PPC_BLOCK_MOVE
+	OP(54) v = 1; goto move;
+	OP(44) v = -1;
+move:	{
+		const I32 step = (I32)v;
+		const U32 to = (U32)p[0] << 16, from = (U32)p[1] << 16;
+		const U32 src = from | x, dst = to | y;
+		U32 n = M8 ? b | a : a, moved = 1;
+		db = to;
+		/* Each byte normally re-fetches the opcode and both banks. Batch only
+		 * direct memory, stopping at either page/index wrap or the next event. */
+		if (n && rd[PAGE(src)] && wr[PAGE(dst)])
+		{
+			const U32 mask = XMASK & 0x1FFF, end = step > 0 ? mask : 0;
+			const U32 rx = (x & mask) ^ end, ry = (y & mask) ^ end;
+			const U32 room = rx < ry ? rx : ry;
+			const U32 last = n < room ? n : room;
+			U8 *out = wr[PAGE(dst)] + (y & 0x1FFF);
+			/* Physical aliases can rewrite the instruction itself. */
+			if ((uintptr_t)(p + 1) - (uintptr_t)(step > 0 ? out : out - last) > last + 2)
+			{
+				const U32 clocks = fs * 3 + 12 + cost[PAGE(src)] + cost[PAGE(dst)];
+				moved = ag_snes_move(rd[PAGE(src)] + (x & 0x1FFF), out, last + 1, left, clocks, step);
+				COUNT(moved * clocks);
+				goto movedBytes;
+			}
+		}
+		COUNT(fs * 3 + 12);
+		RD8(v, src);
+		WR8(dst, v);
+movedBytes:
+		x = (x + step * moved) & XMASK;
+		y = (y + step * moved) & XMASK;
+		n = (n - moved) & 0xFFFF;
+		a = n & AMASK;
+		b = n & 0xFF00;
+		if (n == 0xFFFF) p += 2; else p--;
+	} NEXT;
+#else
 	OP(54) { const U32 to = (U32)p[0] << 16, from = (U32)p[1] << 16; db = to; COUNT(fs * 3 + 12); RD8(v, from | x); WR8(to | y, v); x = (x + 1) & XMASK; y = (y + 1) & XMASK; goto move; }
 	OP(44) { const U32 to = (U32)p[0] << 16, from = (U32)p[1] << 16; db = to; COUNT(fs * 3 + 12); RD8(v, from | x); WR8(to | y, v); x = (x - 1) & XMASK; y = (y - 1) & XMASK; }
 move:	{ U32 n = M8 ? b | a : a; n = (n - 1) & 0xFFFF; a = n & AMASK; b = n & 0xFF00; if (n == 0xFFFF) p += 2; else p--; } NEXT;
+#endif
 
 	OP(00) v = 0x06; goto soft;
 	OP(02) v = 0x04;

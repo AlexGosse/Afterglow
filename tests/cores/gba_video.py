@@ -97,6 +97,32 @@ extern "C" void PREF_gba_text(u16 control, u16 x, u16 y, u32 *dest) {
 }
 }
 """
+    gb_gfx = (GBA / "vba/gb/gbGfx.cpp").read_text()
+    code += """
+#include <stddef.h>
+namespace PREF_gb_objects {
+#define gbSpritesTicks (*(u8 (*)[300])0x300000)
+#define gbLineMix ((u16*)0x310000)
+#define gbLineBuffer ((u16*)0x320000)
+#define gbOAMLatch ((u8*)0x400000)
+#define gbObp0Line ((u8*)0x410000)
+#define gbObp1Line ((u8*)0x420000)
+#define gbPalette ((u16*)0x500000)
+#define gbSgbATF ((u8*)0x510000)
+#define gbColorFilter ((u16*)0x600000)
+#define gbMemory ((u8*)0x700000)
+#define gbVram ((u8*)0x708000)
+static int gbCgbMode, gbSgbMode, gbColorOption, gbSpeed, register_VBK, register_LCDC;
+static bool ColorizeGameboy;
+static void gbSetObj0Palette(u8 value) { *(u8*)0x330000 = value; }
+static void gbSetObj1Palette(u8 value) { *(u8*)0x330001 = value; }
+""" + between(gb_gfx, "void gbDrawSpriteTile(", "void gbDrawSprites(") + """
+extern "C" void PREF_gb_sprite(int x, int flags, int speed) {
+    gbSpeed = speed;
+    gbDrawSpriteTile(0, x, 0, 0, flags, 0, 0);
+}
+}
+"""
     # Compile the complete renderer with just the missing freestanding
     # header declarations, so the real globals and prototypes are checked.
     (folder / "zlib.h").write_text("typedef void *gzFile;\n")
@@ -277,7 +303,20 @@ def main():
                 raise AssertionError((i, window, error.args)) from error
         assert cpu.mem_read(SRC, 1024) == oam
     assert cpu.mem_read(TILES, len(video)) == video and cpu.mem_read(PALETTE, 1024) == palette
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, guards and ABI")
+    # The leftmost seven hardware X coordinates straddle the edge.
+    # Verify both delayed palette pipelines and both clock speeds.
+    cpu.mem_write(0x410000, bytes(range(128)))
+    cpu.mem_write(0x420000, bytes(range(128, 256)))
+    for speed in (0, 1):
+        for x in range(-7, 2):
+            for flags in (0, 16):
+                ticks = bytes(range(20))
+                cpu.mem_write(DST, ticks)
+                tick_x = x + 8 if x < 0 else x
+                expected = x + 11 + ticks[tick_x] * (2 if speed else 4)
+                selected = compare("gb_sprite", [x, flags, speed], 2, dest=0x330000)
+                assert selected[flags >> 4] == expected + (128 if flags else 0)
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, guards and ABI")
 
 
 if __name__ == "__main__":

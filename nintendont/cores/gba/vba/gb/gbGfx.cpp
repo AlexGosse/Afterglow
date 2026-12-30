@@ -463,15 +463,19 @@ void gbDrawSpriteTile(int tile, int x,int y,int t, int flags,
   u8 ObjPal = 0;
   u8 PalOffset = 8;
   if(!gbCgbMode) {
+    // A clipped sprite has negative screen X. Use its OAM coordinate
+    // for the delayed tick lookup, as in upstream VBA-M gbGfx.cpp.
+    // Keep the existing timing for all nonnegative screen positions.
+    const int tickX = x < 0 ? x + 8 : x;
     if(flags & 0x10) {
-	  ObjPal = gbObp1Line[x+11+gbSpritesTicks[x]*(gbSpeed ? 2 : 4)];
+	  ObjPal = gbObp1Line[x+11+gbSpritesTicks[tickX]*(gbSpeed ? 2 : 4)];
 	  if (ObjPal!=oldObj1Pal && !gbSgbMode) {
 		gbSetObj1Palette(ObjPal);
 		oldObj1Pal = ObjPal;
 	  }
 	  PalOffset = 12;
     } else {
-	  ObjPal = gbObp0Line[x+11+gbSpritesTicks[x]*(gbSpeed ? 2 : 4)];
+	  ObjPal = gbObp0Line[x+11+gbSpritesTicks[tickX]*(gbSpeed ? 2 : 4)];
 	  if (ObjPal!=oldObj0Pal && !gbSgbMode) {
 		gbSetObj0Palette(ObjPal);
 		oldObj0Pal = ObjPal;

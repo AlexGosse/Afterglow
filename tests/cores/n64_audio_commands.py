@@ -28,7 +28,8 @@ def build(tmp, portable, commands_only=False):
     sources = [CORE / "rsp_hle" / name for name in (
         "alist_audio.c", "alist_naudio.c", "alist.c", "audio.c", "memory.c", "mp3.c")]
     sources.extend([CORE / "mixer.S", CORE / "residuals.S", CORE / "audio_commands.S",
-                    CORE / "naudio_commands.S", CORE / "mp3_window.S", tmp / "support.c"])
+                    CORE / "naudio_commands.S", CORE / "mp3_window.S",
+                    CORE / "mp3_transform.S", tmp / "support.c"])
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
@@ -119,7 +120,7 @@ def random_list(rng, i):
 
 
 def check_mp3(machines):
-    # Drive mp3_task directly to isolate the window from the command decoder
+    # Drive mp3_task directly to isolate the MP3 task from the command decoder
     # and mixer. Chain a full cycle of starting phases for each gain pair.
     rng = random.Random(191)
     totals = [0, 0]

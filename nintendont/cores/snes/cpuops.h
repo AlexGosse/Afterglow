@@ -121,10 +121,21 @@
 #define ISY()	do { U32 _o; SR(); RD16Z(_o, ea); IDLE; ea = (db + _o + y) & 0xFFFFFF; } while (0)
 
 /* what is done with it */
+#ifdef PPC_LOGIC
+/* Reads and immediates already have accumulator width. The same value
+ * supplies Z directly and the high bit goes to bit 15 of the lazy N. */
+#define LOGIC_NZ() do { zv = a; nv = M8 ? a << 8 : a; } while (0)
+#define LOGIC(op, v) do { __asm__(op " %0,%0,%1" : "+r"(a) : "r"(v)); LOGIC_NZ(); } while (0)
+#define ORA(v) LOGIC("or", v)
+#define AND(v) LOGIC("and", v)
+#define EOR(v) LOGIC("xor", v)
+#define LDA(v) do { a = (v); LOGIC_NZ(); } while (0)
+#else
 #define ORA(v)	(a |= (v), NZA(a))
 #define AND(v)	(a &= (v), NZA(a))
 #define EOR(v)	(a ^= (v), NZA(a))
 #define LDA(v)	(a = (v), NZA(a))
+#endif
 #define SETV(yes) (rest = (rest & ~F_V) | ((yes) ? F_V : 0))
 #ifdef PPC_DECIMAL
 #define BINARY_V(v, sum) __asm__("rlwimi %0,%1,%2,25,25" : "+r"(rest) \
@@ -205,14 +216,25 @@
 
 #define OP(n)	L##n:
 #define NEXT	do { if (UNLIKELY(left <= 0)) goto over; goto *tab[*p++]; } while (0)
+#ifdef PPC_LOGIC
+/* Shorten the common load/store and load/mask dispatch. Reuse the
+ * original handlers so mapped accesses and cycle charging stay ordered. */
+#define LOAD_NEXT(n, target) do { \
+	if (0x##n != 0xA5 && 0x##n != 0xAD && 0x##n != 0xA9) NEXT; \
+	if (UNLIKELY(left <= 0)) goto over; \
+	v = *p++; if (v == 0x##target) goto L##target; goto *tab[v]; \
+} while (0)
+#else
+#define LOAD_NEXT(n, target) NEXT
+#endif
 /* p is behind the instruction's first byte in all of these */
 #define ALU(F, dx, sr, dp, dl_, im, ab, lo, iy, id, sy, dx2, ly, ay, ax, lx) \
 	OP(dx) IDX(); RDA(v, ea); F(v); NEXT; \
 	OP(sr) SR(); RDAZ(v, ea); F(v); NEXT; \
-	OP(dp) DP(); RDAZ(v, ea); F(v); NEXT; \
+	OP(dp) DP(); RDAZ(v, ea); F(v); LOAD_NEXT(dp, 85); \
 	OP(dl_) ILP(0); RDA(v, ea); F(v); NEXT; \
-	OP(im) IMMA(v); F(v); NEXT; \
-	OP(ab) ABS(); RDA(v, ea); F(v); NEXT; \
+	OP(im) IMMA(v); F(v); LOAD_NEXT(im, 29); \
+	OP(ab) ABS(); RDA(v, ea); F(v); LOAD_NEXT(ab, 8D); \
 	OP(lo) LNG(0); RDA(v, ea); F(v); NEXT; \
 	OP(iy) IDY(0); RDA(v, ea); F(v); NEXT; \
 	OP(id) IDP(); RDA(v, ea); F(v); NEXT; \

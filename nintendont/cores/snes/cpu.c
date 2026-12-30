@@ -67,6 +67,7 @@ INLINE bool idleFirst(U8 op)
 #define PPC_DECIMAL
 #define PPC_SHIFT
 #define PPC_COMPARE
+#define PPC_LOGIC
 extern U32 ag_snes_decimal(U32 a, U32 v, U32 flags) __attribute__((cold));
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
 

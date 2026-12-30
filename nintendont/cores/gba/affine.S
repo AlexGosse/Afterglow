@@ -189,6 +189,7 @@ ag_gba_affine:
  * (or pointer to AgGbaWindows if fx == 2).
  * Preserve the original high-word priority on unblended pixels.
  */
+#include "blend.inc"
 	.macro mix name, fx
 	.globl \name
 	.type \name,@function
@@ -321,49 +322,7 @@ ag_gba_affine:
 	.endif
 	and. 30,29,7
 	beq .Lbright\@
-.Lalpha\@:
-	/* Blend three channels independently in one multiply per pixel. */
-	rlwimi 12,12,16,0,15
-	rlwimi 11,11,16,0,15
-	and 12,12,25
-	and 11,11,25
-	mullw 12,12,8
-	mullw 11,11,9
-	add 11,11,12
-	srwi 11,11,4
-	cmpwi 26,16
-	ble .Lmask\@
-	and 30,11,24
-	srwi 31,30,5
-	subf 30,31,30
-	or 11,11,30
-	b .Lmask\@
-.Lbright\@:
-	cmpwi 28,0
-	beq .Lopaque\@
-.Lbrightness\@:
-	cmpwi 27,0x80
-	blt .Lopaque\@
-	rlwimi 12,12,16,0,15
-	and 12,12,25
-	bgt .Ldarker\@
-	subf 30,12,25
-	mullw 30,30,10
-	srwi 30,30,4
-	add 11,12,30
-	b .Lmask\@
-.Ldarker\@:
-	mullw 30,12,10
-	srwi 30,30,4
-	and 30,30,25
-	subf 11,30,12
-.Lmask\@:
-	and 11,11,25
-	srwi 30,11,16
-	or 11,11,30
-	b .Lstore_mix\@
-.Lopaque\@:
-	mr 11,12
+	blend_pixels \@
 .Lstore_mix\@:
 	stwu 11,4(3)
 	bdnz .Lmix\@

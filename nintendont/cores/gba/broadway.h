@@ -25,5 +25,14 @@ struct AgGbaWindows {
 };
 void ag_gba_mix_windows(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
                         u32 blendControl, int alphaA, int alphaB, const AgGbaWindows *windows);
+// Tile compositor uses a table of four background pointers in BG number order.
+#define AG_GBA_TILED(mode) \
+void ag_gba_tiled##mode(u32 *, const u32 *const *, const u32 *, u32, u32, int, int, int); \
+void ag_gba_tiled##mode##_fx(u32 *, const u32 *const *, const u32 *, u32, u32, int, int, int); \
+void ag_gba_tiled##mode##_windows(u32 *, const u32 *const *, const u32 *, u32, u32, int, int, const AgGbaWindows *);
+AG_GBA_TILED(0)
+AG_GBA_TILED(1)
+AG_GBA_TILED(2)
+#undef AG_GBA_TILED
 }
 #endif

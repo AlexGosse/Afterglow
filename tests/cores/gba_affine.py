@@ -1,4 +1,4 @@
-"""Compare VBA's portable affine and bitmap composition code with Broadway.
+"""Compare VBA's portable affine sampling and scanline composition code with Broadway.
 
 Uses Zig, Unicorn and pyelftools. Each case starts with identical synthetic
 video RAM, palette RAM, display registers and previous affine coordinates.
@@ -43,7 +43,7 @@ namespace PREF {
     # Compile the complete production entry points as well as the isolated
     # differential wrappers. Only the gzFile typedef is needed from zlib.
     (folder / "zlib.h").write_text("typedef void *gzFile;\n")
-    for mode in range(3, 6):
+    for mode in range(6):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-DHW_RVL", "-DVBAGX",
                         "-D__ppc__", "-I", str(GBA), "-I", str(GBA / "vba"), "-I", str(folder),
                         "-c", str(source / f"Mode{mode}.cpp"), "-o", f"mode{mode}.o"], cwd=folder, check=True)
@@ -51,9 +51,11 @@ namespace PREF {
         for suffix, marker in (("mix", "RenderLine_Impl()"), ("fx", "RenderLineNoWindow_Impl()"),
                                ("win", "RenderLineAll_Impl()")):
             start = mix.index("#ifdef AG_VBA_PPC", mix.index(marker))
-            end = mix.index("  gfxBG2Changed = 0;", start)
+            end = mix.index("#endif", start) + len("#endif") + 1
             code += f'extern "C" void PREF_{suffix}{mode}(u32 *lineMix,u32 *line2,u32 *lineOBJ,u32 background,\n'
             code += '    int BLDMOD,int COLEV,int COLY,u16 *state) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
+            if mode < 3:
+                code += "    u32 *line0=line2+240, *line1=line2+480, *line3=line2+720;\n"
             if suffix == "win":
                 code += """
     const bool *gfxInWin0=(bool*)(state+4), *gfxInWin1=gfxInWin0+240;
@@ -64,9 +66,9 @@ namespace PREF {
 """
             code += mix[start:end] + "}\n"
     code += "}\n"
-    for variant in ("ref", "ppc", "affine"):
-        path = GBA / "affine.S"
-        if variant != "affine":
+    for variant in ("ref", "ppc", "affine", "tiles"):
+        path = GBA / (variant + ".S")
+        if variant in ("ref", "ppc"):
             path = folder / (variant + ".cpp")
             path.write_text(code.replace("PREF", variant))
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O3", "-DHW_RVL",
@@ -74,7 +76,7 @@ namespace PREF {
                         *(["-DAFTERGLOW_PORTABLE"] if variant == "ref" else []),
                         "-c", str(path), "-o", variant + ".o"], cwd=folder, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "ppc_rot2",
-                    "ppc.o", "ref.o", "affine.o", "-o", "test.elf"], cwd=folder, check=True)
+                    "ppc.o", "ref.o", "affine.o", "tiles.o", "-o", "test.elf"], cwd=folder, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(CODE, STACK - CODE + 4096)
     with (folder / "test.elf").open("rb") as stream:
@@ -154,21 +156,26 @@ def main():
             compare(f"rot{mode}", [DST, REGS, POS, changed],
                     struct.pack(">ii", 128 * 256, 64 * 256), i == 0)
     assert cpu.mem_read(RAM, len(image)) == image and cpu.mem_read(PALETTE, 512) == palette
-    for mode in range(3, 6):
+    for mode in range(6):
         for i in range(256):
             def layer(sprite):
                 priority = rng.choice([0, 2, 4, 6, 128]) if sprite else rng.choice([1, 3, 5, 7, 128])
                 return priority << 24 | rng.randrange(0x20000 if sprite else 0x10000)
 
-            bg = struct.pack(">240I", *(layer(False) for _ in range(240)))
+            bg = b"".join(struct.pack(">240I", *(layer(False) for _ in range(240)))
+                          for _ in range(4 if mode < 3 else 1))
             objects = struct.pack(">240I", *(layer(True) for _ in range(240)))
             cpu.mem_write(RAM, bg)
             cpu.mem_write(PALETTE, objects)
-            # Exercise every first/second target mask for BG2, OBJ and backdrop.
+            # Exhaust bitmap target masks. Vary all six targets in tiled modes.
             control = (i % 4) << 6
             for bit, flag in enumerate((4, 16, 32, 0x400, 0x1000, 0x2000), 2):
                 if i & (1 << bit):
                     control |= flag
+            if mode < 3:
+                control = rng.randrange(0x4000) & 0x3f3f | ((i % 4) << 6)
+                if i == 253:
+                    control = 0x3f7f
             alpha = rng.randrange(65536)
             windows = (struct.pack(">4H", (i >> 3) & 1, (i >> 2) & 1, rng.randrange(65536), rng.randrange(65536))
                        + bytes(rng.randrange(2) for _ in range(480)) + rng.randbytes(960))
@@ -178,8 +185,8 @@ def main():
             compare(f"fx{mode}", args, measure=i == 253)
             compare(f"win{mode}", args, measure=i == 253)
             assert cpu.mem_read(REGS, len(windows)) == windows
-            assert cpu.mem_read(RAM, 960) == bg and cpu.mem_read(PALETTE, 960) == objects
-    print("PASS 1024 affine lines, 2304 mixed lines, coordinates, guards and ABI")
+            assert cpu.mem_read(RAM, len(bg)) == bg and cpu.mem_read(PALETTE, 960) == objects
+    print("PASS 1024 affine lines, 4608 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

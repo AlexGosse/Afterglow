@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ * VBA-M tiled composition. Each entry takes the output, a four-pointer
+ * BG table, OBJ, backdrop, blend control, alpha A/B and brightness
+ * (or an AgGbaWindows pointer for the windowed variant).
+ *
+ * r14-r17 are the BG base pointers, r18-r21 the current BG pixels.
+ * r22 is the byte offset, r23 the optional window descriptor, r31 the
+ * visibility mask. r0 holds OBJ, r11/r29 the current pixel and layer.
+ */
+#include "blend.inc"
+	.text
+	.balign 4
+
+	/* Visit layers in tie-break order. Comparing against the upper
+	 * byte only keeps the earlier layer on an equal priority. */
+	.macro candidate pixel, bit, masked
+	.if \masked
+	andi. 30,31,\bit
+	beq 1f
+	.endif
+	rlwinm 30,11,0,0,7
+	cmplw \pixel,30
+	bge 1f
+	mr 11,\pixel
+	li 29,\bit
+1:
+	.endm
+
+	.macro backgrounds mode, masked
+	mr 11,6
+	li 29,32
+	.if \mode != 2
+	candidate 18,1,\masked
+	candidate 19,2,\masked
+	.endif
+	candidate 20,4,\masked
+	.if \mode != 1
+	candidate 21,8,\masked
+	.endif
+	.endm
+
+	.macro tiled name, mode, fx
+	.globl \name
+	.type \name,@function
+\name:
+	stwu 1,-96(1)
+	stmw 14,16(1)
+	.if \mode != 2
+	lwz 14,0(4)
+	lwz 15,4(4)
+	.endif
+	lwz 16,8(4)
+	.if \mode != 1
+	lwz 17,12(4)
+	.endif
+	.if \fx == 2
+	mr 23,10
+	lwz 4,8(23)
+	lwz 10,36(23)
+	.endif
+	lis 24,0x0400
+	ori 24,24,0x8020
+	lis 25,0x03e0
+	ori 25,25,0x7c1f
+	add 26,8,9
+	andi. 27,7,0xc0
+	andi. 28,7,16
+	li 22,0
+	li 11,240
+	mtctr 11
+.Lpixel\@:
+	.if \mode != 2
+	lwzx 18,14,22
+	lwzx 19,15,22
+	.endif
+	lwzx 20,16,22
+	.if \mode != 1
+	lwzx 21,17,22
+	.endif
+	lwzx 0,5,22
+	.if \fx == 2
+	/* Stop at the first active window, in WIN0, WIN1, OBJ order. */
+	srwi 11,22,2
+	lwz 30,0(23)
+	lwz 29,12(23)
+	lbzx 30,30,11
+	and. 30,30,29
+	bne .Lw0\@
+	lwz 30,4(23)
+	lwz 29,16(23)
+	lbzx 30,30,11
+	and. 30,30,29
+	bne .Lw1\@
+	lwzx 30,4,22
+	cmpwi 30,0
+	lwz 31,28(23)
+	blt .Lvisible\@
+	lwz 31,32(23)
+	b .Lvisible\@
+.Lw0\@:
+	lwz 31,20(23)
+	b .Lvisible\@
+.Lw1\@:
+	lwz 31,24(23)
+.Lvisible\@:
+	backgrounds \mode,1
+	andi. 30,31,16
+	beq .Lbackground\@
+	.else
+	backgrounds \mode,0
+	.endif
+	rlwinm 30,11,0,0,7
+	cmplw 0,30
+	bge .Lbackground\@
+	mr 12,0
+	andis. 30,12,1
+	bne .Lsemi_obj\@
+	.if \fx
+	.if \fx == 2
+	andi. 30,31,32
+	beq .Lopaque\@
+	.endif
+	cmpwi 28,0
+	beq .Lopaque\@
+	cmpwi 27,0x40
+	blt .Lopaque\@
+	bgt .Lbrightness\@
+	.else
+	b .Lopaque\@
+	.endif
+.Lsemi_obj\@:
+	.if (\mode == 0) && (\fx == 0)
+	/* The portable standard Mode 0 path compares r_back to the
+	 * winning sprite's priority. In that path only backdrop qualifies. */
+	mr 11,6
+	li 29,32
+	.endif
+	srwi 30,7,8
+	and. 30,30,29
+	bne .Lalpha\@
+	b .Lbright\@
+.Lbackground\@:
+	.if \fx
+	.if \fx == 2
+	andi. 30,31,32
+	beq .Lstore_mix\@
+	.endif
+	and. 30,7,29
+	beq .Lstore_mix\@
+	cmpwi 27,0x40
+	blt .Lstore_mix\@
+	mr 12,11
+	bgt .Lbrightness\@
+	/* Re-evaluate only for alpha blending. Exclude the winning
+	 * layer and retain the window mask for the second target. */
+	.if \fx == 1
+	li 31,31
+	.endif
+	andc 31,31,29
+	backgrounds \mode,1
+	candidate 0,16,1
+	srwi 30,7,8
+	and. 30,30,29
+	beq .Lopaque\@
+	.else
+	b .Lstore_mix\@
+	.endif
+	blend_pixels \@
+.Lstore_mix\@:
+	stwx 11,3,22
+	addi 22,22,4
+	bdnz .Lpixel\@
+	lmw 14,16(1)
+	addi 1,1,96
+	blr
+	.size \name,.-\name
+	.endm
+
+	tiled ag_gba_tiled0,0,0
+	tiled ag_gba_tiled0_fx,0,1
+	tiled ag_gba_tiled0_windows,0,2
+	tiled ag_gba_tiled1,1,0
+	tiled ag_gba_tiled1_fx,1,1
+	tiled ag_gba_tiled1_windows,1,2
+	tiled ag_gba_tiled2,2,0
+	tiled ag_gba_tiled2_fx,2,1
+	tiled ag_gba_tiled2_windows,2,2

@@ -8,6 +8,7 @@ It does not support flipping.
 #include "GBA.h"
 #include "Globals.h"
 #include "GBAGfx.h"
+#include "broadway.h"
 
 static inline bool mode2CheckBlanking() {
   if(DISPCNT & 0x80) {
@@ -43,6 +44,11 @@ static inline void mode2RenderLine_Impl() {
   u32 backdrop = (customBackdropColor == -1) ? (READ16LE(&palette[0]) | 0x30000000) : ((customBackdropColor & 0x7FFF) | 0x30000000);
 
   // Flattened GPR pointer alignment
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  ag_gba_tiled2(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lM = lineMix;
 
@@ -86,6 +92,7 @@ static inline void mode2RenderLine_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxBG3Changed = 0;
   gfxLastVCOUNT = VCOUNT;
@@ -110,6 +117,11 @@ static inline void mode2RenderLineNoWindow_Impl() {
 
   u32 backdrop = (customBackdropColor == -1) ? (READ16LE(&palette[0]) | 0x30000000) : ((customBackdropColor & 0x7FFF) | 0x30000000);
 
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  ag_gba_tiled2_fx(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lM = lineMix;
 
@@ -170,6 +182,7 @@ static inline void mode2RenderLineNoWindow_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxBG3Changed = 0;
   gfxLastVCOUNT = VCOUNT;
@@ -212,6 +225,13 @@ static inline void mode2RenderLineAll_Impl() {
   u8 inWin1Mask = WININ >> 8;
   u8 outMask = WINOUT & 0xFF;
 
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  const AgGbaWindows windows = {gfxInWin0, gfxInWin1, lineOBJWin, inWindow0, inWindow1,
+                                 inWin0Mask, inWin1Mask, outMask, (u32)WINOUT >> 8, coeff[COLY & 31]};
+  ag_gba_tiled2_windows(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], &windows);
+#else
   u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lOW = lineOBJWin; u32* lM = lineMix;
   const bool* w0 = gfxInWin0; const bool* w1 = gfxInWin1;
@@ -267,6 +287,7 @@ static inline void mode2RenderLineAll_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxBG3Changed = 0;
   gfxLastVCOUNT = VCOUNT;

@@ -7,6 +7,7 @@ There are 1024 tiles available.
 #include "GBA.h"
 #include "Globals.h"
 #include "GBAGfx.h"
+#include "broadway.h"
 
 static inline bool mode0CheckBlanking() {
   if(DISPCNT & 0x80) {
@@ -36,6 +37,11 @@ static inline void mode0RenderLine_Impl() {
 
   // Flatten state variables to raw pointers to map directly to GPRs
   // This allows the CPU to use 'lwzu' (Load Word and Update) instructions
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  ag_gba_tiled0(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l0 = line0; u32* l1 = line1; u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lM = lineMix;
 
@@ -94,6 +100,7 @@ static inline void mode0RenderLine_Impl() {
     }
     *lM++ = color;
   }
+#endif
 }
 
 template <int EFFECT>
@@ -110,6 +117,11 @@ static inline void mode0RenderLineNoWindow_Impl() {
   u32 backdrop = (customBackdropColor == -1) ? (READ16LE(&palette[0]) | 0x30000000) : ((customBackdropColor & 0x7FFF) | 0x30000000);
 
   // Flatten state variables to raw pointers
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  ag_gba_tiled0_fx(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l0 = line0; u32* l1 = line1; u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lM = lineMix;
 
@@ -181,6 +193,7 @@ static inline void mode0RenderLineNoWindow_Impl() {
     }
     *lM++ = color;
   }
+#endif
 }
 
 template <int EFFECT>
@@ -215,6 +228,13 @@ static inline void mode0RenderLineAll_Impl() {
   u8 outMask = WINOUT & 0xFF;
 
   // Flatten state variables to raw pointers
+#ifdef AG_VBA_PPC
+  const u32 *layers[] = {line0, line1, line2, line3};
+  const AgGbaWindows windows = {gfxInWin0, gfxInWin1, lineOBJWin, inWindow0, inWindow1,
+                                 inWin0Mask, inWin1Mask, outMask, (u32)WINOUT >> 8, coeff[COLY & 31]};
+  ag_gba_tiled0_windows(lineMix, layers, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], &windows);
+#else
   u32* l0 = line0; u32* l1 = line1; u32* l2 = line2; u32* l3 = line3;
   u32* lO = lineOBJ; u32* lM = lineMix; u32* lW = lineOBJWin;
   const bool* w0 = gfxInWin0; const bool* w1 = gfxInWin1;
@@ -279,6 +299,7 @@ static inline void mode0RenderLineAll_Impl() {
     }
     *lM++ = color;
   }
+#endif
 }
 
 void mode0RenderLine() {

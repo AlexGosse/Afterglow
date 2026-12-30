@@ -64,6 +64,7 @@ precomp_instr PC;
 int rounding_mode = 0x33F, trunc_mode = 0xF3F, round_mode = 0x33F,
     ceil_mode = 0xB3F, floor_mode = 0x73F;
 
+#if !defined(__powerpc__) || defined(AFTERGLOW_PORTABLE) || defined(PROFILE)
 inline unsigned long update_invalid_addr(unsigned long addr)
 {
 	if (addr >= 0x80000000 && addr < 0xc0000000)
@@ -92,6 +93,7 @@ inline unsigned long update_invalid_addr(unsigned long addr)
 		return paddr;
 	}
 }
+#endif
 
 
 #ifdef PPC_DYNAREC

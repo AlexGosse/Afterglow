@@ -25,6 +25,15 @@
 #include "Recompile.h"
 #include "../Recomp-Cache.h"
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE)
+_Static_assert(sizeof(PowerPC_func_node) == 12 &&
+               __builtin_offsetof(PowerPC_func_node, function) == 0 &&
+               __builtin_offsetof(PowerPC_func_node, left) == 4 &&
+               __builtin_offsetof(PowerPC_func_node, right) == 8 &&
+               __builtin_offsetof(PowerPC_func, start_addr) == 0 &&
+               __builtin_offsetof(PowerPC_func, end_addr) == 4,
+               "Broadway function tree layout");
+#else
 static inline PowerPC_func_node** _find(PowerPC_func_node** node, unsigned int addr){
 	while(*node){
 		if(addr < (*node)->function->start_addr)
@@ -74,3 +83,4 @@ void remove_func(PowerPC_func_node** root, PowerPC_func* func){
 	MetaCache_Free(old);
 }
 
+#endif

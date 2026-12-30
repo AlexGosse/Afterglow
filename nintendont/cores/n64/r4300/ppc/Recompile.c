@@ -62,8 +62,12 @@ PowerPC_func* current_func;
 // The trampoline must not link a branch that sits in one of these: it would patch freed
 // memory and leave a link record that unlink_func later writes nop/blrl through.
 #define FREED_FUNCS_MAX 64
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE)
+_Static_assert(FREED_FUNCS_MAX == 64, "Broadway freed function tracker capacity");
+#else
 static PowerPC_func* freed_funcs[FREED_FUNCS_MAX];
 static int freed_count;	// more than FREED_FUNCS_MAX means some weren't recorded
+#endif
 
 static int pass0(PowerPC_block* ppc_block);
 static void pass2(PowerPC_block* ppc_block);
@@ -549,6 +553,7 @@ void invalidate_block(PowerPC_block* ppc_block, int is_deinit){
 	}
 }
 
+#if !defined(__powerpc__) || defined(AFTERGLOW_PORTABLE) || defined(PROFILE)
 void note_freed_func(PowerPC_func* func){
 	if(freed_count < FREED_FUNCS_MAX)
 		freed_funcs[freed_count] = func;
@@ -566,3 +571,4 @@ int func_was_freed(PowerPC_func* func){
 void clear_freed_funcs(void){
 	freed_count = 0;
 }
+#endif

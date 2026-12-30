@@ -389,4 +389,152 @@
 	slwi 5,6,2
 	b memcpy
 	endfn store_u32
+
+	/* Decode a complete ADPCM command. Caller stack arguments at +8/+12
+	 * are the loop and final history addresses. Keep the previous frame
+	 * at sp+16 and the unpacked deltas at sp+48 across residual calls. */
+	entry alist_adpcm
+	mflr 0
+	stwu 1,-128(1)
+	stw 0,132(1)
+	.irp r,21,22,23,24,25,26,27,28
+	stw \r,4*\r(1)
+	.endr
+	lwz 11,0(3)
+	lwz 12,140(1)
+	addi 21,3,96
+	mr 22,7
+	mr 23,8
+	srwi 24,9,5
+	mr 25,10
+	clrlwi 26,12,8
+	add 26,11,26
+	mr 27,6
+
+	cmpwi 4,0
+	beq .Lprior
+	li 0,0
+	.irp d,16,20,24,28,32,36,40,44
+	stw 0,\d(1)
+	.endr
+	b .Lemit
+.Lprior:
+	cmpwi 5,0
+	mr 12,26
+	beq .LloadFrame
+	lwz 12,136(1)
+	clrlwi 12,12,8
+	add 12,11,12
+.LloadFrame:
+	.irp d,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+	lhz 0,\d(12)
+	sth 0,16+\d(1)
+	.endr
+
+.Lemit:
+	/* Emit the complete previous frame even on zero-length commands.
+	 * The command buffer can wrap within the frame. */
+	clrlwi 22,22,20
+	cmplwi 22,4064
+	bgt .LsplitFrame
+	add 11,21,22
+	.irp d,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+	lhz 0,16+\d(1)
+	sth 0,\d(11)
+	.endr
+	addi 22,22,32
+	b .LnextFrame
+.LsplitFrame:
+	li 11,16
+	mtctr 11
+	addi 12,1,14
+.LsplitSample:
+	lhzu 0,2(12)
+	sthx 0,21,22
+	addi 22,22,2
+	clrlwi 22,22,20
+	bdnz .LsplitSample
+.LnextFrame:
+	cmpwi 24,0
+	beq .LstoreFrame
+	addi 24,24,-1
+	clrlwi 23,23,20
+	lbzx 8,21,23
+	rlwinm 28,8,5,23,26
+	add 28,25,28
+	srwi 9,8,4
+	cmpwi 27,0
+	bne .LtwoBits
+
+	/* Rotate each field to the sign bit, then shift to the requested
+	 * scale. Four-bit shifts saturate at 12 and two-bit shifts at 14. */
+	cmplwi 9,12
+	ble 1f
+	li 9,12
+1:	subfic 9,9,28
+	.irp i,0,1,2,3,4,5,6,7
+	addi 23,23,1
+	clrlwi 23,23,20
+	lbzx 8,21,23
+	rlwinm 11,8,24,0,3
+	rlwinm 12,8,28,0,3
+	sraw 11,11,9
+	sraw 12,12,9
+	sth 11,48+4*\i(1)
+	sth 12,50+4*\i(1)
+	.endr
+	b .Lpredict
+
+.LtwoBits:
+	cmplwi 9,14
+	ble 1f
+	li 9,14
+1:	subfic 9,9,30
+	.irp i,0,1,2,3
+	addi 23,23,1
+	clrlwi 23,23,20
+	lbzx 8,21,23
+	rlwinm 11,8,24,0,1
+	rlwinm 12,8,26,0,1
+	rlwinm 3,8,28,0,1
+	rlwinm 4,8,30,0,1
+	sraw 11,11,9
+	sraw 12,12,9
+	sraw 3,3,9
+	sraw 4,4,9
+	sth 11,48+8*\i(1)
+	sth 12,50+8*\i(1)
+	sth 3,52+8*\i(1)
+	sth 4,54+8*\i(1)
+	.endr
+
+.Lpredict:
+	addi 23,23,1
+	addi 3,1,16
+	addi 4,1,48
+	mr 5,28
+	addi 6,1,44
+	li 7,8
+	bl adpcm_compute_residuals
+	addi 3,1,32
+	addi 4,1,64
+	mr 5,28
+	addi 6,1,28
+	li 7,8
+	bl adpcm_compute_residuals
+	b .Lemit
+
+.LstoreFrame:
+	.irp d,0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30
+	lhz 0,16+\d(1)
+	sth 0,\d(26)
+	.endr
+	.irp r,21,22,23,24,25,26,27,28
+	lwz \r,4*\r(1)
+	.endr
+	lwz 0,132(1)
+	addi 1,1,128
+	mtlr 0
+	blr
+	endfn alist_adpcm
 #endif

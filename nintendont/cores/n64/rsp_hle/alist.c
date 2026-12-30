@@ -715,7 +715,6 @@ void alist_resample_zoh(
     }
 }
 
-#endif /* portable mixer and resamplers */
 typedef unsigned int (*adpcm_predict_frame_t)(struct hle_t* hle,
                                               int16_t* dst, uint16_t dmemi, unsigned char scale);
 
@@ -801,6 +800,7 @@ void alist_adpcm(
 
     dram_store_u16(hle, (uint16_t*)last_frame, last_frame_address, 16);
 }
+#endif /* portable mixer, resamplers and ADPCM */
 
 
 void alist_filter(

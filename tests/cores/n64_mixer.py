@@ -18,7 +18,7 @@ TRANSFERS = [f"{op}_u{width}" for op in ("load", "store") for width in (8, 16, 3
 
 def build(tmp, portable):
     sources = [CORE / "rsp_hle/alist.c", CORE / "rsp_hle/audio.c", CORE / "rsp_hle/memory.c",
-               CORE / "mixer.S", tmp / "copy.c"]
+               CORE / "mixer.S", CORE / "residuals.S", tmp / "copy.c"]
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
@@ -28,7 +28,8 @@ def build(tmp, portable):
                         "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "alist_mix",
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
-                    *["--undefined="+name for name in TRANSFERS], *objects, "-o", "test.elf"],
+                    *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
+                    *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     # The variadic warning stub saves floating-point arguments on entry.
@@ -94,6 +95,27 @@ def check_transfers(machines, rng):
     print("PASS RSP memory transfers", cases)
 
 
+def check_decoder(machines, rng):
+    for i in range(256):
+        state = bytearray(struct.pack(">I", DELTA) + rng.randbytes(92+4096))
+        ram = rng.randbytes(4096)
+        src = (0, 256, 4089, 65534)[i % 4]
+        dst = (512, 512, 4090, 0)[i // 4 % 4]
+        for two in (0, 1):
+            state[96 + (src & 4095)] = i
+            buffers = {DST: bytes(state), DELTA: ram}
+            for block, flags in enumerate((1, 0, 2)):
+                size = (0 if block == 2 and i % 8 == 0 else 32 * (1 + i % 4))
+                args = (DST, flags | two << 2, dst, src, size, DELTA + 1024)
+                measure = i == 55 and block == 0
+                ref, native = [invoke(m, "decode", args, buffers, measure) for m in machines]
+                assert ref[0] == native[0], (i, block, args)
+                if measure:
+                    print("ADPCM", 2 if two else 4, "bits C / PPC", ref[1], native[1])
+                buffers = {key: bytes(value) for key, value in ref[0].items()}
+    print("PASS N64 ADPCM 1536 blocks across both sample widths, init, resume and loop")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -106,6 +128,15 @@ void *memcpy(void*, const void*, size_t);
 void *memset(void*, int, size_t);
 """)
         (tmp / "copy.c").write_text("""
+void alist_adpcm(void *, _Bool, _Bool, _Bool, unsigned short, unsigned short,
+                 unsigned short, const short *, unsigned, unsigned);
+void decode(void *h, unsigned flags, unsigned out, unsigned in, unsigned n, const short *cb) {
+    alist_adpcm(h, flags & 1, flags & 2, flags & 4, out, in, n, cb, 0xff000102, 0xaa000042);
+}
+void *memset(void *d, int value, unsigned n) {
+    for(unsigned i=0;i<n;i++) ((unsigned char*)d)[i]=value;
+    return d;
+}
 void HleWarnMessage(void *user, const char *message, ...) {
     *(unsigned char *)user += *message;
 }
@@ -140,6 +171,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     print("PASS N64 RSP 2160 mixer, interleave, wrapping, DMA and overlap comparisons")
     check_resampling(machines, rng)
     check_transfers(machines, rng)
+    check_decoder(machines, rng)
 
 
 if __name__ == "__main__":

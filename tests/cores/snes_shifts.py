@@ -58,7 +58,7 @@ void execute(U8 *out, U32 flags, U32 a, U32 x, U32 d, I32 left, U32 slow)
 """
 
 
-def build_dispatch(opcodes, feature):
+def build_dispatch(opcodes, feature, wrapper=WRAPPER):
     with TemporaryDirectory() as folder:
         tmp = Path(folder)
         ops = (SNES / "cpuops.h").read_text()
@@ -69,7 +69,7 @@ def build_dispatch(opcodes, feature):
         cpu = (SNES / "cpu.c").read_text()
         (tmp / "dispatch.c").write_text(sys[:sys.index("/* ----", sys.index("COLD void setFlags"))] +
                                       cpu[:cpu.index("static void cpu_go")])
-        wrapper = WRAPPER.replace("TARGET_FEATURE", feature)
+        wrapper = wrapper.replace("TARGET_FEATURE", feature)
         return [build_ppu(tmp, portable, wrapper, "", ("execute",), "fastEnabled")
                 for portable in (True, False)]
 

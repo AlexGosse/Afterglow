@@ -68,6 +68,7 @@ INLINE bool idleFirst(U8 op)
 #define PPC_SHIFT
 #define PPC_COMPARE
 #define PPC_LOGIC
+#define PPC_STACK
 extern U32 ag_snes_decimal(U32 a, U32 v, U32 flags) __attribute__((cold));
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
 
@@ -75,6 +76,23 @@ extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks,
  * The addi base must not be r0, which PowerPC interprets as zero. */
 #define STEP_REG(reg, step, narrow) __asm__("addi %0,%0,%1\n\tclrlwi %0,%0,%2" \
 	: "+b"(reg) : "i"(step), "i"((narrow) ? 24 : 16))
+
+/* Contiguous bank-zero stack accesses only. Split words into bytes to
+ * avoid any host alignment assumption about the emulated stack. */
+INLINE void stackWrite(U8 *high, U32 word)
+{
+	U32 tmp;
+	__asm__ volatile("srwi %0,%2,8\n\tstb %0,0(%1)\n\tstb %2,-1(%1)"
+		: "=&r"(tmp) : "b"(high), "r"(word) : "memory");
+}
+
+INLINE U32 stackRead(const U8 *lo)
+{
+	U32 word, tmp;
+	__asm__("lbz %0,0(%2)\n\tlbz %1,1(%2)\n\trlwimi %0,%1,8,16,23"
+		: "=&r"(word), "=&r"(tmp) : "b"(lo), "m"(*(const U16u *)lo));
+	return word;
+}
 
 /* A taken BNE/BPL/BMI -3 can repeat one register-only instruction until
  * the status changes or an event. Charge whole taken pairs here, then undo the

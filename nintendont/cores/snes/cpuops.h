@@ -43,16 +43,42 @@
 	if (UNLIKELY(_r == NULL)) { OUT(); _r = codeCopy(c, k | _t); IN(); } base = _r - (_t & 0xE000); p = base + _t; fs = cost[_g]; } while (0)
 
 /* the stack */
-#if EMU
+#if defined(PPC_STACK) && EMU
+/* In emulation mode keep page one and replace only its offset. */
+#define SPSTEP(delta) do { U32 _tmp; \
+	__asm__("addi %0,%1,%2\n\trlwimi %1,%0,0,24,31" \
+		: "=&r"(_tmp), "+b"(s) : "i"(delta)); } while (0)
+#define SPDEC SPSTEP(-1)
+#define SPINC SPSTEP(1)
+/* JSL may already have crossed below page one with its bank push. */
+#define STACK_DROP_WORD() do { STEP_REG(s, -2, 1); s |= 0x100; } while (0)
+#elif EMU
 #define SPDEC	(s = 0x100 | ((s - 1) & 0xFF))
 #define SPINC	(s = 0x100 | ((s + 1) & 0xFF))
 #else
 #define SPDEC	(s = (s - 1) & 0xFFFF)
 #define SPINC	(s = (s + 1) & 0xFFFF)
+#define STACK_DROP_WORD() STEP_REG(s, -2, 0)
 #endif
+#ifdef PPC_STACK
+#define PUSH8(v) do { if (LIKELY(s < lowSize)) { COUNT(8); \
+	__asm__ volatile("stbx %0,%1,%2" : : "r"((U32)(v)), "b"(low), "r"(s) : "memory"); \
+	} else WR8(s, v); SPDEC; } while (0)
+#define PULL8(v) do { SPINC; if (LIKELY(s < lowSize)) { COUNT(8); \
+	__asm__("lbzx %0,%1,%2" : "=r"(v) : "b"(low), "r"(s) : "memory"); \
+	} else RD8(v, s); } while (0)
+#else
 #define PUSH8(v)  do { WR8Z(s, v); SPDEC; } while (0)
 #define PULL8(v)  do { SPINC; RD8Z(v, s); } while (0)
-#if EMU
+#endif
+#if defined(PPC_STACK) && EMU
+#define PUSH16(v) do { const U32 _w = (v); \
+	if (LIKELY(s < lowSize && s != 0x100)) { COUNT(16); stackWrite(low + s, _w); SPSTEP(-2); } \
+	else { PUSH8(_w >> 8); PUSH8(_w); } } while (0)
+#define PULL16(v) do { if (LIKELY(s + 2 < lowSize && s < 0x1FE)) { \
+	COUNT(16); (v) = stackRead(low + s + 1); s += 2; } \
+	else { U32 _u, _w; PULL8(_u); PULL8(_w); (v) = _u | _w << 8; } } while (0)
+#elif EMU
 #define PUSH16(v) do { const U32 _w = (v); PUSH8(_w >> 8); PUSH8(_w); } while (0)
 #define PULL16(v) do { U32 _u, _w; PULL8(_u); PULL8(_w); (v) = _u | _w << 8; } while (0)
 #else
@@ -60,7 +86,14 @@
 #define PULL16(v) do { SPINC; RD16Z(v, s); SPINC; } while (0)
 #endif
 /* these don't stay in the first page even like a 6502 */
+#ifdef PPC_STACK
+#define PUSHN16(v) do { const U32 _w = (v); \
+	if (LIKELY(s && s < lowSize)) { COUNT(16); stackWrite(low + s, _w); STACK_DROP_WORD(); } \
+	else { WR8Z(s, _w >> 8); STEP_REG(s, -1, 0); WR8Z(s, _w); STEP_REG(s, -1, 0); \
+		if (EMU) s = 0x100 | (s & 0xFF); } } while (0)
+#else
 #define PUSHN16(v) do { const U32 _w = (v); WR8Z(s, _w >> 8); s = (s - 1) & 0xFFFF; WR8Z(s, _w); s = (s - 1) & 0xFFFF; if (EMU) s = 0x100 | (s & 0xFF); } while (0)
+#endif
 
 /* flags: zv is zero when Z is set, nv has N in its bit 15 (or 7 of the upper byte), cf is 0 or 1 */
 #define NZ8(v)	(zv = (v) & 0xFF, nv = zv << 8)
@@ -536,6 +569,10 @@ leave:
 #undef XSIGN
 #undef SPDEC
 #undef SPINC
+#undef SPSTEP
+#undef STACK_DROP_WORD
+#undef PUSH8
+#undef PULL8
 #undef PUSH16
 #undef PULL16
 #undef NZA

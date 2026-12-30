@@ -624,6 +624,29 @@ case 0x38:
    // LD A,A
    AF.B.B1=AF.B.B1;
    break;
+#ifdef AG_VBA_PPC
+// The low three bits select B,C,D,E,H,L,(HL),A respectively.
+// The immediate opcodes are interleaved with control flow in the original table.
+#define GB_ALU_GROUP(op, self) \
+ case 0x80 + 8*op: gbAluPpc<op>(BC.B.B1); break; \
+ case 0x81 + 8*op: gbAluPpc<op>(BC.B.B0); break; \
+ case 0x82 + 8*op: gbAluPpc<op>(DE.B.B1); break; \
+ case 0x83 + 8*op: gbAluPpc<op>(DE.B.B0); break; \
+ case 0x84 + 8*op: gbAluPpc<op>(HL.B.B1); break; \
+ case 0x85 + 8*op: gbAluPpc<op>(HL.B.B0); break; \
+ case 0x86 + 8*op: gbAluPpc<op>(gbReadMemory(HL.W)); break; \
+ case 0x87 + 8*op: self; break; \
+ case 0xc6 + 8*op: gbAluPpc<op>(gbReadOpcode(PC.W++)); break;
+ GB_ALU_GROUP(0, gbAluPpc<0>(AF.B.B1))
+ GB_ALU_GROUP(1, gbAluPpc<1>(AF.B.B1))
+ GB_ALU_GROUP(2, AF.W = N_FLAG | Z_FLAG)
+ GB_ALU_GROUP(3, gbAluPpc<3>(AF.B.B1))
+ GB_ALU_GROUP(4, gbAluPpc<4>(AF.B.B1))
+ GB_ALU_GROUP(5, AF.W = Z_FLAG)
+ GB_ALU_GROUP(6, gbAluPpc<6>(AF.B.B1))
+ GB_ALU_GROUP(7, AF.B.B0 = N_FLAG | Z_FLAG)
+#undef GB_ALU_GROUP
+#else
  case 0x80:
    // ADD B
    tempRegister.W=AF.B.B1+BC.B.B1;
@@ -1019,6 +1042,7 @@ case 0x38:
    // CP A
    AF.B.B0=N_FLAG|Z_FLAG;
    break;
+#endif
  case 0xc0:
    // RET NZ
    if(!(AF.B.B0&Z_FLAG)) {
@@ -1072,6 +1096,7 @@ case 0x38:
    gbWriteMemory(--SP.W,BC.B.B1);
    gbWriteMemory(--SP.W,BC.B.B0);
    break;
+#ifndef AG_VBA_PPC
  case 0xc6:
    // ADD NN
    tempValue=gbReadOpcode(PC.W++);
@@ -1080,6 +1105,7 @@ case 0x38:
      ((AF.B.B1^tempValue^tempRegister.B.B0)&0x10 ? H_FLAG:0);
    AF.B.B1=tempRegister.B.B0;
    break;
+#endif
  case 0xc7:
    // RST 00
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1130,6 +1156,7 @@ case 0x38:
    gbWriteMemory(--SP.W,PC.B.B0);
    PC.W=tempRegister.W;
    break;
+#ifndef AG_VBA_PPC
  case 0xce:
    // ADC NN
    tempValue=gbReadOpcode(PC.W++);
@@ -1138,6 +1165,7 @@ case 0x38:
      ((AF.B.B1^tempValue^tempRegister.B.B0)&0x10?H_FLAG:0);
    AF.B.B1=tempRegister.B.B0;
    break;
+#endif
  case 0xcf:
    // RST 08
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1196,6 +1224,7 @@ case 0x38:
    gbWriteMemory(--SP.W,DE.B.B1);
    gbWriteMemory(--SP.W,DE.B.B0);
    break;
+#ifndef AG_VBA_PPC
  case 0xd6:
    // SUB NN
    tempValue=gbReadOpcode(PC.W++);
@@ -1204,6 +1233,7 @@ case 0x38:
      ((AF.B.B1^tempValue^tempRegister.B.B0)&0x10?H_FLAG:0);
    AF.B.B1=tempRegister.B.B0;
    break;
+#endif
  case 0xd7:
    // RST 10
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1256,6 +1286,7 @@ case 0x38:
      PC.W--;
      IFF = 0;
    break;
+#ifndef AG_VBA_PPC
  case 0xde:
    // SBC NN
    tempValue=gbReadOpcode(PC.W++);
@@ -1264,6 +1295,7 @@ case 0x38:
      ((AF.B.B1^tempValue^tempRegister.B.B0)&0x10?H_FLAG:0);
    AF.B.B1=tempRegister.B.B0;
    break;
+#endif
  case 0xdf:
    // RST 18
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1300,12 +1332,14 @@ case 0x38:
    gbWriteMemory(--SP.W,HL.B.B1);
    gbWriteMemory(--SP.W,HL.B.B0);
    break;
+#ifndef AG_VBA_PPC
  case 0xe6:
    // AND NN
    tempValue=gbReadOpcode(PC.W++);
    AF.B.B1&=tempValue;
    AF.B.B0=H_FLAG|ZeroTable[AF.B.B1];
    break;
+#endif
  case 0xe7:
    // RST 20
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1339,12 +1373,14 @@ case 0x38:
      PC.W--;
      IFF = 0;
    break;
+#ifndef AG_VBA_PPC
  case 0xee:
    // XOR NN
    tempValue=gbReadOpcode(PC.W++);
    AF.B.B1^=tempValue;
    AF.B.B0=ZeroTable[AF.B.B1];
    break;
+#endif
  case 0xef:
    // RST 28
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1384,12 +1420,14 @@ case 0x38:
    gbWriteMemory(--SP.W,AF.B.B1);
    gbWriteMemory(--SP.W,AF.B.B0);
    break;
+#ifndef AG_VBA_PPC
  case 0xf6:
    // OR NN
    tempValue=gbReadOpcode(PC.W++);
    AF.B.B1|=tempValue;
    AF.B.B0=ZeroTable[AF.B.B1];
    break;
+#endif
  case 0xf7:
    // RST 30
    gbWriteMemory(--SP.W,PC.B.B1);
@@ -1433,6 +1471,7 @@ case 0x38:
      PC.W--;
      IFF = 0;
    break;
+#ifndef AG_VBA_PPC
  case 0xfe:
    // CP NN
    tempValue=gbReadOpcode(PC.W++);
@@ -1440,6 +1479,7 @@ case 0x38:
    AF.B.B0= N_FLAG|(tempRegister.B.B1?C_FLAG:0)|ZeroTable[tempRegister.B.B0]|
      ((AF.B.B1^tempValue^tempRegister.B.B0)&0x10?H_FLAG:0);
    break;
+#endif
  case 0xff:
    // RST 38
    gbWriteMemory(--SP.W,PC.B.B1);

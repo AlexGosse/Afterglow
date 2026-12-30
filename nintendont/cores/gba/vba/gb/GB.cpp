@@ -10,6 +10,9 @@
 #include "gbCheats.h"
 #include "gbGlobals.h"
 #include "broadway.h"
+#ifdef AG_VBA_PPC
+#include "gbAluPpc.h"
+#endif
 #include "gbMemory.h"
 #include "gbSGB.h"
 #include "gbSound.h"

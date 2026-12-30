@@ -72,8 +72,9 @@ extern "C" void PREF_draw(int mode, int ly, int lcdc, int layers, int wx, int ol
 
 
 def build_renderer(folder, source, asm):
-    for name in ("ref", "ppc", asm):
-        path = GBA / (asm + ".S")
+    names = ("ref", "ppc", asm) if asm else ("ref", "ppc")
+    for name in names:
+        path = GBA / (name + ".S")
         if name != asm:
             path = folder / (name + ".cpp")
             path.write_text(source.replace("PREF", name))
@@ -82,7 +83,7 @@ def build_renderer(folder, source, asm):
                         *(["-DAFTERGLOW_PORTABLE"] if name == "ref" else []),
                         "-c", str(path), "-o", name + ".o"], cwd=folder, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "ppc_draw",
-                    "ref.o", "ppc.o", asm + ".o", "-o", "test.elf"], cwd=folder, check=True)
+                    *(n + ".o" for n in names), "-o", "test.elf"], cwd=folder, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(CODE, STACK - CODE + 4096)
     with (folder / "test.elf").open("rb") as stream:

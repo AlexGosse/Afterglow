@@ -58,9 +58,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("revision", nargs="?", default="HEAD")
     parser.add_argument("--list-asm", action="store_true", help="list standalone assembly paths")
+    parser.add_argument("--progress", action="store_true", help="estimate coverage since Update 36")
     args = parser.parse_args()
     commit, rows, assembly = inventory(args.revision)
     print(commit)
+    if args.progress:
+        from progress import report
+        return report(commit, rows)
     print("Physical lines including comments and blanks. Patch rows count additions only.")
     print(f"{'Group':40} {'C':>9} {'C++':>9} {'include':>9} {'asm':>9} {'total':>9}")
     for group, row in sorted(rows.items()):

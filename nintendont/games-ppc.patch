@@ -213,7 +213,7 @@
  		}
  	}
  }
-@@ -548,15 +587,25 @@
+@@ -548,108 +587,144 @@
  }
  
 +#ifdef AG_TEXTURE_PPC
@@ -239,7 +239,70 @@
  	}
  	DCFlushRange(dest.data, dest.dataSize);
  }
-@@ -605,51 +654,56 @@
+ 
++#ifdef AG_TEXTURE_PPC
++extern "C" void ag_resize_q8(u8 *, const u8 *, u32, u32, u32, u32, u32, u32);
++#endif
++
+ void STexture::_resize(u8 *dst, u32 dstWidth, u32 dstHeight, const u8 *src, u32 srcWidth, u32 srcHeight)
+ {
++#ifdef AG_TEXTURE_PPC
++	// A power-of-two divisor and integral Q8 half-steps make all interior
++	// products and sums exact in the reference float's 24-bit significand.
++	// Start at (1,1) so a negative first sample keeps the original casts.
++	const bool exact = srcWidth >= 2 && srcHeight >= 2 && srcWidth <= 4096 && srcHeight <= 4096
++		&& dstWidth >= 2 && dstHeight >= 2 && dstWidth <= 3 * srcWidth && dstHeight <= 3 * srcHeight
++		&& !(dstWidth & (dstWidth - 1)) && !(dstHeight & (dstHeight - 1))
++		&& !((srcWidth << 7) & (dstWidth - 1)) && !((srcHeight << 7) & (dstHeight - 1));
++	if (exact)
++		ag_resize_q8(dst, src, dstWidth, dstHeight, srcWidth, srcHeight,
++			(srcWidth << 7) >> __builtin_ctz(dstWidth), (srcHeight << 7) >> __builtin_ctz(dstHeight));
++#endif
+ 	float wc = (float)srcWidth / (float)dstWidth;
+ 	float hc = (float)srcHeight / (float)dstHeight;
+ 	float ax1;
+ 	float ay1;
+ 	
+ 	for (u32 y = 0; y < dstHeight; ++y)
+ 	{
+-		for (u32 x = 0; x < dstWidth; ++x)
++		u32 columns = dstWidth;
++#ifdef AG_TEXTURE_PPC
++		if (exact && y != 0)
++			columns = 1;
++#endif
++		for (u32 x = 0; x < columns; ++x)
+ 		{
+ 			float xf = ((float)x + 0.5f) * wc - 0.5f;
+ 			float yf = ((float)y + 0.5f) * hc - 0.5f;
+ 			u32 x0 = (int)xf;
+ 			u32 y0 = (int)yf;
+ 			if (x0 >= srcWidth - 1)
+ 			{
+ 				x0 = srcWidth - 2;
+ 				ax1 = 1.f;
+ 			}
+ 			else
+ 				ax1 = xf - (float)x0;
+ 			float ax0 = 1.f - ax1;
+ 			if (y0 >= srcHeight - 1)
+ 			{
+ 				y0 = srcHeight - 2;
+ 				ay1 = 1.f;
+ 			}
+ 			else
+ 				ay1 = yf - (float)y0;
+ 			float ay0 = 1.f - ay1;
+ 			u8 *pdst = dst + (x + y * dstWidth) * 4;
+ 			const u8 *psrc0 = src + (x0 + y0 * srcWidth) * 4;
+ 			const u8 *psrc1 = psrc0 + srcWidth * 4;
+ 			for (int c = 0; c < 3; ++c)
+ 				pdst[c] = (u8)((((float)psrc0[c] * ax0) + ((float)psrc0[4 + c] * ax1)) * ay0 + (((float)psrc1[c] * ax0) + ((float)psrc1[4 + c] * ax1)) * ay1 + 0.5f);
+ 			pdst[3] = 0xFF;	// Alpha not handled, it would require using it in the weights for color channels, easy but slower and useless so far.
+ 		}
+ 	}
+ }
+ 
  // For powers of two
  void STexture::_resizeD2x2(u8 *dst, const u8 *src, u32 srcWidth, u32 srcHeight)
  {
@@ -723,3 +786,100 @@ new file mode 100644
 +	bgt 1b
 +	blr
 +	.size ag_glyph_i4,.-ag_glyph_i4
+diff --git a/source/gui/ag_resize.S b/source/gui/ag_resize.S
+new file mode 100644
+--- /dev/null
++++ b/source/gui/ag_resize.S
+@@ -0,0 +1,92 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * Exact Q8 bilinear RGB interpolation for WiiFlow's mipmap base level.
++ * r3 dst, r4 src, r5/r6 dst width/height, r7/r8 src width/height,
++ * r9/r10 half of the x/y step in units of 1/256 source pixel.
++ * The caller handles row and column zero, where the original filter
++ * may extrapolate. All other samples have nonnegative weights.
++ */
++	.text
++	.balign 4
++	.globl ag_resize_q8
++	.type ag_resize_q8,@function
++ag_resize_q8:
++	stwu 1,-64(1)
++	stmw 18,8(1)
++	addi 11,7,-1
++	addi 12,8,-1
++	slwi 11,11,8
++	slwi 12,12,8
++	slwi 7,7,2
++	mulli 31,9,3
++	mulli 30,10,3
++	addi 31,31,-128
++	addi 30,30,-128
++	slwi 9,9,1
++	slwi 10,10,1
++	slwi 8,5,2
++	add 3,3,8
++	addi 5,5,-1
++	addi 6,6,-1
++	li 22,0
++	ori 22,22,0x8000
++	li 0,255
++1:
++	addi 3,3,4
++	srwi 25,30,8
++	clrlwi 28,30,24
++	cmplw 30,12
++	blt 2f
++	srwi 25,12,8
++	addi 25,25,-1
++	li 28,256
++2:
++	mullw 25,25,7
++	add 25,4,25
++	add 26,25,7
++	mr 29,31
++	mtctr 5
++3:
++	rlwinm 24,29,26,6,29
++	clrlwi 27,29,24
++	cmplw 29,11
++	blt 4f
++	srwi 24,11,6
++	addi 24,24,-4
++	li 27,256
++4:
++	add 23,26,24
++	add 24,25,24
++	/* Horizontal sums are Q8. Interpolate them vertically in Q16
++	 * and round just once. The maximum is 255*65536 + 32768. */
++	.irp c,0,1,2
++	lbz 18,\c(24)
++	lbz 19,4+\c(24)
++	lbz 20,\c(23)
++	lbz 21,4+\c(23)
++	subf 19,18,19
++	subf 21,20,21
++	mullw 19,19,27
++	slwi 18,18,8
++	mullw 21,21,27
++	slwi 20,20,8
++	add 18,18,19
++	add 20,20,21
++	subf 20,18,20
++	mullw 20,20,28
++	slwi 18,18,8
++	add 18,18,22
++	add 18,18,20
++	srwi 18,18,16
++	stb 18,\c(3)
++	.endr
++	stb 0,3(3)
++	add 29,29,9
++	addi 3,3,4
++	bdnz 3b
++	add 30,30,10
++	addic. 6,6,-1
++	bne 1b
++	lmw 18,8(1)
++	addi 1,1,64
++	blr
++	.size ag_resize_q8,.-ag_resize_q8

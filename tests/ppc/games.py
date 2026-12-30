@@ -11,7 +11,7 @@ import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK
-from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_CR, UC_PPC_REG_PC, UC_PPC_REG_LR
+from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_CR, UC_PPC_REG_PC, UC_PPC_REG_LR, UC_PPC_REG_MSR
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,7 +19,7 @@ ZIG = os.environ.get("ZIG", "zig")
 CODE, END, SRC, DST, STACK = 0x100000, 0x1FF000, 0x200040, 0x300040, 0x4FF000
 GUARD = b"\xa5" * 32
 FORMATS = ("RGBA", "RGBA8", "RGB565")
-ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S")
+ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S", "resize.S")
 
 
 def build(folder):
@@ -30,10 +30,9 @@ def build(folder):
     def patched(diff):
         return "\n".join(line[1:] for line in diff.splitlines() if line.startswith((" ", "+")))
 
-    _, conversions, alpha, mipmap = texture.split("\n@@ ")
+    _, conversions, filters = texture.split("\n@@ ")
     body = patched(conversions)
-    alpha = patched(alpha)
-    mipmap = patched(mipmap)
+    alpha, mipmap = patched(filters).split("// For powers of two")
     glyph = patched(font)
     mipmap = mipmap[mipmap.index("void STexture::_resizeD2x2"):]
     body = body[body.index("#if defined(__powerpc__)"):] + "\n" + alpha[alpha.index("#ifdef AG_TEXTURE_PPC"):]
@@ -47,6 +46,7 @@ typedef u8 uint8_t;
 typedef u32 uint32_t;
 struct FT_Bitmap { u8 *buffer; u32 width, rows; };
 """
+    body = body.replace("void STexture::_resize(", "static void resize(")
     code += body.replace("void STexture::_reduceAlpha", "static void reduceAlpha") + "\n"
     code += mipmap.replace("void STexture::_resizeD2x2", 'extern "C" void PREFMipmap') + "\n"
     # Keep FreeType, allocation and cache maintenance outside the pixel test.
@@ -55,6 +55,9 @@ struct FT_Bitmap { u8 *buffer; u32 width, rows; };
     code += "FT_Bitmap data = {s,w,h}, *bmp = &data;\n"
     code += glyph[glyph.index("    uint8_t *src"):glyph.index("    DCFlushRange")] + "}\n"
     code += """
+extern "C" void PREFResize(u8 *d, const u8 *s, u32 w, u32 h, u32 sw, u32 sh) {
+    resize(d,w,h,s,sw,sh);
+}
 extern "C" void PREFAlpha(u8 *d, const u8 *, u32 w, u32 h) {
     TexData tex = {d,w,h,w*h*4,GX_TF_RGBA8};
     reduceAlpha(tex, true);
@@ -80,6 +83,7 @@ extern "C" void PREFIndices(u8 *d, const u8 *s, u32, u32) {
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "newRGBA",
                     "old.cpp.o", "new.cpp.o", *(s + ".o" for s in ASSEMBLY), "-o", "games.elf"], check=True, cwd=folder)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
+    cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     cpu.mem_map(CODE, 0x400000)
     with (folder / "games.elf").open("rb") as stream:
         elf = ELFFile(stream)
@@ -91,7 +95,7 @@ extern "C" void PREFIndices(u8 *d, const u8 *s, u32, u32) {
     return cpu, symbols
 
 
-def check(state, fmt, width, height, pixels, offset=0, measure=False):
+def check(state, fmt, width, height, pixels, offset=0, measure=False, source=None):
     cpu, symbols = state
     size = ((width + 3) // 4) * ((height + 3) // 4) * (32 if fmt == "RGB565" else 64)
     if fmt == "Mipmap":
@@ -102,6 +106,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False):
         size = 8 if fmt == "Endpoints" else 4
     elif fmt == "Glyph":
         size = max(1, (width + 7) // 8) * max(1, (height + 7) // 8) * 32
+    elif fmt == "Resize":
+        size = width * height * 4
     preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
     preserved[1] = STACK
 
@@ -115,6 +121,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False):
         cpu.reg_write(UC_PPC_REG_LR, END)
         cpu.reg_write(UC_PPC_REG_CR, 0x00A5C000)
         args = {3: DST + offset, 4: SRC + offset, 5: width, 6: height}
+        if source:
+            args[7], args[8] = source
         for i, value in {**preserved, **args}.items():
             cpu.reg_write(UC_PPC_REG_0 + i, value)
         total = 0
@@ -140,7 +148,7 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False):
 
     original, before = run("old")
     optimized, after = run("new")
-    assert original == optimized, (fmt, width, height, offset)
+    assert original == optimized, (fmt, width, height, offset, source)
     if measure:
         assert 0 < after < before
         print(f"GX {fmt} {width}x{height} PPC instructions: C++ {before} -> assembly {after}")
@@ -151,6 +159,20 @@ def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        resize = random.Random(40)
+        # Identity, extrapolated borders, fractional weights, both clamps and fallback.
+        for sw, sh, w, h in ((2, 2, 2, 2), (2, 2, 4, 4), (3, 5, 8, 8),
+                             (15, 12, 8, 16), (23, 31, 16, 16), (16, 16, 16, 16),
+                             (11, 15, 9, 17), (2, 5, 8, 16), (159, 17, 256, 16),
+                             (160, 224, 128, 256), (160, 224, 256, 256)):
+            result = check(state, "Resize", w, h, resize.randbytes(sw * sh * 4), sw % 4,
+                           measure=sw == 160 and w == 256, source=(sw, sh))
+            assert result[3::4] == b"\xff" * (w * h)
+        # 2:1 downsampling lands at half-pixel coordinates. Check a dark
+        # half-step, the brightest half-step and the full-scale result.
+        row = bytes.fromhex("00feff00 01ffffff") * 4
+        result = check(state, "Resize", 4, 4, row * 8, source=(8, 8))
+        assert result == bytes.fromhex("01ffffff") * 16
         gui = random.Random(39)
         for w, h, off in ((0, 4, 0), (8, 0, 0), (4, 4, 0), (8, 8, 1), (4, 3, 0),
                           (6, 4, 0), (12, 16, 0), (112, 156, 0)):
@@ -192,7 +214,7 @@ def main():
         for fmt in FORMATS:
             for w, h, offset in ((0, 4, 0), (4, 0, 0), (2, 2, 0), (4, 2, 0), (8, 8, 2)):
                 check(state, fmt, w, h, rng.randbytes(256), offset)
-    print("PASS GX conversions, alpha, glyphs, CMPR, mipmaps, round trips, fallback, bounds and nonvolatile GPRs/CR")
+    print("PASS GX conversions, resize, alpha, glyphs, CMPR, mipmaps, round trips, fallback, bounds and nonvolatile GPRs/CR")
 
 
 if __name__ == "__main__":

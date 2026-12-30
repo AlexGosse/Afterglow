@@ -39917,7 +39917,7 @@ new file mode 100644
 index 0000000..171ca32
 --- /dev/null
 +++ b/loader/source/coverpic.c
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,351 @@
 +/* See coverpic.h. GPLv2 or later. */
 +#include <malloc.h>
 +#include <setjmp.h>
@@ -39956,6 +39956,11 @@ index 0000000..171ca32
 +	s->out = NULL;
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++_Static_assert(sizeof(Scale) == 28, "cover_rows.S requires 32-bit Scale fields");
++extern void ag_cover_scale(Scale *s, u32 y, const u8 *row);
++#define scaleRow ag_cover_scale
++#else
 +static void scaleRow(Scale *s, u32 y, const u8 *row)
 +{
 +	u32 x;
@@ -39984,6 +39989,7 @@ index 0000000..171ca32
 +	}
 +}
 +
++#endif
 +/* ------------------------------------------------------------ reading */
 +typedef struct { const u8 *data; u32 left; } Source;
 +
@@ -40007,6 +40013,10 @@ index 0000000..171ca32
 +}
 +
 +/* four parts to three; what can be seen through gets the dark of the menu */
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++extern void ag_cover_solid(u8 *row, u32 w);
++#define solid ag_cover_solid
++#else
 +static void solid(u8 *row, u32 w)
 +{
 +	static const u8 dark[3] = { 26, 12, 48 };
@@ -40019,6 +40029,7 @@ index 0000000..171ca32
 +	}
 +}
 +
++#endif
 +/* The size that the picture gets, and the picture in it. behind may be NULL. */
 +typedef struct { png_structp png; png_infop info; u8 *row, *whole; u8 **rows; Scale art, behind; } Reading;
 +

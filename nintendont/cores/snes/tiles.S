@@ -304,3 +304,93 @@ ag_snes_find:
 	addi 1,1,32
 	blr
 	.size ag_snes_find,.-ag_snes_find
+
+/* Build BG3's 32 per-column scroll overrides. r3 pairs, r4 VRAM,
+ * r5 layer, r6 BGMODE, r7 BG3SC, r8 horizontal, r9 vertical.
+ * Form both row starts once. Horizontal screen selection then only
+ * needs bit 5 of the column. All VRAM byte offsets wrap at 64 KiB. */
+	.globl ag_snes_offsets
+	.type ag_snes_offsets,@function
+ag_snes_offsets:
+	stwu 1,-32(1)
+	stmw 29,20(1)
+	li 0,0x2000
+	slw 5,0,5
+	rlwinm 10,6,26,31,31
+	addi 10,10,3
+	andi. 6,6,7
+	cmpwi 1,6,4
+	clrrwi 8,8,3
+	li 0,-1
+	sth 0,0(3)
+	sth 0,2(3)
+	rlwinm 29,7,8,16,21
+	andi. 30,7,1
+	addi 30,30,1
+	slwi 30,30,10
+	andi. 0,7,2
+	bne .LverticalScreens
+	li 30,0
+.LverticalScreens:
+	.macro offsetRow dest
+	srw \dest,\dest,10
+	rlwinm 0,\dest,27,31,31
+	rlwinm \dest,\dest,5,22,26
+	mullw 0,0,30
+	add \dest,\dest,29
+	add \dest,\dest,0
+	.endm
+	addi 11,9,8
+	offsetRow 9
+	offsetRow 11
+	rlwinm 7,7,10,21,21
+	li 0,32
+	mtctr 0
+	beq 1,.LmodeFour
+	.macro offsetColumn
+	srw 12,8,10
+	addi 8,8,8
+	rlwinm 0,12,5,21,21
+	clrlwi 12,12,27
+	and 0,0,7
+	or 12,12,0
+	add 0,9,12
+	rlwinm 0,0,1,16,30
+	lhzx 29,4,0
+	.endm
+	.macro offsetStore
+	and 0,29,5
+	andi. 29,29,0x3f8
+	addic 0,0,-1
+	subfe 31,31,31
+	or 29,29,31
+	and 0,30,5
+	andi. 30,30,0x3ff
+	addic 0,0,-1
+	subfe 31,31,31
+	or 30,30,31
+	sth 29,4(3)
+	sth 30,6(3)
+	addi 3,3,4
+	.endm
+.LmodeTwo:
+	offsetColumn
+	add 0,11,12
+	rlwinm 0,0,1,16,30
+	lhzx 30,4,0
+	offsetStore
+	bdnz .LmodeTwo
+	b .LoffsetDone
+.LmodeFour:
+	offsetColumn
+	extsh 30,29
+	srawi 30,30,31
+	and 30,29,30
+	xor 29,29,30
+	offsetStore
+	bdnz .LmodeFour
+.LoffsetDone:
+	lmw 29,20(1)
+	addi 1,1,32
+	blr
+	.size ag_snes_offsets,.-ag_snes_offsets

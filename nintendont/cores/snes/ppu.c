@@ -48,6 +48,7 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+extern void ag_snes_offsets(U16 *, const U16 *, U32, U32, U32, U32, U32);
 extern void ag_snes_find(const U8 *, U8 *, U8 (*)[32], U8 *, const U8 *, const U8 *, U32, U32);
 extern void ag_snes_flatten(U8 *, U8 *, const U32 *, const U8 *);
 extern void ag_snes_mosaic(U8 *, U8 *, U32, U32 *, U32 *);
@@ -471,10 +472,11 @@ NOINLINE void bg2(int n, U32 line) { bgTiles(n, 2, line, NULL); }
 NOINLINE void bg4(int n, U32 line) { bgTiles(n, 4, line, NULL); }
 NOINLINE void bg8(int n, U32 line) { bgTiles(n, 8, line, NULL); }
 
-static U16 offsets[4][68];
-NOINLINE void bgOffsets(int n, U32 line, int bpp)	/* modes 2 and 4: the third layer moves each column of the others */
+INLINE void prepareOffsets(U16 *o, int n)
 {
-	U16 *const o = offsets[n];
+#if SNES_COLOR_PPC
+	ag_snes_offsets(o, P.vram, n, R(05), R(09), P.hofs[2], P.vofs[2]);
+#else
 	const U32 bit = 0x2000 << n;
 	const int sh = R(05) & 0x40 ? 4 : 3;
 	const bool four = (R(05) & 7) == 4;
@@ -494,6 +496,14 @@ NOINLINE void bgOffsets(int n, U32 line, int bpp)	/* modes 2 and 4: the third la
 		o[i * 2] = hh & bit ? hh & 0x3F8 : 0xFFFF;
 		o[i * 2 + 1] = vv & bit ? vv & 0x3FF : 0xFFFF;
 	}
+#endif
+}
+
+static U16 offsets[4][68];
+NOINLINE void bgOffsets(int n, U32 line, int bpp)	/* modes 2 and 4: the third layer moves each column of the others */
+{
+	U16 *const o = offsets[n];
+	prepareOffsets(o, n);
 	if (bpp == 2)
 		bgTiles(n, 2, line, o);
 	else if (bpp == 4)

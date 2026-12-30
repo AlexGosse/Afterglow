@@ -200,4 +200,141 @@
 	.endm
 	move_samples alist_move,0
 	move_samples alist_copy_every_other_sample,1
+
+	/* sample() wraps the sample index at 4096, not the byte address. */
+	entry alist_resample_zoh
+	srwi. 6,6,1
+	beqlr
+	mtctr 6
+	addi 3,3,96
+	rlwinm 4,4,0,19,30
+	rlwinm 5,5,0,19,30
+	/* Fold the sample cursor into the integer part of Q16.16. Keep
+	 * the initial read independent of high bits in the initial phase. */
+	slwi 10,5,15
+	add 8,8,10
+.Lhold:
+	lhzx 9,3,5
+	add 8,8,7
+	rlwinm 5,8,17,19,30
+	sthx 9,3,4
+	addi 4,4,2
+	clrlwi 4,4,19
+	bdnz .Lhold
+	blr
+	endfn alist_resample_zoh
+
+	.section .rodata
+.Lwarning:
+	.asciz "alist_resample: flag2 is not implemented"
+	.text
+	entry alist_resample
+	cmpwi 5,0
+	beq .Lsetup
+	/* Only the unimplemented flag needs a call. Preserve volatile inputs
+	 * above the parameter save area, and signal no floating arguments. */
+	mflr 0
+	stwu 1,-80(1)
+	stw 0,84(1)
+	.irp r,3,4,6,7,8,9,10
+	stw \r,32+4*\r(1)
+	.endr
+	lwz 3,84(3)
+	lis 4,.Lwarning@ha
+	addi 4,4,.Lwarning@l
+	crclr 6
+	bl HleWarnMessage
+	.irp r,3,4,6,7,8,9,10
+	lwz \r,32+4*\r(1)
+	.endr
+	lwz 0,84(1)
+	addi 1,1,80
+	mtlr 0
+.Lsetup:
+	stwu 1,-32(1)
+	stw 28,16(1)
+	stw 29,20(1)
+	stw 30,24(1)
+	stw 31,28(1)
+	lwz 30,0(3)
+	addi 3,3,96
+	addi 7,7,-8
+	rlwinm 7,7,0,19,30
+	rlwinm 6,6,0,19,30
+	srwi 8,8,1
+	mtctr 8
+	cmpwi 4,0
+	li 4,0
+	/* Restore the four history samples, masking each RDRAM address
+	 * independently to preserve wraps at the 24-bit boundary. */
+	.irp d,0,2,4,6
+	addi 11,7,\d
+	clrlwi 11,11,19
+	bne 6f
+	addi 12,10,\d
+	clrlwi 12,12,8
+	lhzx 4,30,12
+6:	sthx 4,3,11
+	.endr
+	bne .Lready
+	addi 12,10,8
+	clrlwi 12,12,8
+	lhzx 4,30,12
+.Lready:
+	cmpwi 8,0
+	beq .Lsave
+	lis 5,RESAMPLE_LUT@ha
+	addi 5,5,RESAMPLE_LUT@l
+	rlwimi 4,7,15,0,15
+.Lfir:
+	rlwinm 8,4,25,23,28
+	add 8,8,5
+	lhax 11,3,7
+	lha 12,0(8)
+	addi 28,7,2
+	clrlwi 28,28,19
+	mullw 31,11,12
+	lhax 28,3,28
+	lha 29,2(8)
+	addi 11,7,4
+	clrlwi 11,11,19
+	mullw 28,28,29
+	lhax 11,3,11
+	lha 12,4(8)
+	add 31,31,28
+	addi 28,7,6
+	clrlwi 28,28,19
+	mullw 11,11,12
+	lhax 28,3,28
+	lha 29,6(8)
+	add 4,4,9
+	mullw 28,28,29
+	add 31,31,11
+	rlwinm 7,4,17,19,30
+	add 31,31,28
+	srawi 31,31,15
+	clamp 31,11
+	sthx 31,3,6
+	addi 6,6,2
+	clrlwi 6,6,19
+	bdnz .Lfir
+.Lsave:
+	.irp d,0,2,4,6
+	addi 11,7,\d
+	addi 12,10,\d
+	clrlwi 11,11,19
+	clrlwi 12,12,8
+	lhzx 8,3,11
+	sthx 8,30,12
+	.endr
+	addi 12,10,8
+	clrlwi 12,12,8
+	sthx 4,30,12
+	lwz 28,16(1)
+	lwz 29,20(1)
+	lwz 30,24(1)
+	lwz 31,28(1)
+	addi 1,1,32
+	blr
+	endfn alist_resample
 #endif

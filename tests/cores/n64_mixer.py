@@ -7,15 +7,16 @@ import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
+from unicorn.ppc_const import UC_PPC_REG_MSR
 from nes_engine import BASE, STOP, DST, DELTA, invoke
 from n64 import CORE, ZIG
 
 OPS = ("add", "mix", "multQ44", "interleave", "clear", "move",
-       "copy_every_other_sample", "load", "save")
+       "copy_every_other_sample", "load", "save", "resample", "resample_zoh")
 
 
 def build(tmp, portable):
-    sources = [CORE / "rsp_hle/alist.c", CORE / "mixer.S", tmp / "copy.c"]
+    sources = [CORE / "rsp_hle/alist.c", CORE / "rsp_hle/audio.c", CORE / "mixer.S", tmp / "copy.c"]
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
@@ -27,6 +28,8 @@ def build(tmp, portable):
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
                     *objects, "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
+    # The variadic warning stub saves floating-point arguments on entry.
+    cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | (1 << 13))
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:
         elf = ELFFile(f)
@@ -36,6 +39,35 @@ def build(tmp, portable):
                 cpu.mem_write(sec["sh_addr"], sec.data())
         symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
     return cpu, symbols
+
+
+def check_resampling(machines, rng):
+    for i in range(128):
+        # Pad the state for sample()'s 12-bit halfword index. Compare all
+        # writes, including any into the adjacent state in the C model.
+        state = bytearray(rng.randbytes(96 + 8192))
+        struct.pack_into(">I", state, 0, DELTA)
+        struct.pack_into(">I", state, 84, DST + 12)
+        buffers = {DST: bytes(state), DELTA: rng.randbytes(4096)}
+        pitch = (0, 32768, 65536, 90000, 131070, 0xffffffff, rng.getrandbits(32))[i % 7]
+        dst = (0, 2, 1024, 8190)[i % 4]
+        src = (0, 10, 1024, 8190, 65535)[i % 5]
+        addr = (32, 0xff000044, 4000)[i % 3]
+        n = (0, 1, 2, 7, 32, 256)[i % 6]
+        for j in range(4):
+            if j == 3:
+                op = "alist_resample_zoh"
+                args = (DST, dst, src, n, pitch, rng.getrandbits(32))
+            else:
+                op = "alist_resample"
+                args = (DST, int(j == 0 and i % 3 != 0), int(j == 1), dst, src, n, pitch, addr)
+            measure = i == 17 and j in (0, 3)
+            a, b = [invoke(m, op, args, buffers, measure) for m in machines]
+            assert a[0] == b[0], (i, j, op, args)
+            if measure:
+                print(op, "instructions C / PPC", a[1], b[1])
+            buffers = {key: bytes(value) for key, value in a[0].items()}
+    print("PASS N64 RSP 512 successive resample blocks, pitch, history, warning and wrap")
 
 
 def main():
@@ -50,6 +82,9 @@ void *memcpy(void*, const void*, size_t);
 void *memset(void*, int, size_t);
 """)
         (tmp / "copy.c").write_text("""
+void HleWarnMessage(void *user, const char *message, ...) {
+    *(unsigned char *)user += *message;
+}
 void *memcpy(void *d, const void *s, unsigned n) {
     for(unsigned i=0;i<n;i++) ((unsigned char*)d)[i]=((const unsigned char*)s)[i];
     return d;
@@ -71,7 +106,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
         args = ((2, src, n), (2, src, n, gain), (2, n, q), (out, src, 2048, n),
                 (start, n), (start, src, n), (start, src, n),
                 (src+3, 107, n), (src+3, 107, n))
-        for op, params in zip(OPS, args):
+        for op, params in zip(OPS[:-2], args, strict=True):
             measure = i in (30, 70) and op not in ("load", "save")
             ref, native = [invoke(m, "alist_"+op, (DST, *params), buffers, measure)
                            for m in machines]
@@ -79,6 +114,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
             if measure:
                 print(op, "instructions C / PPC", ref[1], native[1])
     print("PASS N64 RSP 2160 mixer, interleave, wrapping, DMA and overlap comparisons")
+    check_resampling(machines, rng)
 
 
 if __name__ == "__main__":

@@ -145,6 +145,7 @@ void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 _Static_assert(__builtin_offsetof(struct hle_t, alist_buffer) == 96 &&
+               __builtin_offsetof(struct hle_t, user_defined) == 84 &&
                __builtin_offsetof(struct hle_t, dram) == 0 &&
                S8 == 0 && S16 == 0 && _BIG_ENDIAN, "mixer.S requires Broadway RSP layout");
 #define AG_RSP_MIXER
@@ -618,7 +619,6 @@ void alist_add(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count
     }
 }
 
-#endif
 static void alist_resample_reset(struct hle_t* hle, uint16_t pos, uint32_t* pitch_accu)
 {
     unsigned k;
@@ -715,6 +715,7 @@ void alist_resample_zoh(
     }
 }
 
+#endif /* portable mixer and resamplers */
 typedef unsigned int (*adpcm_predict_frame_t)(struct hle_t* hle,
                                               int16_t* dst, uint16_t dmemi, unsigned char scale);
 

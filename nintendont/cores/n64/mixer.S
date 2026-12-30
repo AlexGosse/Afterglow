@@ -826,4 +826,131 @@
 	addi 1,1,64
 	blr
 	endfn alist_envmix_nead
+
+	/* Eight-tap NEAD filter. Keep seven history samples and all eight
+	 * current inputs live before overwriting the input in place. */
+	entry alist_filter
+	stwu 1,-112(1)
+	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	stw \r,4*\r-24(1)
+	.endr
+	lwz 8,0(3)
+	lwz 9,0(7)
+	lwz 10,4(7)
+	add 31,8,6
+	add 9,8,9
+	add 10,8,10
+	addi 3,3,96
+	add 3,3,4
+	mr 12,5
+	.irp d,0,2,4,6,8,10,12,14
+	lha 4,\d(9)
+	lha 5,\d(10)
+	add 4,4,5
+	srawi 4,4,1
+	sth 4,\d(9)
+	sth 4,\d(10)
+	.endr
+	cmpwi 12,0
+	bne .Lcoeff
+	/* Empty commands save the sixteen preceding bytes. */
+	.irp d,0,2,4,6,8,10,12,14
+	lhz 4,\d-16(3)
+	sth 4,\d(31)
+	.endr
+	b .LfilterReturn
+.Lcoeff:
+	lha 14,12(9)
+	lha 15,14(9)
+	lha 16,8(9)
+	lha 17,10(9)
+	lha 18,4(9)
+	lha 19,6(9)
+	lha 20,0(9)
+	lha 21,2(9)
+	lha 4,0(31)
+	lha 5,6(31)
+	lha 6,4(31)
+	lha 7,10(31)
+	lha 8,8(31)
+	lha 9,14(31)
+	lha 22,12(31)
+.LfilterGroup:
+	lha 23,2(3)
+	lha 24,0(3)
+	lha 25,6(3)
+	lha 26,4(3)
+	lha 27,10(3)
+	lha 28,8(3)
+	lha 29,14(3)
+	lha 30,12(3)
+	cmpwi 12,16
+	bge .LfilterWrite
+	stw 3,8(1)
+	addi 3,1,16
+.LfilterWrite:
+	.macro dot8 offset,a,b,c,d,e,f,g,h
+	mullw 10,\a,14
+	mullw 11,\b,15
+	mullw 0,\c,16
+	add 10,10,11
+	mullw 11,\d,17
+	add 10,10,0
+	mullw 0,\e,18
+	add 10,10,11
+	mullw 11,\f,19
+	add 10,10,0
+	mullw 0,\g,20
+	add 10,10,11
+	mullw 11,\h,21
+	add 10,10,0
+	add 10,10,11
+	addi 10,10,0x4000
+	srawi 10,10,15
+	sth 10,\offset(3)
+	.endm
+	dot8  2, 4, 5, 6, 7, 8, 9,22,23
+	dot8  0, 5, 6, 7, 8, 9,22,23,24
+	dot8  6, 6, 7, 8, 9,22,23,24,25
+	dot8  4, 7, 8, 9,22,23,24,25,26
+	dot8 10, 8, 9,22,23,24,25,26,27
+	dot8  8, 9,22,23,24,25,26,27,28
+	dot8 14,22,23,24,25,26,27,28,29
+	dot8 12,23,24,25,26,27,28,29,30
+	ble .LfilterHistory
+	mr 4,24
+	mr 5,25
+	mr 6,26
+	mr 7,27
+	mr 8,28
+	mr 9,29
+	mr 22,30
+	addi 3,3,16
+	addi 12,12,-16
+	b .LfilterGroup
+.LfilterHistory:
+	sth 24,0(31)
+	sth 23,2(31)
+	sth 26,4(31)
+	sth 25,6(31)
+	sth 28,8(31)
+	sth 27,10(31)
+	sth 30,12(31)
+	sth 29,14(31)
+	beq .LfilterReturn
+	mtctr 12
+	lwz 4,8(1)
+	addi 3,3,-1
+	addi 4,4,-1
+.LfilterTail:
+	lbzu 5,1(3)
+	stbu 5,1(4)
+	bdnz .LfilterTail
+.LfilterReturn:
+	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	lwz \r,4*\r-24(1)
+	.endr
+	addi 1,1,112
+	blr
+	endfn alist_filter
 #endif

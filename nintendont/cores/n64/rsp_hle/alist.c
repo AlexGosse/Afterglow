@@ -802,7 +802,6 @@ void alist_adpcm(
 
     dram_store_u16(hle, (uint16_t*)last_frame, last_frame_address, 16);
 }
-#endif /* portable mixer, resamplers and ADPCM */
 
 
 void alist_filter(
@@ -920,6 +919,7 @@ void alist_filter(
     memcpy(hle->alist_buffer + dmem, outbuff, count);
 }
 
+#endif /* portable mixer, resamplers, ADPCM and eight-tap filter */
 void alist_polef(
         struct hle_t* hle,
         bool init,

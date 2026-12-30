@@ -31,6 +31,7 @@ def build(tmp, portable):
                     *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
                     "--undefined=dispatch", "--undefined=alist_overload",
                     "--undefined=alist_repeat64", "--undefined=alist_copy_blocks", "--undefined=env",
+                    "--undefined=alist_filter",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -181,6 +182,21 @@ def check_envelope(machines, rng):
     print("PASS 512 RSP envelope blocks, gain wrapping, shared outputs and wet channel swap")
 
 
+def check_filter(machines, rng):
+    for i in range(192):
+        n = (i if i < 128 else (16, 256, 512, 1920)[i % 4])
+        history = (0, 64, 128)[i % 3]
+        coefs = struct.pack(">II", 64, (64, 66, 128, 256)[i % 4])
+        buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
+                   DELTA: rng.randbytes(4096), DELTA + 8192: coefs}
+        args = (DST, 256, n, history, DELTA+8192)
+        ref, native = [invoke(m, "alist_filter", args, buffers, i == 129) for m in machines]
+        assert ref[0] == native[0], (i, args)
+        if ref[1]:
+            print("Eight-tap filter C / PPC", ref[1], native[1])
+    print("PASS 192 filter blocks, partial writes, coefficient overlap, history and ABI")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -262,6 +278,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_dispatch(machines, rng)
     check_blocks(machines, rng)
     check_envelope(machines, rng)
+    check_filter(machines, rng)
 
 
 if __name__ == "__main__":

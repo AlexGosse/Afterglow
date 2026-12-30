@@ -51,6 +51,42 @@ nes_read_pad:
 	blr
 	.size nes_read_pad,.-nes_read_pad
 
+/* VS. System port 0 stops at bit eight. Add the low DIP bits and turn
+ * any nonzero coin/service counters into single bits via cntlzw. */
+	.section .text.nes_vs_read,"ax",@progbits
+	.balign 4
+	.globl nes_vs_read
+	.type nes_vs_read,@function
+nes_vs_read:
+	lis 8,nes_pad_bits@ha
+	lis 9,fceuindbg@ha
+	lwz 9,fceuindbg@l(9)
+	lbz 10,nes_pad_bits@l(8)
+	li 11,1
+	cmplwi 10,8
+	bge .Lvs_status
+	lis 11,joy@ha
+	cmpwi 9,0
+	addi 12,10,1
+	lbz 11,joy@l(11)
+	bne .Lvs_peek
+	stb 12,nes_pad_bits@l(8)
+.Lvs_peek:
+	srw 11,11,10
+	clrlwi 11,11,31
+.Lvs_status:
+	rlwinm 3,3,3,27,28
+	cntlzw 4,4
+	cntlzw 5,5
+	cntlzw 6,6
+	or 3,3,11
+	rlwimi 3,4,0,26,26
+	rlwimi 3,5,1,25,25
+	rlwimi 3,6,29,29,29
+	xori 3,3,0x64
+	blr
+	.size nes_vs_read,.-nes_vs_read
+
 /* Map a bank wider than the chip, in 2 KiB pages. r3 pages, r4 RAM
  * flags, r5 address, r6 chip, r7 first page, r8 mask, r9 RAM, r10 count.
  * The bank starts on a count-page boundary, so its bits and x never

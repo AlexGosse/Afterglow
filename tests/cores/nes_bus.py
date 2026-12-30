@@ -1,5 +1,6 @@
 """Differential checks of NES controller reads and cartridge mapping on emulated PPC."""
 from pathlib import Path
+from random import Random
 import subprocess
 import tempfile
 
@@ -11,6 +12,7 @@ from nes_engine import BASE, STOP, SRC, DST, NES, ZIG, invoke
 def source():
     pad = (NES / "fceultra/input.cpp").read_text()
     cart = (NES / "fceultra/cart.cpp").read_text()
+    drivers = (NES / "fceultra/input.h").read_text()
     return """
 typedef unsigned char uint8;
 typedef unsigned short uint16;
@@ -18,6 +20,48 @@ typedef unsigned int uint32;
 int fceuindbg;
 """ + pad[pad.index("#if defined(__powerpc__)"):pad.index("static uint8 LastStrobe")] + """
 """ + pad[pad.index("//basic joystick port driver"):pad.index("//SNES pad")] + """
+class MovieRecord;
+""" + drivers[drivers.index("struct INPUTC\n"):drivers.index("extern struct JOYPORT")] + """
+#define DECLFR(name) uint8 name(uint32 A)
+#define DECLFW(name) void name(uint32 A, uint8 V)
+static uint8 RawReg4016, LastStrobe, vsdip, coinon, coinon2, service, lagFlag;
+static uint8 callbacks;
+static void otherWrite(uint8 value) { callbacks = callbacks * 5 + value; }
+static void otherStrobe(int p) { callbacks = callbacks * 3 + p; }
+static void fcStrobe() { callbacks += 17; }
+static INPUTC GPC={ReadGP,0,StrobeGP}, other={ReadGP,otherWrite,otherStrobe};
+static INPUTCFC DummyPortFC={}, fc={0,otherWrite,fcStrobe};
+static struct { INPUTC *driver; } joyports[2];
+static struct { INPUTCFC *driver; } portFC;
+""" + pad[pad.index("static uint8 ReadGPVS"):pad.index("#ifdef __FCEU_QSCRIPT_ENABLE__", pad.index("static uint8 ReadGPVS"))] + """
+static INPUTC GPCVS={ReadGPVS,0,StrobeGP};
+""" + pad[pad.index("#ifdef NES_PPC_PAD\n/* The two standard"):pad.index("void FCEU_DrawInput")] + """
+""" + pad[pad.index("static DECLFW(B4016)"):pad.index("//a main joystick")] + """
+""" + pad[pad.index('#ifdef NES_PPC_PAD\nextern "C" uint8 nes_vs_read'):pad.index("//calls from the ppu")] + """
+static void (*volatile writePort)(uint32,uint8) = B4016;
+static uint8 (*volatile readVS[])(uint32) = {VSUNIRead0,VSUNIRead1};
+extern "C" void ports(const uint8 *in, uint8 *out, uint32 n, int mode, int debug, int op) {
+    fceuindbg = debug;
+    FSAttached = false;
+    joyports[0].driver = mode & 1 ? &GPC : &GPCVS;
+    joyports[1].driver = mode & 2 ? &other : joyports[0].driver;
+    portFC.driver = mode & 4 ? &fc : &DummyPortFC;
+#ifdef NES_PPC_PAD
+    updatePadDrivers();
+#endif
+    while (n--) {
+        joy[0] = *in++; joy[1] = *in++;
+        joy_readbit[0] = *in++; joy_readbit[1] = *in++;
+        vsdip = *in++; coinon = *in++; coinon2 = *in++; service = *in++;
+        LastStrobe = *in++; uint8 value = *in++;
+        lagFlag = 1;
+        RawReg4016 = callbacks = 0;
+        if (op == 2) writePort(0x4016,value);
+        *out++ = op == 2 ? RawReg4016 : readVS[op](0x4016 + op);
+        *out++ = joy_readbit[0]; *out++ = joy_readbit[1];
+        *out++ = callbacks; *out++ = LastStrobe; *out++ = lagFlag;
+    }
+}
 static uint8 (*volatile readPad)(int) = ReadGP;
 extern "C" void serial(const uint8 *in, uint8 *out, uint32 n, int four, int debug) {
     fceuindbg = debug;
@@ -78,6 +122,7 @@ def build(folder, portable):
                 cpu.mem_write(sec["sh_addr"], sec.data())
         symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
     assert ("nes_read_pad" in symbols) != portable
+    assert ("nes_vs_read" in symbols) != portable
     assert ("nes_mirror_prg" in symbols) != portable
     return cpu, symbols
 
@@ -106,9 +151,30 @@ def check_mapping(builds):
                             print(f"PRG{kb} on {size} KiB: {counts[0]} -> {counts[1]}")
 
 
+def check_ports(builds):
+    rng = Random(4016)
+    n = 4096
+    data = bytes(x for i in range(n) for x in (
+        rng.randrange(256), rng.randrange(256), i % 16, (i >> 4) % 16, i % 256,
+        rng.randrange(256) if i & 1 else 0, 7 if i & 2 else 0, 1 if i & 4 else 0,
+        (i >> 8) & 1, rng.randrange(256)))
+    for mode in range(8):
+        for debug in (0, 1):
+            for op in range(3):
+                measure = mode == debug == 0
+                ref, asm = [invoke(k, "ports", [SRC, DST, n, mode, debug, op],
+                                   {SRC: data, DST: bytes(n*6)}, measure) for k in builds]
+                assert ref[0] == asm[0], (mode, debug, op)
+                if measure:
+                    name = ("VS port 0", "VS port 1", "controller strobe")[op]
+                    print(f"{name}, {n} calls: {ref[1]} -> {asm[1]}")
+                    assert asm[1] < ref[1]
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         builds = [build(Path(tmp), portable) for portable in (True, False)]
+    check_ports(builds)
     check_mapping(builds)
     for four in (0, 1):
         for debug in (0, -1):

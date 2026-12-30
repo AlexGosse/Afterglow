@@ -166,8 +166,16 @@ static DECLFR(JPRead)
 	return(ret);
 }
 
+#ifdef NES_PPC_PAD
+static inline bool strobeGamepads(uint8 value);
+#endif
+
 static DECLFW(B4016)
 {
+#ifdef NES_PPC_PAD
+	if (strobeGamepads(V))
+		return;
+#endif
 	if(portFC.driver)
 		portFC.driver->Write(V&7);
 
@@ -435,6 +443,37 @@ static INPUTC GPC={ReadGP,0,StrobeGP,UpdateGP,0,0,LogGP,LoadGP};
 static INPUTC GPCVS={ReadGPVS,0,StrobeGP,UpdateGP,0,0,LogGP,LoadGP};
 static INPUTC GPSNES={ReadSNES,0,StrobeSNES,UpdateSNES,0,0,LogSNES,LoadSNES};
 
+#ifdef NES_PPC_PAD
+/* The two standard drivers have no write callback. Only a falling edge
+ * resets their serial counters. Other combinations use the driver chain. */
+static bool directPads;
+static void updatePadDrivers()
+{
+	INPUTC *const pads = joyports[0].driver;
+	directPads = pads == joyports[1].driver && (pads == &GPC || pads == &GPCVS) &&
+	             portFC.driver == &DummyPortFC;
+}
+
+static inline bool strobeGamepads(uint8 value)
+{
+	if (!directPads)
+		return false;
+	unsigned edge;
+	__asm__ volatile("andc. %0,%2,%3\n\t"
+	                 "beq 1f\n\t"
+	                 "li %0,0\n\t"
+	                 "stb %0,0(%1)\n\t"
+	                 "stb %0,1(%1)\n"
+	                 "1:"
+	                 : "=&r"(edge)
+	                 : "b"(joy_readbit), "r"(LastStrobe & 1u), "r"((unsigned)value)
+	                 : "cr0", "memory");
+	LastStrobe = value & 1;
+	RawReg4016 = value;
+	return true;
+}
+#endif
+
 void FCEU_DrawInput(uint8 *buf)
 {
 	for(int pad=0;pad<2;pad++)
@@ -482,9 +521,17 @@ void FCEU_UpdateInput(void)
 	}
 }
 
+#ifdef NES_PPC_PAD
+extern "C" uint8 nes_vs_read(unsigned dip, unsigned coin1, unsigned coin2, unsigned svc);
+#endif
+
 static DECLFR(VSUNIRead0)
 {
 	lagFlag = 0;
+#ifdef NES_PPC_PAD
+	if (joyports[0].driver == &GPCVS)
+		return nes_vs_read(vsdip, coinon, coinon2, service);
+#endif
 	uint8 ret=0;
 
 	ret|=(joyports[0].driver->Read(0))&1;
@@ -502,6 +549,13 @@ static DECLFR(VSUNIRead0)
 static DECLFR(VSUNIRead1)
 {
 	lagFlag = 0;
+#ifdef NES_PPC_PAD
+	if (joyports[1].driver == &GPCVS) {
+		unsigned bit = ReadGPVS(1);
+		__asm__("rlwimi %0,%1,0,24,29" : "+r"(bit) : "r"((unsigned)vsdip));
+		return bit;
+	}
+#endif
 	uint8 ret=0;
 
 	ret|=(joyports[1].driver->Read(1))&1;
@@ -572,6 +626,9 @@ static void SetInputStuff(int port)
 		joyports[port].driver=&DummyJPort;
 		break;
 	}
+#ifdef NES_PPC_PAD
+	updatePadDrivers();
+#endif
 }
 
 static void SetInputStuffFC()
@@ -633,6 +690,9 @@ static void SetInputStuffFC()
 		memset(&Hori4ReadBit, 0, sizeof(Hori4ReadBit));
 		break;
 	}
+#ifdef NES_PPC_PAD
+	updatePadDrivers();
+#endif
 }
 
 void FCEUI_SetInput(int port, ESI type, void *ptr, int attrib)

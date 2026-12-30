@@ -68,13 +68,17 @@ void entry(Frame *f, int n) {
     }
 }
 """
+    return compile_test(tmp, c, "quick_input.S")
+
+
+def compile_test(tmp, c, assembly):
     (tmp / "input.c").write_text(c)
     for name, opts in [("portable", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-c", "input.c", "-Dentry=" + name, *opts, "-o", name + ".o"],
                        cwd=tmp, check=True)
     subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
-                    ROOT / "nintendont/ppc/quick_input.S", "-o", "input.o"], cwd=tmp, check=True)
+                    ROOT / "nintendont/ppc" / assembly, "-o", "input.o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native",
                     "portable.o", "native.o", "input.o", "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -125,6 +129,74 @@ def check(state):
     compare(frames)
 
 
+def build_shelf(tmp):
+    patch = (ROOT / "nintendont/start-menu.patch").read_text()
+    scope = patch[patch.index("+++ b/loader/source/shelf.c"):]
+    scope = "\n".join(line[1:] for line in scope.splitlines())
+    item = scope[scope.index("enum { WANTED,"):scope.index("static char *text")]
+    slot = scope[scope.index("typedef struct { void *pixels; int item; }"):scope.index("static CoverSlot slot")]
+    nearest = scope[scope.index("#ifdef AG_SHELF_NAV\n\tbest"):scope.index("if (best < 0)")]
+    victim = scope[scope.index("#ifdef AG_SHELF_NAV\n\ts ="):scope.index("if (slots == 0)")]
+    move = scope[scope.index("static void moveSystem("):scope.index("static void setFavorite(")]
+    source = """
+typedef unsigned char u8;
+#define HW_RVL
+#define abs __builtin_abs
+""" + item + slot + """
+static Item *items;
+static int count;
+static volatile int sel;
+""" + move + """
+void entry(Item *list, int len, int slots, int start, int end) {
+    items = list;
+    count = len;
+    CoverSlot *slot = (CoverSlot *)(list + count);
+    int *out = (int *)(slot + slots);
+    for (int at=start; at<end; ++at) {
+        int best=-1, d, i, s;
+""" + nearest + victim + """
+        *out++ = best;
+        *out++ = s;
+        sel = at;
+        moveSystem(1);
+        *out++ = sel;
+        sel = at;
+        moveSystem(-1);
+        *out++ = sel;
+    }
+}
+"""
+    return compile_test(tmp, source, "shelf_nav.S")
+
+
+def check_shelf(state):
+    rng = random.Random(1086)
+
+    def compare(systems, states, slots, sample=None):
+        n = len(systems)
+        list_data = b"".join(bytes(8) + bytes([a, b]) + bytes(78) for a, b in zip(states, systems))
+        list_data += b"".join(struct.pack(">Ii", 0, i) for i in slots)
+        start, end = (0, n) if sample is None else (sample, sample + 1)
+        data = list_data + bytes(16 * (end - start))
+        args = [SRC, n, len(slots), start, end]
+        ref, a = run(state, "portable", args, data, len(data), SRC, sample is not None)
+        asm, b = run(state, "native", args, data, len(data), SRC, sample is not None)
+        assert ref == asm and asm[:len(list_data)] == list_data, (n, start, end)
+        if sample is not None:
+            print("shelf search, eviction, system changes C/PPC instructions", a, b)
+
+    for n in [1, 2, 3, 6, 9, 100, 211]:
+        compare([0] * n, [2] * n, [])
+        compare([x // 2 % 7 for x in range(n)], [0] * n, [-1])
+        compare([x % 2 for x in range(n)], [x % 3 for x in range(n)], [0, n - 1])
+        for _ in range(4):
+            compare(sorted(rng.randrange(7) for _ in range(n)), [rng.randrange(3) for _ in range(n)],
+                    [rng.randrange(-1, n) for _ in range(100)])
+    for at in (0, 577, 1499):
+        compare([x // 250 for x in range(1500)], [1] * 1500, list(range(100)), at)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         check(build(Path(temp)))
+        check_shelf(build_shelf(Path(temp)))

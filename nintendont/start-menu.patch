@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1140 @@
+@@ -0,0 +1,1165 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54149,7 +54149,17 @@ index 0000000..2305cbd
 +
 +static volatile int sel = 0;
 +static volatile int near = -1;	// a page that shows the covers elsewhere is here in the list
-+static struct { void *pixels; int item; } slot[COVERS_MAX];	// main thread
++typedef struct { void *pixels; int item; } CoverSlot;
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_SHELF_NAV
++_Static_assert(sizeof(Item) == 88 && __builtin_offsetof(Item, state) == 8 && __builtin_offsetof(Item, sys) == 9 &&
++	sizeof(CoverSlot) == 8 && __builtin_offsetof(CoverSlot, item) == 4 && WANTED == 0,
++	"shelf_nav.S requires the original item and cover slot layouts");
++extern int ag_shelf_nearest(const Item *list, int n, int at);
++extern int ag_shelf_slot(const CoverSlot *list, int n, int at);
++extern int ag_shelf_system(const Item *list, int n, int at, int by);
++#endif
++static CoverSlot slot[COVERS_MAX];	// main thread
 +static int slots = 0, slotsMax = COVERS_MAX;
 +// Main thread only. Invalidate when the list, picture requests or slot contents change.
 +static int settledAt = -1;
@@ -54586,7 +54596,10 @@ index 0000000..2305cbd
 +bool Shelf_Covers(void)
 +{
 +	const int at = near >= 0 && near < count ? near : sel;
-+	int i, d, best = -1, s;
++	int i, best = -1, s;
++#ifndef AG_SHELF_NAV
++	int d;
++#endif
 +	char path[128];
 +	const char *c;
 +	u32 n;
@@ -54594,6 +54607,9 @@ index 0000000..2305cbd
 +	if (state != VALID || at == settledAt || Big_RoomTaken())
 +		return false;
 +	settledAt = -1;
++#ifdef AG_SHELF_NAV
++	best = ag_shelf_nearest(items, count, at);
++#else
 +	for (d = 0; (at + d < count || at >= d) && best < 0; d++)
 +	{
 +		if (at + d < count && items[at + d].state == WANTED)
@@ -54601,6 +54617,7 @@ index 0000000..2305cbd
 +		else if (at - d >= 0 && items[at - d].state == WANTED)
 +			best = at - d;
 +	}
++#endif
 +	if (best < 0)
 +	{
 +		settledAt = at;
@@ -54614,9 +54631,13 @@ index 0000000..2305cbd
 +		else
 +			slotsMax = slots;
 +	}
++#ifdef AG_SHELF_NAV
++	s = ag_shelf_slot(slot, slots, at);
++#else
 +	for (s = 0, i = 1; i < slots; i++)
 +		if (slot[s].item >= 0 && (slot[i].item < 0 || abs(slot[i].item - at) > abs(slot[s].item - at)))
 +			s = i;
++#endif
 +	if (slots == 0)
 +		return false;
 +	i = slot[s].item;
@@ -54841,6 +54862,9 @@ index 0000000..2305cbd
 +
 +static void moveSystem(int by)
 +{
++#ifdef AG_SHELF_NAV
++	sel = ag_shelf_system(items, count, sel, by);
++#else
 +	const int s = items[sel].sys;
 +	int i = sel, k;
 +	if (by < 0 && i > 0 && items[i - 1].sys == s)	// first to the start of this system
@@ -54860,6 +54884,7 @@ index 0000000..2305cbd
 +		while (i > 0 && items[i - 1].sys == items[i].sys)
 +			i--;
 +	sel = i;
++#endif
 +}
 +
 +static void setFavorite(int i)

@@ -61,7 +61,6 @@ void gbSgbResetPacketState() {}
 void gbSgbRenderBorder() {}
 void gbDoHdma() { __builtin_trap(); }
 void gbCopyMemory(u16, u16, int) { __builtin_trap(); }
-void gbSpeedSwitch() { __builtin_trap(); }
 void gbCheatWrite(bool) {}
 void systemFrame() { ++frames; vbaFrameDone = true; }
 void systemDrawScreen() {}
@@ -87,7 +86,7 @@ __attribute__((noinline)) u8 gbReadOpcode(u16 address) {
 __attribute__((noinline)) u8 gbReadMemory(u16 address) {
     return gbMemoryMap[address>>12][address&4095];
 }
-""" + gb[gb.index("void gbVblank_interrupt()"):gb.index("void gbSpeedSwitch()")] + """
+""" + gb[gb.index("void gbVblank_interrupt()"):gb.index("void gbGetHardwareType()")] + """
 #ifdef AG_VBA_PPC
 #include "gbAluPpc.h"
 #endif
@@ -99,8 +98,12 @@ extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer) {
     gbLineBuffer = (u16*)0x320000;
     for (int i=0; i<16; ++i) gbMemoryMap[i] = gbMemory + 4096*i;
     for (int i=0; i<128; ++i) gbPalette[i] = (i*2371) & 32767;
-    gbCgbMode = cgb;
+    gbCgbMode = !!cgb;
     gbHardware = cgb ? 2 : 1;
+    if (cgb == 2) {
+        gbSpeedSwitch();
+        gbDmaTicks = 0;  // start after the speed-switch delay
+    }
     frameToRender = draw;
     gbTimerOn = timer;
     gbTimerMode = 2;
@@ -117,10 +120,12 @@ extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer) {
     gbWriteMemory(0xff47, 0xe4);
     gbWriteMemory(0xff48, 0xe4);
     gbWriteMemory(0xff49, 0xe4);
-    gbEmulate(20000);
+    gbEmulate(40000);
     u32 state[] = { PC.W, SP.W, AF.W, BC.W, DE.W, HL.W, IFF, register_DIV, register_TIMA,
                     register_IF, register_LY, register_STAT, u32(gbInternalTimer), u32(gbLcdTicks),
-                    u32(gbLcdTicksDelayed), u32(gbWindowLine), frames, audioTicks };
+                    u32(gbLcdTicksDelayed), u32(gbWindowLine), u32(gbLcdLYIncrementTicks),
+                    u32(gbLcdLYIncrementTicksDelayed), u32(gbDivTicks), u32(gbTimerTicks),
+                    u32(soundTicks), frames, audioTicks };
     memcpy((void*)0x330000, state, sizeof state);
 }
 }
@@ -154,24 +159,28 @@ def main():
         "memory": "7e 80 22 05 20 fa 21 00 c0 06 40 c3 00 01",
         "stack": "c5 cb 11 80 89 34 35 c1 cd 00 02 c3 00 01",
         "raster": "3c e0 43 e0 42 e0 47 e0 48 e0 49 c3 00 01",
+        "halt": "76 c3 00 01",
     }
     for label, program in programs.items():
         data = bytes.fromhex(program)
         ram[0x100:0x100+len(data)] = data
-        for cgb, draw in ((0, 0), (0, 1), (1, 1)):
+        modes = [(0, 0), (0, 1), (1, 1)]
+        if label in ("halt", "stack"):
+            modes.append((2, 1))
+        for cgb, draw in modes:
             for variant in ("ref_draw", "ppc_draw"):
                 cpu.mem_write(CODE, image)
                 cpu.mem_write(INPUT, bytes(ram))
                 cpu.mem_write(OUT-32, GUARD + bytes(0x30100))
                 cpu.reg_write(UC_PPC_REG_0+1, STACK)
                 cpu.reg_write(UC_PPC_REG_LR, STOP)
-                for i, v in enumerate((cgb, draw, 1)):
+                for i, v in enumerate((cgb, draw, int(label != "halt"))):
                     cpu.reg_write(UC_PPC_REG_0+3+i, v)
                 count = 0
                 cpu.emu_start(symbols[variant], STOP, timeout=15000000)
                 assert cpu.reg_read(UC_PPC_REG_PC) == STOP
                 assert cpu.mem_read(OUT-32, 32) == GUARD
-                state = struct.unpack(">18I", cpu.mem_read(OUT+0x30000, 72))
+                state = struct.unpack(">23I", cpu.mem_read(OUT+0x30000, 92))
                 assert state[-2] == 1, state
                 history = [cpu.mem_read(symbols[f"_ZN3{variant[:3]}{len(n)}{n}E"], 300)
                            for n in histories]

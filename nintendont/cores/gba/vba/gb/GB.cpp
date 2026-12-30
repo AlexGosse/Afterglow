@@ -152,6 +152,19 @@ int gbLcdTicks = GBLCD_MODE_2_CLOCK_TICKS - 1;
 int gbLcdTicksDelayed = GBLCD_MODE_2_CLOCK_TICKS;
 int gbLcdLYIncrementTicks = 114;
 int gbLcdLYIncrementTicksDelayed = 115;
+#ifdef AG_VBA_PPC
+static inline void gbAdvanceLcdPpc(int ticks)
+{
+	__asm__(
+		"subf %0,%4,%0\n\t"
+		"subf %1,%4,%1\n\t"
+		"subf %2,%4,%2\n\t"
+		"subf %3,%4,%3"
+		: "+&r"(gbLcdTicks), "+&r"(gbLcdTicksDelayed),
+		  "+&r"(gbLcdLYIncrementTicks), "+r"(gbLcdLYIncrementTicksDelayed)
+		: "r"(ticks));
+}
+#endif
 int gbScreenTicks = 0;
 u8 gbSCYLine[300] __attribute__((aligned(4)));
 u8 gbSCXLine[300] __attribute__((aligned(4)));
@@ -4139,10 +4152,14 @@ void gbEmulate(int ticksToStop) {
 		if (register_LCDC & 0x80) {
 			// LCD stuff
 
+#ifdef AG_VBA_PPC
+			gbAdvanceLcdPpc(clockTicks);
+#else
 			gbLcdTicks -= clockTicks;
 			gbLcdTicksDelayed -= clockTicks;
 			gbLcdLYIncrementTicks -= clockTicks;
 			gbLcdLYIncrementTicksDelayed -= clockTicks;
+#endif
 
 			// our counters are off, see what we need to do
 
@@ -4634,9 +4651,20 @@ void gbEmulate(int ticksToStop) {
 			}
 		}
 
+#ifdef AG_VBA_PPC
+		// APU clocks run at half the CPU rate in CGB double speed.
+		// Convert the speed test to a shift without a conditional branch.
+		int elapsed;
+		__asm__("cntlzw %0,%1\n\t"
+		        "srwi %0,%0,5\n\t"
+		        "slw %0,%2,%0"
+		        : "=&r"(elapsed) : "r"(gbSpeed), "r"(clockTicks));
+		soundTicks -= elapsed;
+#else
 		soundTicks -= clockTicks;
 		if (!gbSpeed)
 			soundTicks -= clockTicks;
+#endif
 
 		while (soundTicks < 0) {
 			soundTicks += SOUND_CLOCK_TICKS;
@@ -4667,9 +4695,17 @@ void gbEmulate(int ticksToStop) {
 
 		}
 
+#ifdef AG_VBA_PPC
+		// The internal timer is an eight-bit down counter. A long HALT
+		// can cross several 256-tick periods in one update.
+		__asm__("subf %0,%1,%0\n\t"
+		        "clrlwi %0,%0,24"
+		        : "+r"(gbInternalTimer) : "r"(clockTicks));
+#else
 		gbInternalTimer -= clockTicks;
 		while (gbInternalTimer < 0)
 			gbInternalTimer += 0x100;
+#endif
 
 		clockTicks = 0;
 

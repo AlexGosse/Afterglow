@@ -28,6 +28,13 @@
 #include "hle_internal.h"
 #include "memory.h"
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(S16 == 0, "MP3 window assumes native big-endian samples");
+extern void n64_mp3_window(const uint8_t *history, uint8_t *output,
+                           const uint16_t *table, uint32_t phase,
+                           const uint8_t *gains);
+#endif
+
 static void InnerLoop(struct hle_t* hle,
                       uint32_t outPtr, uint32_t inPtr,
                       uint32_t t6, uint32_t t5, uint32_t t4);
@@ -271,6 +278,7 @@ static void InnerLoop(struct hle_t* hle,
     uint32_t t1;
     uint32_t t2;
     uint32_t t3;
+#if !defined(__powerpc__) || defined(AFTERGLOW_PORTABLE)
     int32_t v2 = 0, v4 = 0, v6 = 0, v8 = 0;
     uint32_t offset;
     uint32_t addptr;
@@ -281,6 +289,7 @@ static void InnerLoop(struct hle_t* hle,
     int32_t hi0;
     int32_t hi1;
     int32_t vt;
+#endif
     int32_t v[32];
 
     v[0] = *(int16_t *)(hle->mp3_buffer + inPtr + (0x00 ^ S16));
@@ -573,6 +582,10 @@ static void InnerLoop(struct hle_t* hle,
 
     /* Step 8 - Dewindowing */
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+    n64_mp3_window(hle->mp3_buffer + (t6 & 0xffe0), hle->mp3_buffer + outPtr,
+                   DeWindowLUT, t4, hle->mp3_buffer + 0xce8);
+#else
     addptr = t6 & 0xFFE0;
 
     offset = 0x10 - (t4 >> 1);
@@ -680,5 +693,6 @@ static void InnerLoop(struct hle_t* hle,
 
         tmp += 2;
     }
+#endif
 }
 

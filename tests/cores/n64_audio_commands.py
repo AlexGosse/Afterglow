@@ -28,7 +28,7 @@ def build(tmp, portable, commands_only=False):
     sources = [CORE / "rsp_hle" / name for name in (
         "alist_audio.c", "alist_naudio.c", "alist.c", "audio.c", "memory.c", "mp3.c")]
     sources.extend([CORE / "mixer.S", CORE / "residuals.S", CORE / "audio_commands.S",
-                    CORE / "naudio_commands.S", tmp / "support.c"])
+                    CORE / "naudio_commands.S", CORE / "mp3_window.S", tmp / "support.c"])
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
@@ -118,6 +118,35 @@ def random_list(rng, i):
     return result
 
 
+def check_mp3(machines):
+    # Drive mp3_task directly to isolate the window from the command decoder
+    # and mixer. Chain a full cycle of starting phases for each gain pair.
+    rng = random.Random(191)
+    totals = [0, 0]
+    gains = ((0, 0), (0x10000, 0x10000), (0xffff0000, 0x10000),
+             (0x7fffffff, 0x80000000), (0x80000000, 0x7fffffff),
+             (0x1ffff, 0xffffffff), (0x0000ffff, 0x00010001), None)
+    for group, gain in enumerate(gains):
+        state = struct.pack(">I", DELTA) + rng.randbytes(16380)
+        for phase in range(0, 32, 2):
+            addr = 32 + (phase >> 1) % 4
+            dram = bytearray(rng.randbytes(1280))
+            if gain is not None:
+                struct.pack_into(">II", dram, addr, *gain)
+            if phase in (0, 2, 4):
+                sample = (0, 0x8000, 0x7fff)[phase >> 1]
+                dram[addr+8:addr+8+1152] = struct.pack(">H", sample)*576
+            results = []
+            for k, machine in enumerate(machines):
+                out, steps = invoke(machine, "mp3_task", (DST, phase, addr),
+                                    {DST: state, DELTA: bytes(dram)}, phase == 16)
+                totals[k] += steps
+                results.append(out)
+            assert results[0] == results[1], (group, phase)
+            state = bytes(results[1][DST])
+    print("PASS", len(gains)*16, "MP3 tasks, C/PPC instructions for eight tasks", totals)
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -151,6 +180,7 @@ void rsp_break(struct hle_t *h, unsigned bits) {
         machines = [build(tmp, True), build(tmp, False)]
         # A C decoder with the PPC mixer isolates the command conversion.
         mixed = build(tmp, True, commands_only=True)
+    check_mp3(machines)
     rng = random.Random(772)
     for trace, cases in ((False, 90), (True, 360)):
         logs = [instrument(m) if trace else [] for m in machines]

@@ -7,11 +7,20 @@ from quick_input import ROOT, SRC, compile_test, run
 from check import DST
 
 
-def build(tmp):
+def build(tmp, access=False):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     patch = "\n".join(line[1:] for line in patch.splitlines())
     first = patch.index("typedef struct { const char *at; u32 len; } Part;")
-    src = patch[first:patch.index("static int place(", first)]
+    src = patch[first:patch.index("/* ----", first)]
+    if access:
+        definition = patch.index("#define VALUES 9", patch.index("++ b/loader/source/gameopts.c"))
+        src = patch[definition:patch.index("static u32 now(", definition)] + """
+static u32 now(void) { return changedAt+3; }
+""" + patch[first:patch.index("/* ---", patch.index("void Options_Set(", first))]
+        src = src.replace("int Options_Get(", "static int Options_Get(").replace(
+            "void Options_Set(", "static void Options_Set(").replace(
+            "bool Options_Known(", "static bool Options_Known(").replace(
+            "bool Options_Failed(", "static bool Options_Failed(")
     c = """
 #define HW_RVL
 #define NULL ((void*)0)
@@ -37,7 +46,17 @@ static u32 strcspn(const char *s,const char *p) {
     u32 n=0; while(s[n] && s[n]!=*p) n++; return n;
 }
 #endif
-""" + src + """
+"""
+    if access:
+        return c + """
+typedef signed char s8;
+#define OPTIONS 10
+static int strcmp(const char *a,const char *b) {
+    while (*a && *a==*b) {a++;b++;} return *a-*b;
+}
+static void strcpy(char *a,const char *b) {while ((*a++=*b++));}
+""" + src
+    c += "#define VALUES 9\n" + src + """
 void entry(char *s, int n, u32 *out) {
     while(n--) {
         const char *section=s; s+=strlen(s)+1;

@@ -41727,7 +41727,7 @@ new file mode 100644
 index 0000000..c3fbe50
 --- /dev/null
 +++ b/loader/source/gameopts.c
-@@ -0,0 +1,476 @@
+@@ -0,0 +1,486 @@
 +/* See gameopts.h. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -41811,6 +41811,19 @@ index 0000000..c3fbe50
 +/* ------------------------------------------------------------ the text of an ini file, as config.cpp reads it */
 +typedef struct { const char *at; u32 len; } Part;
 +
++static bool same(Part p, const char *s)
++{
++	return p.len == strlen(s) && strncasecmp(p.at, s, p.len) == 0;
++}
++
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++extern const char *ag_ini_section(const char *, const char *);
++extern const char *ag_ini_key(const char *, const char *, Part *);
++extern u32 ag_ini_line(const char *);
++#define findSection ag_ini_section
++#define findKey ag_ini_key
++#define lineOf ag_ini_line
++#else
 +static Part trim(const char *s, u32 n)
 +{
 +	Part p;
@@ -41819,11 +41832,6 @@ index 0000000..c3fbe50
 +	p.at = s;
 +	p.len = n;
 +	return p;
-+}
-+
-+static bool same(Part p, const char *s)
-+{
-+	return p.len == strlen(s) && strncasecmp(p.at, s, p.len) == 0;
 +}
 +
 +static u32 lineOf(const char *s)	// with its end
@@ -41871,6 +41879,8 @@ index 0000000..c3fbe50
 +	}
 +	return found;
 +}
++
++#endif
 +
 +static int place(const char *const *values, Part p)
 +{

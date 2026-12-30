@@ -164,6 +164,124 @@ def check_depth(state, rng):
     print("PASS N64 GX depth", count, "lookup tables, tile conversions and clear spans")
 
 
+def rsp_wrapper():
+    src = (GFX / "RSP.cpp").read_text()
+    header = (GFX / "RSP.h").read_text()
+    rsp = header[header.index("typedef struct"):header.index("extern RSPInfo")]
+    defs = src[src.index("#if defined(__powerpc__)"):src.index("void RSP_ProcessDList()")]
+    loop = src[src.index("if (GBI.current && (GBI.current->type == F5Rogue ||"):]
+    loop = loop[:loop.index("/*\tif (OGL.frameBufferTextures")]
+    return """
+#undef RDRAM
+#define _SHIFTR(w,s,n) (((w)>>(s))&((1u<<(n))-1))
+namespace RSP_NS {
+""" + rsp + """
+typedef void (*GBIFunc)(u32,u32);
+enum { F5Rogue=1, F5Indi_Naboo, Turbo3D };
+struct Microcode {u32 type;};
+static struct {GBIFunc cmd[256]; Microcode *current;} GBI;
+static RSPInfo RSP;
+static u8 *RDRAM;
+static u32 RDRAMSize;
+static u32 *logPtr, events;
+static bool factor;
+static void RunTurbo3D() { RSP.busy = 99; }
+""" + defs + """
+static void empty(u32,u32) {}
+template<unsigned which> static void record(u32 w0, u32 w1) {
+    u32 *log = logPtr + (events++)*7;
+    log[0] = w0;
+    log[1] = w1;
+    log[2] = RSP.PC[RSP.PCi];
+    log[3] = RSP.PCi;
+    log[4] = RSP.cmd;
+    log[5] = RSP.nextCmd;
+    log[6] = which;
+    switch (RSP.cmd) {
+    case 0xfa: RSP.PC[RSP.PCi] = w1 - (factor ? 8 : 0); break;
+    case 0xfb: RSP.count = (w0 & 255) + 1; // Counted call, includes current command.
+               if (factor) RSP.PC[RSP.PCi] += 8; // Count expiry pops after advancing child.
+    case 0xfd: RSP.PC[++RSP.PCi] = w1 - (factor ? 8 : 0); break;
+    case 0xfe: --RSP.PCi; break;
+    case 0xff: GBI.cmd[w1&255] = record<9>; break;
+    case 0xfc: RSP.halt = 1; break;
+    }
+    if(events >= 512) RSP.halt = 1;
+}
+extern "C" void DISPATCH(u32 *out, u8 *ram, u32 size, u32 mode, u32 pc, u32 stack, u32 count, u32 halt) {
+    RDRAM = ram;
+    RDRAMSize = size;
+    Microcode ucode = {mode};
+    GBI.current = mode ? &ucode : 0;
+    factor = mode == F5Rogue || mode == F5Indi_Naboo;
+    GBIFunc handlers[4] = { record<0>, record<1>, record<2>, record<3> };
+    for (unsigned j=0;j<256;j++) GBI.cmd[j] = handlers[j%4];
+    GBI.cmd[0xee] = empty;
+    RSP.PCi = stack;
+    for (unsigned j=0;j<18;j++) RSP.PC[j] = j==stack ? pc : 0;
+    RSP.count = count;
+    RSP.cmd = RSP.nextCmd = RSP.busy = 0;
+    RSP.halt = halt;
+    logPtr = out+25;
+    events = 0;
+""" + loop + """
+    for (unsigned j=0;j<18;j++) out[j] = RSP.PC[j];
+    out[18] = RSP.PCi;
+    out[19] = RSP.halt;
+    out[20] = RSP.cmd;
+    out[21] = RSP.nextCmd;
+    out[22] = RSP.count;
+    out[23] = events;
+    out[24] = RSP.busy;
+}
+}
+"""
+
+
+def check_rsp(state, rng):
+    count = 0
+
+    def check(mode, commands, start=0, stack=0, span=0xffffffff, halt=0, measure=False):
+        nonlocal count
+        data = b"".join(struct.pack(">II", op, arg) for op, arg in commands)
+        args = (DST, SRC, len(data), mode, start, stack, span, halt)
+        buffers = {SRC: data+bytes(8), DST: bytes((25+512*7)*4)}
+        a, b = [invoke(state, prefix+"_dispatch", args, buffers, measure)
+                for prefix in ("ref", "native")]
+        assert a[0] == b[0], (mode, commands[:4], start, stack, span)
+        assert struct.unpack_from(">I", b[0][DST], 23*4)[0] < 512
+        if measure:
+            print("RSP dispatch mode", mode, "C++ / PPC", a[1], b[1])
+        count += 1
+
+    stop = (0xfc000000, 42)
+    for mode in (0, 1, 2, 3):
+        check(mode, [])
+        check(mode, [stop])
+        check(mode, [stop], halt=1)
+        check(mode, [stop], start=8)
+        check(mode, [stop, (0x86000000, 0)], start=8, stack=17)
+        check(mode, [(0xff000000, 0x41), (0x41000000, 3), stop])
+        check(mode, [(0xfa000000, 16), (0, 0), stop])
+        check(mode, [(0xfd000000, 16), stop, (0x20000000, 3), (0xfe000000, 0)])
+        check(mode, [(0xfb000002, 16), stop, (0x40000000, 3), (0x31000000, 2)])
+        check(mode, [stop, (0x88000000, 7)], start=8, stack=1, span=1)
+        check(mode, [(0xee000000, 0)]*512+[stop], measure=mode in (0, 1))
+        for n in range(1, 65):
+            check(mode, [(rng.randrange(0xfa000000), rng.getrandbits(32)) for _ in range(n)]+[stop],
+                  stack=rng.randrange(18))
+    # Malformed list boundaries: the native loop must not wrap the PC or pop
+    # below the bottom of the stack. Avoid executing undefined portable accesses.
+    for mode in (0, 1):
+        for pc, stack, span in [(0xfffffff8, 0, 0xffffffff), (0, 18, 0xffffffff), (0, 0, 1)]:
+            out, _ = invoke(state, "native_dispatch", (DST, SRC, 8, mode, pc, stack, span, 0),
+                            {SRC: bytes(8), DST: bytes((25+512*7)*4)}, False)
+            fields = struct.unpack_from(">25I", out[DST])
+            assert fields[18] == stack and fields[21] == 0
+            assert fields[23] == int(pc == stack == 0)
+    print("PASS N64 RSP", count, "dispatch traces and 6 native boundary cases")
+
+
 def build(tmp):
     gdp = (GFX / "gDP.cpp").read_text()
     convert = (GFX / "convert.h").read_text()
@@ -201,18 +319,20 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 """ + block[:block.index("gDP.textureMode")] + """
 }
 """
-    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper())
+    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper()+rsp_wrapper())
     for name, flags in [("ref", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-strict-aliasing", "-fno-exceptions", *flags,
                         f"-DTILE={name}_tile", f"-DBLOCK={name}_block", f"-DGXTEST={name}_gx",
                         f"-DLUT={name}_lut", f"-DCONVERT={name}_convert", f"-DCLEAR={name}_clear",
+                        f"-DRSP_NS={name}", f"-DDISPATCH={name}_dispatch",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
-    for asm in ["tmem", "depth"]:
+    for asm in ["tmem", "depth", "display_list"]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                         GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
-                    "ref.o", "native.o", "tmem.o", "depth.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o",
+                    "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:
@@ -257,6 +377,7 @@ def main():
     print("PASS N64 TMEM", count, "tile/block transfers, RDRAM offsets, odd runs and ABI")
     check_gx(state, rng)
     check_depth(state, rng)
+    check_rsp(state, rng)
 
 
 if __name__ == "__main__":

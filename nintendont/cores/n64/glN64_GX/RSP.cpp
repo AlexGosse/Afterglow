@@ -248,6 +248,19 @@ DWORD WINAPI RSP_ThreadProc( LPVOID lpParameter )
 #define SP_STATUS_TASKDONE	0x0200
 
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG) && !defined(RSPTHREAD)
+#define AG_RSP_DISPATCH 1
+typedef char RSPLayoutCheck[
+	__builtin_offsetof(RSPInfo, PC) == 0 &&
+	__builtin_offsetof(RSPInfo, PCi) == 72 &&
+	__builtin_offsetof(RSPInfo, halt) == 80 &&
+	__builtin_offsetof(RSPInfo, cmd) == 104 &&
+	__builtin_offsetof(RSPInfo, nextCmd) == 108 &&
+	__builtin_offsetof(RSPInfo, count) == 112 &&
+	sizeof(GBIFunc) == 4 ? 1 : -1];
+extern "C" void ag_rsp_dispatch(RSPInfo *, u8 *, u32, GBIFunc *);
+extern "C" void ag_rsp_factor5(RSPInfo *, u8 *, u32, GBIFunc *);
+#else
 static
 void _ProcessDListFactor5()
 {
@@ -283,6 +296,8 @@ void _ProcessDListFactor5()
 		}
 	}
 }
+
+#endif
 
 void RSP_ProcessDList()
 {
@@ -370,11 +385,17 @@ void RSP_ProcessDList()
 	}
 
 	if (GBI.current && (GBI.current->type == F5Rogue || GBI.current->type == F5Indi_Naboo))
+#ifdef AG_RSP_DISPATCH
+		ag_rsp_factor5(&RSP, RDRAM, RDRAMSize, GBI.cmd);
+#else
 		_ProcessDListFactor5();
+#endif
 	else if (GBI.current && (GBI.current->type == Turbo3D))
 		RunTurbo3D();
 	else
-
+#ifdef AG_RSP_DISPATCH
+		ag_rsp_dispatch(&RSP, RDRAM, RDRAMSize, GBI.cmd);
+#else
 	while (!RSP.halt)
 	{
 		if ((RSP.PC[RSP.PCi] + 8) > RDRAMSize)
@@ -436,6 +457,7 @@ void RSP_ProcessDList()
 		}
 	}
 
+#endif
 /*	if (OGL.frameBufferTextures && gDP.colorImage.changed)
 	{
 		FrameBuffer_SaveBuffer( gDP.colorImage.address, gDP.colorImage.size, gDP.colorImage.width, gDP.colorImage.height );

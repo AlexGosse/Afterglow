@@ -1,5 +1,5 @@
 /* Afterglow NES bus routines for Broadway. GPL v2 or later.
- * Derived from FCE Ultra input.cpp (BERO and Xodnizel).
+ * Derived from FCE Ultra input.cpp and cart.cpp (BERO and Xodnizel).
  */
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 
@@ -50,4 +50,50 @@ nes_read_pad:
 	li 3,1
 	blr
 	.size nes_read_pad,.-nes_read_pad
+
+/* Map a bank wider than the chip, in 2 KiB pages. r3 pages, r4 RAM
+ * flags, r5 address, r6 chip, r7 first page, r8 mask, r9 RAM, r10 count.
+ * The bank starts on a count-page boundary, so its bits and x never
+ * overlap. ((bank+x)&mask)-x = (bank&mask) - (x&~mask). */
+	.section .text.nes_mirror_prg,"ax",@progbits
+	.balign 4
+	.globl nes_mirror_prg
+	.type nes_mirror_prg,@function
+nes_mirror_prg:
+	cmpwi 6,0
+	beq .Lunmapped
+	and 7,7,8
+	subf 6,5,6
+	not 8,8
+	slwi 7,7,11
+	slwi 8,8,11
+	add 6,6,7
+	b .Lpages
+.Lunmapped:
+	li 8,0
+	li 9,0
+.Lpages:
+	stw 6,0(3)
+	stb 9,0(4)
+	.macro page x
+	andi. 11,8,(\x * 2048)
+	stb 9,\x(4)
+	subf 11,11,6
+	stw 11,(\x * 4)(3)
+	.endm
+	.irp n,1,2,3
+	page \n
+	.endr
+	cmpwi 10,4
+	beqlr
+	.irp n,4,5,6,7
+	page \n
+	.endr
+	cmpwi 10,8
+	beqlr
+	.irp n,8,9,10,11,12,13,14,15
+	page \n
+	.endr
+	blr
+	.size nes_mirror_prg,.-nes_mirror_prg
 #endif

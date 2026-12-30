@@ -78,10 +78,28 @@ uint32 genieaddr[3];
 
 CartInfo *currCartInfo;
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
+#define NES_PPC_PRG 1
+#endif
+
 static INLINE void setpageptr(int s, uint32 A, uint8 *p, int ram) {
 	uint32 AB = A >> 11;
 	int x;
 
+#ifdef NES_PPC_PRG
+	/* Contiguous banks share one offset and one RAM flag across all pages. */
+	if (p && s >= 16) {
+		uint32 flags = ram;
+		__asm__("rlwimi %0,%0,8,16,23\n\t"
+		        "rlwimi %0,%0,16,0,15" : "+r"(flags));
+		for (x = 0; x < (s >> 1); x += 4)
+			__builtin_memcpy(PRGIsRAM + AB + x, &flags, 4);
+		uint8 *entry = p - A;
+		for (x = (s >> 1) - 1; x >= 0; --x)
+			Page[AB + x] = entry;
+		return;
+	}
+#endif
 	if (p)
 		for (x = (s >> 1) - 1; x >= 0; x--) {
 			PRGIsRAM[AB + x] = ram;
@@ -175,15 +193,28 @@ void setprg4(uint32 A, uint32 V) {
 	setprg4r(0, A, V);
 }
 
+#ifdef NES_PPC_PRG
+extern "C" void nes_mirror_prg(uint8 **pages, uint8 *flags, uint32 address, uint8 *base,
+                              uint32 bank, uint32 mask, unsigned ram, unsigned count);
+static INLINE void mirrorPRG(int r, uint32 A, uint32 bank, unsigned count) {
+	nes_mirror_prg(Page + (A >> 11), PRGIsRAM + (A >> 11), A, PRGptr[r],
+	               bank, PRGmask2[r], PRGram[r], count);
+}
+#endif
+
 void setprg8r(int r, uint32 A, uint32 V) {
 	if (PRGsize[r] >= 8192) {
 		V &= PRGmask8[r];
 		setpageptr(8, A, PRGptr[r] ? (&PRGptr[r][V << 13]) : 0, PRGram[r]);
 	} else {
 		uint32 VA = V << 2;
+#ifdef NES_PPC_PRG
+		mirrorPRG(r, A, VA, 4);
+#else
 		int x;
 		for (x = 0; x < 4; x++)
 			setpageptr(2, A + (x << 11), PRGptr[r] ? (&PRGptr[r][((VA + x) & PRGmask2[r]) << 11]) : 0, PRGram[r]);
+#endif
 	}
 }
 
@@ -197,10 +228,14 @@ void setprg16r(int r, uint32 A, uint32 V) {
 		setpageptr(16, A, PRGptr[r] ? (&PRGptr[r][V << 14]) : 0, PRGram[r]);
 	} else {
 		uint32 VA = V << 3;
+#ifdef NES_PPC_PRG
+		mirrorPRG(r, A, VA, 8);
+#else
 		int x;
 
 		for (x = 0; x < 8; x++)
 			setpageptr(2, A + (x << 11), PRGptr[r] ? (&PRGptr[r][((VA + x) & PRGmask2[r]) << 11]) : 0, PRGram[r]);
+#endif
 	}
 }
 
@@ -214,10 +249,14 @@ void setprg32r(int r, uint32 A, uint32 V) {
 		setpageptr(32, A, PRGptr[r] ? (&PRGptr[r][V << 15]) : 0, PRGram[r]);
 	} else {
 		uint32 VA = V << 4;
+#ifdef NES_PPC_PRG
+		mirrorPRG(r, A, VA, 16);
+#else
 		int x;
 
 		for (x = 0; x < 16; x++)
 			setpageptr(2, A + (x << 11), PRGptr[r] ? (&PRGptr[r][((VA + x) & PRGmask2[r]) << 11]) : 0, PRGram[r]);
+#endif
 	}
 }
 

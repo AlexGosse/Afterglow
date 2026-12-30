@@ -64,6 +64,7 @@ static int scanline, maxsprites, MMC5Hack, geniestage;
 static const bool debug_loggingCD = false;
 void (*PPU_hook)(uint32);
 static uint32 *events, mutations;
+static unsigned pairs;
 static __attribute__((noinline)) void hook(uint32 addr) {
     *events++ = addr;
     if (mutations && addr != 0x2000) {
@@ -73,13 +74,19 @@ static __attribute__((noinline)) void hook(uint32 addr) {
         SPRAM[252] = scanline;
         SPRAM[255] ^= 0x83;
         SPRAM[3] ^= 0x4f;
+        if (mutations & 1024 && ++pairs == 8) {
+            maxsprites = 72 - maxsprites;
+            PPU[0] ^= 32;
+            scanline++;
+        }
     }
 }
 """ + fetch + """
 extern "C" void fetch_rows(uint8 *dst, uint8 *oam, uint8 *chr, int line, int flags, int limit) {
     SPRAM = oam; SPRBUF = dst;
     PPU_hook = flags & 256 ? hook : nullptr;
-    mutations = flags & 512;
+    mutations = flags & (512 | 1024);
+    pairs = 0;
     events = (uint32 *)(dst+260);
     if (mutations) {
         SPRAM = dst+384;
@@ -306,7 +313,9 @@ def main():
                     for i in range(64):
                         oam[4*i] = 180-(i % height) if i < n else 255
                         oam[4*i+2] = 128*(i & 1)
-                    fetch(oam, 180, flags, limit, f"hook {height}px {n} matches limit {limit}")
+                    c, ppc = fetch(oam, 180, flags, limit, f"hook {height}px {n} matches limit {limit}")
+                    if n == 9 and limit == 8:
+                        assert ppc < c, (height, c, ppc)
                 for index in range(64):
                     oam = bytearray([255]*256)
                     oam[index*4:index*4+4] = bytes((0, index, 128, index))
@@ -325,6 +334,11 @@ def main():
                     oam[4*i] = 90 if i < 7 or i in (63-tail, 63) else 255
                 fetch(oam, 90, flags, 64)
                 fetch(oam, 90, flags | 512, 64)
+                # A callback changing the limit and mode can invalidate
+                # the ordinary tail. Compare the new scanline and both
+                # directions of the limit change, including empty tails.
+                for limit in (8, 64):
+                    fetch(oam, 90, flags | 1024, limit)
         for limit in (8, 64):
             for grouping in (1, 4, 16):
                 oam = bytearray(rng.randbytes(256))

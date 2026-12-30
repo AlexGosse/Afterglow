@@ -1588,24 +1588,16 @@ static uint8 numsprites, SpriteBlurp;
 #if NES_BROADWAY
 extern "C" unsigned nes_fetch_sprites(const uint8 *oam, uint8 *out, uint8 **pages,
 	unsigned line, unsigned height, unsigned base, unsigned limit);
-extern "C" unsigned nes_fetch_sprite_tail(const uint8 *oam, uint8 *out, uint8 **pages,
-	unsigned line, unsigned height, unsigned base, unsigned count);
-
-// A mapper callback can change the next CHR mapping or even the OAM.
-// Scan only up to the next match. CTR then holds the original loop's n.
-static INLINE uint32 nesNextSprite(SPR *&spr, int &n, uint32 line, uint32 height) {
-	uint32 row;
-	__asm__("mtctr %3\n\t"
-	        "1: lbzu %1,4(%0)\n\t"
-	        "subf %1,%1,%4\n\t"
-	        "cmplw %1,%5\n\t"
-	        "bdnzf 0,1b\n\t"
-	        "mfctr %2"
-	        : "+&b"(spr), "=&r"(row), "=r"(n)
-	        : "r"(n), "r"(line), "r"(height)
-	        : "ctr", "cr0", "memory");
-	return row;
-}
+// Reload mapper-visible state between callback pairs. The OAM height
+// and pattern base are latched once, as in the portable loop.
+struct NesSpritePorts {
+	void (**hook)(uint32);
+	int *line, *limit, *mmc5;
+	uint8 *ppu, **pages, **mmc5pages;
+};
+static_assert(sizeof(NesSpritePorts) == 28, "Broadway sprite port layout");
+extern "C" unsigned nes_fetch_hooked(const uint8 *oam, uint8 *out,
+	const NesSpritePorts *ports, unsigned height, unsigned base);
 #endif
 static void FetchSpriteData(void) {
 	uint8 ns, sb;
@@ -1631,6 +1623,14 @@ static void FetchSpriteData(void) {
 		ns = found > (unsigned)maxsprites ? maxsprites : found;
 		sb = (uint32)(scanline - spr->y) < H;
 		if (found > 8) PPU_status |= 0x20;
+	} else if (!debug_loggingCD) {
+		static const NesSpritePorts ports = {
+			&PPU_hook, &scanline, &maxsprites, &MMC5Hack, PPU, VPage, MMC5SPRVPage
+		};
+		sb = (uint32)(scanline - spr->y) < H;
+		unsigned result = nes_fetch_hooked(SPRAM, SPRBUF, &ports, H, vofs);
+		ns = (uint8)result;
+		if (result & 0x100) PPU_status |= 0x20;
 	} else
 #endif
 	if (!PPU_hook)
@@ -1688,16 +1688,7 @@ static void FetchSpriteData(void) {
 		}
 	else
 		for (n = 63; n >= 0; n--, spr++) {
-#if NES_BROADWAY
-			uint32 row = scanline - spr->y;
-			if (row >= H) {
-				if (!n) break;
-				row = nesNextSprite(spr, n, scanline, H);
-				if (row >= H) break;
-			}
-#else
 			if ((uint32)(scanline - spr->y) >= H) continue;
-#endif
 
 			if (ns < maxsprites) {
 				if (n == 63) sb = 1;
@@ -1706,15 +1697,6 @@ static void FetchSpriteData(void) {
 					SPRB dst;
 					uint8 *C;
 					uint32 vadr;
-#if NES_BROADWAY
-					const uint32 t = (spr->atr & V_FLIP) ? H - 1 - row : row;
-					vadr = t + (t & 8);
-					if (Sprite16) {
-						__asm__("rlwimi %0,%1,4,20,26\n\t"
-						        "rlwimi %0,%1,12,19,19"
-						        : "+&r"(vadr) : "r"((unsigned)spr->no));
-					} else vadr += (spr->no << 4) + vofs;
-#else
 					const int t = (int)scanline - (spr->y);
 
 					if (Sprite16)
@@ -1731,7 +1713,6 @@ static void FetchSpriteData(void) {
 						vadr += t;
 						vadr += t & 8;
 					}
-#endif
 					if (MMC5Hack)
 						C = MMC5SPRVRAMADR(vadr);
 					else
@@ -1746,34 +1727,14 @@ static void FetchSpriteData(void) {
 					if (SpriteON)
 						RENDER_LOGP(C + 8);
 					dst.ca[1] = C[8];
-#if NES_BROADWAY
-					// Use the original CHR pointer, but live OAM attributes after the hooks.
-					uint32 packed;
-					__asm__("lhz %0,2(%1)\n\t"
-					        "rlwimi %0,%2,24,0,7\n\t"
-					        "rlwimi %0,%3,16,8,15"
-					        : "=&r"(packed) : "b"(spr), "r"((unsigned)dst.ca[0]),
-					          "r"((unsigned)dst.ca[1]), "m"(*spr));
-					*(uint32*)&SPRBUF[ns << 2] = packed;
-#else
 					dst.x = spr->x;
 					dst.atr = spr->atr;
 
 
 					*(uint32*)&SPRBUF[ns << 2] = *(uint32*)&dst;
-#endif
 				}
 
 				ns++;
-#if NES_BROADWAY
-				if (ns == 8 && n && !debug_loggingCD && maxsprites == 64 &&
-				    H == (Sprite16 ? 16 : 8)) {
-					uint8 **pages = MMC5Hack ? MMC5SPRVPage : VPage;
-					ns += nes_fetch_sprite_tail((const uint8 *)(spr + 1), SPRBUF + 32,
-						pages, scanline, H, vofs, n);
-					break;
-				}
-#endif
 			} else {
 				PPU_status |= 0x20;
 				break;

@@ -365,6 +365,140 @@ nes_expand_sprites:
 	fetch_oam nes_fetch_sprites,8
 	fetch_oam nes_fetch_sprite_tail,1
 
+/* Mapper-visible sprite evaluation. r3 OAM, r4 SPRBUF, r5 NesSpritePorts,
+ * r6 latched height, r7 latched base. Return count and bit 8 on overflow
+ * at the eight-sprite limit. Unused slots are clocked by FetchSpriteData. */
+	.section .text.nes_fetch_hooked,"ax",@progbits
+	.balign 4
+	.globl nes_fetch_hooked
+	.type nes_fetch_hooked,@function
+nes_fetch_hooked:
+	mflr 0
+	stwu 1,-64(1)
+	stw 0,68(1)
+	stmw 19,12(1)
+	slwi 19,6,1
+	addi 19,19,-9        /* latched last pattern row, 7 or 23 */
+	addi 29,3,-4
+	mr 28,4
+	mr 27,5
+	mr 26,6
+	mr 25,7
+	li 24,64
+	li 23,0
+	lwz 30,0(27)
+	lwz 31,4(27)
+.Lhook_scan:
+	mtctr 24
+	lwz 6,0(31)
+.Lhook_next:
+	lbzu 22,4(29)
+	subf 22,22,6
+	cmplw 22,26
+	bdnzf 0,.Lhook_next
+	bge .Lhook_done
+	mfctr 24
+	lwz 8,16(27)
+	lwz 9,0(29)
+	lbz 8,0(8)
+	andi. 10,22,8
+	add 22,22,10
+	andi. 8,8,32
+	beq .Lhook_short
+	andi. 0,9,0x8000
+	beq 1f
+	subf 22,22,19
+1:	rlwimi 22,9,20,20,26
+	rlwimi 22,9,28,19,19
+	b .Lhook_pattern
+.Lhook_short:
+	andi. 0,9,0x8000
+	beq 1f
+	subf 22,22,19
+1:	/* Addition preserves carry if a mapper changes height mid-line. */
+	rlwinm 10,9,20,20,27
+	add 22,22,10
+	add 22,22,25
+.Lhook_pattern:
+	lwz 7,12(27)
+	lwz 7,0(7)
+	cmpwi 7,0
+	lwz 5,20(27)
+	beq 1f
+	lwz 5,24(27)
+1:	rlwinm 0,22,24,27,29
+	lwzx 21,5,0
+	add 21,21,22
+	lbz 20,0(21)
+	cmpwi 23,8
+	bge .Lhook_store
+	lwz 12,0(30)
+	li 3,0x2000
+	mtctr 12
+	bctrl
+	lwz 12,0(30)
+	mr 3,22
+	mtctr 12
+	bctrl
+.Lhook_store:
+	/* Plane one uses the original pattern pointer, attributes are live. */
+	lbz 8,8(21)
+	lhz 9,2(29)
+	addi 23,23,1
+	rlwimi 9,20,24,0,7
+	rlwimi 9,8,16,8,15
+	stw 9,0(28)
+	addi 28,28,4
+	cmpwi 24,0
+	beq .Lhook_done
+	cmpwi 23,8
+	bne .Lhook_scan
+	/* Only the ninth match can cross the hardware limit. Read the live
+	 * setting after the last hook, then just look for a matching Y. */
+	lwz 7,8(27)
+	lwz 7,0(7)
+	cmpwi 7,64
+	beq .Lhook_unlimited
+	mtctr 24
+	lwz 6,0(31)
+1:	lbzu 22,4(29)
+	subf 22,22,6
+	cmplw 22,26
+	bdnzf 0,1b
+	bge .Lhook_done
+	ori 23,23,0x100
+	b .Lhook_done
+.Lhook_unlimited:
+	/* Reuse the uninstrumented tail when the current height still
+	 * matches the latched height. */
+	lwz 7,16(27)
+	lbz 7,0(7)
+	rlwinm 7,7,30,28,28
+	addi 7,7,8
+	cmpw 7,26
+	bne .Lhook_scan
+	lwz 5,12(27)
+	lwz 5,0(5)
+	cmpwi 5,0
+	lwz 5,20(27)
+	beq 1f
+	lwz 5,24(27)
+1:	addi 3,29,4
+	mr 4,28
+	lwz 6,0(31)
+	mr 8,25
+	mr 9,24
+	bl nes_fetch_sprite_tail
+	add 23,23,3
+.Lhook_done:
+	mr 3,23
+	lmw 19,12(1)
+	lwz 0,68(1)
+	addi 1,1,64
+	mtlr 0
+	blr
+	.size nes_fetch_hooked,.-nes_fetch_hooked
+
 /* FCEUX A2007. r3 NesPpuPorts, r4 address captured before line update.
  * Use the live address for incrementing, even after a line update that
  * changed the scroll registers. Mapper and debugger reads stay in C++. */

@@ -55362,7 +55362,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,918 @@
+@@ -0,0 +1,929 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55434,6 +55434,16 @@ index 0000000..b21513c
 +
 +#endif
 +/* usb1:/x and usb:/x are the same place */
++#ifdef AG_FIX_PPC
++extern const char *ag_fix_after(const char *);
++extern bool ag_fix_same(const char *, const char *);
++extern const char *ag_fix_entry(const char *, const char *, u32 *);
++extern bool ag_fix_ends(const char *, const char *);
++#define afterDrive ag_fix_after
++#define sameDrive ag_fix_same
++#define entryOf ag_fix_entry
++#define endsWith ag_fix_ends
++#else
 +static const char *afterDrive(const char *path)
 +{
 +	const char *c = strchr(path, ':');
@@ -55462,6 +55472,7 @@ index 0000000..b21513c
 +	return a > b && strcasecmp(s + a - b, end) == 0;
 +}
 +
++#endif
 +#ifdef AG_FIX_PPC
 +_Static_assert(sizeof(WCHAR) == 2, "filename.S needs 16-bit FatFs names");
 +extern bool ag_fix_utf8(const WCHAR *, char *, u32);

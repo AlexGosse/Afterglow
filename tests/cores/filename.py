@@ -12,7 +12,7 @@ DST = 0x300020
 def build(tmp):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     part = patch.split("+++ b/loader/source/shelffix.c\n")[1]
-    part = part[part.index("+#ifdef AG_FIX_PPC"):part.index("+/* ----------", part.index("+static bool toUTF8("))]
+    part = part[part.rindex("+#ifdef AG_FIX_PPC", 0, part.index("+static bool toUTF8(")):part.index("+/* ----------", part.index("+static bool toUTF8("))]
     body = "\n".join(line[1:] for line in part.splitlines())
     code = """
 typedef unsigned short WCHAR;

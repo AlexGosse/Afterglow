@@ -77,9 +77,86 @@ extern "C" void fetch_rows(uint8 *dst, uint8 *oam, uint8 *chr, int line, int fla
 """
 
 
+def mmc5_source():
+    ppu = (NES / "fceultra/ppu.cpp").read_text()
+    mmc5 = (NES / "fceultra/boards/mmc5.cpp").read_text()
+    mapper = mmc5[mmc5.index("uint8* MMC5BGVRAMADR"):mmc5.index("static void mmc5_PPUWrite")]
+    banks = "\n".join(line for line in mmc5.splitlines()
+                      if line.startswith(("#define ABANKS", "#define BBANKS")))
+    loop = ppu.split("#define PPUT_MMC5\n")[1].split("#undef PPUT_MMC5\n")[0]
+    return source() + """
+uint8 mmc5ABMode;
+static uint8 *MMC5BGVPage[8];
+static const bool newppu = false;
+enum { PPUON=1, ppuphase=0, PPUPHASE_OBJ=1, PPUPHASE_BG=2 };
+""" + banks + "\n" + mapper + """
+extern "C" void mmc5(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
+                     int firsttile, int numtiles, uint32 XOffset, uint32 vofs) {
+    uint8 *start = P, *vnapage[4];
+    PALRAM = data + 4096;
+    const uint32 flags = state[4];
+    mmc5ABMode = flags & 1;
+    PPU[0] = flags & 32;
+    const int MMC5Hack = 1, geniestage = 0, MMC5HackCHRMode = (flags >> 1) & 1;
+    const int MMC5HackSPMode = (flags & 0xc0) | 12, MMC5HackSPScroll = 3, MMC5HackSPPage = 1;
+    uint8 *MMC5HackExNTARAMPtr = data + 4128, *MMC5HackVROMPTR = chr;
+    uint32 MMC5HackVROMMask = flags >> 8, MMC50x5130 = (flags >> 2) & 3;
+    for (int i=0; i<4; i++) vnapage[i] = data + 1024*i;
+    for (int i=0; i<8; i++) {
+        MMC5SPRVPage[i] = chr + i*1024;
+        MMC5BGVPage[i] = chr + 16384 + i*1024;
+    }
+    uint32 pshift[] = {state[0], state[1]}, atlatch = state[2], RefreshAddr = state[3];
+    int X1, lasttile = firsttile + numtiles;
+    const bool ScreenON = true;
+#define PPUT_MMC5
+""" + loop.replace('"pputile.inc"', '"fceultra/pputile.inc"') + """
+    state[0] = pshift[0]; state[1] = pshift[1]; state[2] = atlatch;
+    state[3] = RefreshAddr; state[4] = P-start;
+}
+"""
+
+
+def test_mmc5(tmp):
+    rng = random.Random(5130)
+    builds = [build(Path(tmp), portable, mmc5_source, "mmc5", "video.S", "nes_mmc5_extended")
+              for portable in (True, False)]
+    base = 0x400000
+    patterns = rng.randbytes(1024*1024)
+    for b in builds:
+        invoke(b, "init", [], {}, False)
+        b[0].mem_map(base, len(patterns))
+        b[0].mem_write(base, patterns)
+
+    def check(first, count, addr, flags, label=""):
+        state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr, flags])
+        buffers = {DST: rng.randbytes(256), DELTA: state, SRC: rng.randbytes(5152)}
+        args = [DST, DELTA, SRC, base, first, count, rng.randrange(8), rng.choice([0,4096])+rng.randrange(8)]
+        (ref, c), (asm, ppc) = [invoke(b, "mmc5", args, buffers, bool(label)) for b in builds]
+        assert ref == asm, (args, flags, ref[DELTA].hex(), asm[DELTA].hex())
+        if label:
+            print(f"NES MMC5 {label}: C++ {c}, PPC {ppc}")
+
+    for mode in (0, 2):
+        for x in range(32):
+            for bank in range(4):
+                first = rng.randrange(19)
+                mask = rng.choice([0, 1, 7, 15, 31, 63, 127])
+                flags = mode | (bank << 2) | (mask << 8) | rng.choice([0, 1, 32, 33])
+                check(first, rng.randrange(16, 35-first), (rng.randrange(1024) << 5) | x, flags)
+        check(0, 34, 0x756, mode | 0x3f04, "extended" if mode else "normal")
+        check(1, 16, 0x113, mode | 0x3f04, "extended 16" if mode else "normal 16")
+        check(0, 15, 0x71f, mode | 0x3f04)
+        for split in (0x80, 0xc0):
+            check(0, 34, 0x71f, mode | split | 0x3f04)
+    for b in builds:
+        assert b[0].mem_read(base, len(patterns)) == patterns
+
+
 def main():
     rng = random.Random(168)
     with tempfile.TemporaryDirectory() as tmp:
+        test_mmc5(tmp)
         builds = [build(Path(tmp), portable, source, "background", "video.S", "nes_background")
                   for portable in (True, False)]
         for b in builds:

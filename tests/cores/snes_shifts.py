@@ -11,11 +11,11 @@ ACC = (0x0a, 0x2a, 0x4a, 0x6a)
 MEM = tuple(base + mode for base in (0, 32, 64, 96, 192, 224) for mode in (6, 14, 22, 30))
 WRAPPER = """
 #include "ag.h"
-#include "shifts.c"
+#include "dispatch.c"
 static U8 program[8192];
-#ifdef PPC_SHIFT
-U32 shiftEnabled;
-void *inputs[] = {program, &shiftEnabled};
+#ifdef TARGET_FEATURE
+U32 fastEnabled;
+void *inputs[] = {program, &fastEnabled};
 #else
 void *inputs[] = {program};
 #endif
@@ -31,11 +31,11 @@ static void writeSlow(U32 at, U32 val) {
     C.left -= 8;
     ram[at & 65535] = val;
 }
-void shifts(U8 *out, U32 flags, U32 a, U32 x, U32 d, I32 left, U32 slow)
+void execute(U8 *out, U32 flags, U32 a, U32 x, U32 d, I32 left, U32 slow)
 {
     ram = out;
     trace = (U32 *)(out + 65536);
-    C.r = (Regs){a, x, 0, 0x1ff, d, 0, 0x10000, 0, flags & 255, flags >> 8};
+    C.r = (Regs){a, x, x ^ 0x45, 0x1ff, d, 0, 0x10000, 0, flags & 255, flags >> 8};
     C.left = left;
     C.stp = 0;
     C.low = ram;
@@ -58,19 +58,24 @@ void shifts(U8 *out, U32 flags, U32 a, U32 x, U32 d, I32 left, U32 slow)
 """
 
 
-def main():
+def build_dispatch(opcodes, feature):
     with TemporaryDirectory() as folder:
         tmp = Path(folder)
         ops = (SNES / "cpuops.h").read_text()
         start = ops.index("{ A16(0)")
-        targets = ", ".join(f"[0x{op:02X}] = &&L{op:02X}" for op in ACC + MEM + (0xdb,))
+        targets = ", ".join(f"[0x{op:02X}] = &&L{op:02X}" for op in (*opcodes, 0xdb))
         (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
         sys = (SNES / "sys.c").read_text()
         cpu = (SNES / "cpu.c").read_text()
-        (tmp / "shifts.c").write_text(sys[:sys.index("/* ----", sys.index("COLD void setFlags"))] +
+        (tmp / "dispatch.c").write_text(sys[:sys.index("/* ----", sys.index("COLD void setFlags"))] +
                                       cpu[:cpu.index("static void cpu_go")])
-        kernels = [build_ppu(tmp, portable, WRAPPER, "", ("shifts",), "shiftEnabled")
-                   for portable in (True, False)]
+        wrapper = WRAPPER.replace("TARGET_FEATURE", feature)
+        return [build_ppu(tmp, portable, wrapper, "", ("execute",), "fastEnabled")
+                for portable in (True, False)]
+
+
+def main():
+    kernels = build_dispatch(ACC + MEM, "PPC_SHIFT")
     rng = Random(65816)
     data = rng.randbytes(65536) + bytes(128)
     cases = 0
@@ -78,7 +83,7 @@ def main():
     def compare(program, flags, a, x=0, d=0, left=10000, slow=0, measure=False):
         nonlocal cases
         args = flags, a, x, d, left, slow
-        ref, fast = [run(k, "shifts", args, data, (program + b"\xdb",), measure) for k in kernels]
+        ref, fast = [run(k, "execute", args, data, (program + b"\xdb",), measure) for k in kernels]
         assert ref[0] == fast[0], (args, program[:12], ref[0][-128:], fast[0][-128:])
         cases += 1
         if measure:

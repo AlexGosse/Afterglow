@@ -140,10 +140,29 @@
 	else { const U32 _r = a + _v + cf; BINARY_V(_v, _r); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
 #define SBC(v)	do { const U32 _v = (v) ^ AMASK; if (UNLIKELY(rest & F_D)) DECIMAL(_v, 0x100); \
 	else { const U32 _r = a + _v + cf; BINARY_V(_v, _r); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
+#ifdef PPC_COMPARE
+/* Both operands fit the selected width. Their difference can only be
+ * zero at equality, so the lazy Z flag needs no width mask. Keep the
+ * unsigned no-borrow bit from subfc and place N at bit 15. */
+#define COMPARE(reg, val, narrow) do { \
+	__asm__("subfc %0,%2,%3\n\tli %1,0\n\taddze %1,%1" \
+		: "=r"(zv), "=r"(cf) : "r"(val), "r"(reg) : "xer"); \
+	nv = (narrow) ? zv << 8 : zv; \
+} while (0)
+#define CMP(v) COMPARE(a, v, M8)
+#define CPX(v) COMPARE(x, v, X8)
+#define CPY(v) COMPARE(y, v, X8)
+#define BITV(v) do { \
+	__asm__("rlwimi %0,%2,%4,25,25\n\tand %1,%2,%3" \
+		: "+&r"(rest), "=r"(zv) : "r"(v), "r"(a), "i"(M8 ? 0 : 24)); \
+	nv = M8 ? (v) << 8 : (v); \
+} while (0)
+#else
 #define CMP(v)	do { const U32 _r = a - (v); cf = _r >> 31 ^ 1; NZA(_r); } while (0)
 #define CPX(v)	do { const U32 _r = x - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
 #define CPY(v)	do { const U32 _r = y - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
 #define BITV(v)	do { const U32 _v = (v); zv = a & _v; nv = M8 ? _v << 8 : _v; rest = (rest & ~F_V) | ((_v >> (M8 ? 0 : 8)) & F_V); } while (0)
+#endif
 #ifdef PPC_SHIFT
 /* Keep the outgoing carry separate from the width-limited result. For
  * ROL insert bits 1..width-1 directly above the incoming carry bit. */
@@ -175,8 +194,14 @@
 #endif
 #define INCM(v)	do { STEP_REG(v, 1, M8); NZA(v); } while (0)
 #define DECM(v)	do { STEP_REG(v, -1, M8); NZA(v); } while (0)
+#ifdef PPC_COMPARE
+/* Test the original value before changing the selected bits in memory. */
+#define TSB(v) __asm__("and %0,%1,%2\n\tor %1,%1,%2" : "=&r"(zv), "+r"(v) : "r"(a))
+#define TRB(v) __asm__("and %0,%1,%2\n\tandc %1,%1,%2" : "=&r"(zv), "+r"(v) : "r"(a))
+#else
 #define TSB(v)	(zv = (v) & a, v |= a)
 #define TRB(v)	(zv = (v) & a, v &= ~a & AMASK)
+#endif
 
 #define OP(n)	L##n:
 #define NEXT	do { if (UNLIKELY(left <= 0)) goto over; goto *tab[*p++]; } while (0)

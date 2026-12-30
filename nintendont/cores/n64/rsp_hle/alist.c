@@ -96,6 +96,10 @@ static int16_t ramp_step(struct ramp_t* ramp)
 }
 
 /* global functions */
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(__builtin_offsetof(struct hle_t, dmem) == 4 &&
+               TASK_DATA_PTR == 0xff0 && TASK_DATA_SIZE == 0xff4, "RSP task layout");
+#else
 void alist_process(struct hle_t* hle, const acmd_callback_t abi[], unsigned int abi_size)
 {
     uint32_t w1, w2;
@@ -142,6 +146,7 @@ void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_
 
     segments[segment] = offset;
 }
+#endif
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 _Static_assert(__builtin_offsetof(struct hle_t, alist_buffer) == 96 &&
@@ -1035,6 +1040,7 @@ void alist_iirf(
 }
 
 /* Perform a clamped gain, then attenuate it back by an amount */
+#ifndef AG_RSP_MIXER
 void alist_overload(struct hle_t* hle, uint16_t dmem, int16_t count, int16_t gain, uint16_t attenuation)
 {
     int16_t accu;
@@ -1048,3 +1054,4 @@ void alist_overload(struct hle_t* hle, uint16_t dmem, int16_t count, int16_t gai
         count --;
     }
 }
+#endif

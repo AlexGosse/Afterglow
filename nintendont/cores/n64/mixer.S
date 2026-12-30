@@ -537,4 +537,115 @@
 	mtlr 0
 	blr
 	endfn alist_adpcm
+
+	.section .rodata
+.LbadSegment:
+	.asciz "Invalid segment %u"
+.LbadCommand:
+	.asciz "Invalid ABI command %u"
+	.text
+
+	.macro segment name,write
+	entry \name
+	rlwinm 7,4,8,26,31
+	clrlwi 4,4,8
+	cmplw 7,6
+	bge 2f
+	slwi 7,7,2
+	.if \write
+	stwx 4,5,7
+	.else
+	lwzx 3,5,7
+	add 3,3,4
+	.endif
+	blr
+2:
+	mflr 0
+	stwu 1,-64(1)
+	stw 0,68(1)
+	stw 4,48(1)
+	lwz 3,84(3)
+	lis 4,.LbadSegment@ha
+	addi 4,4,.LbadSegment@l
+	mr 5,7
+	crclr 6
+	bl HleWarnMessage
+	lwz 3,48(1)
+	lwz 0,68(1)
+	addi 1,1,64
+	mtlr 0
+	blr
+	endfn \name
+	.endm
+	segment alist_get_address,0
+	segment alist_set_address,1
+
+	entry alist_process
+	lwz 6,4(3)
+	lwz 7,0(3)
+	lwz 8,0xff0(6)
+	lwz 9,0xff4(6)
+	clrlwi 8,8,8
+	/* Only a complete command contains both words. */
+	srwi. 9,9,3
+	beqlr
+	mflr 0
+	stwu 1,-80(1)
+	stw 0,84(1)
+	.irp r,27,28,29,30,31
+	stw \r,4*\r-48(1)
+	.endr
+	mr 27,3
+	mr 28,4
+	mr 29,5
+	add 30,7,8
+	mr 31,9
+.Ldispatch:
+	lwz 4,0(30)
+	lwz 5,4(30)
+	rlwinm 6,4,8,25,31
+	cmplw 6,29
+	bge .Linvalid
+	slwi 6,6,2
+	lwzx 12,28,6
+	mr 3,27
+	mtctr 12
+	bctrl
+.Ladvance:
+	addic. 31,31,-1
+	addi 30,30,8
+	bne .Ldispatch
+	.irp r,27,28,29,30,31
+	lwz \r,4*\r-48(1)
+	.endr
+	lwz 0,84(1)
+	addi 1,1,80
+	mtlr 0
+	blr
+.Linvalid:
+	lwz 3,84(27)
+	lis 4,.LbadCommand@ha
+	addi 4,4,.LbadCommand@l
+	mr 5,6
+	crclr 6
+	bl HleWarnMessage
+	b .Ladvance
+	endfn alist_process
+
+	entry alist_overload
+	cmpwi 5,0
+	blelr
+	mtctr 5
+	add 4,3,4
+	addi 4,4,94
+.Loverload:
+	lhau 8,2(4)
+	mullw 8,8,6
+	clamp 8,9
+	mullw 8,8,7
+	srawi 8,8,16
+	sth 8,0(4)
+	bdnz .Loverload
+	blr
+	endfn alist_overload
 #endif

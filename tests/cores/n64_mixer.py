@@ -29,6 +29,7 @@ def build(tmp, portable):
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "alist_mix",
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
                     *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
+                    "--undefined=dispatch", "--undefined=alist_overload",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -116,6 +117,36 @@ def check_decoder(machines, rng):
     print("PASS N64 ADPCM 1536 blocks across both sample widths, init, resume and loop")
 
 
+def check_dispatch(machines, rng):
+    for i in range(128):
+        state = bytearray(rng.randbytes(96 + 4096))
+        struct.pack_into(">II", state, 0, DELTA, DST + 96)
+        struct.pack_into(">I", state, 84, DST + 12)
+        count = i % 33
+        struct.pack_into(">II", state, 96 + 0xff0, 0xff000100, count * 8)
+        ram = bytearray(rng.randbytes(4096))
+        for j in range(count):
+            ram[256 + 8*j] = rng.choice((0, 1, 2, 3, 127, 128, 129, 130))
+            ram[257 + 8*j] = rng.choice((0, 1, 3, 4, 63, 129))
+        buffers = {DST: bytes(state), DELTA: bytes(ram)}
+        for name, args in (("dispatch", (DST,)),
+                           ("alist_overload", (DST, 2, i, i*509-32768, rng.randrange(65536)))):
+            a, b = [invoke(m, name, args, buffers, i == 32) for m in machines]
+            assert a[0] == b[0], (name, i)
+            if i == 32:
+                print(name, "instructions C / PPC", a[1], b[1])
+            if name == "dispatch":
+                # The C loop assumes a whole number of command pairs.
+                # A trailing word must not be interpreted as another pair.
+                short = bytearray(state)
+                struct.pack_into(">I", short, 96 + 0xff4, count*8 + 4)
+                result, _ = invoke(machines[1], name, args,
+                                   {DST: bytes(short), DELTA: bytes(ram)}, False)
+                result[DST][96+0xff4:96+0xff8] = state[96+0xff4:96+0xff8]
+                assert result == a[0], i
+    print("PASS N64 command dispatch, segment access, invalid commands and overload")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -128,6 +159,21 @@ void *memcpy(void*, const void*, size_t);
 void *memset(void*, int, size_t);
 """)
         (tmp / "copy.c").write_text("""
+typedef void (*callback)(void *, unsigned, unsigned);
+void alist_process(void *, const callback *, unsigned);
+unsigned alist_get_address(void *, unsigned, const unsigned *, unsigned);
+void alist_set_address(void *, unsigned, unsigned *, unsigned);
+static void read_cmd(void *h, unsigned first, unsigned second) {
+    unsigned *p = h;
+    p[5] = 31*p[5] + alist_get_address(h, first << 8, p+6, 4) + second;
+}
+static void write_cmd(void *h, unsigned first, unsigned second) {
+    alist_set_address(h, (first << 8 & 0xff000000) | (second & 0xffffff), (unsigned*)h + 6, 4);
+}
+void dispatch(void *h) {
+    static const callback ops[] = {read_cmd, write_cmd};
+    alist_process(h, ops, 2);
+}
 void alist_adpcm(void *, _Bool, _Bool, _Bool, unsigned short, unsigned short,
                  unsigned short, const short *, unsigned, unsigned);
 void decode(void *h, unsigned flags, unsigned out, unsigned in, unsigned n, const short *cb) {
@@ -172,6 +218,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_resampling(machines, rng)
     check_transfers(machines, rng)
     check_decoder(machines, rng)
+    check_dispatch(machines, rng)
 
 
 if __name__ == "__main__":

@@ -337,4 +337,56 @@
 	addi 1,1,32
 	blr
 	endfn alist_resample
+
+	/* RSP HLE memory.c (Bobby Smiles 2014). The byte and halfword
+	 * operations can feed the previous store into the next load. */
+	.macro transfer width,load,store,step
+	entry store_u\width
+	add 3,3,4
+	mr 4,5
+	b .Lcopy\width
+	endfn store_u\width
+	entry load_u\width
+	add 4,4,5
+.Lcopy\width:
+	srwi. 7,6,2
+	beq .Lrem\width
+	mtctr 7
+	addi 4,4,-\step
+	addi 3,3,-\step
+.Lgroup\width:
+	.rept 4
+	\load 8,\step(4)
+	\store 8,\step(3)
+	.endr
+	bdnz .Lgroup\width
+	addi 4,4,\step
+	addi 3,3,\step
+.Lrem\width:
+	andi. 6,6,3
+	beqlr
+	mtctr 6
+	addi 4,4,-\step
+	addi 3,3,-\step
+.Lone\width:
+	\load 8,\step(4)
+	\store 8,\step(3)
+	bdnz .Lone\width
+	blr
+	endfn load_u\width
+	.endm
+	transfer 8,lbzu,stbu,1
+	transfer 16,lhzu,sthu,2
+
+	entry load_u32
+	add 4,4,5
+	slwi 5,6,2
+	b memcpy
+	endfn load_u32
+	entry store_u32
+	add 3,3,4
+	mr 4,5
+	slwi 5,6,2
+	b memcpy
+	endfn store_u32
 #endif

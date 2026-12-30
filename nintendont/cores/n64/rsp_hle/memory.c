@@ -24,6 +24,9 @@
 #include "memory.h"
 
 /* Global functions */
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(S8 == 0 && S16 == 0 && S == 0, "mixer.S requires big-endian RSP buffers");
+#else
 void load_u8(uint8_t* dst, const unsigned char* buffer, unsigned address, size_t count)
 {
     while (count != 0) {
@@ -71,4 +74,5 @@ void store_u32(unsigned char* buffer, unsigned address, const uint32_t* src, siz
     /* Optimization for uint32_t */
     memcpy(u32(buffer, address), src, count * sizeof(uint32_t));
 }
+#endif
 

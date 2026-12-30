@@ -13,10 +13,12 @@ from n64 import CORE, ZIG
 
 OPS = ("add", "mix", "multQ44", "interleave", "clear", "move",
        "copy_every_other_sample", "load", "save", "resample", "resample_zoh")
+TRANSFERS = [f"{op}_u{width}" for op in ("load", "store") for width in (8, 16, 32)]
 
 
 def build(tmp, portable):
-    sources = [CORE / "rsp_hle/alist.c", CORE / "rsp_hle/audio.c", CORE / "mixer.S", tmp / "copy.c"]
+    sources = [CORE / "rsp_hle/alist.c", CORE / "rsp_hle/audio.c", CORE / "rsp_hle/memory.c",
+               CORE / "mixer.S", tmp / "copy.c"]
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
@@ -26,7 +28,8 @@ def build(tmp, portable):
                         "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "alist_mix",
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
-                    *objects, "-o", "test.elf"], cwd=tmp, check=True)
+                    *["--undefined="+name for name in TRANSFERS], *objects, "-o", "test.elf"],
+                   cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     # The variadic warning stub saves floating-point arguments on entry.
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | (1 << 13))
@@ -68,6 +71,27 @@ def check_resampling(machines, rng):
                 print(op, "instructions C / PPC", a[1], b[1])
             buffers = {key: bytes(value) for key, value in a[0].items()}
     print("PASS N64 RSP 512 successive resample blocks, pitch, history, warning and wrap")
+
+
+def check_transfers(machines, rng):
+    cases = 0
+    for name in TRANSFERS:
+        step = int(name.split("_u")[1]) // 8
+        for count in (*range(20), 64, 255):
+            for overlap in ([False, True] if step < 4 else [False]):
+                buffers = {DST: rng.randbytes(2048), DELTA: rng.randbytes(2048)}
+                offset = 8 * step
+                if name.startswith("load"):
+                    args = (DST + offset + step, DST if overlap else DELTA, offset, count)
+                else:
+                    args = (DST, offset + step, DST + offset if overlap else DELTA, count)
+                measure = count == 64 and not overlap
+                a, b = [invoke(m, name, args, buffers, measure) for m in machines]
+                assert a[0] == b[0], (name, args)
+                if measure:
+                    print(name, "instructions C / PPC", a[1], b[1])
+                cases += 1
+    print("PASS RSP memory transfers", cases)
 
 
 def main():
@@ -115,6 +139,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
                 print(op, "instructions C / PPC", ref[1], native[1])
     print("PASS N64 RSP 2160 mixer, interleave, wrapping, DMA and overlap comparisons")
     check_resampling(machines, rng)
+    check_transfers(machines, rng)
 
 
 if __name__ == "__main__":

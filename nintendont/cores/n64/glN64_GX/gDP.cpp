@@ -779,9 +779,15 @@ static BOOL _gDPCheckForFrameBufferTexture( u32 address, u32 width, u32 bytes, u
 	return TRUE;
 }
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+#define AG_TMEM_PPC 1
+extern "C" void ag_tmem_tile(void *, const void *, u32, u32, u32, u32);
+extern "C" void ag_tmem_block(void *, const void *, u32, u32, u32);
+#endif
+
 void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 {
-	u32 address, height, bpl, line, y;
+	u32 address, height, bpl, line;
 	u64 *dest;
 	u8 *src;
 
@@ -791,6 +797,10 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	if (gDP.loadTile->line == 0)
 		return;
 
+#ifdef AG_TMEM_PPC
+	const u32 wide = gDP.loadTile->size == G_IM_SIZ_32b;
+	line = gDP.loadTile->line << wide;
+#else
 	void (*Interleave)( void *mem, u32 numDWords );
 
 	if (gDP.loadTile->size == G_IM_SIZ_32b)
@@ -803,6 +813,7 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 		line = gDP.loadTile->line;
 		Interleave = DWordInterleave;
 	}
+#endif
 
 	address = gDP.textureImage.address + gDP.loadTile->ult * gDP.textureImage.bpl + (gDP.loadTile->uls << gDP.textureImage.size >> 1);
 	dest = &TMEM[gDP.loadTile->tmem];
@@ -851,7 +862,10 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	        gDP.loadInfo[gDP.loadTile->tmem & 0x1FF].width, bpl * height, LOADTYPE_TILE ))
 		return;
 
-	for (y = 0; y < height; y++)
+#ifdef AG_TMEM_PPC
+	ag_tmem_tile(dest, src, line, height, gDP.textureImage.bpl, wide);
+#else
+	for (u32 y = 0; y < height; y++)
 	{
 #ifndef _BIG_ENDIAN
 		UnswapCopy( src, dest, bpl );
@@ -863,7 +877,7 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 		src += gDP.textureImage.bpl;
  		dest += line;
 	}
-
+#endif
 	gDP.textureMode = TEXTUREMODE_NORMAL;
 	gDP.loadType = LOADTYPE_TILE;
 	gDP.changed |= CHANGED_TMEM;
@@ -908,6 +922,9 @@ void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
 	u64* src = (u64*)&RDRAM[address];
 	u64* dest = &TMEM[gDP.loadTile->tmem];
 
+#ifdef AG_TMEM_PPC
+	ag_tmem_block(dest, src, bytes >> 3, dxt, gDP.loadTile->size == G_IM_SIZ_32b);
+#else
 #ifndef _BIG_ENDIAN
 	UnswapCopy( src, dest, bytes );
 #else // !_BIG_ENDIAN
@@ -950,6 +967,7 @@ void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
 end_dxt:
 		if (line > 0) Interleave( &TMEM[tmemAddr], line );
 	}
+#endif
 
 	gDP.textureMode = TEXTUREMODE_NORMAL;
 	gDP.loadType = LOADTYPE_BLOCK;

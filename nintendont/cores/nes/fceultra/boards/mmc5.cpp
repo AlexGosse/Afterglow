@@ -21,6 +21,7 @@
 /* None of this code should use any of the iNES bank switching wrappers. */
 
 #include "mapinc.h"
+#include "../../kernels.h"
 
 #include <array>
 
@@ -725,10 +726,15 @@ static void Do5PCM() {
 }
 
 static void Do5PCMHQ() {
+#if NES_BROADWAY
+	if (!(MMC5Sound.rawcontrol & 0x40) && MMC5Sound.raw && (uint32)MMC5Sound.BC[2] < SOUNDTS)
+		nes_add_run(WaveHi + MMC5Sound.BC[2], SOUNDTS - MMC5Sound.BC[2], MMC5Sound.raw << 5);
+#else
 	uint32 V;
 	if (!(MMC5Sound.rawcontrol & 0x40) && MMC5Sound.raw)
 		for (V = MMC5Sound.BC[2]; V < SOUNDTS; V++)
 			WaveHi[V] += MMC5Sound.raw << 5;
+#endif
 	MMC5Sound.BC[2] = SOUNDTS;
 }
 
@@ -822,6 +828,11 @@ static void Do5SQHQ(int P) {
 
 		dc = MMC5Sound.dcount[P];
 		vc = MMC5Sound.vcount[P];
+#if NES_BROADWAY
+		if ((uint32)MMC5Sound.BC[P] < SOUNDTS)
+			nes_mmc5_pulse(WaveHi + MMC5Sound.BC[P], SOUNDTS - MMC5Sound.BC[P],
+			               amp, rthresh, wl, &vc, &dc);
+#else
 		for (V = MMC5Sound.BC[P]; V < SOUNDTS; V++) {
 			if (dc < rthresh)
 				WaveHi[V] += amp;
@@ -831,6 +842,7 @@ static void Do5SQHQ(int P) {
 				dc = (dc + 1) & 7;
 			}
 		}
+#endif
 		MMC5Sound.dcount[P] = dc;
 		MMC5Sound.vcount[P] = vc;
 	}

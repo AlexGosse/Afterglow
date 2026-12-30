@@ -22,6 +22,7 @@
  */
 
 #include "mapinc.h"
+#include "../../kernels.h"
 
 static uint8 is26;
 static uint8 prg[2], chr[8], mirr;
@@ -260,10 +261,22 @@ static INLINE void DoSQVHQ(int x) {
 
 	if (vpsg1[(x << 2) | 0x2] & 0x80) {
 		if (vpsg1[x << 2] & 0x80) {
+#if NES_BROADWAY
+			if (cvbc[x] < (int)SOUNDTS)
+				nes_add_run(WaveHi + cvbc[x], SOUNDTS - cvbc[x], amp);
+#else
 			for (V = cvbc[x]; V < (int)SOUNDTS; V++)
 				WaveHi[V] += amp;
+#endif
 		} else {
 			int32 thresh = (vpsg1[x << 2] >> 4) & 7;
+#if NES_BROADWAY
+			const int period = (vpsg1[(x << 2) | 1] | ((vpsg1[(x << 2) | 2] & 15) << 8)) + 1;
+			if (period >= 4 && cvbc[x] < (int)SOUNDTS)
+				nes_vrc6_pulse(WaveHi + cvbc[x], SOUNDTS - cvbc[x], amp, thresh,
+				               period, &vcount[x], &dcount[x]);
+			else
+#endif
 			for (V = cvbc[x]; V < (int)SOUNDTS; V++) {
 				if (dcount[x] > thresh)
 					WaveHi[V] += amp;
@@ -292,6 +305,13 @@ static void DoSawVHQ(void) {
 	int32 V;
 
 	if (vpsg2[2] & 0x80) {
+#if NES_BROADWAY
+		const int period = (vpsg2[1] + ((vpsg2[2] & 15) << 8) + 1) << 1;
+		if (period >= 4 && cvbc[2] < (int)SOUNDTS)
+			nes_vrc6_saw(WaveHi + cvbc[2], SOUNDTS - cvbc[2], vpsg2[0] & 63,
+			             period, &vcount[2], &phaseacc, &b3);
+		else
+#endif
 		for (V = cvbc[2]; V < (int)SOUNDTS; V++) {
 			WaveHi[V] += (((phaseacc >> 3) & 0x1f) << 8) * 6 / 8;
 			vcount[2]--;

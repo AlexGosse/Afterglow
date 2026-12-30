@@ -300,4 +300,105 @@
 	bdnz .Lfinish
 	blr
 	.size nes_finish_line,.-nes_finish_line
+
+/* FCEUX MMC5 and VRC6 pulse channels. r3 wave, r4 cycles, r5 amplitude,
+ * r6 threshold, r7 period, r8 &timer, r9 &phase. Mix the current level
+ * before clocking the timer. An initially nonpositive timer lasts one cycle. */
+	.macro mapper_pulse name,skip,mask
+	function \name
+	lwz 10,0(8)
+	lwz 11,0(9)
+	addi 3,3,-4
+.Lspan\@:
+	cmpwi 10,0
+	bgt .Lpositive\@
+	li 10,1
+.Lpositive\@:
+	mr 12,10
+	cmpw 10,4
+	ble .Llength\@
+	mr 12,4
+.Llength\@:
+	subf 4,12,4
+	subf 10,12,10
+	cmpw 11,6
+	\skip .Lsilent\@
+	mtctr 12
+.Lmix\@:
+	lwzu 0,4(3)
+	add 0,0,5
+	stw 0,0(3)
+	bdnz .Lmix\@
+	b .Lclock\@
+.Lsilent\@:
+	slwi 12,12,2
+	add 3,3,12
+.Lclock\@:
+	cmpwi 10,0
+	bne .Ldone\@
+	addi 11,11,1
+	mr 10,7
+	andi. 11,11,\mask
+	cmpwi 4,0
+	bne .Lspan\@
+.Ldone\@:
+	stw 10,0(8)
+	stw 11,0(9)
+	blr
+	.size \name,.-\name
+	.endm
+	mapper_pulse nes_mmc5_pulse,bge,7
+	mapper_pulse nes_vrc6_pulse,ble,15
+
+/* r3 wave, r4 cycles, r5 step, r6 period, r7 timer, r8 phase, r9 clock.
+ * The DAC observes phase bits 3..7 before each seven-step ramp advances. */
+	function nes_vrc6_saw
+	lwz 10,0(7)
+	lwz 11,0(8)
+	addi 3,3,-4
+.Lsaw_span:
+	cmpwi 10,0
+	bgt .Lsaw_positive
+	li 10,1
+.Lsaw_positive:
+	mr 12,10
+	cmpw 10,4
+	ble .Lsaw_length
+	mr 12,4
+.Lsaw_length:
+	rlwinm. 0,11,29,27,31
+	subf 4,12,4
+	subf 10,12,10
+	beq .Lsaw_zero
+	mtctr 12
+	mulli 0,0,192
+.Lsaw_mix:
+	lwzu 12,4(3)
+	add 12,12,0
+	stw 12,0(3)
+	bdnz .Lsaw_mix
+	b .Lsaw_tick
+.Lsaw_zero:
+	slwi 12,12,2
+	add 3,3,12
+.Lsaw_tick:
+	cmpwi 10,0
+	bne .Lsaw_done
+	lbz 12,0(9)
+	add 11,11,5
+	mr 10,6
+	addi 12,12,1
+	cmpwi 12,7
+	bne .Lsaw_next
+	li 11,0
+	li 12,0
+.Lsaw_next:
+	stb 12,0(9)
+	cmpwi 4,0
+	bne .Lsaw_span
+.Lsaw_done:
+	stw 10,0(7)
+	stw 11,0(8)
+	blr
+	.size nes_vrc6_saw,.-nes_vrc6_saw
 #endif

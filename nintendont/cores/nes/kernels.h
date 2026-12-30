@@ -12,6 +12,9 @@ void nes_finish_line(uint8_t *target, uint8_t *emphasis, uint32_t mask, uint32_t
 uint32_t nes_pack_pads(const void *pad);
 void nes_stereo(int16_t *out, const int32_t *wave, int samples);
 void nes_add_run(int32_t *dst, int count, int32_t value);
+void nes_mmc5_pulse(int32_t *, int, int, int, int, int32_t *, int32_t *);
+void nes_vrc6_pulse(int32_t *, int, int, int, int, int32_t *, int32_t *);
+void nes_vrc6_saw(int32_t *, int, int, int, int32_t *, int32_t *, uint8_t *);
 int nes_fir_events(const int32_t *in, uint32_t length,
                    uint32_t *positions, int32_t *deltas, uint32_t capacity);
 void nes_fir_pair(const int32_t *base, const int32_t *coeff, uint32_t taps,

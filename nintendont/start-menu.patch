@@ -50300,7 +50300,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,2982 @@
+@@ -0,0 +1,3017 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51311,6 +51311,17 @@ index 0000000..8f66b97
 +	return first;
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_QUICK_INPUT
++typedef struct { u32 pad, wii; int x, y; } QuickPad;
++_Static_assert(sizeof(QuickPad) == 16 && sizeof(bool) == 1 && OTHER == 0x4000 && OLD_WAY == 0x8000 &&
++	IN_UP == 1 && IN_DOWN == 2 && IN_LEFT == 4 && IN_RIGHT == 8 && IN_ALL == 0xfff &&
++	(IN_LEAVE | IN_PREV) == 0x600 && TILES == 6 && GAMES == 0 && FAVORITE == 1 && DISC == 2 && SETTINGS == 4,
++	"quick_input.S needs matching button, tile and snapshot layouts");
++extern u32 ag_quick_held(const void *map, u32 count, const QuickPad *pads, bool *remoteFlag);
++extern u32 ag_quick_defer(u32 pressed, u32 heldNow, int games, u32 *later);
++extern int ag_quick_tile(u32 pressed, int tile, int pointed);
++#endif
 +static bool remote = false;	// the last button came from a Wii Remote
 +static bool oldWayHeld = false;		// with what is picked now
 +static volatile bool switchStart = false;	// the game that was picked changes the way it starts, see oldstart.h
@@ -51320,6 +51331,9 @@ index 0000000..8f66b97
 +static u32 afterOldWay(u32 h, u32 before, u32 p)
 +{
 +	static u32 later = 0;
++#ifdef AG_QUICK_INPUT
++	return ag_quick_defer(p, h, page == HOST_GAMES, &later);
++#else
 +	if (page != HOST_GAMES)
 +		later = 0;
 +	else if (p & OLD_WAY)
@@ -51335,6 +51349,7 @@ index 0000000..8f66b97
 +	else if (p & IN_ALL)
 +		later = 0;
 +	return p;
++#endif
 +}
 +
 +static u32 held(void)
@@ -51357,7 +51372,12 @@ index 0000000..8f66b97
 +		{ PAD_BUTTON_DOWN, WPAD_BUTTON_DOWN, WPAD_CLASSIC_BUTTON_DOWN, IN_DOWN },
 +		{ PAD_BUTTON_LEFT, WPAD_BUTTON_LEFT, WPAD_CLASSIC_BUTTON_LEFT, IN_LEFT },
 +		{ PAD_BUTTON_RIGHT, WPAD_BUTTON_RIGHT, WPAD_CLASSIC_BUTTON_RIGHT, IN_RIGHT } };
++#ifdef AG_QUICK_INPUT
++	QuickPad pads[4];
++	_Static_assert(sizeof(map[0]) == 16, "unexpected mapping stride");
++#else
 +	u32 r = 0, k;
++#endif
 +	int i;
 +	padsThere = PAD_ScanPads();
 +	if (wiimotes)
@@ -51365,6 +51385,12 @@ index 0000000..8f66b97
 +	for (i = 0; i < 4; i++)
 +	{
 +		const u32 g = PAD_ButtonsHeld(i), w = wiimotes ? WPAD_ButtonsHeld(i) : 0;
++#ifdef AG_QUICK_INPUT
++		pads[i].pad = g;
++		pads[i].wii = w;
++		pads[i].y = PAD_StickY(i);
++		pads[i].x = PAD_StickX(i);
++#else
 +		if (PAD_StickY(i) > 45) r |= IN_UP;
 +		if (PAD_StickY(i) < -45) r |= IN_DOWN;
 +		if (PAD_StickX(i) < -45) r |= IN_LEFT;
@@ -51377,8 +51403,13 @@ index 0000000..8f66b97
 +			r |= OTHER;
 +			remote = g == 0;
 +		}
++#endif
 +	}
++#ifdef AG_QUICK_INPUT
++	return ag_quick_held(map, sizeof(map) / sizeof(map[0]), pads, &remote);
++#else
 +	return r;
++#endif
 +}
 +
 +/* While refresh() stops the pages' network they can't open: then it is done as soon as that is over. */
@@ -51415,6 +51446,9 @@ index 0000000..8f66b97
 +static int homeInput(u32 p, int tile, int pointed)
 +{
 +	const int was = tile;
++#ifdef AG_QUICK_INPUT
++	tile = ag_quick_tile(p, tile, pointed);
++#else
 +	// Games and the favorite above four small tiles
 +	if ((p & IN_DOWN) && tile < DISC) tile = tile == GAMES ? DISC : SETTINGS;
 +	else if ((p & IN_UP) && tile >= DISC) tile = tile >= SETTINGS ? FAVORITE : GAMES;
@@ -51422,6 +51456,7 @@ index 0000000..8f66b97
 +	if (p & IN_LEFT) tile = (tile + TILES - 1) % TILES;
 +	if (pointed >= 0)
 +		tile = pointed;
++#endif
 +	if ((p & SOUND) && haveSettings && musicState != MUSIC_NONE)
 +		toggleMusic();
 +	if (p & WHO)

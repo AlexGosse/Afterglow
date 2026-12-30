@@ -129,7 +129,18 @@ def main():
               "sd:/games", sample, True)
         check(["GC\tid\tTitle\tsd:/games/" + "x"*length for length in (255, 256, 289, 290)],
               "sd:/games", ["x"*255])
-        print("PASS 43 folder scans including duplicate names, drive aliases and allocation fallback")
+        # Drive parsing stops at the first colon, even when it occurs after
+        # a slash. Paths without a drive must still compare from byte zero.
+        tricky = ["", "s", "sd", "sd:", "sd::", "://", "usb1:/", "/foo:", "usb:/foo:bar/"]
+        for folder in tricky:
+            entries = [f"GC\tid\tName\t{p}/A\tignored:/A" for p in tricky]
+            entries += ["GC\tid\tName\t" + p + "/A\n:/other" for p in tricky]
+            check(entries, folder, ["A", "", "foo:bar"])
+        for _ in range(64):
+            entries = ["\t\t\t" + "".join(rng.choices("sd:/a\t\n", k=rng.randrange(36)))
+                       for _ in range(16)]
+            check(entries, rng.choice(["", "sd:", "/", "usb:/a", "sd:/a"]), ["a", "sd", "", "s"])
+        print("PASS 116 folder scans including duplicate names, drive aliases and allocation fallback")
 
 
 if __name__ == "__main__":

@@ -66,3 +66,130 @@ ag_fix_known:
 	li 3,0
 	blr
 	.size ag_fix_known,.-ag_fix_known
+
+	/* Build directly from the immutable records. A missing, empty or
+	 * oversized fourth field would become "" in the C path and cannot
+	 * satisfy the required slash. Never scan into the next field. */
+	.globl ag_fix_prepare
+	.type ag_fix_prepare,@function
+ag_fix_prepare:
+	stwu 1,-64(1)
+	mflr 0
+	stw 0,68(1)
+	stmw 20,16(1)
+	mr 20,3
+	mr 21,4
+	mr 22,5
+	mr 23,6
+	mr 24,7
+	li 26,-1
+	li 27,0
+	cmpwi 20,0
+	beq .Lprefix
+	li 8,64
+	mtctr 8
+	mr 9,20
+.Lclear:
+	stw 27,0(9)
+	stw 27,4(9)
+	stw 27,8(9)
+	stw 27,12(9)
+	addi 9,9,16
+	bdnz .Lclear
+.Lprefix:
+	cmpwi 22,0
+	ble .Lreturn
+	li 25,-1
+.LprefixByte:
+	addi 25,25,1
+	lbzx 8,24,25
+	cmpwi 8,0
+	bne .LprefixByte
+.Lrecord:
+	lwz 28,0(21)
+	li 8,3
+	mtctr 8
+	addi 28,28,-1
+.Ltab:
+	lbzu 8,1(28)
+	cmpwi 8,0
+	beq .Ladvance
+	cmpwi 8,9
+	bne .Ltab
+	bdnz .Ltab
+	mr 30,28
+	addi 28,28,1
+	mr 29,28
+	li 8,300
+	mtctr 8
+.Lpath:
+	lbzu 8,1(30)
+	cmpwi 8,0
+	beq .Lboundary
+	addi 9,8,-9
+	cmplwi 9,1
+	ble .Lboundary
+	cmpwi 8,58
+	bne .Lcontinue
+	cmpw 29,28
+	bne .Lcontinue
+	addi 29,30,1
+.Lcontinue:
+	bdnz .Lpath
+	b .Ladvance
+.Lboundary:
+	subf 8,29,30
+	cmplw 8,25
+	ble .Ladvance
+	lbzx 8,29,25
+	cmpwi 8,47
+	bne .Ladvance
+	mr 3,29
+	mr 4,24
+	mr 5,25
+	bl strncasecmp
+	cmpwi 3,0
+	bne .Ladvance
+	mr 3,28
+	mr 4,23
+	bl ag_fix_same
+	cmpwi 3,0
+	bne .Lsame
+	/* First other-drive match is a template only until a local match. */
+	cmpwi 26,0
+	bge .Ladvance
+	mr 26,27
+	b .Ladvance
+.Lsame:
+	mr 26,27
+	cmpwi 20,0
+	beq .Ladvance
+	add 31,29,25
+	addi 5,31,1
+	mr 31,5
+.Lsegment:
+	cmplw 31,30
+	bge .Ladd
+	lbz 8,0(31)
+	cmpwi 8,47
+	beq .Ladd
+	addi 31,31,1
+	b .Lsegment
+.Ladd:
+	mr 3,20
+	mr 4,27
+	subf 6,5,31
+	bl ag_fix_index
+.Ladvance:
+	addi 21,21,4
+	addi 27,27,1
+	cmpw 27,22
+	blt .Lrecord
+.Lreturn:
+	mr 3,26
+	lmw 20,16(1)
+	lwz 0,68(1)
+	mtlr 0
+	addi 1,1,64
+	blr
+	.size ag_fix_prepare,.-ag_fix_prepare

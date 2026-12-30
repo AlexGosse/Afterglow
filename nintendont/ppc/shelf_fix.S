@@ -7,7 +7,6 @@
 	.type ag_fix_field,@function
 ag_fix_field:
 	/* r3 record, r4 field, r5 output, r6 capacity including terminator.
-	 * Return the field start in the original record for successful copies.
 	 * Don't modify the tail of the destination on oversized input. */
 	cmpwi 4,0
 	ble .Lstart
@@ -37,10 +36,10 @@ ag_fix_field:
 	cmplw 8,6
 	bge .Lzero
 	mtctr 8
-	addi 9,3,-1
+	addi 3,3,-1
 	addi 5,5,-1
 .Lcopy:
-	lbzu 7,1(9)
+	lbzu 7,1(3)
 	stbu 7,1(5)
 	bdnz .Lcopy
 	addi 5,5,1

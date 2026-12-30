@@ -614,6 +614,14 @@ void RDoPCM(void)
  ChannelBC[4]=SOUNDTS;
 }
 
+#if NES_BROADWAY
+/* Counter in the upper word, phase or noise shift register in the lower. */
+extern "C" uint64_t nes_pulse(int32 *wave, int32 cycles, int32 amp, int32 reload,
+                             int32 duty, int32 counter, int32 phase);
+extern "C" uint64_t nes_noise(int32 *wave, int32 cycles, uint32 amp, int32 reload,
+                             int32 tap, int32 counter, uint16 shift);
+#endif
+
 /* This has the correct phase.  Don't mess with it. */
 static INLINE void RDoSQ(int x)		//Int x decides if this is Square Wave 1 or 2
 {
@@ -653,6 +661,14 @@ static INLINE void RDoSQ(int x)		//Int x decides if this is Square Wave 1 or 2
    cf=(curfreq[x]+1)*2;
    rc=wlcount[x];
 
+#if NES_BROADWAY
+   if(V>0)
+   {
+    const uint64_t state=nes_pulse(D,V,amp,cf,rthresh,rc,currdc);
+    rc=(int32)(state>>32);
+    currdc=(int32)state;
+   }
+#else
    while(V>0)
    {
     int32 n;
@@ -673,6 +689,7 @@ static INLINE void RDoSQ(int x)		//Int x decides if this is Square Wave 1 or 2
      rc-=n;
    }
 
+#endif
    RectDutyCount[x]=currdc;
    wlcount[x]=rc;
 
@@ -1019,7 +1036,6 @@ static void RDoTriangleNoisePCMLQ(void)
 static void RDoNoise(void)
 {
  uint32 V; //mbg merge 7/17/06 made uint32
- int32 outo;
  uint32 amptab[2];
 
  if(EnvUnits[2].Mode&0x1)
@@ -1035,12 +1051,7 @@ static void RDoNoise(void)
 
  amptab[0]<<=1;
 
- outo=amptab[(nreg>>0xe)&1];
-
- if(!lengthcount[3])
- {
-  outo=amptab[0]=0;
- }
+ if(!lengthcount[3]) amptab[0]=0;
 
  {
   const uint32 end=SOUNDTS;
@@ -1049,6 +1060,15 @@ static void RDoNoise(void)
   int32 rc=wlcount[3];
 
   V=ChannelBC[3];
+#if NES_BROADWAY
+  if(V<end)
+  {
+   const uint64_t state=nes_noise(&WaveHi[V],end-V,amptab[0],reload,shortNoise?8:13,rc,nreg);
+   rc=(int32)(state>>32);
+   nreg=(uint16)state;
+  }
+#else
+  int32 outo=amptab[(nreg>>0xe)&1];
   while(V<end)
   {
    const int32 left=(int32)(end-V);
@@ -1075,6 +1095,7 @@ static void RDoNoise(void)
    else
     rc-=n;
   }
+#endif
   wlcount[3]=rc;
  }
  ChannelBC[3]=SOUNDTS;

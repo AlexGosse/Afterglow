@@ -58,4 +58,104 @@ nes_mix_apu:
 	bdnz .Lsingle
 	blr
 	.size nes_mix_apu,.-nes_mix_apu
+
+/* r3 wave, r4 cycles (>0), r5 amplitude, r6 period, r7 duty/tap,
+ * r8 timer, r9 phase/LFSR. Return the updated r8:r9 as a 64-bit pair.
+ * Both pulse channels and noise accumulate constant runs, including
+ * silent runs that clock the oscillator without accessing the buffer. */
+	.macro oscillator name,noise
+	.section .text.\name,"ax",@progbits
+	.balign 4
+	.globl \name
+	.type \name,@function
+\name:
+	cmpwi 6,5,0
+	addi 3,3,-4
+.Lrun\@:
+	/* A transition occurs iff 1 <= timer <= remaining cycles. CR1
+	 * retains that decision until the entire run has been mixed. */
+	addi 0,8,-1
+	cmplw 1,0,4
+	mr 10,8
+	bge 1,.Lpartial\@
+	subf 4,8,4
+	mr 8,6
+	b .Lgate\@
+.Lpartial\@:
+	mr 10,4
+	subf 8,4,8
+.Lgate\@:
+	.if \noise
+	andi. 0,9,0x4000
+	bne .Lsilent\@
+	.else
+	cmpw 9,7
+	bge .Lsilent\@
+	.endif
+	beq 6,.Lsilent\@
+	srwi. 0,10,3
+	beq .Ltail\@
+	mtctr 0
+.Leight\@:
+	lwz 11,4(3)
+	lwz 12,8(3)
+	lwz 0,12(3)
+	add 11,11,5
+	add 12,12,5
+	add 0,0,5
+	stw 11,4(3)
+	stw 12,8(3)
+	stw 0,12(3)
+	lwz 11,16(3)
+	lwz 12,20(3)
+	lwz 0,24(3)
+	add 11,11,5
+	add 12,12,5
+	add 0,0,5
+	stw 11,16(3)
+	stw 12,20(3)
+	stw 0,24(3)
+	lwz 11,28(3)
+	lwz 12,32(3)
+	add 11,11,5
+	add 12,12,5
+	stw 11,28(3)
+	stwu 12,32(3)
+	bdnz .Leight\@
+.Ltail\@:
+	andi. 0,10,7
+	beq .Lclock\@
+	mtctr 0
+.Lone\@:
+	lwz 11,4(3)
+	add 11,11,5
+	stwu 11,4(3)
+	bdnz .Lone\@
+	b .Lclock\@
+.Lsilent\@:
+	slwi 0,10,2
+	add 3,3,0
+.Lclock\@:
+	bge 1,.Ldone\@
+	cmpwi 4,0
+	.if \noise
+	srw 11,9,7
+	srwi 12,9,14
+	xor 11,11,12
+	rlwinm 9,9,1,17,30
+	rlwimi 9,11,0,31,31
+	.else
+	addi 9,9,1
+	clrlwi 9,9,29
+	.endif
+	bne .Lrun\@
+.Ldone\@:
+	mr 3,8
+	mr 4,9
+	blr
+	.size \name,.-\name
+	.endm
+
+	oscillator nes_pulse,0
+	oscillator nes_noise,1
 #endif

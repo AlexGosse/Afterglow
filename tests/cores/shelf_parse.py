@@ -193,7 +193,7 @@ def check_rows(state):
         assert ref == asm, (body[:120], games, keep, previous, capacity)
         total += 1
         if measure:
-            print("Shelf read rows, synthetic libc, C and PPC", before, after)
+            print("Shelf read", games, "games, synthetic libc, C and PPC", before, after)
             assert after < before
         return struct.unpack_from(">III", asm, len(text))
 
@@ -212,6 +212,9 @@ def check_rows(state):
         body = b"\n".join(rng.choices(options, k=10)) + b"\n"
         compare(body, rng.randrange(1, 4), rng.randrange(2), rng.choice([0, 1, 31]), rng.randrange(4))
     assert compare(folder + b"\n" + (game+b"\n")*512, 512, measure=True) == (1, 512, 1)
+    hundred = [b"WII\tR%03d01\tGame %03d\tusb:/wbfs/Game %03d/game.wbfs\tcovers/R%03d01.png"
+               % (i, i, i, i) for i in range(100)]
+    assert compare(b"\n".join([folder, *hundred, b""]), 100, measure=True) == (1, 100, 1)
     melee = b"GC\tGALE01\tMelee\tsd:/games/Melee"
     app = b"APP\t\tMelee Settings\tsd:/apps/settings"
     for i in range(6):

@@ -92,6 +92,7 @@ const int16_t RESAMPLE_LUT[64 * 4] = {
     (int16_t)0xffdf, (int16_t)0x0d46, (int16_t)0x66ad, (int16_t)0x0c39
 };
 
+#if !defined(__powerpc__) || defined(AFTERGLOW_PORTABLE)
 int32_t rdot(size_t n, const int16_t *x, const int16_t *y)
 {
     int32_t accu = 0;
@@ -125,4 +126,5 @@ void adpcm_compute_residuals(int16_t* dst, const int16_t* src,
         dst[i] = clamp_s16(accu >> 11);
    }
 }
+#endif
 

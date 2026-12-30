@@ -188,6 +188,138 @@
 	background nes_mmc5_extended,1
 	background nes_mmc5_split,2
 
+/* Mapper callbacks may rebind nametables or CHR pages at every fetch.
+ * Keep the selected pointer through its callback, reread it next tile,
+ * and never reuse palette bytes from before a hook. r7 = &PPU_hook,
+ * r8 = &XOffset. The recursion guard remains around this run in C++. */
+	.section .text.nes_background_hooked,"ax",@progbits
+	.balign 4
+	.globl nes_background_hooked
+	.type nes_background_hooked,@function
+nes_background_hooked:
+	mflr 0
+	stwu 1,-80(1)
+	stw 0,84(1)
+	stmw 14,8(1)
+	mr 14,3
+	mr 15,7
+	lwz 16,12(4)
+	mr 17,6
+	mr 18,5
+	mr 19,4
+	mr 20,8
+	lwz 21,0(4)
+	lwz 22,4(4)
+	lwz 23,8(4)
+	lwz 24,24(4)
+	lwz 25,28(4)
+	lwz 26,32(4)
+	lwz 27,44(4)
+	lwz 28,36(4)
+	lwz 31,20(4)
+.Lmapped_tile:
+	cmpwi 18,2
+	blt .Lmapped_fetch
+	lbz 8,0(20)
+	slwi 9,23,5
+	rlwimi 9,8,2,27,29
+	addi 8,8,26
+	rlwnm 10,21,8,22,29
+	rlwnm 11,22,8,22,29
+	lwzx 9,26,9
+	lwzx 10,24,10
+	lwzx 11,25,11
+	or 9,9,10
+	or 9,9,11
+	rotlwi 10,9,4
+	cmpw 10,9
+	bne .Lmapped_pixels
+	clrlwi 9,9,28
+	lbzx 9,28,9
+	rlwimi 9,9,8,16,23
+	rlwimi 9,9,16,0,15
+	stw 9,0(14)
+	stw 9,4(14)
+	b .Lmapped_advance
+.Lmapped_pixels:
+	.irp off,0,4
+	rlwinm 6,9,(32-\off*4)%32,28,31
+	rlwinm 7,9,28-\off*4,28,31
+	rlwinm 8,9,24-\off*4,28,31
+	rlwinm 10,9,20-\off*4,28,31
+	lbzx 6,28,6
+	lbzx 7,28,7
+	lbzx 8,28,8
+	lbzx 10,28,10
+	stb 6,\off(14)
+	stb 7,\off+1(14)
+	stb 8,\off+2(14)
+	stb 10,\off+3(14)
+	.endr
+.Lmapped_advance:
+	addi 14,14,8
+.Lmapped_fetch:
+	lwz 12,0(15)
+	lwz 30,16(19)
+	rlwinm 6,16,24,28,29
+	clrlwi 7,16,22
+	mtctr 12
+	lwzx 30,30,6
+	clrlwi 3,16,20
+	lbzx 29,30,7
+	ori 3,3,0x2000
+	slwi 29,29,4
+	add 29,29,27
+	bctrl
+	/* Attributes use the prior nametable. Resolve the CHR page only
+	 * after the nametable event and before the pattern event. */
+	lwz 12,0(15)
+	rlwinm 6,16,28,26,28
+	rlwimi 6,16,30,29,31
+	rlwinm 7,16,28,29,29
+	add 6,30,6
+	mtctr 12
+	rlwimi 7,16,0,30,30
+	lbz 6,0x3c0(6)
+	rlwinm 8,29,24,27,29
+	lwzx 30,31,8
+	srw 6,6,7
+	srwi 23,23,2
+	add 30,30,29
+	rlwimi 23,6,2,28,29
+	mr 3,29
+	bctrl
+	lwz 12,0(15)
+	lbz 6,0(30)
+	lbz 7,8(30)
+	addi 16,16,1
+	mtctr 12
+	andi. 0,16,31
+	slwi 21,21,8
+	slwi 22,22,8
+	bne 1f
+	addi 16,16,-32
+	xori 16,16,0x400
+1:	or 21,21,6
+	or 22,22,7
+	clrlwi 3,16,20
+	ori 3,3,0x2000
+	bctrl
+	addic. 17,17,-1
+	addi 18,18,1
+	bne .Lmapped_tile
+	stw 21,0(19)
+	stw 22,4(19)
+	stw 23,8(19)
+	stw 16,12(19)
+	mr 3,14
+	lmw 14,8(1)
+	lwz 0,84(1)
+	addi 1,1,80
+	mtlr 0
+	blr
+	.size nes_background_hooked,.-nes_background_hooked
+
 /* RefreshSprites draws back to front. C++ retains sprite-zero hit
  * detection. Use the volatile CR0/CR1 bits as the
  * eight visibility flags so transparent pixels never issue a store. */

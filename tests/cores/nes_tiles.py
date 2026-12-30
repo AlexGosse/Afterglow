@@ -12,6 +12,8 @@ def source():
     lookup = ppu[ppu.index("static void makeppulut(void) {"):].split("\n}")[0] + "\n}\n"
     decl = ppu[ppu.index("#if NES_BROADWAY\n// State shared"):ppu.index("// lasttile is really")]
     loop = ppu.split("#undef PPU_VRC5FETCH")[1].split("} else {", 1)[1].split("\n\t\t}")[0]
+    mapped = ppu.split("#define PPUT_HOOK")[1].split("} else {", 1)[1]
+    mapped = mapped.split("#undef PPUT_HOOK")[0].rsplit("}", 1)[0]
     sprite = ppu[ppu.index('#if NES_BROADWAY\nextern "C" void nes_expand_sprites'):
                  ppu.index("static void CopySprites(uint8 *target) {")]
     attrs = ppu[ppu.index("#define V_FLIP"):ppu.index("void FCEUI_DisableSpriteLimitation")]
@@ -101,6 +103,34 @@ extern "C" void fetch_rows(uint8 *dst, uint8 *oam, uint8 *chr, int line, int fla
     scanline = line; maxsprites = limit;
     FetchSpriteData();
     dst[256] = numsprites; dst[257] = SpriteBlurp; dst[258] = PPU[2];
+}
+static uint8 XOffset, *vnapage[4], *name_base, *pattern_base;
+static __attribute__((noinline)) void mapped_hook(uint32 addr) {
+    *events++ = addr;
+    if (!mutations) return;
+    XOffset = (XOffset + 1) & 7;
+    PALRAM[addr & 15] ^= 63;
+    uint32 page = (addr >> 10) & 3;
+    vnapage[page] = name_base + (page ^ XOffset >> 1) * 1024;
+    VPage[page] = pattern_base + ((int)XOffset - (int)page) * 1024;
+    VPage[page+4] = VPage[page] - 4096;
+}
+extern "C" void mapped(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
+                       int firsttile, int numtiles, uint32 offset, uint32 vofs) {
+    uint8 *start = P;
+    XOffset = offset; name_base = data; pattern_base = chr;
+    PALRAM = (uint8 *)(state + 6 + numtiles * 3);
+    for (int i=0; i<4; ++i) vnapage[i] = data + i*1024;
+    for (int i=0; i<8; ++i) VPage[i] = chr;
+    uint32 pshift[] = {state[0], state[1]}, atlatch = state[2], RefreshAddr = state[3];
+    mutations = state[4]; events = state + 6; PPU_hook = mapped_hook;
+    int X1, lasttile = firsttile + numtiles;
+    const bool ScreenON = true;
+    #define PPUT_HOOK
+""" + mapped.replace('"pputile.inc"', '"fceultra/pputile.inc"') + """
+    #undef PPUT_HOOK
+    state[0] = pshift[0]; state[1] = pshift[1]; state[2] = atlatch;
+    state[3] = RefreshAddr; state[4] = P-start; state[5] = XOffset;
 }
 """
 
@@ -240,6 +270,31 @@ def main():
         for b in builds:
             invoke(b, "init", [], {}, False)
         data, patterns = rng.randbytes(4128), rng.randbytes(8192)
+
+        def mapped(first, count, offset, addr, row, mutate, blank=False, measure=False):
+            state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr, mutate, 0])
+            buffers = {DST: rng.randbytes(256), DELTA: state + bytes(count * 12) + data[4096:],
+                       SRC: data, COEF: bytes(8192) if blank else patterns}
+            args = [DST, DELTA, SRC, COEF, first, count, offset, row]
+            (ref, c), (asm, ppc) = [invoke(b, "mapped", args, buffers, measure) for b in builds]
+            assert ref == asm, (args, mutate, blank, ref[DELTA].hex(), asm[DELTA].hex())
+            return c, ppc
+
+        saved_rng = rng.getstate()
+        for mutate in (0, 1):
+            for x in range(32):
+                for offset in range(8):
+                    first = rng.randrange(28)
+                    mapped(first, rng.randrange(1, 35-first), offset, (rng.randrange(1024) << 5) | x,
+                           rng.choice([0, 4096]) + rng.randrange(8), mutate)
+            for count, blank in ((8, False), (16, False), (34, False), (34, True)):
+                pairs = [mapped(0, count, x & 7, 0x7fe0 + x, x % 8 | (x & 1) << 12, mutate, blank, True)
+                         for x in range(32)]
+                c, ppc = map(sum, zip(*pairs))
+                print(f"NES mapped {count} tiles blank={blank} mutation={mutate}: C++ {c}, PPC {ppc}")
+                if count >= 16:
+                    assert ppc < c
+        rng.setstate(saved_rng)
 
         def check(first, count, offset, addr, row, blank=False, label=""):
             state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr, 0])

@@ -1161,6 +1161,8 @@ struct NesBackground {
 };
 static_assert(sizeof(NesBackground) == 48, "video.S background layout");
 extern "C" uint8 *nes_background(uint8 *, NesBackground *, int first, int count);
+extern "C" uint8 *nes_background_hooked(uint8 *, NesBackground *, int first, int count,
+	void (**hook)(uint32), const uint8 *fineX);
 extern "C" uint8 *nes_mmc5_extended(uint8 *, NesBackground *, int first, int count,
 	const uint8 *exram, const uint8 *chr, uint32 mask);
 extern "C" uint8 *nes_mmc5_split(uint8 *, NesBackground *, int first, int count,
@@ -1323,6 +1325,18 @@ static void RefreshLine(int lastpixel) {
 			}
 			#undef PPU_BGFETCH
 		} else {
+#if NES_BROADWAY
+			// Short runs cannot reliably amortize the callback-safe register frame.
+			if (!debug_loggingCD && numtiles >= 16) {
+				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
+					vnapage, VPage, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
+				P = nes_background_hooked(P, &bg, firsttile, numtiles, &PPU_hook, &XOffset);
+				pshift[0] = bg.low;
+				pshift[1] = bg.high;
+				atlatch = bg.attr;
+				RefreshAddr = bg.addr;
+			} else
+#endif
 			for (X1 = firsttile; X1 < lasttile; X1++) {
 				#include "pputile.inc"
 			}

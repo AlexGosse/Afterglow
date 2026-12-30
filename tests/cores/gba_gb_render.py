@@ -72,14 +72,14 @@ extern "C" void PREF_draw(int mode, int ly, int lcdc, int layers, int wx, int ol
 
 
 def build_renderer(folder, source, asm):
-    names = ("ref", "ppc", asm) if asm else ("ref", "ppc")
+    names = ("ref", "ppc", *(asm.split() if asm else ()))
     for name in names:
         path = GBA / (name + ".S")
-        if name != asm:
+        if name in ("ref", "ppc"):
             path = folder / (name + ".cpp")
             path.write_text(source.replace("PREF", name))
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O3", "-DHW_RVL",
-                        "-I", str(GBA), "-Wno-parentheses-equality",
+                        "-I", str(GBA), "-I", str(GBA / "vba/gb"), "-Wno-parentheses-equality",
                         *(["-DAFTERGLOW_PORTABLE"] if name == "ref" else []),
                         "-c", str(path), "-o", name + ".o"], cwd=folder, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "ppc_draw",

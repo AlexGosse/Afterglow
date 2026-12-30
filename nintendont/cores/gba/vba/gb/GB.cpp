@@ -153,12 +153,67 @@ int gbLcdTicksDelayed = GBLCD_MODE_2_CLOCK_TICKS;
 int gbLcdLYIncrementTicks = 114;
 int gbLcdLYIncrementTicksDelayed = 115;
 int gbScreenTicks = 0;
-u8 gbSCYLine[300];
-u8 gbSCXLine[300];
-u8 gbBgpLine[300];
-u8 gbObp0Line[300];
-u8 gbObp1Line[300];
+u8 gbSCYLine[300] __attribute__((aligned(4)));
+u8 gbSCXLine[300] __attribute__((aligned(4)));
+u8 gbBgpLine[300] __attribute__((aligned(4)));
+u8 gbObp0Line[300] __attribute__((aligned(4)));
+u8 gbObp1Line[300] __attribute__((aligned(4)));
 u8 gbSpritesTicks[300] __attribute__((aligned(4)));
+#ifdef AG_VBA_PPC
+// Only partial I/O writes can leave distinct values along a scanline.
+// Reset and state loads fill each array uniformly, so any pending bit
+// after a reset or restore costs at most one redundant fill.
+static unsigned gbLineDirty;
+
+static void __attribute__((noinline)) gbFillLine(u8 (&line)[300], u8 value)
+{
+	// All six arrays are word-aligned. Five groups of 15 words cover
+	// exactly 300 bytes without writing across the end of an array.
+	u8 *out = line;
+	const u32 word = value * 0x01010101u;
+	__asm__ volatile(
+		"mtctr %2\n\t"
+		"1:\n\t"
+		"stw %1,0(%0)\n\t"
+		"stw %1,4(%0)\n\t"
+		"stw %1,8(%0)\n\t"
+		"stw %1,12(%0)\n\t"
+		"stw %1,16(%0)\n\t"
+		"stw %1,20(%0)\n\t"
+		"stw %1,24(%0)\n\t"
+		"stw %1,28(%0)\n\t"
+		"stw %1,32(%0)\n\t"
+		"stw %1,36(%0)\n\t"
+		"stw %1,40(%0)\n\t"
+		"stw %1,44(%0)\n\t"
+		"stw %1,48(%0)\n\t"
+		"stw %1,52(%0)\n\t"
+		"stw %1,56(%0)\n\t"
+		"addi %0,%0,60\n\t"
+		"bdnz 1b"
+		: "+&b"(out) : "r"(word), "r"(5) : "ctr", "memory");
+}
+
+static inline void gbFinishLine()
+{
+	const unsigned dirty = gbLineDirty;
+	if (dirty) {
+		if (dirty & 1) gbFillLine(gbSCYLine, gbSCYLine[299]);
+		if (dirty & 2) gbFillLine(gbSCXLine, gbSCXLine[299]);
+		if (dirty & 4) gbFillLine(gbBgpLine, gbBgpLine[299]);
+		if (dirty & 8) gbFillLine(gbObp0Line, gbObp0Line[299]);
+		if (dirty & 16) gbFillLine(gbObp1Line, gbObp1Line[299]);
+		gbLineDirty = 0;
+	}
+	gbFillLine(gbSpritesTicks, gbSpritesTicks[299]);
+}
+#else
+static inline void gbFillLine(u8 (&line)[300], u8 value)
+{
+	memset(line, value, sizeof(line));
+}
+#endif
+
 u8 oldRegister_WY;
 bool gbLYChangeHappened = false;
 bool gbLCDChangeHappened = false;
@@ -1107,11 +1162,14 @@ void gbWriteMemory(u16 address, u8 value) {
 			// fetcher grabs the next 8-pixel sliver.
 			int start = (temp << (gbSpeed ? 1 : 2)) + 8;
 			if (start > 299) start = 299;
+#ifdef AG_VBA_PPC
+			gbLineDirty |= 1;
+#endif
 			for (int i = start; i < 300; i++)
 				gbSCYLine[i] = value;
 		}
 		else
-			memset(gbSCYLine, value, sizeof(gbSCYLine));
+			gbFillLine(gbSCYLine, value);
 
 		gbMemory[0xff42] = register_SCY = value;
 		return;
@@ -1131,11 +1189,14 @@ void gbWriteMemory(u16 address, u8 value) {
 			// 8-pixel fetch time PLUS the fine-scroll discard of the new SCX value.
 			int start = (temp << (gbSpeed ? 1 : 2)) + 8 + (value & 7);
 			if (start > 299) start = 299;
+#ifdef AG_VBA_PPC
+			gbLineDirty |= 2;
+#endif
 			for (int i = start; i < 300; i++)
 				gbSCXLine[i] = value;
 		}
 		else
-			memset(gbSCXLine, value, sizeof(gbSCXLine));
+			gbFillLine(gbSCXLine, value);
 
 		gbMemory[0xff43] = register_SCX = value;
 		return;
@@ -1180,10 +1241,13 @@ void gbWriteMemory(u16 address, u8 value) {
 			// No pre-fetch delay is applied here.
 			int start = (temp << (gbSpeed ? 1 : 2));
 			if (start > 299) start = 299;
+#ifdef AG_VBA_PPC
+			gbLineDirty |= 4;
+#endif
 			for (int i = start; i < 300; i++)
 				gbBgpLine[i] = value;
 		} else
-			memset(gbBgpLine, value, sizeof(gbBgpLine));
+			gbFillLine(gbBgpLine, value);
 
 		gbSetBGPalette(value);
 		break;
@@ -1201,10 +1265,13 @@ void gbWriteMemory(u16 address, u8 value) {
 			// Instant palette application, zero delay.
 			int start = (temp << (gbSpeed ? 1 : 2));
 			if (start > 299) start = 299;
+#ifdef AG_VBA_PPC
+			gbLineDirty |= 8;
+#endif
 			for (int i = start; i < 300; i++)
 				gbObp0Line[i] = value;
 		} else
-			memset(gbObp0Line, value, sizeof(gbObp0Line));
+			gbFillLine(gbObp0Line, value);
 
 		gbSetObj0Palette(value);
 		break;
@@ -1222,10 +1289,13 @@ void gbWriteMemory(u16 address, u8 value) {
 			// Instant palette application, zero delay.
 			int start = (temp << (gbSpeed ? 1 : 2));
 			if (start > 299) start = 299;
+#ifdef AG_VBA_PPC
+			gbLineDirty |= 16;
+#endif
 			for (int i = start; i < 300; i++)
 				gbObp1Line[i] = value;
 		} else
-			memset(gbObp1Line, value, sizeof(gbObp1Line));
+			gbFillLine(gbObp1Line, value);
 
 		gbSetObj1Palette(value);
 		break;
@@ -4283,12 +4353,16 @@ void gbEmulate(int ticksToStop) {
 					case 0: {
 						// H-Blank
 
+#ifdef AG_VBA_PPC
+						gbFinishLine();
+#else
 						memset(gbSCYLine, gbSCYLine[299], sizeof(gbSCYLine));
 						memset(gbSCXLine, gbSCXLine[299], sizeof(gbSCXLine));
 						memset(gbBgpLine, gbBgpLine[299], sizeof(gbBgpLine));
 						memset(gbObp0Line, gbObp0Line[299], sizeof(gbObp0Line));
 						memset(gbObp1Line, gbObp1Line[299], sizeof(gbObp1Line));
 						memset(gbSpritesTicks, gbSpritesTicks[299], sizeof(gbSpritesTicks));
+#endif
 
 						if (gbWindowLine < 0)
 							oldRegister_WY = register_WY;

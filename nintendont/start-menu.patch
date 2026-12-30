@@ -41530,7 +41530,7 @@ new file mode 100644
 index 0000000..1390243
 --- /dev/null
 +++ b/loader/source/favorite.c
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,150 @@
 +/* Reads the favorite that the main menu saved. See favorite.h. GPLv2. */
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -41632,6 +41632,14 @@ index 0000000..1390243
 +
 +#endif
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++_Static_assert(GC_CFG_SIZE == 548, "gc_settings.S writes Nintendont config 0xB");
++extern bool ag_gc_settings(const Favorite *, u32, u8 *);
++bool Favorite_GameCubeConfig(const Favorite *f, u32 extraConfig, u8 *out)
++{
++	return ag_gc_settings(f, extraConfig, out);
++}
++#else
 +static void put32(u8 *to, u32 v)
 +{
 +	to[0] = v >> 24; to[1] = v >> 16; to[2] = v >> 8; to[3] = v;
@@ -41672,6 +41680,7 @@ index 0000000..1390243
 +	out[543] = v[7];
 +	return true;
 +}
++#endif
 diff --git a/loader/source/fpswitch.c b/loader/source/fpswitch.c
 new file mode 100644
 index 0000000..8ebe963

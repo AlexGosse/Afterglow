@@ -7,13 +7,14 @@ import tempfile
 from quick_input import ROOT, SRC, compile_test, run
 
 
-def build(tmp, whole=False, launch=False):
+def build(tmp, whole=False, launch=False, settings=False):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     patch = "\n".join(line[1:] for line in patch.splitlines())
     end = patch.index("} Favorite;") + len("} Favorite;")
     favorite = patch[patch.rindex("typedef struct", 0, end):end]
     start = patch.index("++ b/loader/source/favorite.c")
-    parse = patch[patch.index("#if defined(__powerpc__)", start):patch.index("static void put32(", start)]
+    first = patch.index("#if defined(__powerpc__)", start)
+    parse = patch[first:patch.index("#if defined(__powerpc__)", first+1)]
     scope = patch[patch.index("enum { GAMECUBE, WII, SNES, NES, N64, GBA, EXTRAS, SYSTEMS };"):]
     item = scope[:scope.index("static char *text")]
     list_decl = scope[scope.index("typedef struct { char *text; Item *items;"):scope.index("static List fresh;")]
@@ -27,7 +28,7 @@ typedef _Bool bool;
 #define false 0
 #define NULL ((void*)0)
 static u32 strlen(const char *s) { const char *p=s; while (*p) ++p; return p-s; }
-static char *strchr(char *s, int c) { while (*s && *s!=c) ++s; return *s ? s : NULL; }
+static char *strchr(const char *s, int c) { while (*s && *s!=c) ++s; return *s ? (char *)s : NULL; }
 static u32 strcspn(char *s, const char *chars) {
     u32 n=0; while (s[n] && s[n]!=*chars) ++n; return n;
 }
@@ -58,6 +59,9 @@ void *memset(void *dst, int v, u32 n) {
 #define AG_SHELF_NAV
 #endif
 """ + favorite
+    if settings:
+        start = first + len(parse)
+        return c, patch[start:patch.index("\niff --git ", start)]
     prelude = c
     c += "\n#ifdef AFTERGLOW_PORTABLE\n" + parse + "\n#endif\n" + item + list_decl + add + """
 void entry(char *line, int n, Item *out, u32 *results) {

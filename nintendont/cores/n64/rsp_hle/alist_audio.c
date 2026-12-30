@@ -34,6 +34,29 @@
 
 enum { DMEM_BASE = 0x5c0 };
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+/* Keep the native command decoder tied to the actual HLE layout. */
+#define AUDIO_FIELD(field, offset) \
+    _Static_assert(__builtin_offsetof(struct hle_t, alist_audio.field) == (offset), #field)
+AUDIO_FIELD(segments, 4192);
+AUDIO_FIELD(in, 4256);
+AUDIO_FIELD(out, 4258);
+AUDIO_FIELD(count, 4260);
+AUDIO_FIELD(dry_right, 4262);
+AUDIO_FIELD(wet_left, 4264);
+AUDIO_FIELD(wet_right, 4266);
+AUDIO_FIELD(dry, 4268);
+AUDIO_FIELD(wet, 4270);
+AUDIO_FIELD(vol, 4272);
+AUDIO_FIELD(target, 4276);
+AUDIO_FIELD(rate, 4280);
+AUDIO_FIELD(loop, 4288);
+AUDIO_FIELD(table, 4292);
+_Static_assert(N_SEGMENTS == 16 && DMEM_BASE == 0x5c0 && SP_STATUS_TASKDONE == 0x200 &&
+               A_INIT == 1 && A_LEFT == 2 && A_LOOP == 2 && A_VOL == 4 && A_AUX == 8,
+               "Broadway audio command constants");
+#else
+
 /* helper functions */
 static uint32_t get_address(struct hle_t* hle, uint32_t so)
 {
@@ -309,3 +332,4 @@ void alist_process_audio_bc(struct hle_t* hle)
     alist_process(hle, ABI, 0x10);
 	rsp_break(hle, SP_STATUS_TASKDONE);
 }
+#endif

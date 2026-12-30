@@ -375,7 +375,7 @@ static uint32 scanlines_per_frame;
 
 uint8 PPU[4];
 uint8 PPUSPL;
-uint8 NTARAM[0x800], PALRAM[0x20], SPRAM[0x100], SPRBUF[0x100];
+alignas(4) uint8 NTARAM[0x800], PALRAM[0x20], SPRAM[0x100], SPRBUF[0x100];
 uint8 UPALRAM[0x03];//for 0x4/0x8/0xC addresses in palette, the ones in
 					//0x20 are 0 to not break fceu rendering.
 
@@ -1091,6 +1091,19 @@ static void CheckSpriteHit(int p) {
 //Needed for zapper emulation and *gasp* sprite emulation.
 static int spork = 0;
 
+#if NES_BROADWAY
+// State shared across partial scanline runs, including the two prefetched tiles.
+struct NesBackground {
+	uint32 low, high, attr, addr;
+	uint8 **names, **patterns;
+	uint32 *plane0, *plane1, *attributes;
+	uint8 *palette;
+	uint32 offset, row;
+};
+static_assert(sizeof(NesBackground) == 48, "video.S background layout");
+extern "C" uint8 *nes_background(uint8 *, NesBackground *, int first, int count);
+#endif
+
 // lasttile is really "second to last tile."
 static void RefreshLine(int lastpixel) {
 	static uint32 pshift[2];
@@ -1230,6 +1243,18 @@ static void RefreshLine(int lastpixel) {
 			}
 			#undef PPU_VRC5FETCH
 		} else {
+#if NES_BROADWAY
+			// Keep instrumented fetches and short runs on the original path.
+			if (!debug_loggingCD && !PEC586Hack && numtiles >= 16) {
+				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
+					vnapage, VPage, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
+				P = nes_background(P, &bg, firsttile, numtiles);
+				pshift[0] = bg.low;
+				pshift[1] = bg.high;
+				atlatch = bg.attr;
+				RefreshAddr = bg.addr;
+			} else
+#endif
 			for (X1 = firsttile; X1 < lasttile; X1++) {
 				#include "pputile.inc"
 			}
@@ -1566,18 +1591,44 @@ static void FetchSpriteData(void) {
 	SpriteBlurp = sb;
 }
 
-static void RefreshSprites(void) {
-	int n;
-	SPRB *spr;
+#if NES_BROADWAY
+extern "C" void nes_expand_sprites(uint8 *out, const SPRB *last, unsigned count,
+	const uint8 *palette, const uint32 *plane0, const uint32 *plane1, uint32 mask);
+#endif
 
+static inline void LatchSpriteZero(uint8 x, uint8 J, uint8 atr) {
+	sphitx = x;
+	sphitdata = J;
+	if (atr & H_FLIP)
+		sphitdata = ((J << 7) & 0x80) |
+					((J << 5) & 0x40) |
+					((J << 3) & 0x20) |
+					((J << 1) & 0x10) |
+					((J >> 1) & 0x08) |
+					((J >> 3) & 0x04) |
+					((J >> 5) & 0x02) |
+					((J >> 7) & 0x01);
+}
+
+static void RefreshSprites(void) {
 	spork = 0;
 	if (!numsprites) return;
 
+#if !NES_BROADWAY
 	FCEU_dwmemset(sprlinebuf, 0x80808080, 256);
+#endif
 	numsprites--;
-	spr = (SPRB*)SPRBUF + numsprites;
-
-	for (n = numsprites; n >= 0; n--, spr--) {
+	SPRB *spr = (SPRB*)SPRBUF + numsprites;
+#if NES_BROADWAY
+	nes_expand_sprites(sprlinebuf, spr, numsprites + 1, PALRAM + 16,
+		ppulut1, ppulut2, GRAYSCALE ? 0x30303030u : 0xffffffffu);
+	if (SpriteBlurp && !(PPU_status & 0x40)) {
+		const SPRB *zero = (SPRB*)SPRBUF;
+		uint8 J = zero->ca[0] | zero->ca[1];
+		if (J) LatchSpriteZero(zero->x, J, zero->atr);
+	}
+#else
+	for (int n = numsprites; n >= 0; n--, spr--) {
 		uint32 pixdata;
 		uint8 J, atr;
 
@@ -1591,17 +1642,7 @@ static void RefreshSprites(void) {
 
 		if (J) {
 			if (n == 0 && SpriteBlurp && !(PPU_status & 0x40)) {
-				sphitx = x;
-				sphitdata = J;
-				if (atr & H_FLIP)
-					sphitdata = ((J << 7) & 0x80) |
-								((J << 5) & 0x40) |
-								((J << 3) & 0x20) |
-								((J << 1) & 0x10) |
-								((J >> 1) & 0x08) |
-								((J >> 3) & 0x04) |
-								((J >> 5) & 0x02) |
-								((J >> 7) & 0x01);
+				LatchSpriteZero(x, J, atr);
 			}
 
 			C = sprlinebuf + x;
@@ -1678,6 +1719,7 @@ static void RefreshSprites(void) {
 			}
 		}
 	}
+#endif
 	SpriteBlurp = 0;
 	spork = 1;
 }

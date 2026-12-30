@@ -1,0 +1,115 @@
+"""FCEUX background shift registers and palette expansion on big-endian PPC."""
+from pathlib import Path
+import random
+import tempfile
+
+from nes_engine import NES, DST, SRC, COEF, DELTA, build, invoke, words
+
+
+def source():
+    ppu = (NES / "fceultra/ppu.cpp").read_text()
+    lookup = ppu[ppu.index("static void makeppulut(void) {"):].split("\n}")[0] + "\n}\n"
+    decl = ppu[ppu.index("#if NES_BROADWAY\n// State shared"):ppu.index("// lasttile is really")]
+    loop = ppu.split("#undef PPU_VRC5FETCH")[1].split("} else {", 1)[1].split("\n\t\t}")[0]
+    sprite = ppu[ppu.index('#if NES_BROADWAY\nextern "C" void nes_expand_sprites'):
+                 ppu.index("static void CopySprites(uint8 *target) {")]
+    attrs = ppu[ppu.index("#define V_FLIP"):ppu.index("void FCEUI_DisableSpriteLimitation")]
+    flags = "\n".join(line for line in ppu.splitlines()
+                      if line.startswith(("#define GRAYSCALE", "#define PPU_status", "#define READPAL(")))
+    fill = next(line for line in (NES / "fceultra/utils/memory.h").read_text().splitlines()
+                if line.startswith("#define FCEU_dwmemset"))
+    return """
+#include "kernels.h"
+typedef uint8_t uint8;
+typedef uint32_t uint32;
+#define FCEU_MAYBE_UNUSED
+#define VRAMADR(V) &VPage[(V) >> 10][(V)]
+#define RENDER_LOGP(p) ((void)0)
+static uint32 ppulut1[256], ppulut2[256], ppulut3[128];
+""" + lookup + decl + """
+extern "C" void init() { makeppulut(); }
+extern "C" void background(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
+                           int firsttile, int numtiles, uint32 XOffset, uint32 vofs) {
+    uint8 *start = P, *PALRAM = data + 4096;
+    uint8 *vnapage[4], *VPage[8];
+    for (int i=0; i<4; i++) vnapage[i] = data + 1024*i;
+    for (int i=0; i<8; i++) VPage[i] = chr + (((7-i)-i)*1024);
+    uint32 pshift[] = {state[0], state[1]}, atlatch = state[2], RefreshAddr = state[3];
+    int X1, lasttile = firsttile + numtiles;
+    const bool debug_loggingCD = false, PEC586Hack = false, ScreenON = true;
+""" + loop.replace('"pputile.inc"', '"fceultra/pputile.inc"') + """
+    state[0] = pshift[0]; state[1] = pshift[1]; state[2] = atlatch;
+    state[3] = RefreshAddr; state[4] = P-start;
+}
+""" + attrs + flags + "\n" + fill + """
+static uint8 *sprlinebuf, *SPRBUF, *PALRAM, PPU[4], numsprites, SpriteBlurp, sphitdata;
+static int spork, sphitx;
+""" + sprite + """
+extern "C" void sprites(uint8 *dst, uint8 *sprites, uint8 *pal, int count, int flags) {
+    sprlinebuf = dst; SPRBUF = sprites; PALRAM = pal;
+    PPU[1] = flags & 1; PPU[2] = flags & 64;
+    numsprites = count; SpriteBlurp = (flags >> 1) & 1;
+    sphitx = 256; sphitdata = 0; spork = 1;
+    RefreshSprites();
+    dst[264] = numsprites; dst[265] = SpriteBlurp; dst[266] = spork;
+    dst[267] = sphitdata; dst[268] = sphitx; dst[269] = sphitx >> 8;
+}
+"""
+
+
+def main():
+    rng = random.Random(168)
+    with tempfile.TemporaryDirectory() as tmp:
+        builds = [build(Path(tmp), portable, source, "background", "video.S", "nes_background")
+                  for portable in (True, False)]
+        for b in builds:
+            invoke(b, "init", [], {}, False)
+        data, patterns = rng.randbytes(4128), rng.randbytes(8192)
+
+        def check(first, count, offset, addr, row, blank=False, label=""):
+            state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr, 0])
+            buffers = {DST: rng.randbytes(256), DELTA: state,
+                       SRC: bytes(4128) if blank else data, COEF: bytes(8192) if blank else patterns}
+            args = [DST, DELTA, SRC, COEF, first, count, offset, row]
+            (ref, c), (asm, ppc) = [invoke(b, "background", args, buffers, bool(label)) for b in builds]
+            assert ref == asm, (args, ref[DELTA].hex(), asm[DELTA].hex())
+            if label:
+                print(f"NES tiles {label}: C++ {c}, PPC {ppc}")
+
+        for offset in range(8):
+            for x in range(32):
+                first = rng.randrange(27)
+                count = rng.randrange(8, 35-first)
+                check(first, count, offset, (rng.randrange(1024) << 5) | x,
+                      rng.randrange(8) | (rng.randrange(2) << 12))
+        check(0, 34, 3, 0x313, 0x1006, label="full line")
+        check(0, 34, 0, 0, 0, True, "blank")
+        check(6, 16, 5, 16, 7, label="16 tiles")
+        check(6, 16, 5, 16, 7, True)
+        for offset in range(8):
+            for x in range(32):
+                first = rng.randrange(19)
+                check(first, rng.randrange(16, 35-first), offset,
+                      (rng.randrange(1024) << 5) | x, rng.randrange(8) | (rng.randrange(2) << 12))
+
+        def sprites(records, flags, label=""):
+            buffers = {DST: rng.randbytes(270), SRC: records, COEF: rng.randbytes(32)}
+            args = [DST, SRC, COEF, len(records) // 4, flags]
+            (ref, c), (asm, ppc) = [invoke(b, "sprites", args, buffers, bool(label)) for b in builds]
+            assert ref == asm, (args, label, records.hex())
+            if label:
+                print(f"NES sprite expansion {label}: C++ {c}, PPC {ppc}")
+
+        for n in (0, 1, 2, 3, 8, 32, 64):
+            for flags in (0, 1, 2, 3, 66, 67):
+                sprites(rng.randbytes(n*4), flags)
+        for bits in range(256):
+            sprites(bytes([0x84, 1, bits, 255, bits, 0, bits, 255]) + bytes(8), bits)
+        for n in (1, 4, 8, 64):
+            sprites(bytes([255, 255, 0, 10]) * n, 2, f"{n} opaque")
+            sprites(bytes([0, 0, 0, 10]) * n, 2, f"{n} blank")
+            sprites(rng.randbytes(n * 4), 2, f"{n} mixed")
+
+
+if __name__ == "__main__":
+    main()

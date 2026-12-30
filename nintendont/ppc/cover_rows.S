@@ -76,9 +76,18 @@ ag_cover_solid:
 	blr
 	.size ag_cover_solid,.-ag_cover_solid
 
+	/* CR7 selects the destination layout for the shared box filter. */
+	.globl ag_shelf_scale
+	.type ag_shelf_scale,@function
+ag_shelf_scale:
+	crset 30
+	b .Lscale
+	.size ag_shelf_scale,.-ag_shelf_scale
 	.globl ag_cover_scale
 	.type ag_cover_scale,@function
 ag_cover_scale:
+	crclr 30
+.Lscale:
 	/* r3 = Scale *, r4 = source y, r5 = packed RGB. Both source and
 	 * destination dimensions are nonzero. Keep partial sums across calls. */
 	lwz 9,12(3)
@@ -143,13 +152,14 @@ ag_cover_scale:
 	cmplw 1,4,0
 	blt 1,.Ldone
 	/* Emit completed row, clearing sums in the same pass. */
-	mullw 12,10,8
 	lwz 11,20(3)
 	lwz 6,24(3)
+	li 0,0
+	beq 7,.Lgx
+	mullw 12,10,8
 	mulli 12,12,3
 	add 12,12,6
 	mtctr 8
-	li 0,0
 .Laverage:
 	lmw 28,0(11)
 	cmpwi 31,1
@@ -168,6 +178,41 @@ ag_cover_scale:
 	addi 11,11,16
 	addi 12,12,3
 	bdnz .Laverage
+	b .Lcomplete
+.Lgx:
+	/* Shelf thumbnails are stored directly in GX RGB565 tiles.
+	 * Four columns share a tile. The row's start offset in bytes is
+	 * (ty & ~3) * toW * 2 + (ty & 3) * 8. */
+	clrrwi 12,10,2
+	mullw 12,12,8
+	rlwinm 25,10,3,27,28
+	slwi 12,12,1
+	add 12,12,25
+	add 12,12,6
+	srwi 25,8,2
+	mtctr 25
+.Ltile:
+	.irp i,0,1,2,3
+	lmw 28,16*\i(11)
+	cmpwi 31,1
+	stw 0,16*\i(11)
+	stw 0,16*\i+4(11)
+	stw 0,16*\i+8(11)
+	stw 0,16*\i+12(11)
+	beq 1f
+	divwu 28,28,31
+	divwu 29,29,31
+	divwu 30,30,31
+1:
+	rlwinm 28,28,8,16,20
+	rlwimi 28,29,3,21,26
+	rlwimi 28,30,29,27,31
+	sth 28,2*\i(12)
+	.endr
+	addi 11,11,64
+	addi 12,12,32
+	bdnz .Ltile
+.Lcomplete:
 	mr 10,27
 	stw 10,16(3)
 	cmplw 10,9

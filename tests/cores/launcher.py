@@ -21,6 +21,10 @@ def build(tmp):
     desc = patch[patch.index("typedef struct { u32 w, h, toW"):patch.index("static bool scaleStart(")]
     scale = patch[patch.index("static void scaleRow("):patch.index("\n#endif", patch.index("static void scaleRow("))]
     solid = patch[patch.index("static void solid("):patch.index("\n#endif", patch.index("static void solid("))]
+    shelf = patch[patch.index("#define AG_SHELF_SCALE"):]
+    shelf_types = shelf[:shelf.index("#endif")]
+    shelf_loop = shelf[shelf.index("#ifdef AG_SHELF_SCALE\n\t\t\t\tag_shelf_scale"):]
+    shelf_loop = shelf_loop[:shelf_loop.index("#endif") + len("#endif")]
     source = """
 typedef unsigned int u32;
 typedef unsigned char u8;
@@ -28,7 +32,21 @@ void *memset(void *dst, int value, u32 len) {
     for (u32 i=0; i<len; i++) ((u8*)dst)[i] = value;
     return dst;
 }
-""" + desc + scale.replace("static void", "void") + solid.replace("static void", "void")
+""" + desc + scale.replace("static void", "void") + solid.replace("static void", "void") + """
+#define COVER_W 112
+#define COVER_H 156
+""" + shelf_types
+    for name in ["shelf_native", "shelf_portable"]:
+        source += "void " + name + """(ShelfScale *state, u32 y, const u8 *row, u32 left) {
+    ShelfScale scale = *state;
+    u32 wide = scale.w, w = wide + left, h = scale.h, x, ty = scale.ty;
+    u32 *sums = scale.sum;
+    u8 *out = scale.out - 32;
+""" + shelf_loop + """
+    state->ty = ty;
+}
+#undef AG_SHELF_SCALE
+"""
     (tmp / "ref.c").write_text(source)
     zig = os.getenv("ZIG", "zig")
     for i, f in enumerate([tmp / "ref.c", ROOT / "nintendont/ppc/cover_rows.S"]):
@@ -121,6 +139,39 @@ def check(state):
         assert cpu.mem_read(SUM, 16 * tw) == bytes(16 * tw)
 
 
+def check_shelf(state):
+    cpu, _ = state
+    rng = random.Random(4081)
+    for w, h, box in [(32, 32, True), (112, 156, False), (161, 225, False),
+                      (479, 367, True), (1200, 1200, True), (1200, 32, False)]:
+        left = w * 538 // 1024 if box else 0
+        tw, th = 112, 156
+        initial = {SCALE: struct.pack(">7I", w - left, h, tw, th, 0, SUM, OUT),
+                   SUM: bytes(16 * tw), OUT: b"\xad" * (2 * tw * th)}
+        for addr, data in initial.items():
+            cpu.mem_write(addr - 32, GUARD + data + GUARD)
+        for y in range(h):
+            row = GUARD + rng.randbytes(w * 3) + GUARD
+            cpu.mem_write(ROW - 32, row)
+            before = {a: bytes(cpu.mem_read(a - 32, len(d) + 64)) for a, d in initial.items()}
+            sample = w == 112 and y == 1
+            c = call(state, "shelf_portable", SCALE, y, ROW, left, count=sample)
+            expected = {a: cpu.mem_read(a - 32, len(d)) for a, d in before.items()}
+            for a, d in before.items():
+                cpu.mem_write(a - 32, d)
+            asm = call(state, "shelf_native", SCALE, y, ROW, left, count=sample)
+            assert cpu.mem_read(ROW - 32, len(row)) == row
+            for a, d in expected.items():
+                assert cpu.mem_read(a - 32, len(d)) == d, (w, h, box, y, a)
+                assert d[:32] == d[-32:] == GUARD
+            if sample:
+                print("shelf thumbnail, native size, C/PPC instructions", c, asm)
+        assert int.from_bytes(cpu.mem_read(SCALE + 16, 4), "big") == th
+        assert cpu.mem_read(SUM, 16 * tw) == bytes(16 * tw)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
-        check(build(Path(temp)))
+        state = build(Path(temp))
+        check(state)
+        check_shelf(state)

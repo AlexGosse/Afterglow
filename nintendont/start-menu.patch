@@ -55189,7 +55189,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,879 @@
+@@ -0,0 +1,897 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55342,6 +55342,13 @@ index 0000000..b21513c
 +{
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_SHELF_SCALE
++typedef struct { u32 w, h, toW, toH, ty; u32 *sum; u8 *out; } ShelfScale;
++_Static_assert(sizeof(ShelfScale) == 28 && COVER_W % 4 == 0 && COVER_H % 4 == 0,
++	"cover_rows.S requires 32-bit fields and complete tiles");
++extern void ag_shelf_scale(ShelfScale *s, u32 y, const u8 *row);
++#endif
 +/* The small picture as the games list program makes it, but row by row, so that it needs little memory. */
 +static bool makeThumb(const char *cover, bool box, const char *thumb)
 +{
@@ -55362,7 +55369,10 @@ index 0000000..b21513c
 +	info = png != NULL ? png_create_info_struct(png) : NULL;
 +	if (info != NULL && setjmp(png_jmpbuf(png)) == 0)
 +	{
-+		u32 w, h, left, wide, x, y, ty = 0;
++		u32 w, h, left, wide, y, ty = 0;
++#ifndef AG_SHELF_SCALE
++		u32 x;
++#endif
 +		png_set_read_fn(png, f, pngRead);
 +		png_read_info(png, info);
 +		w = png_get_image_width(png, info);
@@ -55385,11 +55395,18 @@ index 0000000..b21513c
 +		{
 +			left = box ? w * 538 / 1024 : 0;	// the front is on the right of a whole box
 +			wide = w - left;
++#ifdef AG_SHELF_SCALE
++			ShelfScale scale = { wide, h, COVER_W, COVER_H, 0, sums, out + 32 };
++#endif
 +			for (y = 0; y < h; y++)
 +			{
 +				if (Quick_Waiting())
 +					png_error(png, "later");
 +				png_read_row(png, row, NULL);
++#ifdef AG_SHELF_SCALE
++				ag_shelf_scale(&scale, y, row + left * 3);
++				ty = scale.ty;
++#else
 +				// a small picture has fewer rows than ours: the same one again
 +				for (; ty < COVER_H && ty * h / COVER_H <= y; )
 +				{
@@ -55420,6 +55437,7 @@ index 0000000..b21513c
 +					memset(sums, 0, COVER_W * 4 * sizeof(u32));
 +					ty++;
 +				}
++#endif
 +			}
 +			// "THM1", the cover's size, and no time: the games list program makes its own when it wants to
 +			const u32 size = f_size(&f->file);

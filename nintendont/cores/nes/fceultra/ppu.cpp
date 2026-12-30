@@ -23,6 +23,7 @@
 #include "x6502.h"
 #include "fceu.h"
 #include "ppu.h"
+#include "../kernels.h"
 #include "nsf.h"
 #include "sound.h"
 #include "file.h"
@@ -1031,7 +1032,7 @@ static void ResetRL(uint8 *target) {
 	tofix = 1;
 }
 
-static uint8 sprlinebuf[256 + 8];
+alignas(4) static uint8 sprlinebuf[256 + 8];
 
 void FCEUPPU_LineUpdate(void) {
 	if (newppu)
@@ -1319,7 +1320,6 @@ static void DoLine(void) {
 		return;
 	}
 
-	int x;
 	uint8 *target = XBuf + ((scanline < 240 ? scanline : 240) << 8);
 	u8* dtarget = XDBuf + ((scanline < 240 ? scanline : 240) << 8);
 
@@ -1342,6 +1342,15 @@ static void DoLine(void) {
 	if (SpriteON)
 		CopySprites(target);
 
+#if NES_BROADWAY
+	// Merge greyscale and emphasis masks. Partial emphasis preserves bit 7.
+	const uint32 emphasis = PPU[1] >> 5;
+	const bool grey = (ScreenON || SpriteON) && (PPU[1] & 1);
+	const uint32 mask = grey ? 0x30303030u : (emphasis ? 0xffffffffu : 0x3f3f3f3fu);
+	const uint32 bits = !emphasis ? 0x80808080u : (emphasis == 7 ? 0xc0c0c0c0u : 0x40404040u);
+	nes_finish_line(target, dtarget, mask, bits, emphasis * 0x01010101u);
+#else
+	int x;
 	//greyscale handling (mask some bits off the color) ? ? ?
 	if (ScreenON || SpriteON)
 	{
@@ -1366,6 +1375,7 @@ static void DoLine(void) {
 	for (x = 63; x >= 0; x--)
 		*(uint32*)&dtarget[x << 2] = ((PPU[1]>>5)<<0)|((PPU[1]>>5)<<8)|((PPU[1]>>5)<<16)|((PPU[1]>>5)<<24);
 
+#endif
 	sphitx = 0x100;
 
 	if (ScreenON || SpriteON)
@@ -1686,6 +1696,9 @@ static void CopySprites(uint8 *target) {
 	if(PPU[1] & 0x04)
 		start = 0;
 
+#if NES_BROADWAY
+	nes_copy_sprites(P, sprlinebuf, start);
+#else
 	for(int i=start;i<256;i++)
 	{
 		uint8 t = sprlinebuf[i];
@@ -1693,6 +1706,7 @@ static void CopySprites(uint8 *target) {
 			if (!(t & 0x40) || (P[i] & 0x40))		// Normal sprite || behind bg sprite
 				P[i] = t;
 	}
+#endif
 }
 
 void FCEUPPU_SetVideoSystem(int w) {

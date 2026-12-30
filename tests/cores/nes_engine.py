@@ -56,14 +56,15 @@ extern "C" int events(const int32 *in, uint32 n) {return FIRBuildEvents(in,n);}
 """
 
 
-def build(folder, portable):
-    (folder / "test.cpp").write_text(source())
-    for i, path in enumerate((folder / "test.cpp", NES / "kernels.S")):
+def build(folder, portable, source_fn=source, entry="pads",
+          assembly="kernels.S", symbol="nes_pack_pads"):
+    (folder / "test.cpp").write_text(source_fn())
+    for i, path in enumerate((folder / "test.cpp", NES / assembly)):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-DHW_RVL", "-O3", "-fwrapv", "-fno-strict-aliasing",
                         *(["-DAFTERGLOW_PORTABLE"] if portable else []),
                         "-I", str(NES), "-c", str(path), "-o", f"{i}.o"], cwd=folder, check=True)
-    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "pads",
+    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", entry,
                     "0.o", "1.o", "-o", "test.elf"], cwd=folder, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
@@ -74,7 +75,7 @@ def build(folder, portable):
                 assert sec["sh_addr"] + sec.data_size < STOP
                 cpu.mem_write(sec["sh_addr"], sec.data())
         symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
-    assert ("nes_pack_pads" in symbols) != portable
+    assert (symbol in symbols) != portable
     return cpu, symbols
 
 

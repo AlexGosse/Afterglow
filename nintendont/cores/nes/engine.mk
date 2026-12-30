@@ -3,4 +3,4 @@ nes_SRC	:= nes.cpp kernels.S filter.S $(patsubst nes/%,%,$(wildcard nes/$F/*.cpp
 nes_FLAGS := -DFCEUGX -DFORMAT_PAL8 -DFRAMESKIP -DPSS_STYLE=1 -DPATH_MAX=1024 -DHAVE_ASPRINTF -Ines/fceultra
 nes_FLAGSXX := -Wno-narrowing
 build/nes/nes.cpp.o: nes/expand.h
-build/nes/nes.cpp.o build/nes/fceultra/filter.cpp.o build/nes/fceultra/sound.cpp.o: nes/kernels.h
+build/nes/nes.cpp.o build/nes/fceultra/filter.cpp.o build/nes/fceultra/sound.cpp.o build/nes/fceultra/ppu.cpp.o: nes/kernels.h

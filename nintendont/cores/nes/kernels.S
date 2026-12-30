@@ -218,4 +218,86 @@
 	addi 1,1,16
 	blr
 	.size nes_fir_pair,.-nes_fir_pair
+
+/* FCEUX ppu.cpp CopySprites. Start is 0 or 8 for left-edge clipping.
+ * Skip groups of eight transparent pixels without touching the background. */
+	function nes_copy_sprites
+	subfic 6,5,256
+	add 3,3,5
+	add 4,4,5
+	srwi 6,6,3
+	lis 7,0x8080
+	mtctr 6
+	ori 7,7,0x8080
+.Lsprites:
+	lwz 8,0(4)
+	lwz 9,4(4)
+	and 10,8,9
+	andc. 10,7,10
+	beq .Ltransparent
+	lwz 10,0(3)
+	lwz 11,4(3)
+	/* Keep background if transparent or (behind & background opaque).
+	 * Move the priority bits to bit 7, then expand each flag to a byte.
+	 * Multiplying separated 0/1 bytes by 255 never carries across lanes. */
+	andc 5,8,10
+	andc 6,9,11
+	slwi 5,5,1
+	slwi 6,6,1
+	or 5,5,8
+	or 6,6,9
+	and 5,5,7
+	and 6,6,7
+	srwi 5,5,7
+	srwi 6,6,7
+	mulli 5,5,255
+	mulli 6,6,255
+	xor 10,10,8
+	xor 11,11,9
+	and 10,10,5
+	and 11,11,6
+	xor 10,10,8
+	xor 11,11,9
+	stw 10,0(3)
+	stw 11,4(3)
+.Ltransparent:
+	addi 3,3,8
+	addi 4,4,8
+	bdnz .Lsprites
+	blr
+	.size nes_copy_sprites,.-nes_copy_sprites
+
+/* FCEUX DoLine: finish 256 palette indices and the parallel emphasis
+ * buffer together. Interleave four words to separate dependent operations. */
+	function nes_finish_line
+	li 8,8
+	mtctr 8
+.Lfinish:
+	.irp off,0,16
+	lwz 8,\off(3)
+	lwz 9,\off+4(3)
+	lwz 10,\off+8(3)
+	lwz 11,\off+12(3)
+	and 8,8,5
+	and 9,9,5
+	and 10,10,5
+	and 11,11,5
+	or 8,8,6
+	or 9,9,6
+	or 10,10,6
+	or 11,11,6
+	stw 8,\off(3)
+	stw 9,\off+4(3)
+	stw 10,\off+8(3)
+	stw 11,\off+12(3)
+	stw 7,\off(4)
+	stw 7,\off+4(4)
+	stw 7,\off+8(4)
+	stw 7,\off+12(4)
+	.endr
+	addi 3,3,32
+	addi 4,4,32
+	bdnz .Lfinish
+	blr
+	.size nes_finish_line,.-nes_finish_line
 #endif

@@ -7,6 +7,8 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_BROADWAY 1
 extern "C" {
+void nes_copy_sprites(uint8_t *target, const uint8_t *sprites, unsigned start);
+void nes_finish_line(uint8_t *target, uint8_t *emphasis, uint32_t mask, uint32_t bits, uint32_t value);
 uint32_t nes_pack_pads(const void *pad);
 void nes_stereo(int16_t *out, const int32_t *wave, int samples);
 void nes_add_run(int32_t *dst, int count, int32_t value);

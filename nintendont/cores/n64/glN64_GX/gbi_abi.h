@@ -7,4 +7,10 @@
 #else
 #define AG_GBI_API
 #endif
+#if defined(AG_GBI_PPC) && defined(__GX__) && defined(_BIG_ENDIAN)
+#define AG_MODES_PPC 1
+#define AG_MODE_API extern "C"
+#else
+#define AG_MODE_API
+#endif
 #endif

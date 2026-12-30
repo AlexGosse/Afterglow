@@ -1693,6 +1693,13 @@ void gSPPerspNormalize( u16 scale )
 }
 
 
+#ifdef AG_MODES_PPC
+static_assert(__builtin_offsetof(gSPInfo, texture) == 17044 &&
+              __builtin_offsetof(gSPInfo, textureTile) == 17064 &&
+              __builtin_offsetof(gSPInfo, changed) == 17184 &&
+              CHANGED_TEXTURE == 16 && G_TL_LOD == 1 && G_TD_DETAIL == 2 &&
+              G_TD_CLAMP == 0, "Broadway texture state layout");
+#else
 static u32 _gSPDetailBaseTile( u32 tile )
 {
 	if ((gDP.otherMode.textureLOD == G_TL_LOD) &&
@@ -1740,6 +1747,8 @@ void gSPTexture( f32 sc, f32 tc, s32 level, s32 tile, s32 on )
 		sc, tc, level, tile, on );
 #endif
 }
+
+#endif
 
 void gSPEndDisplayList()
 {

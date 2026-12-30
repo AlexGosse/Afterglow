@@ -157,6 +157,7 @@ void F3DEX2_MoveWord( u32 w0, u32 w1 )
 }
 #endif
 
+#ifndef AG_MODES_PPC
 void F3DEX2_Texture( u32 w0, u32 w1 )
 {
 	gSPTexture( GXcastu16f32( _SHIFTR( w1, 16, 16 ) ), 
@@ -241,6 +242,7 @@ void F3DEX2_SetOtherMode_L( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 #ifndef AG_GBI_PPC
 void F3DEX2_GeometryMode( u32 w0, u32 w1 )

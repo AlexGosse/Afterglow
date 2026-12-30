@@ -48,6 +48,17 @@ extern "C" {
 gDPInfo gDP;
 char enablegDPUpdateColorImage = 0;
 
+#ifdef AG_MODES_PPC
+static_assert(__builtin_offsetof(gDPInfo, otherMode.h) == 0 &&
+              __builtin_offsetof(gDPInfo, otherMode.l) == 4 &&
+              __builtin_offsetof(gDPInfo, combine.muxs0) == 8 &&
+              __builtin_offsetof(gDPInfo, combine.muxs1) == 12 &&
+              __builtin_offsetof(gDPInfo, tiles) == 16 && sizeof(gDPTile) == 96 &&
+              __builtin_offsetof(gDPInfo, changed) == 11308 &&
+              CHANGED_RENDERMODE == 1 && CHANGED_CYCLETYPE == 2 &&
+              CHANGED_COMBINE == 64 && CHANGED_ALPHACOMPARE == 128,
+              "Broadway display state layout");
+#else
 void gDPSetOtherMode( u32 mode0, u32 mode1 )
 {
 	gDP.otherMode.h = mode0;
@@ -85,6 +96,8 @@ void gDPSetOtherMode( u32 mode0, u32 mode1 )
 #endif
 }
 
+#endif
+
 void gDPSetPrimDepth( u16 z, u16 dz )
 {
 	gDP.primDepth.z = _FIXED2FLOAT( _SHIFTR( z, 0, 15 ), 15 );
@@ -106,6 +119,7 @@ void gDPSetPrimDepth( u16 z, u16 dz )
 #endif
 }
 
+#ifndef AG_MODES_PPC
 void gDPPipelineMode( u32 mode )
 {
 	gDP.otherMode.pipelineMode = mode;
@@ -300,6 +314,8 @@ void gDPSetCombine( s32 muxs0, s32 muxs1 )
 
 #endif
 }
+
+#endif
 
 /*void RSP_UpdateColorImage()
 {

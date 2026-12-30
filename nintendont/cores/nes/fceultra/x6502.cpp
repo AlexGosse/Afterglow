@@ -27,6 +27,7 @@
 #include "fceulua.h"
 #endif
 
+#include "../cpu.h"
 #include "x6502abbrev.h"
 
 #include <cstring>
@@ -266,6 +267,10 @@ static uint8 ZNTable[256];
 #define EOR  _A^=x;X_ZN(_A)
 #define ORA  _A|=x;X_ZN(_A)
 
+#ifdef NES_PPC_ALU
+#define ADC nesAddCarry(_A, _P, x)
+#define SBC nesSubCarry(_A, _P, x)
+#else
 #define ADC  {  \
         uint32 l=_A+x+(_P&1);  \
         _P&=~(Z_FLAG|C_FLAG|N_FLAG|V_FLAG);  \
@@ -283,6 +288,8 @@ static uint8 ZNTable[256];
         _A=l;  \
         X_ZNT(_A);  \
        }
+
+#endif
 
 #define CMPL(a1,a2) {  \
          uint32 t=a1-a2;  \
@@ -526,6 +533,9 @@ void X6502_Init(void)
 
 	// Initialize the CPU structure
 	memset((void *)&X,0,sizeof(X));
+#ifdef NES_PPC_ALU
+	nesInitSumFlags();
+#endif
 
 	for(i = 0; i < sizeof(ZNTable); i++)
 	{

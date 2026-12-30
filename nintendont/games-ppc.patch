@@ -213,7 +213,33 @@
  		}
  	}
  }
-@@ -605,51 +644,56 @@
+@@ -548,15 +587,25 @@
+ }
+ 
++#ifdef AG_TEXTURE_PPC
++extern "C" void ag_half_alpha(u8 *, u32);
++#endif
++
+ void STexture::_reduceAlpha(TexData &dest, bool reduce_alpha)
+ {
+ 	if(dest.format != GX_TF_RGBA8 || reduce_alpha == false)
+ 		return;
++#ifdef AG_TEXTURE_PPC
++	// One contiguous 32-byte alpha/red plane per complete 4x4 tile.
++	if (agWholeTiles(dest.data, dest.data, dest.width, dest.height))
++		ag_half_alpha(dest.data, (dest.width >> 2) * (dest.height >> 2));
++	else
++#endif
+ 	for(u32 y = 0; y < dest.height; ++y)
+ 	{
+ 		for(u32 x = 0; x < dest.width; ++x)
+ 		{
+ 			dest.data[coordsRGBA8(x, y, dest.width)] /= 2;
+ 		}
+ 	}
+ 	DCFlushRange(dest.data, dest.dataSize);
+ }
+@@ -605,51 +654,56 @@
  // For powers of two
  void STexture::_resizeD2x2(u8 *dst, const u8 *src, u32 srcWidth, u32 srcHeight)
  {
@@ -269,6 +295,56 @@
  		i3 += w4;
  	}
  #endif
+ }
+--- a/source/gui/FreeTypeGX.cpp
++++ b/source/gui/FreeTypeGX.cpp
+@@ -180,38 +180,47 @@
+ }
+ 
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_GLYPH_PPC
++extern "C" void ag_glyph_i4(uint8_t *, const uint8_t *, uint32_t, uint32_t);
++#endif
++
+ void FreeTypeGX::loadGlyphData(FT_Bitmap *bmp, ftgxCharData *charData)
+ {
+     int glyphSize = (charData->textureWidth * charData->textureHeight) >> 1;
+ 
+     uint8_t *glyphData = (uint8_t *) MEM2_alloc(glyphSize);
+ 	if(glyphData == NULL)
+ 		return;
+     memset(glyphData, 0x00, glyphSize);
+ 
+     uint8_t *src = (uint8_t *)bmp->buffer;
++#ifdef AG_GLYPH_PPC
++    ag_glyph_i4(glyphData, src, bmp->width, bmp->rows);
++#else
+     uint8_t *dst = glyphData;
+     uint32_t pos, x1, y1, x, y;
+ 
+     for(y1 = 0; y1 < bmp->rows; y1 += 8)
+     {
+             for(x1 = 0; x1 < bmp->width; x1 += 8)
+             {
+                     for(y = y1; y < (y1 + 8); y++)
+                     {
+                             for(x = x1; x < (x1 + 8); x += 2, dst++)
+                             {
+                                     if(x >= bmp->width || y >= bmp->rows)
+                                             continue;
+ 
+                                     pos = y * bmp->width + x;
+                                     *dst = (src[pos] & 0xF0);
+ 
+                                         if(x+1 < bmp->width)
+                                             *dst |= (src[pos + 1] >> 4);
+                             }
+                     }
+             }
+     }
++#endif
+     DCFlushRange(glyphData, glyphSize);
+     charData->glyphDataTexture = glyphData;
  }
 diff --git a/source/gui/ag_texture.S b/source/gui/ag_texture.S
 new file mode 100644
@@ -537,3 +613,113 @@ new file mode 100644
 +	addi 1,1,32
 +	blr
 +	.size ag_cmpr_indices,.-ag_cmpr_indices
+diff --git a/source/gui/ag_gui_pixels.S b/source/gui/ag_gui_pixels.S
+new file mode 100644
+--- /dev/null
++++ b/source/gui/ag_gui_pixels.S
+@@ -0,0 +1,105 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * In-place GX RGBA8 alpha reduction. Each 64-byte tile starts with
++ * eight A0 R0 A1 R1 words. Leave the second (green/blue) plane alone.
++ */
++	.text
++	.balign 4
++	.globl ag_half_alpha
++	.type ag_half_alpha,@function
++ag_half_alpha:
++	/* r3 aligned texture, r4 nonzero tile count */
++	lis 5,0x7fff
++	ori 5,5,0x7fff
++	mtctr 4
++1:
++	.irp off,0,16
++	lwz 6,\off(3)
++	lwz 7,\off+4(3)
++	lwz 8,\off+8(3)
++	lwz 9,\off+12(3)
++	.irp reg,6,7,8,9
++	rlwimi \reg,\reg,31,1,7
++	rlwimi \reg,\reg,31,17,23
++	and \reg,\reg,5
++	.endr
++	stw 6,\off(3)
++	stw 7,\off+4(3)
++	stw 8,\off+8(3)
++	stw 9,\off+12(3)
++	.endr
++	addi 3,3,64
++	bdnz 1b
++	blr
++	.size ag_half_alpha,.-ag_half_alpha
++
++	/* r3 zeroed I4 tiles, r4 grayscale glyph, r5 width, r6 rows.
++	 * Read bytes so odd widths and unaligned input need no extra padding.
++	 * Partial tiles retain the caller's zero fill beyond the bitmap. */
++	.globl ag_glyph_i4
++	.type ag_glyph_i4,@function
++ag_glyph_i4:
++	cmpwi 5,0
++	beqlr
++	cmpwi 6,0
++	beqlr
++1:
++	mr 7,5
++2:
++	subf 9,7,5
++	add 9,4,9
++	li 8,8
++	cmpwi 6,8
++	bge 3f
++	mr 8,6
++3:
++	mtctr 8
++	cmpwi 7,8
++	blt 5f
++4:
++	.irp x,0,2,4,6
++	lbz 10,\x(9)
++	lbz 11,\x+1(9)
++	rlwimi 10,11,28,28,31
++	stb 10,\x/2(3)
++	.endr
++	addi 3,3,4
++	add 9,9,5
++	bdnz 4b
++	b 8f
++5:
++	/* Last 1..7 columns. Process the odd pixel without reading its mate. */
++	mr 10,7
++	li 11,0
++6:
++	lbzx 12,9,11
++	addic. 10,10,-1
++	beq 7f
++	addi 11,11,1
++	lbzx 0,9,11
++	rlwimi 12,0,28,28,31
++	srwi 0,11,1
++	stbx 12,3,0
++	addi 11,11,1
++	addic. 10,10,-1
++	bne 6b
++	b 9f
++7:
++	srwi 11,11,1
++	andi. 12,12,0xf0
++	stbx 12,3,11
++9:
++	addi 3,3,4
++	add 9,9,5
++	bdnz 5b
++8:
++	subfic 8,8,8
++	slwi 8,8,2
++	add 3,3,8
++	addic. 7,7,-8
++	bgt 2b
++	slwi 9,5,3
++	add 4,4,9
++	addic. 6,6,-8
++	bgt 1b
++	blr
++	.size ag_glyph_i4,.-ag_glyph_i4

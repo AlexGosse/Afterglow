@@ -19,20 +19,46 @@ ZIG = os.environ.get("ZIG", "zig")
 CODE, END, SRC, DST, STACK = 0x100000, 0x1FF000, 0x200040, 0x300040, 0x4FF000
 GUARD = b"\xa5" * 32
 FORMATS = ("RGBA", "RGBA8", "RGB565")
-ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S")
+ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S")
 
 
 def build(folder):
     patch = (ROOT / "nintendont/games-ppc.patch").read_text()
     body, assembly = patch.split("diff --git a/source/gui/ag_texture.S")
-    body = "\n".join(line[1:] for line in body.splitlines() if line.startswith((" ", "+")))
-    mipmap = body[body.index("void STexture::_resizeD2x2"):]
-    body = body[body.index("#if defined(__powerpc__)"):body.index("// For powers of two")]
+    texture, font = body.split("--- a/source/gui/FreeTypeGX.cpp")
+
+    def patched(diff):
+        return "\n".join(line[1:] for line in diff.splitlines() if line.startswith((" ", "+")))
+
+    _, conversions, alpha, mipmap = texture.split("\n@@ ")
+    body = patched(conversions)
+    alpha = patched(alpha)
+    mipmap = patched(mipmap)
+    glyph = patched(font)
+    mipmap = mipmap[mipmap.index("void STexture::_resizeD2x2"):]
+    body = body[body.index("#if defined(__powerpc__)"):] + "\n" + alpha[alpha.index("#ifdef AG_TEXTURE_PPC"):]
     code = "typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;\n"
     code += "#define abs __builtin_abs\n#define memcpy __builtin_memcpy\n"
-    code += body
-    code += mipmap.replace("void STexture::_resizeD2x2", 'extern "C" void PREFMipmap') + "\n"
     code += """
+enum { GX_TF_RGBA8 = 6 };
+struct TexData { u8 *data; u32 width, height, dataSize, format; };
+static void DCFlushRange(u8 *, u32) {}
+typedef u8 uint8_t;
+typedef u32 uint32_t;
+struct FT_Bitmap { u8 *buffer; u32 width, rows; };
+"""
+    code += body.replace("void STexture::_reduceAlpha", "static void reduceAlpha") + "\n"
+    code += mipmap.replace("void STexture::_resizeD2x2", 'extern "C" void PREFMipmap') + "\n"
+    # Keep FreeType, allocation and cache maintenance outside the pixel test.
+    code += glyph[glyph.index("#if defined(__powerpc__)"):glyph.index("void FreeTypeGX::loadGlyphData")]
+    code += 'extern "C" void PREFGlyph(u8 *glyphData, u8 *s, u32 w, u32 h) {\n'
+    code += "FT_Bitmap data = {s,w,h}, *bmp = &data;\n"
+    code += glyph[glyph.index("    uint8_t *src"):glyph.index("    DCFlushRange")] + "}\n"
+    code += """
+extern "C" void PREFAlpha(u8 *d, const u8 *, u32 w, u32 h) {
+    TexData tex = {d,w,h,w*h*4,GX_TF_RGBA8};
+    reduceAlpha(tex, true);
+}
 extern "C" void PREFEndpoints(u8 *d, const u8 *s, u32, u32) {
     getBaseColors(d, d + 4, s);
 }
@@ -74,12 +100,18 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False):
         size = width * height // 2
     elif fmt in ("Endpoints", "Indices"):
         size = 8 if fmt == "Endpoints" else 4
+    elif fmt == "Glyph":
+        size = max(1, (width + 7) // 8) * max(1, (height + 7) // 8) * 32
     preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
     preserved[1] = STACK
 
     def run(name):
         cpu.mem_write(SRC + offset - 32, GUARD + pixels + GUARD)
-        cpu.mem_write(DST + offset - 32, GUARD + b"\x5a" * size + GUARD)
+        initial = bytes(size) if fmt == "Glyph" else b"\x5a" * size
+        if fmt == "Alpha":
+            initial = pixels
+            assert len(initial) == size
+        cpu.mem_write(DST + offset - 32, GUARD + initial + GUARD)
         cpu.reg_write(UC_PPC_REG_LR, END)
         cpu.reg_write(UC_PPC_REG_CR, 0x00A5C000)
         args = {3: DST + offset, 4: SRC + offset, 5: width, 6: height}
@@ -119,6 +151,18 @@ def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        gui = random.Random(39)
+        for w, h, off in ((0, 4, 0), (8, 0, 0), (4, 4, 0), (8, 8, 1), (4, 3, 0),
+                          (6, 4, 0), (12, 16, 0), (112, 156, 0)):
+            data = gui.randbytes(((w + 3) // 4) * ((h + 3) // 4) * 64)
+            output = check(state, "Alpha", w, h, data, off, measure=w == 112)
+            if w % 4 == 0 and h % 4 == 0:
+                assert output == bytes(v >> 1 if i % 64 < 32 and not i % 2 else v
+                                       for i, v in enumerate(data))
+        for w, h in [(0, 8), (8, 0), (8, 8), (24, 32), (19, 23), (1, 1),
+                     *((16 + i, 17 - i) for i in range(8))]:
+            check(state, "Glyph", w, h, gui.randbytes(w * h), w % 4,
+                  measure=(w, h) in ((24, 32), (19, 23)))
         # Flat, alpha-only, duplicate colors, ties, and independent palettes.
         cmpr = random.Random(38)
         samples = [bytes(64), bytes([255]) * 64,
@@ -148,7 +192,7 @@ def main():
         for fmt in FORMATS:
             for w, h, offset in ((0, 4, 0), (4, 0, 0), (2, 2, 0), (4, 2, 0), (8, 8, 2)):
                 check(state, fmt, w, h, rng.randbytes(256), offset)
-    print("PASS GX conversions, CMPR, mipmaps, round trips, fallback, bounds and nonvolatile GPRs/CR")
+    print("PASS GX conversions, alpha, glyphs, CMPR, mipmaps, round trips, fallback, bounds and nonvolatile GPRs/CR")
 
 
 if __name__ == "__main__":

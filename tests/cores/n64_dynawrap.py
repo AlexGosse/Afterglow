@@ -48,8 +48,10 @@ void invalidate_func(unsigned);
 void invalidate_func_range(unsigned,unsigned);
 """)
     (tmp/"decode.c").write_text('#include "types.h"\n' + decoder[decoder.index("long src;"):])
-    (tmp/"wrap.c").write_text('#include "types.h"\n' + wrapper[
-        wrapper.index("#if defined(__powerpc__)"):wrapper.index("#if defined(__powerpc__)", wrapper.index("void invalidate_func_range("))])
+    guard = "#if defined(__powerpc__)"
+    first = wrapper.rindex(guard, 0, wrapper.index("unsigned int dyna_cop0_status("))
+    last = wrapper.index(guard, wrapper.index("void invalidate_func_range("))
+    (tmp/"wrap.c").write_text('#include "types.h"\n' + wrapper[first:last])
     (tmp/"replay.c").write_text(r"""
 #include "types.h"
 unsigned long op, count_per_op;

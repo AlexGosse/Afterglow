@@ -105,12 +105,12 @@ void replay(const unsigned *trace, unsigned n) {
 """)
 
 
-def build(tmp, portable, extra=(), linker=(), assembly="dynacache.S"):
+def build(tmp, portable, extra=(), linker=(), assembly="dynacache.S", flags=()):
     objs = []
     for src in (tmp/"routines.c", tmp/"replay.c", CORE/assembly, *extra):
         objs.append(src.name + ".o")
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
-                        "-O3", "-std=gnu11", "-fgnu89-inline", "-I", CPU,
+                        "-O3", "-std=gnu11", "-fgnu89-inline", "-I", CPU, *flags,
                         *(["-DAFTERGLOW_PORTABLE"] if portable else []),
                         "-c", src, "-o", objs[-1]], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "replay",

@@ -1,0 +1,238 @@
+/* Wii64 compiled-block dispatcher, based on Wrappers.c by Mike Slegeir.
+ * GPL-2.0-or-later. The emitted guest blocks have a private calling
+ * convention. r27..r31 and 12(sp) must match Wrappers.h exactly.
+ */
+#if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+	.text
+	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
+	 * r26 pending branch, r30 source function, r21 destination function. */
+	.macro pageblock
+	rlwinm 5,22,12,20,29
+	rlwinm 6,22,22,20,29
+	addis 5,5,block_table@ha
+	lwz 5,block_table@l(5)
+	lwzx 25,5,6
+	.endm
+	.macro entry
+	lwz 5,0(21)
+	lwz 6,28(21)
+	subf 5,5,22
+	clrrwi 5,5,2
+	lwzx 25,6,5
+	.endm
+	.macro allocblock
+	li 3,1
+	li 4,12
+	bl N64_Calloc
+	mr 4,3
+	mr 3,24
+	bl block_set
+	pageblock
+	.endm
+
+	.globl dynarec
+	.type dynarec,@function
+dynarec:
+	mflr 0
+	stwu 1,-80(1)
+	stw 0,84(1)
+	mfcr 0
+	stw 0,16(1)
+	stw 2,20(1)
+	stw 20,32(1)
+	stw 21,36(1)
+	stw 22,40(1)
+	stw 23,44(1)
+	stw 24,48(1)
+	stw 25,52(1)
+	stw 26,56(1)
+	stw 27,60(1)
+	stw 28,64(1)
+	stw 29,68(1)
+	stw 30,72(1)
+	stw 31,76(1)
+	lis 28,r4300@ha
+	addi 28,28,r4300@l
+	lis 20,invalid_code@ha
+	lwz 20,invalid_code@l(20)
+	lwz 4,960(28)
+	mr 22,3
+	li 26,0
+	cmpwi 4,0
+	bne .Lexit
+.Ldispatch:
+	/* Clean direct-mapped aliases need no writes or TLB lookup. Read
+	 * both flags before deciding. Use the shared helper on a dirty pair. */
+	srwi 4,22,30
+	srwi 24,22,12
+	cmpwi 4,2
+	bne .Ltranslate
+	xoris 5,24,2
+	lbzx 4,20,24
+	lbzx 5,20,5
+	or. 5,4,5
+	bne .Ltranslate
+	pageblock
+	mr 23,22
+	cmpwi 25,0
+	bne .Llookup
+	b .Lnew
+.Ltranslate:
+	mr 3,22
+	bl update_invalid_addr
+	cmpwi 3,0
+	beq .Lfault
+.Ltranslated:
+	pageblock
+	mr 23,3
+	srwi 24,22,12
+	cmpwi 25,0
+	beq .Lnew
+	lbzx 4,20,24
+	cmpwi 4,0
+	bne .Ldirty
+.Llookup:
+	addi 3,25,8
+	mr 4,22
+	bl find_func
+	mr. 21,3
+	beq .Lcompile
+	entry
+	cmpwi 25,0
+	beq .Lhole
+#ifdef USE_RECOMP_CACHE
+	/* The common LRU update is just a timestamp. Use the existing heap
+	 * rebuild for both unsigned wrap and the 0x80000000 threshold. */
+	lwz 5,2768(28)
+	cmpwi 5,0
+	blt .Loverflow
+	addi 6,5,1
+	stw 5,12(21)
+	stw 6,2768(28)
+#endif
+.Lready:
+	cmpwi 26,0
+	beq .Lrun
+	mr 3,30
+	bl func_was_freed
+	cmpwi 3,0
+	bne .Lrun
+	mr 3,30
+	mr 4,26
+	mr 5,21
+	mr 6,25
+	bl RecompCache_Link
+.Lrun:
+	bl clear_freed_funcs
+	lis 4,fpr_odd_base@ha
+	lis 5,rdram@ha
+	lis 6,.Lreturned@ha
+	lwz 27,fpr_odd_base@l(4)
+	lwz 29,rdram@l(5)
+	addi 6,6,.Lreturned@l
+	mtctr 25
+	mr 30,21
+	stw 6,12(1)
+	li 31,0
+	bctrl
+.Lreturned:
+	/* blr preserves LR; blrl reports the source branch as LR - 4.
+	 * A chain of previously linked blocks can also replace r30. */
+	mflr 26
+	lwz 5,12(1)
+	lwz 4,2772(28)
+	stw 3,0(28)
+	mr 22,3
+	cmpw 26,5
+	addi 26,26,-4
+	bne .Lcheck
+	li 26,0
+.Lcheck:
+	cmpwi 4,0
+	bne .Lnext
+	lwz 5,332(28)
+	lwz 6,944(28)
+	stw 22,4(28)
+	subf. 5,6,5
+	bge .Linterrupt
+.Lnext:
+	lwz 4,960(28)
+	li 5,0
+	stw 5,2772(28)
+	cmpwi 4,0
+	beq .Ldispatch
+.Lexit:
+	stw 22,0(28)
+	lwz 0,16(1)
+	mtcrf 0x38,0
+	lwz 0,84(1)
+	lwz 2,20(1)
+	lwz 20,32(1)
+	lwz 21,36(1)
+	lwz 22,40(1)
+	lwz 23,44(1)
+	lwz 24,48(1)
+	lwz 25,52(1)
+	lwz 26,56(1)
+	lwz 27,60(1)
+	lwz 28,64(1)
+	lwz 29,68(1)
+	lwz 30,72(1)
+	lwz 31,76(1)
+	mtlr 0
+	addi 1,1,80
+	blr
+
+.Lfault:
+	li 26,0
+	lwz 22,0(28)
+	mr 3,22
+	bl update_invalid_addr
+	b .Ltranslated
+.Linterrupt:
+	li 26,0
+	bl gen_interupt
+	lwz 22,0(28)
+	b .Lnext
+.Lnew:
+	allocblock
+	cmpwi 25,0
+	bne .Linit
+	li 3,1
+	bl release
+	allocblock
+.Linit:
+	clrrwi 4,22,12
+	mr 3,25
+	stw 4,4(25)
+	bl init_block
+	pageblock
+	b .Llookup
+.Ldirty:
+	mr 3,25
+	li 4,0
+	bl invalidate_block
+	pageblock
+	b .Llookup
+.Lhole:
+	pageblock
+.Lcompile:
+	clrrwi 3,23,12
+	bl fast_mem_access
+	stw 3,0(25)
+	pageblock
+	mr 3,25
+	mr 4,22
+	bl recompile_block
+	mr 21,3
+	entry
+	b .Lready
+#ifdef USE_RECOMP_CACHE
+.Loverflow:
+	mr 3,21
+	bl RecompCache_Update
+	entry
+	b .Lready
+#endif
+	.size dynarec,.-dynarec
+#endif

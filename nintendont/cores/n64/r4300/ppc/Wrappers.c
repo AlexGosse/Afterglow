@@ -39,6 +39,18 @@ extern unsigned long update_invalid_addr(unsigned long addr);
 unsigned int dyna_check_cop1_unusable(unsigned int, int);
 unsigned int dyna_mem(unsigned int, unsigned int, int, memType, unsigned int, int, int);
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+_Static_assert(sizeof(PowerPC_block) == 12 &&
+               __builtin_offsetof(PowerPC_block, mips_code) == 0 &&
+               __builtin_offsetof(PowerPC_block, start_address) == 4 &&
+               __builtin_offsetof(PowerPC_func, code_addr) == 28 &&
+               __builtin_offsetof(PowerPC_func, lru) == 12 &&
+               __builtin_offsetof(R4300, nextLRU) == 2768 &&
+               DYNAREG_FPRODD == 27 && DYNAREG_R4300 == 28 &&
+               DYNAREG_RDRAM == 29 && DYNAREG_FUNC == 30 &&
+               DYNAREG_ZERO == 31 && DYNAOFF_LR == 12,
+               "Broadway dispatcher ABI");
+#else
 static PowerPC_instr* link_branch = NULL;
 static PowerPC_func* last_func;
 
@@ -162,6 +174,7 @@ void dynarec(unsigned int address){
 	}
 	r4300.pc = address;
 }
+#endif
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 _Static_assert(__builtin_offsetof(R4300, pc) == 0 &&

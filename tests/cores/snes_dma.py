@@ -30,19 +30,21 @@ void transfer(U32 *out, U32 mask, U32 mode, U32 port, U32 n, U32 src, U32 dst, U
 {
     cart.lines = 262;
     S.irqAt = ~0u;
-    S.vblank = 1;
+    S.vblank = !(dst & (1 << 20));
     C.at = 536;
     C.left = budget;
     for (int i = 0; i < 16; i++)
         C.rd[1008+i] = C.wr[1008+i] = S.wram + i*8192;
     S.wramAt = dst & 0x1ffff;
+    V.sprites = V.windows = false;
     P.vaddr = dst;
     P.cgAt = dst;
     P.cgSecond = dst >> 17 & 1;
     P.cgLow = 123;
     P.oamAt = dst & 1023;
-    ppu_write(0x15, 0x80 | (dst >> 18 & 3));
+    ppu_write(0x15, ((dst & (1 << 21)) ? 0 : 0x80) | (dst >> 18 & 3) | (dst >> 20 & 12));
     if (!mask) {
+        S.hdmaOn = dst >> 24 & 1;
         Dma *d = &S.dma[0];
         d->mode = mode;
         d->b = port;
@@ -91,6 +93,8 @@ def main():
         assert ref[0] == fast[0], (args, next(i for i, (a, b) in enumerate(zip(ref[0], fast[0])) if a != b))
         if label:
             print(f"SNES {label}, C {ref[1]}, PPC {fast[1]} instructions")
+            if args[0] == 0:
+                assert fast[1] < ref[1]
         cases += 1
 
     for mode, port in ((8, 0x80), (10, 0x80), (14, 0x80), (1, 0x18), (0, 0x22),
@@ -100,7 +104,16 @@ def main():
                 check(0, mode, port, n, (0, 8191, 65533, 123)[j], dst, (536, 27, 33, 80)[j])
         check(0, mode, port, 512, 128, 1024, 536,
               label=f"DMA mode {mode} port {port:02x} 512 bytes" if mode in (8, 1, 0) else None)
+        check(0, mode, port, 128, 128, 0x1100000, 32)  # HDMA takes over on the event.
+    for config in (0, 0x100000, 0x200000, 0x400000, 0x800000, 0xc00000):
+        for dst in (0x7ffe, 0x7fff, 0x4ffff, 0x8ffff):
+            for cut in (32, 40, 48):
+                check(0, 1, 0x18, 128, 128, dst | config, cut)
 
+    ram[1024:1536] = bytes(512)
+    check(0, 0, 4, 512, 1024, 0, 536)  # No change to OAM, sprite cache stays valid.
+    ram[1535] = 1
+    check(0, 0, 4, 512, 1024, 0, 536)
     for mask in (1, 128, 0x42, 0xa5, 255):
         for mode in range(8):
             for flags in (0, 0x40, 0x80):

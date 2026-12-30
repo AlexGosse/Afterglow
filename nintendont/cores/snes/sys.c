@@ -510,6 +510,24 @@ static void dma_start(U32 on)
 				if (step > 0 && n > 0x2000 - off)
 					n = 0x2000 - off;
 #ifdef PPC_DMA
+				/* An event can interrupt a group of four writes. Finish
+				 * the partial group and resume blocks in the same slice.
+				 * These ports never change DMA registers or timing. */
+				if (step > 0 && at && n >= 7 &&
+				    ((d->b == 0x18 && (d->mode & 7) == 1) ||
+				     ((d->b == 0x04 || d->b == 0x22) && !(d->mode & 5))))
+				{
+					const U32 head = 4 - at, body = (n - head) & ~3u;
+					U32 k;
+					for (k = 0; k < head; k++)
+						busB_write(d->b + to[at + k], page[off + k]);
+					if (ppu_block(d->b, d->mode & 7, page + off + head, body))
+						k += body;
+					for (; k < n; k++)
+						busB_write(d->b + to[(at + k) & 3], page[off + k]);
+					at += n;
+				}
+				else
 				/* Fixed source: even an aliased write to the source leaves
 				 * that byte unchanged. Split at the 17-bit WRAM port wrap. */
 				if (!step && d->b == 0x80 && !(d->mode & 5))
@@ -591,14 +609,16 @@ static void hdma_run(void)
 {
 	int i, last = -1;
 #ifdef PPC_DMA
-	U32 pending = S.hdmaOn, active = 0;
+	U32 pending = S.hdmaOn, active = pending;
 	while (pending)
 	{
 		i = hdmaNext(&pending);
 		Dma *const d = &S.dma[i];
 		if (d->done)
+		{
+			active &= ~(1u << i);
 			continue;
-		active |= 1u << i;
+		}
 #else
 	for (i = 0; i < 8; i++)
 	{

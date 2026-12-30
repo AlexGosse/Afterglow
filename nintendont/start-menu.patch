@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1278 @@
+@@ -0,0 +1,1291 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54604,26 +54604,39 @@ index 0000000..2305cbd
 +	return any;
 +}
 +
++#ifdef AG_SHELF_NAV
++extern u32 ag_shelf_write(char *, const void *, int, const void *, int, u32, u32, int);
++#endif
 +void Shelf_Save(void)
 +{
 +	const int all = count + (own >= 0);
 +	u32 size = 64, at;
 +	char *out;
++#ifndef AG_SHELF_NAV
 +	int i;
++#endif
 +	if (!Shelf_Settled() || keepOut)
 +		return;
++#ifdef AG_SHELF_NAV
++	size = ag_shelf_write(NULL, folder, folders, items, all, hash, sizeof(Item), own);
++#else
 +	for (i = 0; i < folders; i++)
 +		size += strlen(folder[i]) + 10;
 +	for (i = 0; i < all; i++)
 +		size += strlen(items[i].line) + 1;
++#endif
 +	out = memalign(32, size);
 +	if (out == NULL)
 +		return;
++#ifdef AG_SHELF_NAV
++	at = ag_shelf_write(out, folder, folders, items, all, hash, sizeof(Item), own);
++#else
 +	at = sprintf(out, "#shelf 1\t%d\t%08X\n", all, (unsigned int)hash);
 +	for (i = 0; i < folders; i++)
 +		at += sprintf(out + at, "#folder\t%s\n", folder[i]);
 +	for (i = 0; i < all; i++)	// in the order of the file
 +		at += sprintf(out + at, "%s\n", items[own < 0 || i < own ? i : i == own ? count : i - 1].line);
++#endif
 +	Page_WriteFile(SHELF, out, at);
 +	free(out);
 +}
@@ -55362,7 +55375,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,976 @@
+@@ -0,0 +1,991 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -56228,11 +56241,18 @@ index 0000000..b21513c
 +}
 +
 +#endif
++#ifdef AG_FIX_PPC
++extern u32 ag_shelf_write(char *, const void *, int, const void *, int, u32, u32, int);
++#endif
 +int ShelfFix(const char *const *line, int lines, const char *const *folder, int folders, u32 hash, char **out)
 +{
 +	const char **all = NULL;
-+	int result = FIX_DONE, i, k, n = 0, brawl = 0, projectM = 0;
-+	u32 size = 64, at;
++	int result = FIX_DONE, i, n = 0, brawl = 0, projectM = 0;
++	u32 size = 64;
++#ifndef AG_FIX_PPC
++	int k;
++	u32 at;
++#endif
 +
 +	*out = NULL;
 +	had = line;
@@ -56304,21 +56324,29 @@ index 0000000..b21513c
 +		result = FIX_CANT;
 +	if (result == FIX_DONE)
 +	{
++#ifdef AG_FIX_PPC
++		size = ag_shelf_write(NULL, folder, folders, all, n, hash, sizeof(*all), -1);
++#else
 +		for (i = 0; i < folders; i++)
 +			size += strlen(folder[i]) + 10;
 +		for (i = 0; i < n; i++)
 +			size += strlen(all[i]) + 2;
++#endif
 +		*out = memalign(32, size);
 +		if (*out == NULL)
 +			result = FIX_CANT;
 +	}
 +	if (result == FIX_DONE)
 +	{
++#ifdef AG_FIX_PPC
++		ag_shelf_write(*out, folder, folders, all, n, hash, sizeof(*all), -1);
++#else
 +		at = sprintf(*out, "#shelf 1\t%d\t%08X\n", n, (unsigned int)hash);
 +		for (i = 0; i < folders; i++)
 +			at += sprintf(*out + at, "#folder\t%s\n", folder[i]);
 +		for (i = 0; i < n; i++)
 +			at += sprintf(*out + at, "%.*s\n", (int)strcspn(all[i], "\n"), all[i]);
++#endif
 +#ifdef AG_FIX_PPC
 +		if (devices[DEV_USB] == NULL && (flags & 4))
 +			result = FIX_ONCE;

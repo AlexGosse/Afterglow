@@ -15,21 +15,29 @@ def build(tmp):
     item = scope[scope.index("enum { WANTED,"):scope.index("static char *text")]
     dims = scope[scope.index("static float coverW("):scope.index("static float limit(")]
     point = scope[scope.index("bool edge = false;"):scope.index("// pointing at the top")]
-    grid = scope[scope.index("#ifdef AG_SHELF_NAV\nextern void ag_shelf_grid"):]
-    grid = grid[:grid.index("\n\t{\n\t\tconst Item *t = &items[sel]")]
+    grid = scope[scope.index("#ifdef AG_SHELF_NAV\n_Static_assert(DRAW_GLOW"):]
+    grid = grid[:grid.index("Draw_Clip(0, 480);")]
     c = """
 typedef unsigned char u8;
+typedef unsigned int u32;
 typedef _Bool bool;
 #define false 0
+#define true 1
+#define NULL ((void*)0)
 #define TOP 62.f
 #define BOTTOM 411.f
 #define VIEW (BOTTOM - TOP)
-#define SOFT 0
+#define SOFT 0xECD0DCFF
+#define CARD 0x5C3A70FF
+enum { DRAW_GLOW, DRAW_SHADOW, DRAW_PILL };
 #define Draw_Clip(x,y) ((void)0)
 #define Draw_Ease(dt,speed) (dt)
-#define floorf(x) ((float)(int)(x))
+#define sinf(x) (0.25f)
 #ifndef AFTERGLOW_PORTABLE
 #define AG_SHELF_NAV
+#define API
+#else
+#define API static
 #endif
 """ + item + """
 typedef struct { int px, py, pointer, moved; float dt; } PageInput;
@@ -38,18 +46,47 @@ static int count, small;
 static volatile int sel;
 static float scroll;
 static float *log;
-static const int name[] = {0,1,2,3,4,5,6};
+static const char *const name[] = {"0","1","2","3","4","5","6"};
 static int firstAtY(float y) {
     int i=0; while (i<count && items[i].y<y) ++i; return i;
 }
-static void Draw_Text(int font,int sys,float x,float y,unsigned color,float align) {
+static void strcpy(char *d, const char *s) { while ((*d++ = *s++)); }
+static char *strtok_r(char *s, const char *delim, char **save) {
+    if (!s) s=*save;
+    while (*s==' ') ++s;
+    if (!*s) return NULL;
+    char *word=s;
+    while (*s && *s!=' ') ++s;
+    if (*s) *s++=0;
+    *save=s;
+    return word;
+}
+API float floorf(float x) { return (float)(int)x; }
+API const char *Draw_Fit(int font, const char *s, float width) {
+    *log++=width; return s;
+}
+API void Draw_Text(int font,const char *s,float x,float y,unsigned color,float align) {
     *log++ = -1;
-    *log++ = sys;
+    *log++ = font;
+    *log++ = color >> 16;
+    *log++ = color & 65535;
+    *log++ = align;
     *log++ = x;
     *log++ = y;
+    while (*s) *log++ = *s++;
 }
-static void drawCover(const Item *t,float x,float y,float w,float h,bool on) {
-    *log++ = t-items;
+API void Draw_Nine(int image,float x,float y,float w,float h,float b,unsigned color) {
+    *log++ = image;
+    *log++ = b;
+    *log++ = color >> 16;
+    *log++ = color & 65535;
+    *log++ = x;
+    *log++ = y;
+    *log++ = w;
+    *log++ = h;
+}
+API void Draw_Cover(const void *pixels,float x,float y,float w,float h) {
+    *log++ = (unsigned)pixels;
     *log++ = x;
     *log++ = y;
     *log++ = w;
@@ -93,9 +130,11 @@ def check(state):
                 row, col = divmod(i, ncol)
                 x = 43 + col * 62 if compact else 40.5 + col * 95
                 y = 6 + row * 86 if compact else 34 + row * 130 + row // 2 * 34
-                items += struct.pack(">IIBBh64sfff", 0, 0, 0, row // 2 % 7, row, b"title", x, y, 0.25)
+                title = [b"title", b"  two  words ", b"X" * 63, b"", b"a b c d e f g h"][i % 5]
+                items += struct.pack(">IIBBh64sfff", 0, i if i % 2 else 0, i % 3,
+                                     row // 2 % 7, row, title, x, y, 0.25)
             for scroll in [-3, 0, 0.25, 34, 89.75, 106, 164, 326.9375, 1937]:
-                data = bytes(items) + struct.pack(">f", scroll) + bytes(8192)
+                data = bytes(items) + struct.pack(">f", scroll) + bytes(32768)
                 args = [SRC, n, compact, rng.randrange(n), SRC + len(items)]
                 ref, _ = run(state, "portable", args, data, len(data), SRC)
                 asm, _ = run(state, "native", args, data, len(data), SRC)

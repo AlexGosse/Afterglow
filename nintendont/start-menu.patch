@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1276 @@
+@@ -0,0 +1,1278 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -55085,6 +55085,18 @@ index 0000000..2305cbd
 +		setFavorite(sel);
 +}
 +
++#ifdef AG_SHELF_NAV
++_Static_assert(DRAW_GLOW == 0 && DRAW_SHADOW == 1 && DRAW_PILL == 2 &&
++	SOFT == 0xECD0DCFF && CARD == 0x5C3A70FF && sizeof(((Item *)0)->title) == 64,
++	"shelf_grid.S needs matching draw constants and title capacity");
++extern void ag_shelf_grid(const Item *, int, int, int, int, const float *, const char *const *);
++extern void ag_shelf_cover(const Item *, u32, float, float, float, float);
++static void drawCover(const Item *t, float x, float y, float w, float h, bool on)
++{
++	const u32 glow = on ? 0xFFFFFF00 | (u8)(190 + 60.f * sinf(frames * .07f)) : 0;
++	ag_shelf_cover(t, glow, x, y, w, h);
++}
++#else
 +static void drawCover(const Item *t, float x, float y, float w, float h, bool on)
 +{
 +	char word[64], *s, *save = NULL;
@@ -55117,16 +55129,6 @@ index 0000000..2305cbd
 +		Draw_Text(0, Draw_Fit(0, s, w - 8), x + w / 2, ty, SOFT, .5f);
 +}
 +
-+#ifdef AG_SHELF_NAV
-+extern void ag_shelf_grid(const Item *, int, int, int, int, const float *);
-+void __attribute__((used)) ag_grid_heading(const Item *t, float y)
-+{
-+	Draw_Text(1, name[t->sys], t->x, floorf(y - 29), SOFT, 0);
-+}
-+void __attribute__((used)) ag_grid_cover(const Item *t, float y, float w, float h)
-+{
-+	drawCover(t, t->x, y, w, h, false);
-+}
 +#endif
 +static void draw(const PageInput *in)
 +{
@@ -55142,7 +55144,7 @@ index 0000000..2305cbd
 +	items[sel].pop += (1.f - items[sel].pop) * Draw_Ease(in->dt, 40);
 +#ifdef AG_SHELF_NAV
 +	const float geometry[] = { o, w, h, TOP - 10, BOTTOM + 40, TOP - 20, BOTTOM + 20 };
-+	ag_shelf_grid(items, count, first, sel, small, geometry);
++	ag_shelf_grid(items, count, first, sel, small, geometry, name);
 +#else
 +	for (i = first; i < count && o + items[i].y < BOTTOM + 40; i++)
 +	{

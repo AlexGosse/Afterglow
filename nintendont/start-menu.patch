@@ -55362,7 +55362,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,912 @@
+@@ -0,0 +1,918 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55462,6 +55462,11 @@ index 0000000..b21513c
 +	return a > b && strcasecmp(s + a - b, end) == 0;
 +}
 +
++#ifdef AG_FIX_PPC
++_Static_assert(sizeof(WCHAR) == 2, "filename.S needs 16-bit FatFs names");
++extern bool ag_fix_utf8(const WCHAR *, char *, u32);
++#define toUTF8 ag_fix_utf8
++#else
 +static bool toUTF8(const WCHAR *s, char *to, u32 size)
 +{
 +	u32 n = 0;
@@ -55496,6 +55501,7 @@ index 0000000..b21513c
 +	return true;
 +}
 +
++#endif
 +/* ------------------------------------------------------------ pictures */
 +static u32 coverHash(const char *cover)
 +{

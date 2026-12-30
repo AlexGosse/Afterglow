@@ -58,10 +58,15 @@
 	finish ag_gba_pads
 
 /* r3 = 240 sprite/window words. 0x80000000 is the transparent sentinel. */
+	entry ag_gba_blank
+	li 5,0x7fff
+	b .Lfill_line
+	.size ag_gba_blank,.-ag_gba_blank
 	entry ag_gba_clear
+	lis 5,0x8000
+.Lfill_line:
 	li 4,15
 	mtctr 4
-	lis 5,0x8000
 	addi 3,3,-4
 1:
 	.irp off,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60
@@ -311,3 +316,102 @@
 	lmw 18,56(1)
 	addi 1,1,112
 	finish ag_gba_text
+
+/* Horizontal window: clip the sorted boundaries and emit three
+ * constant runs. If the original bounds wrap, invert all runs. */
+	.macro window_run end
+	cmplw 3,\end
+	bge 4f
+1:
+	andi. 9,3,3
+	beq 2f
+	stb 8,0(3)
+	addi 3,3,1
+	cmplw 3,\end
+	blt 1b
+	b 4f
+2:
+	subf 9,3,\end
+	srwi. 10,9,4
+	beq 2f
+	mtctr 10
+1:
+	stw 8,0(3)
+	stw 8,4(3)
+	stw 8,8(3)
+	stw 8,12(3)
+	addi 3,3,16
+	bdnz 1b
+2:
+	rlwinm. 10,9,30,30,31
+	beq 2f
+	mtctr 10
+1:
+	stw 8,0(3)
+	addi 3,3,4
+	bdnz 1b
+2:
+	andi. 9,9,3
+	beq 4f
+	mtctr 9
+3:
+	stb 8,0(3)
+	addi 3,3,1
+	bdnz 3b
+4:
+	.endm
+
+	entry ag_gba_window_x
+	rlwinm 5,4,24,24,31
+	clrlwi 6,4,24
+	lis 11,0x0101
+	ori 11,11,0x0101
+	li 8,0
+	cmpw 5,6
+	ble 1f
+	mr 8,11
+	mr 9,5
+	mr 5,6
+	mr 6,9
+1:
+	cmpwi 5,240
+	ble 1f
+	li 5,240
+1:
+	cmpwi 6,240
+	ble 1f
+	li 6,240
+1:
+	add 5,3,5
+	add 6,3,6
+	addi 7,3,240
+	window_run 5
+	xor 8,8,11
+	window_run 6
+	xor 8,8,11
+	window_run 7
+	finish ag_gba_window_x
+
+/* Vertical latches persist between frames. A coincident bottom
+ * boundary wins, and transient VCOUNT 228 never changes state. */
+	.macro latch addr, bounds
+	clrlwi 8,\bounds,24
+	cmpw 8,5
+	beq 1f
+	srwi 8,\bounds,8
+	cmpw 8,5
+	bne 2f
+	li 8,1
+	b 3f
+1:
+	li 8,0
+3:
+	stb 8,0(\addr)
+2:
+	.endm
+	entry ag_gba_window_y
+	cmplwi 5,227
+	bgtlr
+	latch 3,6
+	latch 4,7
+	finish ag_gba_window_y

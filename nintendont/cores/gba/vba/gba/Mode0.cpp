@@ -11,12 +11,16 @@ There are 1024 tiles available.
 
 static inline bool mode0CheckBlanking() {
   if(DISPCNT & 0x80) {
+#ifdef AG_VBA_PPC
+    ag_gba_blank(lineMix);
+#else
     int x = 232;
     do {
       lineMix[x] = lineMix[x+1] = lineMix[x+2] = lineMix[x+3] =
       lineMix[x+4] = lineMix[x+5] = lineMix[x+6] = lineMix[x+7] = 0x7fff;
       x -= 8;
     } while(x >= 0);
+#endif
     return true;
   }
   return false;

@@ -38,6 +38,15 @@ def build(folder):
 #include "broadway.h"
 #define WII_PREFETCH(x) ((void)0)
 ''' + between(core, "enum { CORE_A", "};") + "};\n"
+    for n in (0, 1):
+        code += f'extern "C" void PREF_window{n}(bool *gfxInWin{n},u16 WIN{n}H)\n'
+        code += between(gba, f"void CPUUpdateWindow{n}()", "\n}").split("()", 1)[1] + "\n}\n"
+    code += 'extern "C" void PREF_window_y(bool *latch, int state, u16 VCOUNT, u16 WIN0V, u16 WIN1V) {\n'
+    code += '  bool &winYActive0=latch[0], &winYActive1=latch[1]; winYActive0=state&1; winYActive1=state&2;\n'
+    code += between(gfx, "void gfxUpdateWindowY() {", "\n}").split("{", 1)[1] + "\n}\n"
+    mode0 = (GBA / "vba/gba/Mode0.cpp").read_text()
+    code += 'extern "C" bool PREF_blank(u32 *lineMix, int DISPCNT) '
+    code += between(mode0, "static inline bool mode0CheckBlanking()", "\n}").split("()", 1)[1] + "\n}\n"
     code += between(gfx, "static inline void gfxClearArray", "union TileEntry")
     code += between(gfx, "#ifdef AG_VBA_PPC\nstatic constexpr", "static inline void gfxDrawTile(")
     code += '''
@@ -238,6 +247,18 @@ def main():
     color_map = compare("gba_map", [DST], 131072, True)
     cpu.mem_write(MAP, color_map)
     compare("gba_clear", [DST], 960, True)
+    compare("blank", [DST, 0x80], 960, True)
+    boundaries = (0, 1, 2, 3, 4, 15, 16, 17, 119, 120, 237, 238, 239, 240, 241, 255)
+    for n in (0, 1):
+        for x0 in boundaries:
+            for x1 in boundaries:
+                ptr = DST + ((x0 ^ x1) & 3)
+                compare(f"window{n}", [ptr, (x0 << 8) | x1], 240, x0 == 17 and x1 == 237, ptr)
+    for y in range(256):
+        for state in range(4):
+            v0 = (y << 8) | (y if state == 1 else 228)
+            v1 = (27 << 8) | y
+            compare("window_y", [DST, state, y, v0, v1], 2)
     for first in range(0, 4096, 4):
         pads = [(rng.getrandbits(20) << 12) | i for i in range(first, first + 4)]
         cpu.mem_write(SRC, struct.pack(">4I", *pads))
@@ -367,7 +388,7 @@ def main():
         cpu.mem_write(0x320000, struct.pack(">160H", *tags))
         compare("gb_objects", [1, *args], 320, i in (19, 39), dest=0x310000)
         assert cpu.mem_read(SRC, 160) == latch
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, 512 GB sprite lines and timings, guards and ABI")
+    print("PASS GB/GBA map, clear, 4096 button states, windows, blanking, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, 512 GB sprite lines and timings, guards and ABI")
 
 
 if __name__ == "__main__":

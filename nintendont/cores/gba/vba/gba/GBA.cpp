@@ -466,6 +466,9 @@ static inline int CPUUpdateTicks()
 
 void CPUUpdateWindow0()
 {
+#ifdef AG_VBA_PPC
+  ag_gba_window_x(gfxInWin0, WIN0H);
+#else
   int x00 = WIN0H>>8;
   int x01 = WIN0H & 255;
 
@@ -478,10 +481,14 @@ void CPUUpdateWindow0()
       gfxInWin0[i] = (i >= x00 || i < x01);
     }
   }
+#endif
 }
 
 void CPUUpdateWindow1()
 {
+#ifdef AG_VBA_PPC
+  ag_gba_window_x(gfxInWin1, WIN1H);
+#else
   int x00 = WIN1H>>8;
   int x01 = WIN1H & 255;
 
@@ -494,6 +501,7 @@ void CPUUpdateWindow1()
       gfxInWin1[i] = (i >= x00 || i < x01);
     }
   }
+#endif
 }
 
 extern u32 line0[240];

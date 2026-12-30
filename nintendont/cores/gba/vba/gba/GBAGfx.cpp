@@ -43,6 +43,9 @@ int gfxLastVCOUNT = 0;
 // (> 227), the deactivation never fires and the window remains active into
 // the next frame -- the "window offscreen reset" quirk.
 void gfxUpdateWindowY() {
+#ifdef AG_VBA_PPC
+    ag_gba_window_y(&winYActive0, &winYActive1, VCOUNT, WIN0V, WIN1V);
+#else
     // Skip the transient VCOUNT==228 value that appears between VCOUNT++ and
     // the frame-wrap to 0. Real hardware scanlines only ever take values 0..227,
     // so a window Y2 of 228 must never trigger deactivation (that's the whole
@@ -58,6 +61,7 @@ void gfxUpdateWindowY() {
     uint8_t v1_bot = WIN1V & 0xFF;
     if (VCOUNT == v1_top) winYActive1 = true;
     if (VCOUNT == v1_bot) winYActive1 = false;
+#endif
 }
 
 static inline void gfxClearArray(u32 *array)

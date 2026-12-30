@@ -7,6 +7,9 @@ extern "C" {
 void ag_gba_map(u16 *map);
 void ag_gba_pads(const u32 *pad, u32 *held);
 void ag_gba_clear(u32 *line);
+void ag_gba_blank(u32 *line);
+void ag_gba_window_x(bool *visible, u16 bounds);
+void ag_gba_window_y(bool *active0, bool *active1, u16 vcount, u16 bounds0, u16 bounds1);
 void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
 typedef void (*AgGbTile)(int, int, int, int, int, int, int);
 void ag_gb_objects(u8 *ticks, const u8 *oam, int lcdc, int y, int speed, AgGbTile draw);

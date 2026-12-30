@@ -11,12 +11,16 @@ It doesn't support scrolling, flipping, rotation or tiles.
 
 static inline bool mode4CheckBlanking() {
   if(DISPCNT & 0x0080) {
+#ifdef AG_VBA_PPC
+    ag_gba_blank(lineMix);
+#else
     int x = 232;
     do {
       lineMix[x] = lineMix[x+1] = lineMix[x+2] = lineMix[x+3] =
       lineMix[x+4] = lineMix[x+5] = lineMix[x+6] = lineMix[x+7] = 0x7fff;
       x -= 8;
     } while(x >= 0);
+#endif
     gfxLastVCOUNT = VCOUNT;
     return true;
   }

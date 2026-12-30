@@ -1106,10 +1106,36 @@ static uint8 sphitdata;
 
 static void CheckSpriteHit(int p) {
 	int l = p - 16;
-	int x;
-
 	if (sphitx == 0x100) return;
 
+#if NES_BROADWAY
+	// Search only opaque sprite pixels up to the current beam position.
+	// Pixel 255 cannot trigger a hit. The line may be partially rendered.
+	if (l > 255) l = 255;
+	if (sphitx >= l || !sphitdata) return;
+	unsigned bits = (unsigned)sphitdata << 24;
+	unsigned x, pixel;
+	const unsigned limit = l - sphitx < 8 ? l - sphitx : 8;
+	__asm__ goto(
+		"1: cntlzw %[x],%[bits]\n\t"
+		"cmplw %[x],%[limit]\n\t"
+		"bge %l[miss]\n\t"
+		"lbzx %[pixel],%[line],%[x]\n\t"
+		"andi. %[pixel],%[pixel],64\n\t"
+		"beq 2f\n\t"
+		"srw %[pixel],%[top],%[x]\n\t"
+		"andc %[bits],%[bits],%[pixel]\n\t"
+		"b 1b\n"
+		"2:"
+		: [x] "=&r"(x), [pixel] "=&r"(pixel), [bits] "+&r"(bits)
+		: [limit] "r"(limit), [top] "r"(0x80000000u), [line] "b"(Plinef + sphitx)
+		: "cr0", "memory" : miss);
+	PPU_status |= 0x40;
+	sphitx = 0x100;
+miss:
+	return;
+#else
+	int x;
 	for (x = sphitx; x < (sphitx + 8) && x < l; x++) {
 		if ((sphitdata & (0x80 >> (x - sphitx))) && !(Plinef[x] & 64) && x < 255) {
 			PPU_status |= 0x40;
@@ -1117,6 +1143,7 @@ static void CheckSpriteHit(int p) {
 			break;
 		}
 	}
+#endif
 }
 
 //spork the world.  Any sprites on this line? Then this will be set to 1.
@@ -1385,8 +1412,16 @@ static void RefreshLine(int lastpixel) {
 static INLINE void Fixit2(void) {
 	if (ScreenON || SpriteON) {
 		uint32 rad = RefreshAddr;
+#if NES_BROADWAY
+		// Copy horizontal coarse X and nametable bit into the 16-bit latch.
+		__asm__("clrlwi %0,%0,16\n\t"
+		        "rlwimi %0,%1,0,21,21\n\t"
+		        "rlwimi %0,%1,0,27,31"
+		        : "+&r"(rad) : "r"(TempAddr));
+#else
 		rad &= 0xFBE0;
 		rad |= TempAddr & 0x041f;
+#endif
 		RefreshAddr = rad;
 	}
 }
@@ -1395,6 +1430,30 @@ static void Fixit1(void) {
 	if (ScreenON || SpriteON) {
 		uint32 rad = RefreshAddr;
 
+#if NES_BROADWAY
+		// Increment fine Y. On wrap, coarse row 29 switches nametable
+		// and row 31 wraps without switching.
+		uint32 tmp;
+		__asm__("andi. %1,%0,0x7000\n\t"
+		        "cmpwi %1,0x7000\n\t"
+		        "beq 1f\n\t"
+		        "addi %0,%0,0x1000\n\t"
+		        "b 4f\n"
+		        "1: xori %0,%0,0x7000\n\t"
+		        "andi. %1,%0,0x3e0\n\t"
+		        "cmpwi %1,0x3a0\n\t"
+		        "blt 5f\n\t"
+		        "beq 2f\n\t"
+		        "cmpwi %1,0x3e0\n\t"
+		        "bne 5f\n\t"
+		        "xori %0,%0,0x3e0\n\t"
+		        "b 4f\n"
+		        "2: xori %0,%0,0xba0\n\t"
+		        "b 4f\n"
+		        "5: addi %0,%0,32\n"
+		        "4:"
+		        : "+&b"(rad), "=&r"(tmp) : : "cr0");
+#else
 		if ((rad & 0x7000) == 0x7000) {
 			rad ^= 0x7000;
 			if ((rad & 0x3E0) == 0x3A0)
@@ -1405,6 +1464,7 @@ static void Fixit1(void) {
 				rad += 0x20;
 		} else
 			rad += 0x1000;
+#endif
 		RefreshAddr = rad;
 	}
 }

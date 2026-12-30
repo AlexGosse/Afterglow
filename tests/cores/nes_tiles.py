@@ -3,6 +3,7 @@ from pathlib import Path
 import random
 import tempfile
 
+from unicorn import UC_HOOK_MEM_READ
 from nes_engine import NES, DST, SRC, COEF, DELTA, build, invoke, words
 
 
@@ -118,6 +119,39 @@ extern "C" void mmc5(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
 """
 
 
+def test_exram_boundary(builds, base):
+    # mmc5.cpp allocates 1024 bytes and maps addresses modulo that size.
+    # Compute the last two tile attributes independently of both implementations.
+    # The old unmasked address is valid except on prefetch columns 32/33
+    # when the row is 28/29. No real byte exists at index 1024.
+    exram = bytes((i * 179 + 1) & 255 for i in range(1024))
+    bad_reads = []
+    handles = [b[0].hook_add(UC_HOOK_MEM_READ, lambda _, __, addr, *args: bad_reads.append(addr),
+                            begin=SRC+5152, end=SRC+5183) for b in builds]
+    wrapped = set()
+    for scroll in range(32):
+        row = scroll % 30
+        for count in range(2, 35):
+            expected = 0
+            for col in (count - 2, count - 1):
+                raw = 960 + 8 * (row // 4) + col // 4
+                if raw >= len(exram):
+                    wrapped.add((row, col))
+                quadrant = (row // 2 % 2) * 2 + col // 2 % 2
+                attr = exram[raw % len(exram)] >> (2 * quadrant) & 3
+                expected = (expected >> 2) | (attr << 2)
+            state = words([0, 0, 0, 0, 0xc0, 0, scroll, 0, 0])
+            buffers = {DST: bytes(256), DELTA: state, SRC: bytes(4128) + exram}
+            for b in builds:
+                result, _ = invoke(b, "mmc5", [DST, DELTA, SRC, base, 0, count, 0, 0], buffers, False)
+                assert int.from_bytes(result[DELTA][8:12], "big") == expected, (scroll, count)
+    assert wrapped == {(28,32), (28,33), (29,32), (29,33)}
+    assert not bad_reads, bad_reads[:4]
+    for b, handle in zip(builds, handles):
+        b[0].hook_del(handle)
+    print("PASS MMC5 1056 ExRAM boundary cases, all attribute reads within 1 KiB")
+
+
 def test_mmc5(tmp):
     rng = random.Random(5130)
     builds = [build(Path(tmp), portable, mmc5_source, "mmc5", "video.S", "nes_mmc5_extended")
@@ -128,6 +162,7 @@ def test_mmc5(tmp):
         invoke(b, "init", [], {}, False)
         b[0].mem_map(base, len(patterns))
         b[0].mem_write(base, patterns)
+    test_exram_boundary(builds, base)
 
     def check(first, count, addr, flags, label="", boundary=12, row=3):
         line = rng.randrange(240)

@@ -4,7 +4,7 @@ import random
 import tempfile
 
 from unicorn.ppc_const import UC_PPC_REG_0
-from nes_engine import NES, DST, build, invoke
+from nes_engine import NES, DST, SRC, build, invoke
 
 
 def source():
@@ -16,6 +16,8 @@ def source():
     read = ppu.split("//OLDPPU\n")[1].split("static DECLFW(B2000)")[0]
     write = ppu.split("static DECLFW(B2007)")[1].split("static DECLFW(B4014)")[0]
     write = write.split("RefreshAddr = ppur.get_2007access();")[1].split("} else {", 1)[1]
+    hit = ppu[ppu.index("static int32 sphitx;"):ppu.index("//spork the world")]
+    scroll = ppu[ppu.index("static INLINE void Fixit2(void) {"):ppu.index("void MMC5_hb(int);")]
     return """
 #include "kernels.h"
 typedef uint8_t uint8;
@@ -59,7 +61,35 @@ extern "C" uint8 read_port() {
 extern "C" void write_port(uint8 V) {
     uint32 tmp = RefreshAddr & 0x3fff;
     {
-""" + write
+""" + write + """
+typedef int32_t int32;
+#define INLINE inline
+#define PPU_status PPU[2]
+uint32 TempAddr;
+static uint8 *Plinef;
+""" + hit + scroll + """
+extern "C" void fix(uint32 *out, uint32 start, uint32 tmp, int mode) {
+    PPU[1]=mode;
+    for (uint32 i=0; i<4096; i++) {
+        RefreshAddr=start+i;
+        TempAddr=tmp^i;
+        Fixit1();
+        *out++=RefreshAddr;
+        Fixit2();
+        *out++=RefreshAddr;
+    }
+}
+extern "C" void hits(uint32 *out, uint8 *line, int pos, int p) {
+    Plinef=line;
+    for (int m=0; m<256; m++) {
+        PPU_status=0x80;
+        sphitx=pos;
+        sphitdata=m;
+        CheckSpriteHit(p);
+        *out++=sphitx | PPU_status << 16;
+    }
+}
+"""
 
 
 def main():
@@ -67,6 +97,21 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         builds = [build(Path(tmp), portable, source, "read_port", "video.S", "nes_ppu_read")
                   for portable in (True, False)]
+        def compare(name, args, data, count=False):
+            ref, asm = [invoke(b, name, args, data, count) for b in builds]
+            assert ref[0] == asm[0], (name, args)
+            if count:
+                print(f"NES {name} C++ {ref[1]}, PPC {asm[1]}")
+
+        for mode in (0, 8, 16, 24):
+            for start in [*range(0, 65536, 4096), 0xfffff000]:
+                compare("fix", [DST,start,rng.getrandbits(32),mode], {DST: bytes(32768)},
+                        mode == 8 and start in (0, 0x7000))
+        for pos in (0, 1, 7, 127, 247, 248, 254, 255, 256):
+            for p in (0, 16 + pos, 17 + pos, 23 + pos, 272):
+                for line in (bytes(264), b"\x40"*264, rng.randbytes(264)):
+                    compare("hits", [DST,SRC,pos,p], {DST: bytes(1024), SRC: line},
+                            pos == 127 and p == 272)
         memory = rng.randbytes(12353)
         variables = dict(PALRAM=32, UPALRAM=3, PPUGenLatch=1, VRAMBuffer=1,
                          RefreshAddr=4, hooks=32, calls=4, LogAddress=4, QTAINTRAM=2048)

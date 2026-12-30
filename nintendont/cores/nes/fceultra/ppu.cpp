@@ -1452,6 +1452,10 @@ void FCEUI_DisableSpriteLimitation(int a) {
 }
 
 static uint8 numsprites, SpriteBlurp;
+#if NES_BROADWAY
+extern "C" unsigned nes_fetch_sprites(const uint8 *oam, uint8 *out, uint8 **pages,
+	unsigned line, unsigned height, unsigned base, unsigned limit);
+#endif
 static void FetchSpriteData(void) {
 	uint8 ns, sb;
 	SPR *spr;
@@ -1468,6 +1472,16 @@ static void FetchSpriteData(void) {
 	vofs = (uint32)(P0 & 0x8 & (((P0 & 0x20) ^ 0x20) >> 2)) << 9;
 	H += (P0 & 0x20) >> 2;
 
+#if NES_BROADWAY
+	if (!PPU_hook && !debug_loggingCD) {
+		uint8 **pages = (MMC5Hack && geniestage != 1) ? MMC5SPRVPage : VPage;
+		unsigned found = nes_fetch_sprites(SPRAM, SPRBUF, pages, scanline, H, vofs, maxsprites);
+		// The ninth match sets overflow even with the eight-sprite limit.
+		ns = found > (unsigned)maxsprites ? maxsprites : found;
+		sb = (uint32)(scanline - spr->y) < H;
+		if (found > 8) PPU_status |= 0x20;
+	} else
+#endif
 	if (!PPU_hook)
 		for (n = 63; n >= 0; n--, spr++) {
 			if ((uint32)(scanline - spr->y) >= H) continue;

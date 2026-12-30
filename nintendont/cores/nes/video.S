@@ -220,4 +220,57 @@ nes_expand_sprites:
 	addi 1,1,48
 	blr
 	.size nes_expand_sprites,.-nes_expand_sprites
+
+/* Evaluate 64 OAM entries for an uninstrumented scanline. Return the
+ * number of matches, including the first beyond the output limit. */
+	.section .text.nes_fetch_sprites,"ax",@progbits
+	.balign 4
+	.globl nes_fetch_sprites
+	.type nes_fetch_sprites,@function
+nes_fetch_sprites:
+	li 10,0
+	li 11,8
+	cmpwi 1,7,16
+	mtctr 11
+.Loam:
+	.irp byte,0,4,8,12,16,20,24,28
+	lbz 11,\byte(3)
+	subf 11,11,6
+	cmplw 11,7
+	bge 4f
+	addi 10,10,1
+	cmplw 10,9
+	bgt .Loverflow
+	lwz 12,\byte(3)
+	andi. 0,12,0x8000
+	beq 1f
+	subf 11,11,7
+	addi 11,11,-1
+1:	beq 1,2f
+	/* 8x8: tile number at bits 4..11 plus the PPU pattern bank. */
+	rlwimi 11,12,20,20,27
+	or 11,11,8
+	b 3f
+2:	/* 8x16: row 8 starts 16 bytes later, tile bit zero selects bank. */
+	andi. 0,11,8
+	add 11,11,0
+	rlwimi 11,12,20,20,26
+	rlwimi 11,12,28,19,19
+3:	rlwinm 0,11,24,27,29
+	lwzx 0,5,0
+	add 11,11,0
+	lbz 0,0(11)
+	lbz 11,8(11)
+	rlwimi 12,0,24,0,7
+	rlwimi 12,11,16,8,15
+	stw 12,0(4)
+	addi 4,4,4
+4:
+	.endr
+	addi 3,3,32
+	bdnz .Loam
+.Loverflow:
+	mr 3,10
+	blr
+	.size nes_fetch_sprites,.-nes_fetch_sprites
 #endif

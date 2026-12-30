@@ -14,8 +14,11 @@ def source():
     sprite = ppu[ppu.index('#if NES_BROADWAY\nextern "C" void nes_expand_sprites'):
                  ppu.index("static void CopySprites(uint8 *target) {")]
     attrs = ppu[ppu.index("#define V_FLIP"):ppu.index("void FCEUI_DisableSpriteLimitation")]
+    fetch = ppu[ppu.index('#if NES_BROADWAY\nextern "C" unsigned nes_fetch_sprites'):
+                ppu.index('#if NES_BROADWAY\nextern "C" void nes_expand_sprites')]
     flags = "\n".join(line for line in ppu.splitlines()
-                      if line.startswith(("#define GRAYSCALE", "#define PPU_status", "#define READPAL(")))
+                      if line.startswith(("#define GRAYSCALE", "#define PPU_status", "#define READPAL(",
+                                          "#define Sprite16", "#define SpriteON", "#define MMC5SPRVRAMADR")))
     fill = next(line for line in (NES / "fceultra/utils/memory.h").read_text().splitlines()
                 if line.startswith("#define FCEU_dwmemset"))
     return """
@@ -53,6 +56,23 @@ extern "C" void sprites(uint8 *dst, uint8 *sprites, uint8 *pal, int count, int f
     RefreshSprites();
     dst[264] = numsprites; dst[265] = SpriteBlurp; dst[266] = spork;
     dst[267] = sphitdata; dst[268] = sphitx; dst[269] = sphitx >> 8;
+}
+static uint8 *SPRAM, *VPage[8], *MMC5SPRVPage[8];
+static int scanline, maxsprites, MMC5Hack, geniestage;
+static const bool debug_loggingCD = false;
+static void (*const PPU_hook)(int) = nullptr;
+""" + fetch + """
+extern "C" void fetch_rows(uint8 *dst, uint8 *oam, uint8 *chr, int line, int flags, int limit) {
+    SPRAM = oam; SPRBUF = dst;
+    for (int i=0; i<8; i++) {
+        VPage[i] = chr;
+        MMC5SPRVPage[i] = chr + ((i ^ 4)-i)*1024;
+    }
+    PPU[0] = flags; PPU[1] = 16; PPU[2] = flags & 1 ? 0x60 : 0x40;
+    MMC5Hack = flags & 2; geniestage = (flags >> 2) & 1;
+    scanline = line; maxsprites = limit;
+    FetchSpriteData();
+    dst[256] = numsprites; dst[257] = SpriteBlurp; dst[258] = PPU[2];
 }
 """
 
@@ -109,6 +129,25 @@ def main():
             sprites(bytes([255, 255, 0, 10]) * n, 2, f"{n} opaque")
             sprites(bytes([0, 0, 0, 10]) * n, 2, f"{n} blank")
             sprites(rng.randbytes(n * 4), 2, f"{n} mixed")
+
+        def fetch(oam, line, flags, limit, label=""):
+            buffers = {DST: rng.randbytes(259), SRC: bytes(oam), COEF: patterns}
+            args = [DST, SRC, COEF, line, flags, limit]
+            (ref, c), (asm, ppc) = [invoke(b, "fetch_rows", args, buffers, bool(label)) for b in builds]
+            assert ref == asm, (args, ref[DST].hex(), asm[DST].hex())
+            if label:
+                print(f"NES OAM {label}: C++ {c}, PPC {ppc}")
+
+        for limit in (8, 64):
+            for line in (0, 7, 8, 15, 16, 127, 239, 240):
+                for flags in range(16):
+                    fetch(rng.randbytes(256), line, flags, limit)
+                    fetch(rng.randbytes(256), line, flags | 32, limit)
+            for n in (0, 1, 7, 8, 9, 64):
+                oam = bytearray(rng.randbytes(256))
+                for i in range(64):
+                    oam[4*i] = 200-(i%16) if i<n else 255
+                fetch(oam, 200, 32, limit, f"{n} matches, limit {limit}")
 
 
 if __name__ == "__main__":

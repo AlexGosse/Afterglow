@@ -7,7 +7,7 @@ import tempfile
 from quick_input import ROOT, SRC, compile_test, run
 
 
-def build(tmp):
+def build(tmp, whole=False):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     patch = "\n".join(line[1:] for line in patch.splitlines())
     end = patch.index("} Favorite;") + len("} Favorite;")
@@ -61,12 +61,47 @@ void *memset(void *dst, int v, u32 n) {
 void entry(char *line, int n, Item *out, u32 *results) {
     List l = {line, out, 0, -1};
     for (int i=0; i<n; ++i) {
-        results[i] = addGame(&l, line);
+        results[i] = addGame(&l, line, strlen(line));
         line += strlen(line) + 1;
     }
     results[n] = l.count;
 }
 """
+    if whole:
+        start = scope.index("#ifdef AG_SHELF_NAV\n\textern bool ag_shelf_read")
+        loop = scope[start:scope.index("hideOwn(l);", start)]
+        c = c[:c.index("void entry(")] + """
+#define FOLDERS_MAX 32
+#ifdef AFTERGLOW_PORTABLE
+extern char *strdup(const char *);
+#else
+static int remaining;
+char *strdup(const char *s) { return remaining-- ? (char *)s : NULL; }
+#endif
+static bool readRows(List *l, int games, int withFolders, char **folder, int *num) {
+    char *line, *next;
+    #define folders (*num)
+""" + loop + """
+    #undef folders
+    return true;
+}
+void entry(char *text, int games, int withFolders, int prior, int capacity, u32 *out) {
+    List l = {text, (Item *)(out + 35), 0, -1};
+#ifndef AFTERGLOW_PORTABLE
+    remaining = capacity;
+#else
+    extern void setCapacity(int);
+    setCapacity(capacity);
+#endif
+    out[0] = readRows(&l, games, withFolders, (char **)(out+3), &prior);
+    out[1] = l.count;
+    out[2] = prior;
+}
+#ifndef AFTERGLOW_PORTABLE
+void setCapacity(int n) { remaining = n; }
+#endif
+"""
+        return compile_test(tmp, c, ("shelf_parse.S", "shelf_read.S"))
     return compile_test(tmp, c, "shelf_parse.S")
 
 
@@ -106,6 +141,47 @@ def check(state):
     print("shelf records passed", n, "accepted", accepted)
 
 
+def check_rows(state):
+    game = b"WII\tRSBE01\tBrawl\tusb:/wbfs/Brawl\tthumb"
+    folder = b"#folder\tusb:/wbfs"
+    rng = random.Random(674)
+    total = 0
+
+    def compare(body, games=1, keep=1, previous=0, capacity=32, measure=False):
+        nonlocal total
+        text = b"#shelf 1\t1\t12345678\n" + body + b"\0"
+        text += bytes(-len(text) % 4)
+        output = SRC + len(text)
+        data = text + b"\xcd" * (140 + games * 88)
+        args = [SRC, games, keep, previous, capacity, output]
+        ref, before = run(state, "portable", args, data, len(data), SRC, measure)
+        asm, after = run(state, "native", args, data, len(data), SRC, measure)
+        assert ref == asm, (body[:120], games, keep, previous, capacity)
+        total += 1
+        if measure:
+            print("Shelf read rows, synthetic libc, C and PPC", before, after)
+            assert after < before
+        return struct.unpack_from(">III", asm, len(text))
+
+    for ending in (b"\n", b"\r\n", b"\rignored\r\n"):
+        valid = ending.join([b"", b"#comment", folder, game, b""])
+        assert compare(valid) == (1, 1, 1)
+        assert compare(valid[:-1])[0] == 0
+        assert compare(valid, keep=0, previous=1) == (1, 1, 1)
+        assert compare(valid, keep=0)[0] == 0
+        assert compare(valid, capacity=0)[0] == 0
+        assert compare(valid, previous=32)[0] == 0
+        assert compare(valid, games=2)[0] == 0
+    options = [game, b"", folder, b"#", b"#folder", b"#folder\t", b"#other", b"bad",
+               b"\r" + game, game + b"\rjunk", game + b"X" * 2048]
+    for _ in range(80):
+        body = b"\n".join(rng.choices(options, k=10)) + b"\n"
+        compare(body, rng.randrange(1, 4), rng.randrange(2), rng.choice([0, 1, 31]), rng.randrange(4))
+    assert compare(folder + b"\n" + (game+b"\n")*512, 512, measure=True) == (1, 512, 1)
+    print("PASS", total, "shelf row streams, truncation, folder limits and duplication failures")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         check(build(Path(temp)))
+        check_rows(build(Path(temp), whole=True))

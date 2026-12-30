@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1307 @@
+@@ -0,0 +1,1316 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54256,7 +54256,7 @@ index 0000000..2305cbd
 +	state = OUTDATED;
 +}
 +
-+static bool addGame(List *l, const char *line)
++static bool addGame(List *l, const char *line, u32 len)
 +{
 +#ifdef AG_SHELF_NAV
 +	/* readList has already isolated and terminated this record. Only
@@ -54266,12 +54266,11 @@ index 0000000..2305cbd
 +		sizeof(((Favorite *)0)->title) == 64 && sizeof(((Favorite *)0)->path) == 256 &&
 +		sizeof(((Favorite *)0)->picture) == 128, "shelf_parse.S requires original record layout");
 +	extern bool ag_shelf_add(List *l, const char *line, const char *const *systems, u32 total);
-+	return strlen(line) < 2048 && ag_shelf_add(l, line, code, SYSTEMS);
++	return len < 2048 && ag_shelf_add(l, line, code, SYSTEMS);
 +#else
 +	static char copy[2048];
 +	static Favorite f;
 +	Item *t = &l->items[l->count];
-+	const u32 len = strlen(line);
 +	int i;
 +	if (len >= sizeof(copy))
 +		return false;
@@ -54324,7 +54323,10 @@ index 0000000..2305cbd
 +/* Takes l->text apart. Anything that isn't as it should be means: let the games list program make a new one. */
 +static bool readList(List *l, u32 size, bool withFolders)
 +{
-+	char *line, *next, *end;
++	char *end;
++#ifndef AG_SHELF_NAV
++	char *line, *next;
++#endif
 +	u32 games;
 +
 +	l->items = NULL;
@@ -54341,6 +54343,12 @@ index 0000000..2305cbd
 +	l->items = malloc(games * sizeof(Item));
 +	if (l->items == NULL)
 +		return false;
++#ifdef AG_SHELF_NAV
++	extern bool ag_shelf_read(List *, char *, u32, char **, int *, int, bool (*)(List *, const char *, u32));
++	if (!ag_shelf_read(l, strchr(l->text, '\n') + 1, games, withFolders ? folder : NULL,
++		&folders, FOLDERS_MAX, addGame))
++		return false;
++#else
 +	for (line = strchr(l->text, '\n') + 1; *line != 0; line = next)
 +	{
 +		next = strchr(line, '\n');
@@ -54357,11 +54365,12 @@ index 0000000..2305cbd
 +			folders++;
 +		}
 +		else if (line[0] != '#' && line[0] != 0)
-+			if (l->count == games || !addGame(l, line))
++			if (l->count == games || !addGame(l, line, strlen(line)))
 +				return false;
 +	}
 +	if (l->count != games || folders == 0)
 +		return false;
++#endif
 +	hideOwn(l);
 +	return true;
 +}

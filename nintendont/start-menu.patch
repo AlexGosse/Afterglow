@@ -41727,7 +41727,7 @@ new file mode 100644
 index 0000000..c3fbe50
 --- /dev/null
 +++ b/loader/source/gameopts.c
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,546 @@
 +/* See gameopts.h. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -42021,6 +42021,12 @@ index 0000000..c3fbe50
 +	state = KNOWN;
 +}
 +
++#ifdef AG_OPTION_PPC
++_Static_assert(__builtin_offsetof(Change, now) == 11 && ALL == 0 && ONE == 1 && FILES == 2,
++    "option_save.S layout");
++extern char *ag_ini_apply(char *, int, int, const OptionAccess *);
++extern bool ag_option_save(const OptionAccess *, bool (*)(int, int));
++#else
 +static u32 append(char *out, u32 n, const char *s, u32 len)
 +{
 +	memcpy(out + n, s, len);
@@ -42055,15 +42061,20 @@ index 0000000..c3fbe50
 +	return out;
 +}
 +
++#endif
++
 +/* One of the files as it is now, with the changes that aren't in it yet. */
 +static bool writeFile(int file, int count)
 +{
 +	const char *const path = file == ALL ? MAIN_FILE : gamesPath;
 +	char *s = readFile(path);
 +	bool ok;
-+	int i;
 +	if (s == NULL && file == ONE && Page_FileExists(path) == 0)
 +		s = calloc(1, 1);
++#ifdef AG_OPTION_PPC
++    s = ag_ini_apply(s, file, count, &accessors);
++#else
++    int i;
 +	for (i = 0; i < count && s != NULL; i++)
 +	{
 +		const int o = change[i].option, v = change[i].value;
@@ -42071,6 +42082,7 @@ index 0000000..c3fbe50
 +			s = file == ALL ? withEntry(s, option[o].section, option[o].key, option[o].all[v]) :
 +				withEntry(s, change[i].id, option[o].gameKey, option[o].one[v]);
 +	}
++#endif
 +	ok = s != NULL && Page_WriteFile(path, s, strlen(s));
 +	free(s);
 +	return ok;
@@ -42083,6 +42095,9 @@ index 0000000..c3fbe50
 +}
 +
 +/* A card that is full is tried again with the next change. */
++#ifdef AG_OPTION_PPC
++static bool save(void) { return ag_option_save(&accessors, writeFile); }
++#else
 +static bool save(void)
 +{
 +	bool wants[FILES] = { false, false }, ok = true;
@@ -42113,6 +42128,8 @@ index 0000000..c3fbe50
 +	failed = !ok;
 +	return true;
 +}
++
++#endif
 +
 +bool Options_Step(void)
 +{

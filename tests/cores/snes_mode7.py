@@ -50,10 +50,11 @@ def main():
     rng = Random(52)
     tests = 0
 
-    def compare(name, args, params, measure=False, fine=0):
+    def compare(name, args, params, measure=False, fine=0, vram=None, scroll=None):
         nonlocal tests
-        scroll = pack(">4H", 504+fine, 248+fine, 65535, 0)
-        inputs = (rng.randbytes(65536), *params, rng.randbytes(2304), rng.randbytes(2304),
+        if scroll is None:
+            scroll = pack(">4H", 504+fine, 248+fine, 65535, 0)
+        inputs = (rng.randbytes(65536) if vram is None else vram, *params, rng.randbytes(2304), rng.randbytes(2304),
                   rng.randbytes(4), scroll, rng.randbytes(8))
         ref, asm = [run(k, name, args, bytes(1), inputs, measure, (3, 4, 5)) for k in kernels]
         if ref[0] != asm[0]:
@@ -77,6 +78,17 @@ def main():
         layer = (fine & 1) if mode == 5 else 0
         compare("wide", (222, mode | high, 252 | field, field, layer, 2 if layer else 4),
                 (bytes(8), bytes(8)), not (fine or field or high), fine)
+    # At FFFF, the second half of tile 1023 wraps to tile zero.
+    # Exercise all fine scrolls independently of depth and layer.
+    for fine, mode, high, pattern in product(range(8), (5, 6), (0, 48), range(5)):
+        for layer in range(2 if mode == 5 else 1):
+            depth = 2 if layer else 4
+            pos = (0, 248, 504, 65528, rng.randrange(8192) * 8)[pattern] + fine
+            scroll = pack(">4H", pos, pos, rng.randrange(65536), 0)
+            vram = (bytes(65536), b"\xff"*65536, b"\x20\x00"*32768, b"\x3f\xff"*32768, None)[pattern]
+            args = rng.randrange(1, 240), mode | high, rng.randrange(256), fine % 4, layer, depth
+            compare("wide", args, (bytes(8), bytes(8)), layer and not fine and not high and pattern == 4,
+                    vram=vram, scroll=scroll)
     print(f"PASS {tests} SNES affine and wide lines")
 
 

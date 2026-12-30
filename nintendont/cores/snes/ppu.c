@@ -60,6 +60,8 @@ extern U32 ag_snes_bg(const U16 *, const U32 (*)[2], const U32 (*)[2], U32 *, U3
 _Static_assert(sizeof(BgLine) == 40, "SNES background assembly needs ten words");
 extern void ag_snes_mode7(U8 *, const U8 *, I32, I32, I32, I32, U32);
 extern void ag_snes_ext(const U8 *, U8 *, U8 *);
+extern void ag_snes_wide(const U16 *, const U32 (*)[2], const U32 (*)[2], U8 *, U8 *,
+	U32, const BgLine *);
 extern void ag_snes_split(const U8 *, const U8 *, U8 *, U8 *, U8 *, U8 *);
 extern void ag_snes_offsets(U16 *, const U16 *, U32, U32, U32, U32, U32);
 extern void ag_snes_find(const U8 *, U8 *, U8 (*)[32], U8 *, const U8 *, const U8 *, U32, U32);
@@ -611,13 +613,27 @@ static void flatten(int n)
 /* modes 5 and 6: the picture has 512 dots, the main screen has every other one of them */
 static void bgWide(int n, U32 line, int bpp, bool offs)
 {
-	static U8 c[2][16 + 528], q[2][16 + 528];
+	static U8 c[2][16 + 528] __attribute__((aligned(4))), q[2][16 + 528] __attribute__((aligned(4)));
 	const bool high = R(05) >> (4 + n) & 1;
-	const int by = high ? 4 : 3;
-	U32 y = line, i;
+	U32 y = line;
 	const U32 fine = P.hofs[n] & 7;
 	if (P.interlace)
 		y = line * 2 + (P.odd ? 1 : 0);
+#if SNES_COLOR_PPC
+	const U32 sc = P.reg[7 + n];
+	/* Mode 6 uses BG3's 8-dot offset map and BG1 enable bit. Each
+	 * pair describes both 8-dot halves of one wide map entry. */
+	if (offs)
+		ag_snes_offsets(offsets[n], P.vram, 0, 2, R(09), P.hofs[2], P.vofs[2]);
+	const BgLine params = {
+		P.hofs[n] >> 3, high, (sc >> 2) << 11, (sc & 1) << 11, y + P.vofs[n],
+		(P.reg[0x0B + (n >> 1)] >> ((n & 1) * 4) & 15) << 13,
+		0, offs ? offsets[n] : NULL, y, sc & 2 ? 2048u << (sc & 1) : 0
+	};
+	ag_snes_wide(P.vram, V.bits, V.flip, c[0], q[0], bpp, &params);
+#else
+	const int by = high ? 4 : 3;
+	U32 i;
 	for (i = 0; i < 66; i++)	/* half a tile of the map each: 8 of the 512 */
 	{
 		U32 xx = (P.hofs[n] & ~7) * 2 + i * 8, yy = y + P.vofs[n], e, l, r;
@@ -641,6 +657,7 @@ static void bgWide(int n, U32 line, int bpp, bool offs)
 		memcpy(c[0] + i * 8 + 4, &r, 4);
 		memset(q[0] + i * 8, e >> 13 & 1, 8);
 	}
+#endif
 	{
 		U8 *const m = AT(V.flatC[0][n]), *const mp = AT(V.flatP[0][n]), *const s = AT(V.flatC[1][n]), *const sp = AT(V.flatP[1][n]);
 		const U8 *const from = c[0] + fine * 2, *const fp = q[0] + fine * 2;

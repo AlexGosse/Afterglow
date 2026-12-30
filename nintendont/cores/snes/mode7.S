@@ -144,3 +144,166 @@ ag_snes_split:
 	bdnz .Lsplit
 	blr
 	.size ag_snes_split,.-ag_snes_split
+
+/* Decode the two halves of a 16-dot Mode 5/6 map entry together.
+ * r3 VRAM, r4/r5 bit tables, r6/r7 aligned colour and priority scratch,
+ * r8 depth, r9 BgLine. 33 entries cover the full fine-scroll range. */
+	.globl ag_snes_wide
+	.type ag_snes_wide,@function
+ag_snes_wide:
+	stwu 1,-80(1)
+	stmw 14,8(1)
+	cmpwi 6,8,4
+	lwz 14,8(9)
+	lwz 15,12(9)
+	lwz 16,36(9)
+	lwz 17,0(9)
+	lwz 18,16(9)
+	lwz 19,32(9)
+	lwz 20,4(9)
+	lwz 21,20(9)
+	lwz 8,28(9)
+	li 22,0
+	lis 23,0x7f7f
+	ori 23,23,0x7f7f
+	li 0,33
+	mtctr 0
+	cmpwi 1,8,0
+	cmpwi 5,20,0
+.LwideEntry:
+	mr 9,17
+	mr 10,18
+	beq 1,.LwideMap
+	lhz 11,0(8)
+	lhz 12,2(8)
+	addi 8,8,4
+	cmplwi 11,65535
+	beq .LwideX
+	srwi 9,11,3
+.LwideX:
+	cmplwi 12,65535
+	beq .LwideMap
+	add 10,19,12
+.LwideMap:
+	add 9,9,22
+	srw 11,10,20
+	slwi 12,9,6
+	and 12,12,15
+	rlwimi 12,9,1,26,30
+	rlwimi 12,11,3,21,25
+	andi. 0,11,256
+	add 12,12,14
+	beq .LwideRow
+	add 12,12,16
+.LwideRow:
+	clrlwi 12,12,16
+	lhzx 9,3,12
+	/* Repeat the priority across both halves, even for empty dots. */
+	rlwinm 11,9,19,31,31
+	rlwimi 11,11,8,16,23
+	rlwimi 11,11,16,0,15
+	stw 11,0(7)
+	stw 11,4(7)
+	stw 11,8(7)
+	stw 11,12(7)
+	/* Compute the shared fine row and optionally move down 16 tiles.
+	 * Reversing X exchanges the two 8-dot tiles as well as their bits. */
+	srwi 11,9,15
+	neg 11,11
+	xor 10,10,11
+	mr 12,9
+	beq 5,.LwideShort
+	rlwinm 11,10,1,27,27
+	add 12,12,11
+.LwideShort:
+	rlwinm 10,10,1,28,30
+	add 10,10,21
+	addi 11,12,1
+	andi. 0,9,16384
+	mr 24,4
+	beq .LwideForward
+	mr 24,5
+	mr 0,12
+	mr 12,11
+	mr 11,0
+.LwideForward:
+	bne 6,.LwideTwo
+	rlwinm 27,9,26,25,27
+	rlwinm 12,12,5,17,26
+	rlwinm 11,11,5,17,26
+	add 12,12,10
+	add 11,11,10
+	clrlwi 12,12,16
+	clrlwi 11,11,16
+	add 12,12,3
+	add 11,11,3
+	lhz 28,0(12)
+	lhz 29,16(12)
+	lhz 30,0(11)
+	lhz 31,16(11)
+	b .LwidePalette
+.LwideTwo:
+	rlwinm 27,9,24,27,29
+	rlwinm 12,12,4,18,27
+	rlwinm 11,11,4,18,27
+	add 12,12,10
+	add 11,11,10
+	clrlwi 12,12,16
+	clrlwi 11,11,16
+	lhzx 28,3,12
+	lhzx 30,3,11
+.LwidePalette:
+	rlwimi 27,27,8,16,23
+	rlwimi 27,27,16,0,15
+	.macro wideHalf low,high,off
+	rlwinm 9,\low,3,21,28
+	rlwinm 10,\low,27,21,28
+	lwzux 25,9,24
+	lwzux 26,10,24
+	lwz 9,4(9)
+	lwz 10,4(10)
+	slwi 26,26,1
+	slwi 10,10,1
+	or 25,25,26
+	or 26,9,10
+	bne 6,.LtwoOnly\off
+	rlwinm 9,\high,3,21,28
+	rlwinm 10,\high,27,21,28
+	lwzux 11,9,24
+	lwzux 12,10,24
+	lwz 9,4(9)
+	lwz 10,4(10)
+	slwi 11,11,2
+	slwi 12,12,3
+	slwi 9,9,2
+	slwi 10,10,3
+	or 11,11,12
+	or 9,9,10
+	or 25,25,11
+	or 26,26,9
+.LtwoOnly\off:
+	add 9,25,23
+	add 10,26,23
+	andc 9,9,23
+	andc 10,10,23
+	srwi 9,9,7
+	srwi 10,10,7
+	mulli 9,9,255
+	mulli 10,10,255
+	and 9,9,27
+	and 10,10,27
+	or 25,25,9
+	or 26,26,10
+	stw 25,\off(6)
+	stw 26,\off+4(6)
+	.endm
+	wideHalf 28,29,0
+	wideHalf 30,31,8
+	addi 22,22,1
+	addi 6,6,16
+	addi 7,7,16
+	bdnz .LwideEntry
+	lmw 14,8(1)
+	addi 1,1,80
+	blr
+	.size ag_snes_wide,.-ag_snes_wide

@@ -8,7 +8,8 @@ import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
-from unicorn.ppc_const import UC_PPC_REG_MSR
+from unicorn import UC_HOOK_CODE
+from unicorn.ppc_const import UC_PPC_REG_MSR, UC_PPC_REG_FPR0, UC_PPC_REG_0
 from nes_engine import BASE, STOP, SRC, DST, COEF, invoke
 from nes_filter import invoke as invoke_large
 from n64 import CORE, ZIG
@@ -379,6 +380,144 @@ def check_rdp(state, rng):
     print("PASS N64", 29*len(cases), "RDP commands, integer and floating-point ABI")
 
 
+def vertex_wrapper():
+    gsp = (GFX / "gSP.cpp").read_text()
+    head = (GFX / "gSP.h").read_text()
+    gbi = (GFX / "GBI.h").read_text()
+    layout = head[head.index("struct SPVertex"):head.index("struct gSPInfo")]
+    wire = gbi[gbi.rindex("typedef struct", 0, gbi.index("} Vertex;")):gbi.index("} PDVertex;")+11]
+    loaders = gsp[gsp.index("#if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN)"):
+                  gsp.index("void gSPDisplayList(")]
+    return """
+#define GEKKO 1
+#define G_LIGHTING 0x20000
+#undef RSP_SegmentToPhysical
+#define RSP_SegmentToPhysical(v) (v)
+namespace VTX_NS {
+typedef float f32;
+typedef short s16;
+typedef signed char s8;
+""" + layout + wire + """
+struct gSPInfo {
+    SPVertex *vertices;
+    u32 textureCoordScale[2], textureCoordScaleOrg;
+    u32 geometryMode, vertexColorBase;
+    struct { u32 vtx; } DMAOffsets;
+};
+static gSPInfo gSP;
+static u8 *RDRAM;
+static u32 RDRAMSize;
+static u32 *trace;
+static f32 GXcastu8f32(u8 v) { return (f32)v / 256.0f; }
+static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
+    *trace = (*trace * 257) + i + 1;
+    // The NI path multiplies this result by the original vertex color.
+    if (gSP.geometryMode & G_LIGHTING) {
+        gSP.vertices[i].r = 0.375f;
+        gSP.vertices[i].g = 0.5f;
+        gSP.vertices[i].b = 0.75f;
+    }
+}
+""" + loaders + """
+extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, u32 *params) {
+    gSP.vertices = (SPVertex*)0x280020;
+    trace = (u32*)(gSP.vertices+256);
+    RDRAM = (u8*)0x200020;
+    RDRAMSize = 8192;
+    gSP.geometryMode = lighting;
+    gSP.vertexColorBase = 4096;
+    gSP.DMAOffsets.vtx = 10;
+    gSP.textureCoordScale[0]=params[0];
+    gSP.textureCoordScale[1]=params[1];
+    gSP.textureCoordScaleOrg=params[2];
+    switch (mode) {
+    case 0: gSPVertex(addr,count,start); break;
+    case 1: gSPF3DAMVertex(addr,count,start); break;
+    case 2: gSPNIVertex(addr,count,start); break;
+    case 3: gSPCIVertex(addr,count,start); break;
+    case 4: gSPDMAVertex(addr,count,start); break;
+    }
+}
+}
+"""
+
+
+def model_paired_transfers(state):
+    """Unicorn lacks Broadway PSQ. Decode the actual load/store words, replacing
+    just those instructions with hooks. Scalar math, loops, callbacks and ABI
+    execute on the normal PPC emulator. GQR scales follow n64.c frame().
+    This does not validate physical GQR setup, unaligned timing or PSQ hardware.
+    """
+    cpu, symbols = state
+    source = (CORE / "n64.c").read_text()
+    for gqr, kind, shift in [(2, "U8", 8), (6, "S8", 0), (7, "S16", 0)]:
+        assert f"CAST_SetGQR{gqr}(GQR_TYPE_{kind}, {shift})" in source
+    ops = {}
+    lane = {}
+    for kernel in ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma"):
+        addr = symbols[kernel]
+        for pc in range(addr, addr+1024, 4):
+            word = int.from_bytes(cpu.mem_read(pc, 4), "big")
+            if word == 0x4e800020:  # blr
+                break
+            if word >> 26 in (56, 60):
+                ops[pc] = word
+                cpu.mem_write(pc, bytes.fromhex("60000000"))
+        else:
+            raise AssertionError(kernel)
+    assert ops
+
+    def paired(cpu, pc, _size, _user):
+        if pc not in ops:
+            return
+        insn = ops[pc]
+        reg = UC_PPC_REG_FPR0 + ((insn >> 21) & 31)
+        addr = cpu.reg_read(UC_PPC_REG_0 + ((insn >> 16) & 31)) + (insn & 4095)
+        quant = (insn >> 12) & 7
+        single = insn & 0x8000
+        if insn >> 26 == 56:
+            fmt, scale = {2: ("B", 1/256), 6: ("b", 1), 7: ("h", 1)}[quant]
+            fmt = ">" + fmt * (1 if single else 2)
+            values = struct.unpack(fmt, cpu.mem_read(addr, struct.calcsize(fmt)))
+            bits = struct.pack(">d", values[0] * scale)
+            cpu.reg_write(reg, int.from_bytes(bits, "big"))
+            lane[reg] = 1.0 if single else values[1] * scale
+        else:
+            assert quant == 0
+            first, = struct.unpack(">d", cpu.reg_read(reg).to_bytes(8, "big"))
+            data = struct.pack(">f", first)
+            if not single:
+                data += struct.pack(">f", lane[reg])
+            cpu.mem_write(addr, data)
+
+    cpu.hook_add(UC_HOOK_CODE, paired, begin=min(ops), end=max(ops))
+
+
+def check_vertices(state, rng):
+    assert DST == 0x280020 and SRC == 0x200020
+    state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
+    model_paired_transfers(state)
+    count = 0
+    for mode in range(5):
+        for lighting in (0, 0x20000):
+            for case in range(18):
+                addr, n, start = [(0, 0, 0), (0, 1, 254), (16, 8, 248), (8176, 1, 0),
+                                  (8190, 5, 0), (8, 32, 0), (2, 255, 0)][case] if case < 7 else (
+                                      2*rng.randrange(100), rng.randrange(1,33), rng.randrange(224))
+                data = rng.randbytes(8192)
+                if case in (1, 5):
+                    data = bytes.fromhex("80007fffffff000180007fff80817fff") * 512
+                buffers = {SRC: data, DST: b"\x55"*(256*56+4), COEF: rng.randbytes(12)}
+                args = (mode, addr, n, start, lighting, COEF)
+                a, b = [invoke(state, prefix+"_vtx", args, buffers, False)
+                        for prefix in ("ref", "native")]
+                if a[0] != b[0]:
+                    pos = next(i for i, (x,y) in enumerate(zip(a[0][DST], b[0][DST])) if x != y)
+                    raise AssertionError((args, pos//56, pos%56, a[0][DST][pos:pos+8], b[0][DST][pos:pos+8]))
+                count += 1
+    print("PASS N64", count, "vertex batches (modeled PSQ transfers), callback order and ABI")
+
+
 def build(tmp):
     gdp = (GFX / "gDP.cpp").read_text()
     convert = (GFX / "convert.h").read_text()
@@ -416,7 +555,7 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 """ + block[:block.index("gDP.textureMode")] + """
 }
 """
-    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper()+rsp_wrapper()+rdp_wrapper())
+    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper()+rsp_wrapper()+rdp_wrapper()+vertex_wrapper())
     for name, flags in [("ref", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-strict-aliasing", "-fno-exceptions", *flags,
@@ -424,13 +563,14 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
                         f"-DLUT={name}_lut", f"-DCONVERT={name}_convert", f"-DCLEAR={name}_clear",
                         f"-DRSP_NS={name}", f"-DDISPATCH={name}_dispatch",
                         f"-DRDP_NS={name}_commands", f"-DRDPTEST={name}_rdp",
+                        f"-DVTX_NS={name}_vertices", f"-DVTXTEST={name}_vtx",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
-    for asm in ["tmem", "depth", "display_list", "rdp"]:
+    for asm in ["tmem", "depth", "display_list", "rdp", "vertices"]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                         GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
                     "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o", "rdp.o",
-                    "-o", "test.elf"], cwd=tmp, check=True)
+                    "vertices.o", "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:
@@ -477,6 +617,7 @@ def main():
     check_depth(state, rng)
     check_rsp(state, rng)
     check_rdp(state, rng)
+    check_vertices(state, rng)
 
 
 if __name__ == "__main__":

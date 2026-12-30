@@ -686,6 +686,25 @@ void gSPLookAt( u32 l, u32 n )
 #endif
 }
 
+#if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
+#define AG_GX_VERTICES 1
+// n64.c sets GQR2 (U8/256), GQR6 (S8) and GQR7 (S16) before drawing.
+typedef char VertexLayoutCheck[
+    sizeof(Vertex) == 16 && sizeof(PDVertex) == 12 &&
+    __builtin_offsetof(Vertex, x) == 0 && __builtin_offsetof(Vertex, flag) == 6 &&
+    __builtin_offsetof(Vertex, s) == 8 && __builtin_offsetof(Vertex, color) == 12 &&
+    __builtin_offsetof(PDVertex, ci) == 6 && __builtin_offsetof(PDVertex, s) == 8 &&
+    sizeof(SPVertex) == 56 && __builtin_offsetof(SPVertex, nx) == 16 &&
+    __builtin_offsetof(SPVertex, r) == 28 && __builtin_offsetof(SPVertex, s) == 44 &&
+    __builtin_offsetof(SPVertex, flag) == 52 &&
+    __builtin_offsetof(gSPInfo, textureCoordScaleOrg) == __builtin_offsetof(gSPInfo, textureCoordScale) + 8
+    ? 1 : -1];
+typedef void GXVertexBatch(const void *, SPVertex *, u32, u32, u32, void (*)(u32), const void *);
+extern "C" {
+    extern GXVertexBatch ag_vtx, ag_vtx_am, ag_vtx_ni, ag_vtx_ci, ag_vtx_dma;
+}
+#endif
+
 void gSPVertex( u32 v, u32 n, u32 v0 )
 {
 	u32 address = RSP_SegmentToPhysical( v );
@@ -704,6 +723,11 @@ void gSPVertex( u32 v, u32 n, u32 v0 )
 
 	if ((n + v0) < SP_VERTEX_COUNT)
 	{
+#ifdef AG_GX_VERTICES
+		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
+			ag_vtx(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode & G_LIGHTING,
+				gSPProcessVertex, NULL);
+#else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
 			gSP.vertices[i].x = vertex->x;
@@ -750,6 +774,7 @@ void gSPVertex( u32 v, u32 n, u32 v0 )
 
 			vertex++;
 		}
+#endif
 	}
 #ifdef DEBUG
 	else
@@ -793,6 +818,11 @@ void gSPF3DAMVertex( u32 v, u32 n, u32 v0 )
 
 	if ((n + v0) < SP_VERTEX_COUNT)
 	{
+#ifdef AG_GX_VERTICES
+		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
+			ag_vtx_am(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode & G_LIGHTING,
+				gSPProcessVertex, gSP.textureCoordScale);
+#else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
 			gSP.vertices[i].x = vertex->x;
@@ -820,6 +850,7 @@ void gSPF3DAMVertex( u32 v, u32 n, u32 v0 )
 
 			vertex++;
 		}
+#endif
 	}
 #ifdef DEBUG
 	else
@@ -840,6 +871,11 @@ void gSPNIVertex( u32 v, u32 n, u32 v0 )
 
 	if ((n + v0) < SP_VERTEX_COUNT)
 	{
+#ifdef AG_GX_VERTICES
+		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
+			ag_vtx_ni(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode & G_LIGHTING,
+				gSPProcessVertex, RDRAM + gSP.vertexColorBase);
+#else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
 			gSP.vertices[i].x = vertex->x;
@@ -877,6 +913,7 @@ void gSPNIVertex( u32 v, u32 n, u32 v0 )
 
 			vertex++;
 		}
+#endif
 	}
 }
 
@@ -898,6 +935,11 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 
 	if ((n + v0) < SP_VERTEX_COUNT)
 	{
+#ifdef AG_GX_VERTICES
+		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
+			ag_vtx_ci(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode & G_LIGHTING,
+				gSPProcessVertex, RDRAM + gSP.vertexColorBase);
+#else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
 			gSP.vertices[i].x = vertex->x;
@@ -945,6 +987,7 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 
 			vertex++;
 		}
+#endif
 	}
 #ifdef DEBUG
 	else
@@ -973,6 +1016,11 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 
 	if ((n + v0) < SP_VERTEX_COUNT)
 	{
+#ifdef AG_GX_VERTICES
+		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
+			ag_vtx_dma(RDRAM + address, &gSP.vertices[v0], n, v0, gSP.geometryMode & G_LIGHTING,
+				gSPProcessVertex, NULL);
+#else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
 #ifndef _BIG_ENDIAN
@@ -1019,6 +1067,7 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 
 			address += 10;
 		}
+#endif
 	}
 #ifdef DEBUG
 	else

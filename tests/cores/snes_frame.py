@@ -3,6 +3,7 @@ from pathlib import Path
 from struct import unpack
 from tempfile import TemporaryDirectory
 
+from unicorn import UC_HOOK_CODE
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC, UC_PPC_REG_MSR
 from snes_color import SNES, STACK, STOP, build_ppu
 
@@ -45,25 +46,36 @@ def cartridge():
     rom[0x7fd5] = 0x20
     rom[0x7ffd] = 0x80
     code = bytearray.fromhex("78 18 fb")  # SEI, CLC, XCE
-    def write(reg, value):
-        code.extend((0xa9, value, 0x8d, reg, 0x21))
+    def write(reg, value, page=0x21):
+        code.extend((0xa9, value, 0x8d, reg, page))
 
-    # Give sprite tile zero a striped pattern and palette entry 129 a color.
+    # DMA a striped tile to VRAM under forced blank, shared by BG1 and OBJ.
+    write(0, 0x80)
     write(0x15, 0x80)
     write(0x16, 0)
     write(0x17, 0)
-    for _ in range(8):
-        write(0x18, 0xaa)
-        write(0x19, 0)
+    for reg, value in enumerate((1, 0x18, 0, 0x94, 0, 32, 0)):
+        write(reg, value, 0x43)
+    write(0x0b, 1, 0x42)
+    write(0x07, 4)  # BG1 map at word 0x400
+    write(0x21, 1)
+    write(0x22, 0xe0)
+    write(0x22, 3)
     write(0x21, 129)
     write(0x22, 31)
     write(0x22, 0)
-    write(0x2c, 16)
+    write(0x23, 10)  # Two overlapping BG1 windows, XOR
+    for reg, value in enumerate((24, 119, 80, 207), 0x26):
+        write(reg, value)
+    write(0x2a, 2)
+    write(0x2e, 1)
+    write(0x2c, 17)
     write(0, 15)
     # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000, STP.
     code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00 db"))
     rom[:len(code)] = code
     rom[4096:4608] = bytes(range(256)) * 2
+    rom[0x1400:0x1410] = b"\xaa\x00" * 8
     return bytes(rom)
 
 
@@ -83,6 +95,12 @@ def replay(tmp, portable):
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     for symbol in ("ag_snes_move", "ag_snes_brr"):
         assert (symbol in names) != portable
+    expected = ("ag_snes_move", "ag_snes_sprites", "ag_snes_bg", "ag_dma_vram", "ag_snes_dual_window")
+    seen = set()
+    if not portable:
+        for symbol in expected:
+            cpu.hook_add(UC_HOOK_CODE, lambda u, pc, size, name: seen.add(name),
+                         symbol, names[symbol], names[symbol])
     data = cartridge()
     cpu.mem_write(rom, data)
     state = 0x380000
@@ -103,6 +121,8 @@ def replay(tmp, portable):
                        bytes(cpu.mem_read(state, size))))
     assert any(frames[1][0])
     assert frames[1] == frames[2]
+    if not portable:
+        assert seen == set(expected), set(expected) - seen
     return frames
 
 

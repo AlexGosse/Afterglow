@@ -48,6 +48,14 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+extern void ag_snes_find(const U8 *, U8 *, U8 (*)[32], U8 *, const U8 *, const U8 *, U32, U32);
+extern void ag_snes_flatten(U8 *, U8 *, const U32 *, const U8 *);
+extern void ag_snes_mosaic(U8 *, U8 *, U32, U32 *, U32 *);
+extern void ag_snes_tiles(U8 *, U8 *, const U32 *, const U32 *, const U8 *, const U8 *, U32, U32);
+extern void ag_snes_flat(U32 *, U32 *, const U32 *, const U32 *, const U32 *, U32, U32, int);
+_Static_assert(PADX == 16 && sizeof(LineB) == 288, "SNES mosaic assembly requires padded scanlines");
+_Static_assert(sizeof(P.oam) == 544 && sizeof(V.count) == 240 && sizeof(V.tooMany) == 240 &&
+	sizeof(V.list[0]) == 32, "SNES object search assumes 128 objects and 32 slots per line");
 extern void ag_snes_math(U16 *, const U8 *, const U8 *, const U8 *, const U16 *, U32, U32, U32);
 extern void ag_snes_slow(U16 *, const U8 *, const U8 *, const U8 *, const U16 *, U32, const U8 *, U32);
 extern void ag_snes_dim(U16 *, U32, U32, U8 *, U32 *);
@@ -497,8 +505,11 @@ NOINLINE void bgOffsets(int n, U32 line, int bpp)	/* modes 2 and 4: the third la
 /* from tiles to one byte for each dot, for what has to be moved around first */
 static void flatten(int n)
 {
-	int i;
 	U8 *c = AT(V.flatC[0][n]) + V.tile[n].first, *p = AT(V.flatP[0][n]) + V.tile[n].first;
+#if SNES_COLOR_PPC
+	ag_snes_flatten(c, p, V.tile[n].c, V.tile[n].prio);
+#else
+	int i;
 	for (i = 0; i < 33; i++, c += 8, p += 8)
 	{
 		const U32 q = REP(V.tile[n].prio[i]);
@@ -509,6 +520,7 @@ static void flatten(int n)
 		memcpy(p, &q, 4);
 		memcpy(p + 4, &q, 4);
 	}
+#endif
 	V.kind[n] = 2;
 }
 
@@ -561,10 +573,15 @@ static void bgWide(int n, U32 line, int bpp, bool offs)
 
 static void mosaic(int n, U32 size)
 {
-	int h;
-	U32 i;
 	if (V.kind[n] == 1)
 		flatten(n);
+#if SNES_COLOR_PPC
+	const int half = V.kind[n] == 3;
+	ag_snes_mosaic(AT(V.flatC[half][n]), AT(V.flatP[half][n]), size,
+		half ? V.flatC[0][n].w : NULL, half ? V.flatP[0][n].w : NULL);
+#else
+	int h;
+	U32 i;
 	for (h = 0; h < (V.kind[n] == 3 ? 2 : 1); h++)
 	{
 		U8 *const c = AT(V.flatC[h][n]), *const p = AT(V.flatP[h][n]);
@@ -583,6 +600,7 @@ static void mosaic(int n, U32 size)
 		V.flatC[0][n] = V.flatC[1][n];
 		V.flatP[0][n] = V.flatP[1][n];
 	}
+#endif
 }
 
 NOINLINE void bgMode7(U32 line)
@@ -648,6 +666,9 @@ INLINE int objLarge(int i) { return P.oam[512 + (i >> 2)] >> ((i & 3) * 2 + 1) &
 NOINLINE void findSprites(void)	/* which ones each line has; only after something changed */
 {
 	const int size = R(01) >> 5, first = R(03) & 0x80 ? P.oamReload >> 2 & 127 : 0;
+#if SNES_COLOR_PPC
+	ag_snes_find(P.oam, V.count, V.list, V.tooMany, objW[size], objH[size], first, !!(R(33) & 2));
+#else
 	int k;
 	memset(V.count, 0, sizeof(V.count));
 	memset(V.tooMany, 0, sizeof(V.tooMany));
@@ -673,6 +694,7 @@ NOINLINE void findSprites(void)	/* which ones each line has; only after somethin
 				V.tooMany[at] = 1;
 		}
 	}
+#endif
 	V.sprites = false;
 }
 
@@ -783,6 +805,7 @@ NOINLINE void makeWindows(void)
 static const U32 *hide;		/* the window that hides the layer being painted, or NULL */
 static bool withLay;		/* which layer each dot is from is needed later */
 
+#if !SNES_COLOR_PPC
 INLINE void put(U32u *c, U32u *q, U32 v, U32 m, U32 lay, bool two)
 {
 	if (m == 0xFFFFFFFF)
@@ -798,12 +821,16 @@ INLINE void put(U32u *c, U32u *q, U32 v, U32 m, U32 lay, bool two)
 			*q = (*q & ~m) | (lay & m);
 	}
 }
+#endif
 
 INLINE void tilesPaint(int n, U32 prio, int s, bool two, bool win)
 {
 	U8 *const pix = AT(V.pix[s]) + V.tile[n].first, *const lay = AT(V.lay) + V.tile[n].first;
-	const U8 *const h = (const U8*)hide + V.tile[n].first;
+	const U8 *const h = win ? (const U8*)hide + V.tile[n].first : NULL;
 	const U32 id = REP(1u << n), *c = V.tile[n].c, *m = V.tile[n].m;
+#if SNES_COLOR_PPC
+	ag_snes_tiles(pix, two ? lay : NULL, c, m, V.tile[n].prio, h, id, prio);
+#else
 	U32 i;
 	for (i = 0; i < 33; i++, c += 2, m += 2)
 		if (V.tile[n].prio[i] == prio)
@@ -817,6 +844,7 @@ INLINE void tilesPaint(int n, U32 prio, int s, bool two, bool win)
 			put((U32u*)(pix + i * 8), (U32u*)(lay + i * 8), c[0], a, id, two);
 			put((U32u*)(pix + i * 8 + 4), (U32u*)(lay + i * 8 + 4), c[1], b, id, two);
 		}
+#endif
 }
 NOINLINE void tiles00(int n, U32 prio, int s) { tilesPaint(n, prio, s, false, false); }
 NOINLINE void tiles10(int n, U32 prio, int s) { tilesPaint(n, prio, s, true, false); }
@@ -828,6 +856,11 @@ INLINE void flatPaint(const LineB *cc, const LineB *pp, U32 prio, int s, int fro
 	const U32 *const c = (const U32*)(const U8*)((const U8*)cc->w + PADX), *const p = (const U32*)((const U8*)pp->w + PADX);
 	U32 *const pix = (U32*)AT(V.pix[s]), *const lay = (U32*)AT(V.lay);
 	const U32 q = REP(prio);
+#if SNES_COLOR_PPC
+	const int begin = from >> 2, end = (to + 3) >> 2;
+	ag_snes_flat(pix + begin, two ? lay + begin : NULL, c + begin, p + begin,
+		win ? hide + begin : NULL, id, q, end - begin);
+#else
 	int i;
 	for (i = from >> 2; i < (to + 3) >> 2; i++)
 	{
@@ -840,6 +873,7 @@ INLINE void flatPaint(const LineB *cc, const LineB *pp, U32 prio, int s, int fro
 			m &= ~hide[i];
 		put((U32u*)&pix[i], (U32u*)&lay[i], v, m, id ? id : v >> 2 & 0x10101010, two);
 	}
+#endif
 }
 
 static void bg(int n, U32 prio, int s)

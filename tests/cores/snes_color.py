@@ -57,10 +57,15 @@ void swap(U16 *to)
 def build(tmp, portable):
     ppu = (SNES / "ppu.c").read_text()
     dispatch = ppu[ppu.index("switch ((sel & 2)"):ppu.index("\n\t}\nbrightness:")]
+    return build_ppu(tmp, portable, WRAPPERS.replace("DISPATCH", dispatch), "color.S",
+                     ("math", "slow", "dim", "finish", "swap"), "ag_snes_math")
+
+
+def build_ppu(tmp, portable, code, asm, entries, required):
     src = tmp / "wrappers.c"
-    src.write_text(WRAPPERS.replace("DISPATCH", dispatch))
+    src.write_text(code)
     objects = []
-    files = [src] if portable else [src, SNES / "color.S"]
+    files = [src] if portable else [src, SNES / asm]
     for file in files:
         obj = tmp / (file.stem + ".o")
         subprocess.run([ZIG, "cc", "-target", "powerpc-linux-musl", "-fno-pic",
@@ -71,8 +76,8 @@ def build(tmp, portable):
         objects.append(str(obj))
     exe = tmp / "test.elf"
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "--gc-sections",
-                    "-e", "math", "-u", "slow", "-u", "dim", "-u", "finish",
-                    "-u", "swap", "-u", "inputs", *objects, "-o", str(exe)], check=True)
+                    "-e", entries[0], *("-u" + name for name in entries[1:]),
+                    "-u", "inputs", *objects, "-o", str(exe)], check=True)
     u = Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
     u.mem_map(0x10000, 0x500000)
     with exe.open("rb") as f:
@@ -81,13 +86,16 @@ def build(tmp, portable):
             if s["sh_flags"] & 2 and s.data_size:
                 assert s["sh_addr"] + s.data_size < OUTPUT - 32
                 u.mem_write(s["sh_addr"], s.data())
-        names = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
-    assert ("ag_snes_math" in names) != portable
-    return u, names, unpack(">6I", u.mem_read(names["inputs"], 24))
+        table = elf.get_section_by_name(".symtab")
+        names = {s.name: s["st_value"] for s in table.iter_symbols()}
+        size = table.get_symbol_by_name("inputs")[0]["st_size"]
+    assert (required in names) != portable
+    return u, names, unpack(f">{size//4}I", u.mem_read(names["inputs"], size))
 
 
-def run(state, name, args, data, inputs, count):
+def run(state, name, args, data, inputs, count, mutable=()):
     u, symbols, ptrs = state
+    assert len(ptrs) >= len(inputs)
     for addr, buf in zip(ptrs, inputs):
         u.mem_write(addr, buf)
     u.mem_write(OUTPUT - 32, PAD + data + PAD)
@@ -110,10 +118,14 @@ def run(state, name, args, data, inputs, count):
     assert u.reg_read(UC_PPC_REG_CR) & 0x00fff000 == 0x005a5000
     for i in range(13, 32):
         assert u.reg_read(UC_PPC_REG_0 + i) == 0x600 + i
-    for addr, buf in zip(ptrs, inputs):
-        assert u.mem_read(addr, len(buf)) == buf
+    result = u.mem_read(OUTPUT, len(data))
+    for i, (addr, buf) in enumerate(zip(ptrs, inputs)):
+        if i in mutable:
+            result.extend(u.mem_read(addr, len(buf)))
+        else:
+            assert u.mem_read(addr, len(buf)) == buf
     assert u.mem_read(OUTPUT-32, 32) == PAD and u.mem_read(OUTPUT + len(data), 32) == PAD
-    return u.mem_read(OUTPUT, len(data)), sum(blocks)
+    return result, sum(blocks)
 
 
 def main():

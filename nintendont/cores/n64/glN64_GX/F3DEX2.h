@@ -88,7 +88,7 @@ AG_MODE_API void F3DEX2_SetOtherMode_H( u32 w0, u32 w1 );
 AG_MODE_API void F3DEX2_SetOtherMode_L( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_GeometryMode( u32 w0, u32 w1 );
 //void F3DEX2_Line3D( u32 w0, u32 w1 );
-void F3DEX2_DMAIO( u32 w0, u32 w1 );
+AG_FLOW_API void F3DEX2_DMAIO( u32 w0, u32 w1 );
 void F3DEX2_Special_1( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_Special_2( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_Special_3( u32 w0, u32 w1 );

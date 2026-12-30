@@ -91,6 +91,11 @@ void F3DDKR_DMA_Tri( u32 w0, u32 w1 )
 	gSP.vertexi = 0;
 }
 
+#ifdef AG_FLOW_PPC
+extern "C" void F3DDKR_DMA_DList(u32, u32);
+extern "C" void F3DDKR_DMA_Offsets(u32, u32);
+extern "C" void F3DDKR_MoveWord(u32, u32);
+#else
 void F3DDKR_DMA_DList( u32 w0, u32 w1 )
 {
 	gSPDlistCount( _SHIFTR( w0, 16, 8 ), w1 );
@@ -117,6 +122,7 @@ void F3DDKR_MoveWord( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3DDKR_Init()
 {

@@ -153,12 +153,12 @@ void gSPNIVertex( u32 v, u32 n, u32 v0 );
 void gSPCIVertex( u32 v, u32 n, u32 v0 );
 void gSPDMAVertex( u32 v, u32 n, u32 v0 );
 AG_GBI_API void gSPDisplayList( u32 dl );
-void gSPDMADisplayList( u32 dl, u32 n );
+AG_FLOW_API void gSPDMADisplayList( u32 dl, u32 n );
 AG_GBI_API void gSPBranchList( u32 dl );
-void gSPBranchLessZ( u32 branchdl, u32 vtx, f32 zval );
-void gSPBranchLessW( u32 branchdl, u32 vtx, f32 wval );
-void gSPDlistCount( u32 count, u32 v );
-void gSPSprite2DBase( u32 base );
+AG_FLOW_API void gSPBranchLessZ( u32 branchdl, u32 vtx, f32 zval );
+AG_FLOW_API void gSPBranchLessW( u32 branchdl, u32 vtx, f32 wval );
+AG_FLOW_API void gSPDlistCount( u32 count, u32 v );
+AG_FLOW_API void gSPSprite2DBase( u32 base );
 void gSPProcessVertex( u32 v );
 void gSPTriangle( s32 v0, s32 v1, s32 v2 );
 AG_GBI_API void gSP1Triangle( s32 v0, s32 v1, s32 v2 );
@@ -199,7 +199,7 @@ void gSPBgRect1Cyc( u32 bg );
 void gSPBgRectCopy( u32 bg );
 void gSPObjMatrix( u32 mtx );
 void gSPObjSubMatrix( u32 mtx );
-void gSPSetDMAOffsets( u32 mtxoffset, u32 vtxoffset );
-void gSPSetVertexColorBase( u32 base );
+AG_FLOW_API void gSPSetDMAOffsets( u32 mtxoffset, u32 vtxoffset );
+AG_FLOW_API void gSPSetVertexColorBase( u32 base );
 #endif
 

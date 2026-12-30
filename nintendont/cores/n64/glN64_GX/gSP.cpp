@@ -1080,6 +1080,29 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 #endif
 }
 
+#ifdef AG_FLOW_PPC
+static_assert(__builtin_offsetof(RSPInfo, PC) == 0 &&
+              __builtin_offsetof(RSPInfo, PCi) == 72 &&
+              __builtin_offsetof(RSPInfo, halt) == 80 &&
+              __builtin_offsetof(RSPInfo, infloop) == 84 &&
+              __builtin_offsetof(RSPInfo, nextCmd) == 108 &&
+              __builtin_offsetof(RSPInfo, count) == 112 &&
+              __builtin_offsetof(GBIInfo, cmd) == 0 &&
+              __builtin_offsetof(GBIInfo, PCStackSize) == 1024,
+              "Broadway RSP command stack");
+static_assert(__builtin_offsetof(gSPInfo, segment) == 0 &&
+              __builtin_offsetof(gSPInfo, matrix.modelViewi) == 64 &&
+              __builtin_offsetof(gSPInfo, matrix.billboard) == 72 &&
+              __builtin_offsetof(gSPInfo, vertices) == 2284 && sizeof(SPVertex) == 56 &&
+              __builtin_offsetof(gSPInfo, vertexColorBase) == 16620 &&
+              __builtin_offsetof(gSPInfo, DMAIO_address) == 17040 &&
+              __builtin_offsetof(gSPInfo, geometryMode) == 17176 &&
+              __builtin_offsetof(gSPInfo, changed) == 17184 &&
+              __builtin_offsetof(gSPInfo, DMAOffsets.vtx) == 17220 &&
+              __builtin_offsetof(gSPInfo, DMAOffsets.mtx) == 17224 &&
+              CHANGED_GEOMETRYMODE == 8 && CHANGED_MATRIX == 2,
+              "Broadway geometry and DMA state");
+#else
 void gSPDisplayList( u32 dl )
 {
 	u32 address = RSP_SegmentToPhysical( dl );
@@ -1310,6 +1333,8 @@ void gSPSprite2DBase( u32 base )
 {
 }
 
+#endif
+
 void gSPCopyVertex( SPVertex *dest, SPVertex *src )
 {
 	dest->x = src->x;
@@ -1506,6 +1531,7 @@ void gSPPopMatrix( u32 param )
 #endif
 }
 
+#ifndef AG_FLOW_PPC
 void gSPSegment( s32 seg, s32 base )
 {
 	if (seg > 0xF)
@@ -1529,6 +1555,8 @@ void gSPSegment( s32 seg, s32 base )
 void gSPClipRatio( u32 r )
 {
 }
+
+#endif
 
 void gSPInsertMatrix( u32 where, u32 num )
 {
@@ -1750,6 +1778,7 @@ void gSPTexture( f32 sc, f32 tc, s32 level, s32 tile, s32 on )
 
 #endif
 
+#ifndef AG_FLOW_PPC
 void gSPEndDisplayList()
 {
 	if (RSP.PCi > 0)
@@ -1838,6 +1867,8 @@ void gSPClearGeometryMode( u32 mode )
 		mode & G_CLIPPING ? "G_CLIPPING" : "" );
 #endif
 }
+
+#endif
 
 void gSPLine3D( s32 v0, s32 v1, s32 flag )
 {

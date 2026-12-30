@@ -387,7 +387,7 @@ def vertex_wrapper():
     layout = head[head.index("struct SPVertex"):head.index("struct gSPInfo")]
     wire = gbi[gbi.rindex("typedef struct", 0, gbi.index("} Vertex;")):gbi.index("} PDVertex;")+11]
     loaders = gsp[gsp.index("#if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN)"):
-                  gsp.index("void gSPDisplayList(")]
+                  gsp.index("#ifdef AG_FLOW_PPC")]
     return """
 #define GEKKO 1
 #define G_LIGHTING 0x20000

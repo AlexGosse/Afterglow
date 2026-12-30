@@ -13,4 +13,10 @@
 #else
 #define AG_MODE_API
 #endif
+#if defined(AG_GBI_PPC) && !defined(RSPTHREAD)
+#define AG_FLOW_PPC 1
+#define AG_FLOW_API extern "C"
+#else
+#define AG_FLOW_API
+#endif
 #endif

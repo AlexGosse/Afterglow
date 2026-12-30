@@ -251,10 +251,12 @@ void F3DEX2_GeometryMode( u32 w0, u32 w1 )
 }
 #endif
 
+#ifndef AG_FLOW_PPC
 void F3DEX2_DMAIO( u32 w0, u32 w1 )
 {
 	gSP.DMAIO_address = RSP_SegmentToPhysical( w1 );
 }
+#endif
 
 void F3DEX2_Special_1( u32 w0, u32 w1 )
 {

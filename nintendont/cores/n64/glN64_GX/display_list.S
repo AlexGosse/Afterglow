@@ -17,10 +17,9 @@
 	mflr 0
 	stwu 1,-64(1)
 	stw 0,68(1)
-	stw 28,48(1)
-	stw 29,52(1)
-	stw 30,56(1)
-	stw 31,60(1)
+	stmw 27,44(1)
+	addi 27,5,-4              /* last complete lookahead word */
+	lwz 7,count(3)            /* reloaded after each command, reused on entry */
 	mr 28,3                   /* RSPInfo */
 	mr 29,4                   /* RDRAM */
 	addi 30,5,-8              /* last complete command */
@@ -51,9 +50,8 @@
 	cmplw 10,30
 	bgt .Lempty\@
 	.else
-	lwz 8,count(28)
 	stwx 10,28,9
-	cmpwi 8,1
+	cmpwi 7,1
 	bne .Lpeek\@
 	/* The final counted entry looks ahead in its parent list. */
 	cmpwi 9,0
@@ -61,18 +59,14 @@
 	addi 9,9,-4
 	lwzx 10,28,9
 .Lpeek\@:
-	addi 8,30,4
-	cmplw 10,8
+	cmplw 10,27
 	bgt .Lempty\@
 	.endif
 	lbzx 8,29,10
-	b .Lcall\@
-.Lempty\@:
-	li 8,0
 .Lcall\@:
 	stw 8,nextCmd(28)
 	bctrl
-	lwz 8,count(28)
+	lwz 7,count(28)
 	.if \factor5
 	lwz 9,PCi(28)
 	cmplwi 9,17
@@ -82,27 +76,27 @@
 	addi 10,10,8
 	stwx 10,28,9
 	.endif
-	cmpwi 8,-1
+	cmpwi 7,-1
 	beq .Lnext\@
-	addic. 8,8,-1
+	addic. 7,7,-1
 	beq .Lpop\@
-	stw 8,count(28)
+	stw 7,count(28)
 	b .Lnext\@
 .Lpop\@:
 	lwz 9,PCi(28)
-	li 8,-1
-	stw 8,count(28)
+	li 7,-1
+	stw 7,count(28)
 	cmpwi 9,0
 	beq .Ldone\@
 	addi 9,9,-1
 	stw 9,PCi(28)
 	b .Lnext\@
+.Lempty\@:
+	li 8,0
+	b .Lcall\@
 .Ldone\@:
 	lwz 0,68(1)
-	lwz 28,48(1)
-	lwz 29,52(1)
-	lwz 30,56(1)
-	lwz 31,60(1)
+	lmw 27,44(1)
 	mtlr 0
 	addi 1,1,64
 	blr

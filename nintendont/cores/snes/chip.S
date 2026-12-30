@@ -40,3 +40,44 @@ ag_dsp1_norm_double:
 	rlwimi 3,4,0,16,31
 	blr
 	.size ag_dsp1_norm_double,.-ag_dsp1_norm_double
+
+/* r3 signed angle, r4 sine table, r5 fractional scale table.
+ * Return sine in the upper half and cosine in the lower half.
+ * The DSP-1 interpolates on the absolute angle then negates sine. */
+	.globl ag_dsp1_sincos
+	.type ag_dsp1_sincos,@function
+ag_dsp1_sincos:
+	cmpwi 3,-32768
+	srawi 6,3,31
+	beq 3f
+	xor 7,3,6
+	subf 7,6,7
+	rlwinm 8,7,1,23,30
+	rlwinm 7,7,25,24,30
+	lhax 8,5,8
+	add 4,4,7
+	lha 9,0(4)
+	lha 10,128(4)
+	mullw 11,8,9
+	mullw 12,8,10
+	srawi 11,11,15
+	srawi 12,12,15
+	subf 3,11,10
+	add 9,9,12
+	cmpwi 1,3,-32768
+	cmpwi 9,32767
+	bge 1,1f
+	li 3,-32767
+1:
+	ble 2f
+	li 9,32767
+2:
+	xor 9,9,6
+	subf 9,6,9
+	rlwimi 3,9,16,0,15
+	blr
+3:
+	li 3,0
+	ori 3,3,0x8000
+	blr
+	.size ag_dsp1_sincos,.-ag_dsp1_sincos

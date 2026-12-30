@@ -41,10 +41,30 @@ static void chip_reset(void)
 	D.dr = 0x80;
 }
 
+/* Both interpolations use the same table entries. */
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+extern U32 ag_dsp1_sincos(short, const I16 *, const I16 *);
+static void dspSinCos(short a, short *s, short *c)
+{
+	const U32 pair = ag_dsp1_sincos(a, DSP1_SinTable, DSP1_MulTable);
+	*s = pair >> 16;
+	*c = (U16)pair;
+}
+#else
+static void dspSinCos(short a, short *s, short *c)
+{
+	*s = DSP1_Sin(a);
+	*c = DSP1_Cos(a);
+}
+#endif
+
 /* turning by three angles; what the chip keeps are half values */
 static void dspMatrix(short (*m)[3], short s, short az, short ay, short ax)
 {
-	const short sz = DSP1_Sin(az), cz = DSP1_Cos(az), sy = DSP1_Sin(ay), cy = DSP1_Cos(ay), sx = DSP1_Sin(ax), cx = DSP1_Cos(ax);
+	short sz, cz, sy, cy, sx, cx;
+	dspSinCos(az, &sz, &cz);
+	dspSinCos(ay, &sy, &cy);
+	dspSinCos(ax, &sx, &cx);
 	s >>= 1;
 	m[0][0] = (s * cz >> 15) * cy >> 15;
 	m[0][1] = -((s * sz >> 15) * cy >> 15);
@@ -74,9 +94,11 @@ static short dspLength(int r)
 
 static void dspGyrate(const short *i, short *o)
 {
-	const short zr = i[0], xr = i[1], yr = i[2], u = i[3], f = i[4], l = i[5], sy = DSP1_Sin(yr), cy = DSP1_Cos(yr);
-	short sec, eSec, t, s, c, e;
-	DSP1_Inverse(DSP1_Cos(xr), 0, &sec, &eSec);
+	const short zr = i[0], xr = i[1], yr = i[2], u = i[3], f = i[4], l = i[5];
+	short sec, eSec, t, s, c, e, sy, cy, sx, cx;
+	dspSinCos(yr, &sy, &cy);
+	dspSinCos(xr, &sx, &cx);
+	DSP1_Inverse(cx, 0, &sec, &eSec);
 	DSP1_NormalizeDouble(u * cy - f * sy, &c, &e);
 	e = eSec - e;
 	DSP1_Normalize(c * sec >> 15, &c, &e);
@@ -84,7 +106,7 @@ static void dspGyrate(const short *i, short *o)
 	o[1] = xr + (u * sy >> 15) + (f * cy >> 15);
 	DSP1_NormalizeDouble(u * cy + f * sy, &c, &e);
 	e = eSec - e;
-	DSP1_Normalize(DSP1_Sin(xr), &s, &e);
+	DSP1_Normalize(sx, &s, &e);
 	t = sec * s >> 15;
 	DSP1_Normalize(-(c * t >> 15), &c, &e);
 	o[2] = yr + DSP1_Truncate(c, e) + l;
@@ -92,7 +114,8 @@ static void dspGyrate(const short *i, short *o)
 
 static void dspTurn(short a, short x, short y, short *ox, short *oy)
 {
-	const short s = DSP1_Sin(a), c = DSP1_Cos(a);
+	short s, c;
+	dspSinCos(a, &s, &c);
 	*ox = (y * s >> 15) + (x * c >> 15);
 	*oy = (y * c >> 15) - (x * s >> 15);
 }
@@ -113,9 +136,13 @@ static U32 dspDo(U32 cmd)
 	case 0x20: o[0] = (i[0] * i[1] >> 15) + 1; return 1;
 	case 0x10: case 0x30: DSP1_Inverse(i[0], i[1], &o[0], &o[1]); return 2;
 	case 0x04: case 0x24:
-		o[0] = DSP1_Sin(i[0]) * i[1] >> 15;
-		o[1] = DSP1_Cos(i[0]) * i[1] >> 15;
+	{
+		short s, c;
+		dspSinCos(i[0], &s, &c);
+		o[0] = s * i[1] >> 15;
+		o[1] = c * i[1] >> 15;
 		return 2;
+	}
 	case 0x08: { const U32 r = ((U32)(i[0] * i[0]) + (U32)(i[1] * i[1]) + (U32)(i[2] * i[2])) << 1; o[0] = r; o[1] = r >> 16; return 2; }
 	case 0x18: case 0x38:
 		o[0] = ((I32)((U32)(i[0] * i[0]) + (U32)(i[1] * i[1]) + (U32)(i[2] * i[2]) - (U32)(i[3] * i[3])) >> 15) + (cmd >> 5);

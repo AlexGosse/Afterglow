@@ -69,12 +69,27 @@ INLINE bool idleFirst(U8 op)
 extern U32 ag_snes_decimal(U32 a, U32 v, U32 flags) __attribute__((cold));
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
 
-/* A taken BNE -3 can repeat one register-only instruction until either
- * zero or the next event. Charge whole taken pairs here, then undo the
+/* Width-specialized accumulator, index and memory increments/decrements.
+ * The addi base must not be r0, which PowerPC interprets as zero. */
+#define STEP_REG(reg, step, narrow) __asm__("addi %0,%0,%1\n\tclrlwi %0,%0,%2" \
+	: "+b"(reg) : "i"(step), "i"((narrow) ? 24 : 16))
+
+/* A taken BNE/BPL/BMI -3 can repeat one register-only instruction until
+ * the status changes or an event. Charge whole taken pairs here, then undo the
  * final branch when the event precedes it or the branch falls through. */
 INLINE U32 indexLoops(U32 limit, I32 *left, U32 clocks)
 {
 	U32 remaining;
+	/* Avoid counting long runs one pair at a time. Round up: the last pair
+	 * may cross the event and the caller repairs the partial final pair. */
+	if (limit >= 32 && (U32)*left > 31 * clocks)
+	{
+		U32 count;
+		__asm__("divwu %0,%1,%2" : "=r"(count) : "r"((U32)*left - 1), "r"(clocks));
+		if (++count > limit) count = limit;
+		*left -= count * clocks;
+		return count;
+	}
 	__asm__("mtctr %2\n"
 	        "1: subf. %0,%3,%0\n\t"
 	        "bdnzt 1,1b\n\t"
@@ -82,6 +97,21 @@ INLINE U32 indexLoops(U32 limit, I32 *left, U32 clocks)
 	        : "+&r"(*left), "=r"(remaining) : "r"(limit), "r"(clocks) : "ctr", "cr0");
 	return limit - remaining;
 }
+
+/* A resumed branch can have flags unrelated to the counter. Check the
+ * first new result before calculating the distance to a sign transition. */
+INLINE U32 counterLimit(U32 value, U32 mask, bool dec, U32 branch)
+{
+	if (branch == 0xD0)
+		return (((dec ? value : -value) - 1) & mask) + 1;
+	const U32 sign = (mask + 1) >> 1;
+	const U32 first = (value + (dec ? -1 : 1)) & mask;
+	if (!!(first & sign) != (branch == 0x30)) return 1;
+	const U32 offset = first & (sign - 1);
+	return 1 + (dec ? offset + 1 : sign - offset);
+}
+#else
+#define STEP_REG(reg, step, narrow) ((reg) = ((reg) + (step)) & ((narrow) ? 0xFF : 0xFFFF))
 #endif
 
 #define NAME cpu_E

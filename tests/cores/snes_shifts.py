@@ -1,4 +1,4 @@
-"""Differential 65C816 shift/rotate opcodes, including bus ordering and event cuts."""
+"""Differential 65C816 shifts and read-modify-write opcodes, bus ordering and event cuts."""
 from itertools import product
 from pathlib import Path
 from random import Random
@@ -7,7 +7,8 @@ from tempfile import TemporaryDirectory
 from snes_color import SNES, build_ppu, run
 
 ACC = (0x0a, 0x2a, 0x4a, 0x6a)
-MEM = tuple(base + mode for base in (0, 32, 64, 96) for mode in (6, 14, 22, 30))
+# ASL, ROL, LSR, ROR, DEC and INC across direct, absolute and indexed modes.
+MEM = tuple(base + mode for base in (0, 32, 64, 96, 192, 224) for mode in (6, 14, 22, 30))
 WRAPPER = """
 #include "ag.h"
 #include "shifts.c"
@@ -109,7 +110,7 @@ def main():
             at = rng.randrange(0, 8192)
             code = code[:3] + bytes([0x6e, at & 255, at >> 8]) + code[3:7]
             compare(code, flags, rng.getrandbits(16), slow=rng.randrange(4))
-    print(f"PASS {cases} SNES shifts, rotates, flags, memory, bus trace and clocks")
+    print(f"PASS {cases} SNES shifts, rotates, INC/DEC, flags, memory, bus trace and clocks")
 
 
 if __name__ == "__main__":

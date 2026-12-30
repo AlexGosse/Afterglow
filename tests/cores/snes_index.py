@@ -1,4 +1,4 @@
-"""Exercise short index loops at every instruction boundary and through wrap."""
+"""Exercise A/X/Y counter loops at instruction and event boundaries and through wrap."""
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +11,7 @@ WRAPPER = """
 void *inputs[] = { &C };
 void execute(U32 *out, U32 flags, U32 x, U32 y, I32 left, U32 pc, U32 fs)
 {
-    C.r = (Regs){0x7654, x, y, 0x1ff, 0, 0, 0, pc, flags & 255, flags >> 8};
+    C.r = (Regs){flags >> 16, x, y, 0x1ff, 0, 0, 0, pc, flags & 255, flags >> 8 & 1};
     C.left = left;
     C.stp = 0;
     C.rd[0] = (U8 *)out;
@@ -32,7 +32,7 @@ def main():
     with TemporaryDirectory() as folder:
         tmp = Path(folder)
         ops = (SNES / "cpuops.h").read_text()
-        targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "CA 88 E8 C8 D0 DB EA 54 44".split())
+        targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "CA 88 E8 C8 1A 3A D0 10 30 DB EA 54 44".split())
         start = ops.index("{ A16(0)")
         (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
         sys = (SNES / "sys.c").read_text()
@@ -71,7 +71,42 @@ def main():
         ref, fast = [run(k, "execute", args, bytes(data), (), False) for k in kernels]
         assert ref[0] == fast[0], (op, args)
         cases += 1
-    print(f"PASS {cases} SNES index loop comparisons")
+    counters = (0xca, 0x88, 0xe8, 0xc8, 0x1a, 0x3a)
+    for flags, op, branch in product((0, 16, 32, 48, 304), counters, (0x10, 0x30, 0xd0)):
+        data = bytearray(512)
+        narrow = flags & (32 if op in (0x1a, 0x3a) else 16)
+        mask = 255 if narrow else 65535
+        dec = op in (0xca, 0x88, 0x3a)
+        # The first value failing the branch when walking towards the sign/zero boundary.
+        boundary = (0 if branch == 0xd0 else
+                    ((mask + 1)//2 if (branch == 0x10) != dec else 0) - dec)
+        for pc, fs in ((252, 6), (255, 8)):
+            data[pc:pc+4] = bytes((op, branch, 0xfd, 0xdb))
+            step = fs + 6
+            pair = step + fs*2 + 6 + (6 if pc == 255 and flags == 304 else 0)
+            for loops in (1, 2, 32, 33, 64, 128):
+                value = (boundary + (loops if dec else -loops)) & mask
+                a = (value | (0xa500 if narrow else 0)) if op in (0x1a, 0x3a) else 0x7654
+                x = value if op in (0xca, 0xe8) else 0x55
+                y = value if op in (0x88, 0xc8) else 0x27
+                end = (loops-1)*pair + step + fs*2
+                for left in (pair+1, 32*pair, 32*pair+1, 32*pair+step, 32*pair+step+1,
+                             end-1, end, end+1):
+                    args = flags | 0x45 | (a << 16), x, y, left, pc, fs
+                    measure = not flags and pc == 252 and loops == 128 and left == end
+                    ref, fast = [run(k, "execute", args, bytes(data), (), measure) for k in kernels]
+                    assert ref[0] == fast[0], (op, branch, args, ref[0][:28], fast[0][:28])
+                    if measure:
+                        print(f"SNES {op:02x}/{branch:02x} 128 pairs, C {ref[1]}, PPC {fast[1]}")
+                        assert fast[1] < ref[1]
+                    cases += 1
+            # Resume directly at the branch, including inconsistent incoming N and Z.
+            for status, value in product((0, 2, 128, 130), (0, mask, mask >> 1, (mask+1)//2)):
+                args = flags | status | (value << 16), value & 255, value & 255, 523, pc+1, fs
+                ref, fast = [run(k, "execute", args, bytes(data), (), False) for k in kernels]
+                assert ref[0] == fast[0], (op, branch, args, ref[0][:28], fast[0][:28])
+                cases += 1
+    print(f"PASS {cases} SNES counter loop comparisons")
 
 
 if __name__ == "__main__":

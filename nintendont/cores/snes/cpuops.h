@@ -173,8 +173,8 @@
 #define ROR(v)	do { const U32 _o = (v) | cf << (M8 ? 8 : 16); cf = _o & 1; v = _o >> 1; NZA(v); } while (0)
 #define SHIFT_A(n, F) OP(n) COUNT(fs + 6); F(a); NEXT;
 #endif
-#define INCM(v)	(v = ((v) + 1) & AMASK, NZA(v))
-#define DECM(v)	(v = ((v) - 1) & AMASK, NZA(v))
+#define INCM(v)	do { STEP_REG(v, 1, M8); NZA(v); } while (0)
+#define DECM(v)	do { STEP_REG(v, -1, M8); NZA(v); } while (0)
 #define TSB(v)	(zv = (v) & a, v |= a)
 #define TRB(v)	(zv = (v) & a, v &= ~a & AMASK)
 
@@ -211,17 +211,20 @@
 	OP(ax) ABI(x, 1); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT;
 #ifdef PPC_INDEX_LOOP
 #define INDEX_LOOP(n) do { \
-	if (0x##n == 0xD0 && _o == -3 && left > 0) { \
+	if ((0x##n == 0xD0 || 0x##n == 0x10 || 0x##n == 0x30) && _o == -3 && left > 0) { \
 		const U32 _op = *p; \
-		if (_op == 0xCA || _op == 0x88 || _op == 0xE8 || _op == 0xC8) { \
-			const bool _x = _op == 0xCA || _op == 0xE8, _dec = _op == 0xCA || _op == 0x88; \
-			const U32 _v = _x ? x : y, _limit = (((_dec ? _v : -_v) - 1) & XMASK) + 1; \
+		const bool _acc = _op == 0x1A || _op == 0x3A; \
+		if (_acc || _op == 0xCA || _op == 0x88 || _op == 0xE8 || _op == 0xC8) { \
+			const bool _x = _op == 0xCA || _op == 0xE8, _dec = _op == 0xCA || _op == 0x88 || _op == 0x3A; \
+			const U32 _v = _acc ? a : _x ? x : y, _mask = _acc ? AMASK : XMASK; \
+			const U32 _limit = counterLimit(_v, _mask, _dec, 0x##n); \
 			const I32 _branch = fs * 2 + 6 + (EMU && ((PC & 255) >= 253) ? 6 : 0); \
 			const U32 _loops = indexLoops(_limit, &left, fs + 6 + _branch); \
-			const U32 _result = (_v + (_dec ? -_loops : _loops)) & XMASK; \
-			if (_x) x = _result; else y = _result; NZX(_result); \
+			const U32 _result = (_v + (_dec ? -_loops : _loops)) & _mask; \
+			if (_acc) { a = _result; NZA(a); } \
+			else { if (_x) x = _result; else y = _result; NZX(_result); } \
 			if (left <= -_branch) { left += _branch; p++; } \
-			else if (!_result) { left += _branch - fs * 2; p += 3; } \
+			else if (_loops == _limit) { left += _branch - fs * 2; p += 3; } \
 			NEXT; \
 		} \
 	} \
@@ -337,10 +340,10 @@ shifted:
 	OP(C4) DP(); RDXZ(v, ea); CPY(v); NEXT;
 	OP(CC) ABS(); RDX(v, ea); CPY(v); NEXT;
 
-	OP(E8) COUNT(fs + 6); x = (x + 1) & XMASK; NZX(x); NEXT;
-	OP(CA) COUNT(fs + 6); x = (x - 1) & XMASK; NZX(x); NEXT;
-	OP(C8) COUNT(fs + 6); y = (y + 1) & XMASK; NZX(y); NEXT;
-	OP(88) COUNT(fs + 6); y = (y - 1) & XMASK; NZX(y); NEXT;
+	OP(E8) COUNT(fs + 6); STEP_REG(x, 1, X8); NZX(x); NEXT;
+	OP(CA) COUNT(fs + 6); STEP_REG(x, -1, X8); NZX(x); NEXT;
+	OP(C8) COUNT(fs + 6); STEP_REG(y, 1, X8); NZX(y); NEXT;
+	OP(88) COUNT(fs + 6); STEP_REG(y, -1, X8); NZX(y); NEXT;
 	OP(AA) COUNT(fs + 6); x = (M8 ? b | a : a) & XMASK; NZX(x); NEXT;
 	OP(A8) COUNT(fs + 6); y = (M8 ? b | a : a) & XMASK; NZX(y); NEXT;
 	OP(8A) COUNT(fs + 6); a = x & AMASK; NZA(a); NEXT;

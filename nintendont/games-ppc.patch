@@ -1,6 +1,6 @@
 --- a/source/gui/texture.cpp
 +++ b/source/gui/texture.cpp
-@@ -19,68 +19,94 @@
+@@ -19,169 +19,208 @@
  	u32 i = 8;
  	u32 maxWidth = 1090;
  	while (i < width && i < maxWidth)
@@ -95,7 +95,125 @@
  static inline u16 rgb8ToRGB565(u8 *color)
  {
  	return ((color[0] >> 3) << 11) | ((color[1] >> 2) << 5) | (color[2] >> 3);
-@@ -605,51 +631,56 @@
+ }
+ 
++#ifdef AG_TEXTURE_PPC
++extern "C" void ag_cmpr_endpoints(u8 *, u8 *, const u8 *);
++extern "C" u32 ag_cmpr_indices(const u16 (*)[4], const u8 *);
++#else
+ static int colorDistance(const u8 *c0, const u8 *c1)
+ {
+ 	return (c1[0] - c0[0]) * (c1[0] - c0[0]) + (c1[1] - c0[1]) * (c1[1] - c0[1]) + (c1[2] - c0[2]) * (c1[2] - c0[2]);
+ }
++#endif
+ 
+ static void getBaseColors(u8 *color0, u8 *color1, const u8 *srcBlock)
+ {
++#ifdef AG_TEXTURE_PPC
++	ag_cmpr_endpoints(color0, color1, srcBlock);
++#else
+ 	int maxDistance = -1;
+ 	for (int i = 0; i < 15; ++i)
+ 	{
+ 		for (int j = i + 1; j < 16; ++j)
+ 		{
+ 			int distance = colorDistance(srcBlock + i * 4, srcBlock + j * 4);
+ 			if (distance > maxDistance)
+ 			{
+ 				maxDistance = distance;
+ 				*(u32 *)color0 = ((u32 *)srcBlock)[i];
+ 				*(u32 *)color1 = ((u32 *)srcBlock)[j];
+ 			}
+ 		}
+ 	}
++#endif
+ 	if (rgb8ToRGB565(color0) < rgb8ToRGB565(color1))
+ 	{
+ 		u32 tmp;
+ 		tmp = *(u32 *)color0;
+ 		*(u32 *)color0 = *(u32 *)color1;
+ 		*(u32 *)color1 = tmp;
+ 	}
+ }
+ 
+ static u32 colorIndices(const u8 *color0, const u8 *color1, const u8 *srcBlock)
+ {
+ 	u16 colors[4][4];
+-	u32 res = 0;
+ 
+ 	// Make the 4 colors available in the block
+ 	colors[0][0] = (color0[0] & 0xF8) | (color0[0] >> 5);
+ 	colors[0][1] = (color0[1] & 0xFC) | (color0[1] >> 6);
+ 	colors[0][2] = (color0[2] & 0xF8) | (color0[2] >> 5);
+ 	colors[1][0] = (color1[0] & 0xF8) | (color1[0] >> 5);
+ 	colors[1][1] = (color1[1] & 0xFC) | (color1[1] >> 6);
+ 	colors[1][2] = (color1[2] & 0xF8) | (color1[2] >> 5);
+ 	colors[2][0] = (2 * colors[0][0] + 1 * colors[1][0]) / 3;
+ 	colors[2][1] = (2 * colors[0][1] + 1 * colors[1][1]) / 3;
+ 	colors[2][2] = (2 * colors[0][2] + 1 * colors[1][2]) / 3;
+ 	colors[3][0] = (1 * colors[0][0] + 2 * colors[1][0]) / 3;
+ 	colors[3][1] = (1 * colors[0][1] + 2 * colors[1][1]) / 3;
+ 	colors[3][2] = (1 * colors[0][2] + 2 * colors[1][2]) / 3;
++#ifdef AG_TEXTURE_PPC
++	return ag_cmpr_indices(colors, srcBlock);
++#else
++	u32 res = 0;
+ 	for (int i = 15; i >= 0; --i)
+ 	{
+ 		int c0 = srcBlock[i * 4 + 0];
+ 		int c1 = srcBlock[i * 4 + 1];
+ 		int c2 = srcBlock[i * 4 + 2];
+ 		int d0 = abs(colors[0][0] - c0) + abs(colors[0][1] - c1) + abs(colors[0][2] - c2);
+ 		int d1 = abs(colors[1][0] - c0) + abs(colors[1][1] - c1) + abs(colors[1][2] - c2);
+ 		int d2 = abs(colors[2][0] - c0) + abs(colors[2][1] - c1) + abs(colors[2][2] - c2);
+ 		int d3 = abs(colors[3][0] - c0) + abs(colors[3][1] - c1) + abs(colors[3][2] - c2);
+ 		int b0 = d0 > d3;
+ 		int b1 = d1 > d2;
+ 		int b2 = d0 > d2;
+ 		int b3 = d1 > d3;
+ 		int b4 = d2 > d3;
+ 		int x0 = b1 & b2;
+ 		int x1 = b0 & b3;
+ 		int x2 = b0 & b4;
+ 		res |= (x2 | ((x0 | x1) << 1)) << ((15 - i) << 1);
+ 	}
+ 	return res;
++#endif
+ }
+ 
+ static inline void _convertToCMPR(u8 *dst, const u8 *src, u32 width, u32 height)
+ {
+-	u8 srcBlock[16 * 4];
+-	u8 color0[4];
+-	u8 color1[4];
++	alignas(4) u8 srcBlock[16 * 4];
++	alignas(4) u8 color0[4];
++	alignas(4) u8 color1[4];
+ 
+ 	for (u32 jj = 0; jj < height; jj += 8)
+ 	{
+ 		for (u32 ii = 0; ii < width; ii += 8)
+ 		{
+ 			for (u32 k = 0; k < 4; ++k)
+ 			{
+ 				int i = ii + ((k & 1) << 2);
+ 				int j = jj + ((k >> 1) << 2);
+ 				memcpy(srcBlock, src + (j * width + i) * 4, 16);
+ 				memcpy(srcBlock + 4 * 4, src + ((j + 1) * width + i) * 4, 16);
+ 				memcpy(srcBlock + 8 * 4, src + ((j + 2) * width + i) * 4, 16);
+ 				memcpy(srcBlock + 12 * 4, src + ((j + 3) * width + i) * 4, 16);
+ 				getBaseColors(color0, color1, srcBlock);
+ 				*(u16 *)dst = rgb8ToRGB565(color0);
+ 				dst += 2;
+ 				*(u16 *)dst = rgb8ToRGB565(color1);
+ 				dst += 2;
+ 				*(u32 *)dst = colorIndices(color0, color1, srcBlock);
+ 				dst += 4;
+ 			}
+ 		}
+ 	}
+ }
+@@ -605,51 +644,56 @@
  // For powers of two
  void STexture::_resizeD2x2(u8 *dst, const u8 *src, u32 srcWidth, u32 srcHeight)
  {
@@ -291,3 +409,131 @@ new file mode 100644
 +	bne 1b
 +	blr
 +	.size ag_mipmap,.-ag_mipmap
+diff --git a/source/gui/ag_cmpr.S b/source/gui/ag_cmpr.S
+new file mode 100644
+--- /dev/null
++++ b/source/gui/ag_cmpr.S
+@@ -0,0 +1,123 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * GX CMPR operates on a word-aligned 4x4 RGBA scratch block.
++ */
++	.text
++	.balign 4
++	.globl ag_cmpr_endpoints
++	.type ag_cmpr_endpoints,@function
++ag_cmpr_endpoints:
++	/* r3 and r4 receive RGBA words, r5 walks the block. Strictly greater
++	 * distance preserves the first pair on ties, including its alpha. */
++	stwu 1,-16(1)
++	stw 31,12(1)
++	li 31,15
++	li 0,-1
++1:
++	lbz 6,0(5)
++	lbz 7,1(5)
++	lbz 8,2(5)
++	mr 12,5
++	mtctr 31
++2:
++	lbzu 9,4(12)
++	lbz 10,1(12)
++	lbz 11,2(12)
++	subf 9,6,9
++	subf 10,7,10
++	subf 11,8,11
++	mullw 9,9,9
++	mullw 10,10,10
++	mullw 11,11,11
++	add 9,9,10
++	add 9,9,11
++	cmpw 9,0
++	ble+ 3f
++	lwz 10,0(5)
++	lwz 11,0(12)
++	mr 0,9
++	stw 10,0(3)
++	stw 11,0(4)
++3:
++	bdnz 2b
++	/* Zero after the first scan means every pixel has the same RGB. */
++	cmpwi 0,0
++	beq 4f
++	addi 5,5,4
++	addic. 31,31,-1
++	bne 1b
++4:
++	lwz 31,12(1)
++	addi 1,1,16
++	blr
++	.size ag_cmpr_endpoints,.-ag_cmpr_endpoints
++
++	/* Pack 3 u16 palette channels into ten-bit lanes, biased by 256. */
++	.macro palette reg, off
++	lhz \reg,\off(3)
++	lhz 11,\off+2(3)
++	lhz 12,\off+4(3)
++	rlwimi \reg,11,10,14,21
++	rlwimi \reg,12,20,4,11
++	or \reg,\reg,9
++	.endm
++
++	/* Each lane starts at 256 + palette - sample, so no borrow escapes.
++	 * For negative differences xor with 255 and add one, otherwise xor
++	 * with 256. Multiplication by 1 + 1024 + 1024^2 sums the three byte
++	 * magnitudes in bits 20..29 without carry (maximum 765). */
++	.macro distance reg, color
++	subf \reg,11,\color
++	andc 12,9,\reg
++	srwi 12,12,8
++	subf 0,12,9
++	xor \reg,\reg,0
++	add \reg,\reg,12
++	mullw \reg,\reg,10
++	rlwinm \reg,\reg,12,22,31
++	.endm
++
++	.globl ag_cmpr_indices
++	.type ag_cmpr_indices,@function
++ag_cmpr_indices:
++	/* r3 points at the 4x4 u16 palette, r4 at the RGBA block. */
++	stwu 1,-32(1)
++	stmw 28,16(1)
++	lis 10,0x10
++	ori 10,10,0x401
++	slwi 9,10,8
++	palette 5,0
++	palette 6,8
++	palette 7,16
++	palette 8,24
++	li 3,0
++	li 0,16
++	mtctr 0
++	addi 4,4,-4
++1:
++	lwzu 12,4(4)
++	srwi 11,12,24
++	rlwimi 11,12,26,14,21
++	rlwimi 11,12,12,4,11
++	distance 28,5
++	distance 29,6
++	distance 30,7
++	distance 31,8
++	/* Use only volatile CR fields for the original five predicates.
++	 * The two low CR bits become the next selector, MSB pixel first. */
++	cmpw 0,28,31
++	cmpw 1,29,30
++	cmpw 5,28,30
++	cmpw 6,29,31
++	cmpw 7,30,31
++	crand 5,5,21
++	crand 25,1,25
++	crand 31,1,29
++	cror 30,5,25
++	mfcr 0
++	slwi 3,3,2
++	rlwimi 3,0,0,30,31
++	bdnz 1b
++	lmw 28,16(1)
++	addi 1,1,32
++	blr
++	.size ag_cmpr_indices,.-ag_cmpr_indices

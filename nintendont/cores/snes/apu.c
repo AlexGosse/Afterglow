@@ -146,7 +146,27 @@ static I32 mix[2][RUN], echo[2][RUN];
 static I16 noises[RUN], voiceOut[2][RUN];
 #ifdef AG_PPC_DSP
 extern void ag_snes_mix(const I16 *, U32, I32 (*)[RUN], I32 (*)[RUN], I32, I32);
+extern U64 ag_snes_gauss(const I16 *, U32, U32, U32, const I16 *, I16 *, U32, U32);
 #endif
+
+INLINE void advanceBlock(Voice *v, const U8 *r, U32 bit)
+{
+	decode(v);
+	if (v->at >= 7)
+	{
+		if (v->header & 1)
+		{
+			const U32 dir = (A.dsp[0x5D] << 8) + r[4] * 4 + 2;
+			v->block = A.ram[dir & 0xFFFF] | A.ram[(dir + 1) & 0xFFFF] << 8;
+			A.dsp[0x7C] |= bit;
+		}
+		else
+			v->block += 9;
+		v->at = 1;
+	}
+	else
+		v->at += 2;
+}
 
 static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 {
@@ -165,7 +185,43 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 		r[8] = r[9] = 0;
 		return;
 	}
-	for (i = 0; i < count; i++, even ^= 1)
+	i = 0;
+#ifdef AG_PPC_DSP
+	/* With no pending key changes, direct gain takes effect after one
+	 * sample. ADSR sustain only changes at the next envelope tick. Stop
+	 * at either a BRR refill or that tick, whichever comes first. */
+	const bool direct = !((r[5] | r[7]) & 0x80);
+	if (count >= 2 && !mod && !noise && !off && !reset && !v->kon && !v->delay &&
+		v->pitch <= 0x3FFF && ((direct && (state == ATTACK || state == SUSTAIN)) ||
+		((r[5] & 0x80) && state == SUSTAIN)))
+	{
+		while (i < count)
+		{
+			v->header = A.ram[v->block];
+			if ((v->header & 3) == 1)
+				break;
+			const U32 span = !direct && due < count - i ? due + 1 : count - i;
+			const U32 next = direct ? r[7] << 4 : v->env;
+			const U64 result = ag_snes_gauss(v->buf + v->bufAt, v->count, v->pitch,
+				v->env, gauss, outs + i, span, next);
+			const U32 done = result >> 32;
+			i += done;
+			if (direct)
+				v->hidden = v->env = next;
+			else
+			{
+				envStep(v, r, done > due);
+				due = done > due ? rates[rate] - 1u : due - done;
+			}
+			if (result & 0x10000)
+				advanceBlock(v, r, bit);
+			v->count = (U16)result;
+		}
+		if (i == count)
+			s = outs[i - 1];
+	}
+#endif
+	for (; i < count; i++, even ^= 1)
 	{
 		U32 pitch = v->pitch;
 		if (mod != NULL)
@@ -235,23 +291,7 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 		}
 		due = due == 0 ? rates[rate] - 1u : due - 1;
 		if (v->count >= 0x4000)
-		{
-			decode(v);
-			if (v->at >= 7)
-			{
-				if (v->header & 1)
-				{
-					const U32 dir = (A.dsp[0x5D] << 8) + r[4] * 4 + 2;
-					v->block = A.ram[dir & 0xFFFF] | A.ram[(dir + 1) & 0xFFFF] << 8;
-					A.dsp[0x7C] |= bit;
-				}
-				else
-					v->block += 9;
-				v->at = 1;
-			}
-			else
-				v->at += 2;
-		}
+			advanceBlock(v, r, bit);
 		pitch += v->count & 0x3FFF;
 		v->count = pitch > 0x7FFF ? 0x7FFF : pitch;
 		outs[i] = s;

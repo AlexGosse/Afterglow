@@ -355,3 +355,65 @@ ag_spc_delay:
 	subf 3,7,3
 	blr
 	.size ag_spc_delay,.-ag_spc_delay
+
+/* Gaussian interpolation until the next BRR refill or envelope step.
+ * r3 ring cursor, r4 phase, r5 pitch, r6 initial envelope, r7 curve,
+ * r8 output, r9 positive span, r10 envelope for subsequent samples.
+ * Return frames emitted in r3 and next phase + refill bit 16 in r4. */
+	.globl ag_snes_gauss
+	.type ag_snes_gauss,@function
+ag_snes_gauss:
+	stwu 1,-32(1)
+	stmw 28,16(1)
+	mtctr 9
+	mr 9,8
+.Lgauss:
+	rlwinm 11,4,21,28,30
+	rlwinm 28,4,29,23,30
+	add 11,3,11
+	subf 12,28,7
+	add 28,7,28
+	lha 29,510(12)
+	lha 30,1022(12)
+	lha 31,512(28)
+	lha 0,0(28)
+	lha 12,0(11)
+	lha 28,2(11)
+	mullw 29,29,12
+	lha 12,4(11)
+	mullw 30,30,28
+	lha 28,6(11)
+	mullw 31,31,12
+	srawi 29,29,11
+	mullw 0,0,28
+	srawi 30,30,11
+	srawi 31,31,11
+	add 29,29,30
+	srawi 0,0,11
+	add 29,29,31
+	/* First three taps wrap, only the fourth can saturate. */
+	extsh 29,29
+	add 29,29,0
+	saturate 29,0
+	clrrwi 29,29,1
+	mullw 29,29,6
+	cmplwi 4,0x4000
+	clrlwi 4,4,18
+	mr 6,10
+	srawi 29,29,11
+	add 4,4,5
+	clrrwi 29,29,1
+	sth 29,0(8)
+	addi 8,8,2
+	bge .Lrefill
+	bdnz .Lgauss
+	b .LgaussEnd
+.Lrefill:
+	oris 4,4,1
+.LgaussEnd:
+	subf 3,9,8
+	srwi 3,3,1
+	lmw 28,16(1)
+	addi 1,1,32
+	blr
+	.size ag_snes_gauss,.-ag_snes_gauss

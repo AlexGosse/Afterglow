@@ -26,7 +26,7 @@ void render_voice(I16 *out, U32 count, U32 noise, U32 mod)
 def main():
     with TemporaryDirectory() as tmp:
         kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "audio.S",
-                             ("render_voice",), "ag_snes_mix") for portable in (True, False)]
+                             ("render_voice",), "ag_snes_gauss") for portable in (True, False)]
     rng = Random(48)
     cases = 0
     modes = ("fixed", "decode", "muted", "key_on", "key_off", "reset", "silent", "adsr")
@@ -53,6 +53,44 @@ def main():
             print(f"Voice 32 frames, wet={wet} mode={mode}: C {ref[1]}, PPC {asm[1]} instructions")
         cases += 1
     print(f"PASS {cases} SNES voices, modulation, noise, envelope, saturation and ABI")
+    check_gauss(kernels)
+
+
+def check_gauss(kernels):
+    rng = Random(50)
+    cases = 0
+    for phase, mode in product(range(256), ("direct", "sustain", "release", "loop")):
+        dsp = bytearray(128)
+        dsp[0:2] = b"\x7f\x80"
+        dsp[0x4d] = 1
+        dsp[5] = 128 if mode == "sustain" else 0
+        dsp[6] = phase % 32
+        dsp[7] = rng.randrange(128)
+        ram = bytearray(rng.randbytes(65552))
+        ram[0:162:9] = b"\x98" * 18
+        if mode == "loop":
+            ram[0] = 0x9b
+            ram[2:4] = b"\0\0"
+        if mode == "release":
+            ram[9] = 0x99
+        pitch = (0, 1, 4096, 8191, 16383, rng.randrange(16384))[phase % 6]
+        position = (phase % 8) * 4096 + phase * 16 + rng.randrange(16)
+        envelope = (0, 1, 2047, rng.randrange(2048))[phase % 4]
+        state = 0 if mode == "direct" else 2
+        voice = pack(">5H6Bh", pitch, position, 0, envelope, 0, 7, state,
+                     0, 0, 0, phase % 3 * 4, 0)
+        history = (b"\x80\x00" * 12, b"\x7f\xff" * 12, rng.randbytes(24))[phase % 3]
+        voice += history * 2
+        inputs = (bytes(ram), bytes(dsp), voice, bytes(64), bytes(64), bytes(256), bytes(256))
+        count = 32 if phase & 1 else rng.randint(2, 32)
+        measure = mode == "sustain" and phase == 99
+        ref, asm = [run(k, "render_voice", (count, 0, 0), b"\xcd" * 64, inputs, measure,
+                        mutable=(1, 2, 5, 6)) for k in kernels]
+        assert ref[0] == asm[0], (phase, mode, pitch, count)
+        if measure:
+            print(f"ADSR sustain 32 frames: C {ref[1]}, PPC {asm[1]} instructions")
+        cases += 1
+    print(f"PASS {cases} SNES Gaussian runs, all phases, pitch extremes, looping and release")
 
 
 if __name__ == "__main__":

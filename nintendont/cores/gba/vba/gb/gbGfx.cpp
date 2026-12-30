@@ -53,6 +53,19 @@ extern int layerSettings;
 void gbRenderLine()
 {
   static u8 oldBgPal=0;
+#ifdef AG_VBA_PPC
+  const u32 mode = (gbCgbMode ? 1 : 0) | (gbSgbMode ? 2 : 0)
+                 | (ColorizeGameboy ? 4 : 0) | (gbSpeed ? 8 : 0);
+  const AgGbLine state = {
+    gbLineMix, gbLineBuffer, gbPalette, gbColorOption ? gbColorFilter : nullptr,
+    gbCgbMode ? gbVram : gbMemory + 0x8000, gbSpritesTicks, gbSCXLine, gbSCYLine,
+    gbBgpLine, gbSgbMode && register_LY < 144 ? gbSgbATF + (register_LY >> 3) * 20 : nullptr,
+    gbInvertTab, gbSetBGPalette, &oldBgPal, mode, (u32)register_LY,
+    (u32)register_LCDC, (u32)layerSettings, &inUseRegister_WY, &gbWindowLine,
+    (u32)oldRegister_WY, (u32)register_WX, gbWindowColor
+  };
+  ag_gb_render(&state);
+#else
   memset(gbLineMix, 0, sizeof(gbLineMix));
   u8 * bank0;
   u8 * bank1;
@@ -435,6 +448,7 @@ void gbRenderLine()
       gbLineBuffer[i] = 0;
     }
   }
+#endif
 }
 
 void gbDrawSpriteTile(int tile, int x,int y,int t, int flags,

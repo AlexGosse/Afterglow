@@ -11,6 +11,18 @@ void ag_gba_blank(u32 *line);
 void ag_gba_window_x(bool *visible, u16 bounds);
 void ag_gba_window_y(bool *active0, bool *active1, u16 vcount, u16 bounds0, u16 bounds1);
 void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
+struct AgGbLine {
+    u16 *line, *tags;
+    const u16 *palette, *filter;
+    const u8 *bank, *ticks, *scx, *scy, *bgp, *superRow, *invert;
+    void (*changePalette)(u8, bool);
+    u8 *previous;
+    u32 mode, y, lcdc, layers;
+    int *wy, *windowLine;
+    u32 oldWy, wx;
+    const u16 *windowColors;
+};
+void ag_gb_render(const AgGbLine *state);
 typedef void (*AgGbTile)(int, int, int, int, int, int, int);
 void ag_gb_objects(u8 *ticks, const u8 *oam, int lcdc, int y, int speed, AgGbTile draw);
 struct AgGbColors {

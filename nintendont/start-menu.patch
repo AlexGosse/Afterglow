@@ -55362,7 +55362,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,897 @@
+@@ -0,0 +1,912 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55403,6 +55403,14 @@ index 0000000..b21513c
 +
 +/* ------------------------------------------------------------ text */
 +/* the field of a line, cut out; empty when it isn't there or too long */
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_FIX_PPC
++extern void ag_fix_field(const char *, int, char *, u32);
++extern int ag_fix_system(const char *, const char *const *, int);
++extern void ag_fix_insert(const char **, int, const char *, const char *const *, int);
++#define field ag_fix_field
++#define systemOf(line) ag_fix_system((line), order, SYS_NONE)
++#else
 +static void field(const char *line, int n, char *to, u32 size)
 +{
 +	u32 len;
@@ -55424,6 +55432,7 @@ index 0000000..b21513c
 +	return i;
 +}
 +
++#endif
 +/* usb1:/x and usb:/x are the same place */
 +static const char *afterDrive(const char *path)
 +{
@@ -56168,6 +56177,7 @@ index 0000000..b21513c
 +	return ok ? FIX_DONE : Quick_Waiting() ? FIX_LATER : FIX_CANT;
 +}
 +
++#ifndef AG_FIX_PPC
 +static bool sooner(const char *a, const char *b)
 +{
 +	const int x = systemOf(a), y = systemOf(b);
@@ -56179,6 +56189,7 @@ index 0000000..b21513c
 +	return strcasecmp(s, t) < 0;
 +}
 +
++#endif
 +int ShelfFix(const char *const *line, int lines, const char *const *folder, int folders, u32 hash, char **out)
 +{
 +	const char **all = NULL;
@@ -56221,9 +56232,13 @@ index 0000000..b21513c
 +		result = FIX_CANT;
 +	for (i = 0; result == FIX_DONE && i < addedCount; i++)
 +	{
++#ifdef AG_FIX_PPC
++		ag_fix_insert(all, n, added[i], order, SYS_NONE);
++#else
 +		for (k = n; k > 0 && sooner(added[i], all[k - 1]); k--)
 +			all[k] = all[k - 1];
 +		all[k] = added[i];
++#endif
 +		n++;
 +	}
 +	if (result == FIX_DONE && n == 0)

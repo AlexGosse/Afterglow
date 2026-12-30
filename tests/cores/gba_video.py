@@ -1,0 +1,158 @@
+"""Differential Broadway tests for GB/GBA video and controls.
+
+Requires Zig (set ZIG to override), Unicorn and pyelftools. Runs both the
+source fallback and assembly on a big-endian PPC32 CPU with synthetic data.
+"""
+import os
+from pathlib import Path
+import random
+import struct
+import subprocess
+import tempfile
+
+from elftools.elf.elffile import ELFFile
+from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK
+from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR
+
+
+GBA = Path(__file__).resolve().parents[2] / "nintendont/cores/gba"
+ZIG = os.environ.get("ZIG", "zig")
+CODE, STOP, DST, SRC, MAP, PALETTE, TILES, STACK = [n << 20 for n in range(1, 9)]
+GUARD = b"\x9a" * 32
+
+
+def between(text, start, end):
+    return text[text.index(start):text.index(end, text.index(start))]
+
+
+def build(folder):
+    host = (GBA / "gba.cpp").read_text()
+    gb = (GBA / "vba/gb/GB.cpp").read_text()
+    gba = (GBA / "vba/gba/GBA.cpp").read_text()
+    gfx = (GBA / "vba/gba/GBAGfx.cpp").read_text()
+    core = (GBA.parent / "include/core.h").read_text()
+    # Compile the original fallback bodies directly. The surrounding menu,
+    # global buffers and emulated hardware are replaced with arguments.
+    code = '''
+#include "vba/common/Port.h"
+#include "broadway.h"
+#define WII_PREFETCH(x) ((void)0)
+''' + between(core, "enum { CORE_A", "};") + "};\n"
+    code += between(gfx, "static inline void gfxClearArray", "union TileEntry")
+    code += between(gfx, "#ifdef AG_VBA_PPC\nstatic constexpr", "static inline void gfxDrawTile(")
+    code += '''
+extern "C" void PREF_gba_clear(u32 *line) { gfxClearArray(line); }
+extern "C" void PREF_gba_tile8(const u16 *entry,int y,const u8 *tiles,u16 *palette,u32 priority,u32 *dest) {
+    gfxReadTile_Dest(entry,y,tiles,palette,priority,dest);
+}
+extern "C" void PREF_gba_tile4(const u16 *entry,int y,const u8 *tiles,u16 *palette,u32 priority,u32 *dest) {
+    gfxReadTilePal_Dest(entry,y,tiles,palette,priority,dest);
+}
+extern "C" void PREF_gba_map(u16 *systemColorMap16) {
+    int i;
+''' + between(host, "#ifdef AG_VBA_PPC\n\tag_gba_map", "\n}") + "\n}\n"
+    code += 'extern "C" void PREF_gba_pads(const u32 *pad, u32 *held) {\n'
+    code += between(host, "int i;\n#ifdef AG_VBA_PPC", "\tdrawn = vbaFrameDone") + "}\n"
+    code += 'extern "C" void PREF_gba_line(u16 *dest, u32 *lineMix, u16 *systemColorMap16) {\n'
+    code += between(gba, "#ifdef AG_VBA_PPC\n\tag_gba_line", "\n}") + "\n}\n"
+    code += 'extern "C" void PREF_gb_line(u16 *dest, u16 *gbLineMix, u16 *systemColorMap16, int gbBorderColumnSkip) {\n'
+    code += "bool gbBorderOn = gbBorderColumnSkip != 0;\n"
+    code += between(gb, "#ifdef AG_VBA_PPC\n\tag_gb_line", "\n}") + "\n}\n"
+    files = []
+    for name in ("ref", "ppc", "video"):
+        path = GBA / "video.S"
+        if name != "video":
+            path = folder / (name + ".cpp")
+            path.write_text(code.replace("PREF_", name + "_"))
+        files.append(name + ".o")
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O3", "-DHW_RVL",
+                        "-I", str(GBA), "-fno-strict-aliasing",
+                        *(["-DAFTERGLOW_PORTABLE"] if name == "ref" else []),
+                        "-c", str(path), "-o", files[-1]], cwd=folder, check=True)
+    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "ppc_gba_map",
+                    *files, "-o", "test.elf"], cwd=folder, check=True)
+    cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
+    cpu.mem_map(CODE, STACK - CODE + 4096)
+    with (folder / "test.elf").open("rb") as stream:
+        elf = ELFFile(stream)
+        for section in elf.iter_sections():
+            if section["sh_flags"] & 2 and section.data_size:
+                assert section["sh_addr"] + section.data_size < STOP
+                cpu.mem_write(section["sh_addr"], section.data())
+        symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
+    return cpu, symbols
+
+
+def main():
+    rng = random.Random(37)
+    with tempfile.TemporaryDirectory() as tmp:
+        cpu, symbols = build(Path(tmp))
+    preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
+    preserved[1] = STACK
+
+    def compare(name, args, size, measure=False, dest=DST):
+        results, counts = [], []
+        for variant in ("ref_", "ppc_"):
+            cpu.mem_write(dest - 32, GUARD + b"\x6a" * size + GUARD)
+            for i, value in {**preserved, **dict(enumerate(args, 3))}.items():
+                cpu.reg_write(UC_PPC_REG_0 + i, value)
+            cpu.reg_write(UC_PPC_REG_LR, STOP)
+            total = 0
+
+            def block(_cpu, _address, length, _user):
+                nonlocal total
+                total += length // 4
+
+            if measure:
+                hook = cpu.hook_add(UC_HOOK_BLOCK, block)
+                cpu.ctl_flush_tb()
+            cpu.emu_start(symbols[variant + name], STOP, count=2000000)
+            if measure:
+                cpu.hook_del(hook)
+                cpu.ctl_flush_tb()
+                counts.append(total)
+            assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            assert all(cpu.reg_read(UC_PPC_REG_0 + i) == v for i, v in preserved.items())
+            assert cpu.mem_read(dest - 32, 32) == cpu.mem_read(dest + size, 32) == GUARD
+            results.append(bytes(cpu.mem_read(dest, size)))
+        assert results[0] == results[1], (name, args, results[0][:32], results[1][:32])
+        if measure:
+            assert min(counts) > 0
+            print(f"{name}: PPC instructions C++ {counts[0]} -> asm {counts[1]}")
+        return results[0]
+
+    color_map = compare("gba_map", [DST], 131072, True)
+    cpu.mem_write(MAP, color_map)
+    compare("gba_clear", [DST], 960, True)
+    for first in range(0, 4096, 4):
+        pads = [(rng.getrandbits(20) << 12) | i for i in range(first, first + 4)]
+        cpu.mem_write(SRC, struct.pack(">4I", *pads))
+        compare("gba_pads", [SRC, DST], 16, first == 2048)
+    for i in range(16):
+        data = rng.randbytes(960)
+        cpu.mem_write(SRC, data)
+        compare("gba_line", [DST, SRC, MAP], 482, i == 0)
+        for skip in (0, 1, 48):
+            ptr = DST + (i & 1) * 2
+            compare("gb_line", [ptr, SRC, MAP, skip], 322 + 2 * skip, i == skip == 0, ptr)
+        assert cpu.mem_read(SRC, 960) == data
+    palette = rng.randbytes(512)
+    tiles = bytes(64) + bytes(range(64)) + rng.randbytes(65536 - 128)
+    cpu.mem_write(PALETTE, palette)
+    cpu.mem_write(TILES, tiles)
+    for bits in (4, 8):
+        for bank in range(16):
+            for flip in range(4):
+                for y in range(8):
+                    number = [0, 1, 2, 1023][bank % 4] if y == 0 else rng.randrange(1024)
+                    entry = bank << 12 | flip << 10 | number
+                    cpu.mem_write(SRC, struct.pack("<H", entry))
+                    compare("gba_tile" + str(bits), [SRC, y + 248, TILES, PALETTE,
+                            (1 + 2 * (bank % 4)) << 24, DST], 32, (bank, flip, y) == (0, 0, 1))
+    assert cpu.mem_read(MAP, len(color_map)) == color_map
+    assert cpu.mem_read(TILES, len(tiles)) == tiles and cpu.mem_read(PALETTE, 512) == palette
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, guards and ABI")
+
+
+if __name__ == "__main__":
+    main()

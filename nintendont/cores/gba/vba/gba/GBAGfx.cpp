@@ -1,6 +1,7 @@
 #include <string.h>
 #include "GBA.h"
 #include "Globals.h"
+#include "broadway.h"
 #include "../System.h"
 #include "../common/Port.h"
 
@@ -61,9 +62,13 @@ void gfxUpdateWindowY() {
 
 static inline void gfxClearArray(u32 *array)
 {
+#ifdef AG_VBA_PPC
+  ag_gba_clear(array);
+#else
   for(int i = 0; i < 240; i++) {
     *array++ = 0x80000000;
   }
+#endif
 }
 
 union TileEntry
@@ -85,6 +90,10 @@ struct TileLine
 
 typedef const TileLine (*TileReader) (const u16 *, const int, const u8 *, u16 *, const u32);
 
+#ifdef AG_VBA_PPC
+static constexpr auto gfxReadTile_Dest = ag_gba_tile8;
+static constexpr auto gfxReadTilePal_Dest = ag_gba_tile4;
+#else
 static inline void gfxDrawPixel(u32 *dest, const u32 color, const u16 *palette, const u32 prio)
 {
    // Pure branchless bitwise clamping mapping to 1-cycle execution
@@ -165,6 +174,8 @@ inline void gfxReadTilePal_Dest(const u16 *screenSource, const int yyy, const u8
       gfxDrawPixel(dest++, tileBase[0] & 0x0F, palette, prio);
    }
 }
+
+#endif
 
 static inline void gfxDrawTile(const TileLine &tileLine, u32 *line)
 {

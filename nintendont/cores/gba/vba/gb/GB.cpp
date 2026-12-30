@@ -9,6 +9,7 @@
 #include "gb.h"
 #include "gbCheats.h"
 #include "gbGlobals.h"
+#include "broadway.h"
 #include "gbMemory.h"
 #include "gbSGB.h"
 #include "gbSound.h"
@@ -3765,6 +3766,9 @@ int gbGetNextEvent(int _clockTicks) {
 
 void gbDrawLine() {
 	u16 *dest = (u16*) pix + (gbBorderLineSkip + 2) * (register_LY + gbBorderRowSkip) + gbBorderColumnSkip;
+#ifdef AG_VBA_PPC
+	ag_gb_line(dest, gbLineMix, systemColorMap16, gbBorderOn ? gbBorderColumnSkip : 0);
+#else
 	for (int x = 0; x < 160;) {
 		*dest++ = systemColorMap16[gbLineMix[x++]];
 		*dest++ = systemColorMap16[gbLineMix[x++]];
@@ -3789,6 +3793,7 @@ void gbDrawLine() {
 	if (gbBorderOn)
 		dest += gbBorderColumnSkip;
 	*dest++ = 0; // for filters that read one pixel more
+#endif
 }
 
 void gbEmulate(int ticksToStop) {

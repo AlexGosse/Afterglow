@@ -44,7 +44,7 @@ u8 gbInvertTab[256] = {
   0x1f,0x9f,0x5f,0xdf,0x3f,0xbf,0x7f,0xff
 };
 
-u16 gbLineMix[160];
+u16 gbLineMix[160] __attribute__((aligned(4)));
 u16 gbWindowColor[160];
 extern int inUseRegister_WY;
 extern int layerSettings;

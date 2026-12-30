@@ -8,6 +8,7 @@
 #include "JIT.h"
 #include "Globals.h"
 #include "GBAGfx.h"
+#include "broadway.h"
 #include "EEprom.h"
 #include "Flash.h"
 #include "Sound.h"
@@ -2594,6 +2595,9 @@ void CPUInterrupt()
 static __attribute__((noinline)) void CPURenderLine_Wii() {
   (*renderLine)();
   u16 *dest = (u16 *)pix + 242 * (VCOUNT+1);
+#ifdef AG_VBA_PPC
+	ag_gba_line(dest, lineMix, systemColorMap16);
+#else
 	for(u32 x = 0; x < 240u;) {
 		WII_PREFETCH(&lineMix[x + 16]); // Wii: Fetch 64 bytes ahead into L1 D-Cache
 		*dest++ = systemColorMap16[lineMix[x++]&0xFFFF];
@@ -2617,6 +2621,7 @@ static __attribute__((noinline)) void CPURenderLine_Wii() {
 		*dest++ = systemColorMap16[lineMix[x++]&0xFFFF];
 	}
 	*dest++ = 0;
+#endif
 }
 
 

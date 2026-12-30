@@ -13,6 +13,7 @@
 #include <zlib.h>
 #include "core.h"
 #include "stereo.h"
+#include "broadway.h"
 #include "vbagx.h"
 #include "gbaoverrides.h"
 #include "drivers/EmulatorAudioDriver.h"
@@ -55,7 +56,7 @@ int emulating = 0;
 bool frameToRender = true, vbaFrameDone = false;
 int systemRedShift, systemGreenShift, systemBlueShift;
 int systemSaveUpdateCounter = 0, systemSpeed = 0;
-u16 systemColorMap16[0x10000], systemGbPalette[24];
+u16 systemColorMap16[0x10000] __attribute__((aligned(4))), systemGbPalette[24];
 static bool advance, drawn;
 static u32 held[4];
 static const EmulatedSystem *machine;
@@ -122,8 +123,12 @@ static void colors(void)
 	systemRedShift = 10;
 	systemGreenShift = 5;
 	systemBlueShift = 0;
+#ifdef AG_VBA_PPC
+	ag_gba_map(systemColorMap16);
+#else
 	for (i = 0; i < 0x10000; i++)
 		systemColorMap16[i] = (i & 0x1F) << 10 | (i & 0x3E0) | (i & 0x7C00) >> 10;
+#endif
 }
 
 static void *fast(u32 size, bool clear = true)	/* main memory is quicker, but there isn't much of it */
@@ -339,9 +344,15 @@ static int soundRate(void)
 static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 {
 	extern u8 *pix;
+	int i;
+#ifdef AG_VBA_PPC
+	static_assert(CORE_A == 1 && CORE_B == 2 && CORE_SELECT == 4 && CORE_START == 8 &&
+		CORE_UP == 16 && CORE_DOWN == 32 && CORE_LEFT == 64 && CORE_RIGHT == 128 &&
+		CORE_L == 1024 && CORE_R == 2048, "Update ag_gba_pads for the new button layout");
+	ag_gba_pads(pad, held);
+#else
 	static const u16 is[][2] = { { CORE_A, 1 }, { CORE_B, 2 }, { CORE_SELECT, 4 }, { CORE_START, 8 }, { CORE_RIGHT, 16 },
 		{ CORE_LEFT, 32 }, { CORE_UP, 64 }, { CORE_DOWN, 128 }, { CORE_R, 256 }, { CORE_L, 512 } };
-	int i;
 	for (i = 0; i < 4; i++)
 	{
 		u32 b = 0;
@@ -353,6 +364,7 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 		if ((b & 192) == 192) b &= ~192;
 		held[i] = b;
 	}
+#endif
 	drawn = vbaFrameDone = false;
 	frameToRender = draw;
 	pieces = 0;

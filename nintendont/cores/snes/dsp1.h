@@ -284,6 +284,25 @@ static short DSP1_Cos(short Angle)
 	return (short)S;
 }
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+/* Return coefficient and shift in one register so callers can keep both in registers. */
+extern U32 ag_dsp1_norm(short);
+extern U32 ag_dsp1_norm_double(int);
+
+static void DSP1_Normalize(short m, short* Coefficient, short* Exponent)
+{
+	const U32 pair = ag_dsp1_norm(m);
+	*Coefficient = pair >> 16;
+	*Exponent -= (U16)pair;
+}
+
+static void DSP1_NormalizeDouble(int Product, short* Coefficient, short* Exponent)
+{
+	const U32 pair = ag_dsp1_norm_double(Product);
+	*Coefficient = pair >> 16;
+	*Exponent = (U16)pair;
+}
+#else
 static void DSP1_Normalize(short m, short* Coefficient, short* Exponent)
 {
 	short i = 0x4000;
@@ -355,6 +374,7 @@ static void DSP1_NormalizeDouble(int Product, short* Coefficient, short* Exponen
 
 	*Exponent = e;
 }
+#endif
 
 static short DSP1_Truncate(short C, short E)
 {

@@ -35396,9 +35396,9 @@ new file mode 100644
 index 0000000..388b226
 --- /dev/null
 +++ b/loader/pages/uidraw.h
-@@ -0,0 +1,158 @@
+@@ -0,0 +1,186 @@
 +/* The letters, cards and colors of all pages (from ui.c), drawn into page_fb. Everything is static, so any page can include it.
-+ * No Wii code. GPL v2 or later. */
++ * GPL v2 or later. */
 +#ifndef UIDRAW_H
 +#define UIDRAW_H
 +#include <string.h>
@@ -35459,9 +35459,27 @@ index 0000000..388b226
 +	if (ui_marking) { if (a > 0) ui_note(y, 1, ui_mix(ui_mix(x, y), ui_color(c, a > 255 ? 255 : a))); }
 +	else if (ui_row(y)) ui_px(x, y, c, a);
 +}
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_UI_SPAN
++extern void ag_ui_span(void *dst, int n, unsigned rgba, const unsigned char *mask);
++UI void ui_span(int x, int y, int n, C c, int a, const unsigned char *mask)
++{
++	if (x < 0) {
++		n += x;
++		if (n <= 0) return;
++		if (mask) mask -= x;
++		x = 0;
++	}
++	if (n > PAGE_W - x) n = PAGE_W - x;
++	if (n > 0) ag_ui_span(page_fb[y][x], n, ui_color(c, a), mask);
++}
++#endif
 +/* a line of one color */
 +UI void ui_line(int x, int y, int n, C c, int a)
 +{
++#ifdef AG_UI_SPAN
++	ui_span(x, y, n, c, a, NULL);
++#else
 +	const unsigned char k[4] = { c.r, c.g, c.b, a };
 +	unsigned one, *p;
 +	if (x < 0) n += x, x = 0;
@@ -35472,6 +35490,7 @@ index 0000000..388b226
 +		if (!((unsigned char *)p)[3] || a == 255) *p = one;
 +		else ui_px(x, y, c, a);
 +	}
++#endif
 +}
 +/* rounded box with 4x4 smoothed corners */
 +UI void fill(int x, int y, int w, int h, int r, C c, int a, int rim)
@@ -35524,7 +35543,10 @@ index 0000000..388b226
 +{
 +	const Glyph *g = size == 44 ? g44 : size == 23 ? g23 : g18, *q;
 +	const unsigned char *al = size == 44 ? a44 : size == 23 ? a23 : a18, *p;
-+	int i, j, ch;
++	int j, ch;
++#ifndef AG_UI_SPAN
++	int i;
++#endif
 +	if (ui_marking && draw) {
 +		unsigned h = ui_mix(ui_mix(ui_mix(ui_mix(5, x), y), size), ui_color(c, 255));
 +		int top = PAGE_H, end = 0;
@@ -35546,13 +35568,19 @@ index 0000000..388b226
 +		q = &g[ch - 32];
 +		if (!draw) continue;
 +		p = al + q->off_lo + ((unsigned)q->off_hi << 16);
++#ifdef AG_UI_SPAN
++		for (j = 0; j < q->h; j++) if (ui_row(y + q->y + j))
++			ui_span(x + q->x, y + q->y + j, q->w, c, 255, p + j * q->w);
++#else
 +		for (j = 0; j < q->h; j++) if (ui_row(y + q->y + j)) for (i = 0; i < q->w; i++) ui_px(x + q->x + i, y + q->y + j, c, p[j * q->w + i]);
++#endif
 +	}
 +	return x;
 +}
 +UI int width(const char *s, int size) { return text(0, 0, s, size, CREAM, 0); }
 +UI void right(int x, int y, const char *s, int size, C c) { text(x - width(s, size), y, s, size, c, 1); }
 +UI void center(int x, int y, const char *s, int size, C c) { text(x - width(s, size) / 2, y, s, size, c, 1); }
++#undef AG_UI_SPAN
 +#undef UI
 +#endif
 diff --git a/loader/pages/up_crypt.c b/loader/pages/up_crypt.c

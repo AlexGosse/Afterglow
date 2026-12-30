@@ -1,4 +1,4 @@
-/* GPL-2.0-or-later. SNES fixed-scroll backgrounds. r3 VRAM,
+/* GPL-2.0-or-later. SNES tiled backgrounds. r3 VRAM,
  * r4/r5 forward/reversed bit expansion, r6/r7 colour/mask pairs,
  * r8 priority bytes, r9 depth and r10 BgLine. Each entry spans
  * eight dots, so a large map tile supplies two successive entries.
@@ -17,6 +17,9 @@ ag_snes_bg:
 	lwz 18,16(10)
 	lwz 19,20(10)
 	lwz 20,24(10)
+	mr 24,10
+	lwz 11,28(10)
+	cmpwi 5,11,0
 	li 21,0
 	lis 27,0x7f7f
 	ori 27,27,0x7f7f
@@ -24,10 +27,10 @@ ag_snes_bg:
 	mtctr 0
 	cmpwi 1,15,0
 	cmpwi 9,2
-	beq .Ldepth2
+	beq .Lstart2
 	cmpwi 9,4
-	beq .Ldepth4
-	b .Ldepth8
+	beq .Lstart4
+	b .Lstart8
 
 	/* Expand a pair of planes to two words of four pixels each.
 	 * The first plane is the low byte of a big-endian VRAM word. */
@@ -56,6 +59,40 @@ ag_snes_bg:
 	.endm
 
 	.macro render depth,shift
+.Lstart\depth:
+	beq 5,.Ldepth\depth
+	/* BG3 supplies a horizontal/vertical pair per entry. A missing
+	 * override (FFFF) keeps the layer's own scroll on that axis. */
+	li 22,33
+.Loverride\depth:
+	lwz 23,28(24)
+	subfic 11,22,33
+	slwi 12,11,2
+	add 23,23,12
+	lhz 9,0(23)
+	lhz 10,2(23)
+	cmplwi 6,9,65535
+	cmplwi 7,10,65535
+	lwz 14,0(24)
+	lwz 18,16(24)
+	beq 6,.LkeepX\depth
+	srwi 14,9,3
+.LkeepX\depth:
+	add 14,14,11
+	beq 7,.LkeepY\depth
+	lwz 18,32(24)
+	add 18,18,10
+.LkeepY\depth:
+	/* The map row can now vary per column. Vertical screen stride
+	 * is 0, 2048 or 4096 bytes depending on the screen layout. */
+	srw 9,18,15
+	lwz 16,8(24)
+	lwz 11,36(24)
+	rlwinm 10,9,3,21,25
+	andi. 0,9,256
+	add 16,16,10
+	beq .Ldepth\depth
+	add 16,16,11
 .Ldepth\depth:
 	/* r16 is the start of the map row in bytes. Crossing column 31
 	 * either wraps or selects the other 2 KiB screen. */
@@ -91,17 +128,17 @@ ag_snes_bg:
 .Lnormal\depth:
 	/* Tile data is aligned to depth * 8 bytes. Each plane pair
 	 * stays inside the same VRAM page even at the last tile. */
-	add 24,3,12
-	lhz 28,0(24)
+	add 12,3,12
+	lhz 28,0(12)
 	.if \depth == 2
 	cmpwi 28,0
 	.else
-	lhz 29,16(24)
+	lhz 29,16(12)
 	.if \depth == 4
 	or. 0,28,29
 	.else
-	lhz 30,32(24)
-	lhz 31,48(24)
+	lhz 30,32(12)
+	lhz 31,48(12)
 	or 0,28,29
 	or 9,30,31
 	or. 0,0,9
@@ -162,7 +199,13 @@ ag_snes_bg:
 	addi 8,8,1
 	addi 6,6,8
 	addi 7,7,8
-	bdnz .Ldepth\depth
+	/* CR5.EQ (bit 22) is true for constant scroll. Decrement CTR
+	 * on both paths; only the constant case loops directly. */
+	bdnzt 22,.Ldepth\depth
+	beq 5,.LendBg
+	mfctr 22
+	cmpwi 22,0
+	bne .Loverride\depth
 	b .LendBg
 	.endm
 

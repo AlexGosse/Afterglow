@@ -51,10 +51,12 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 extern void ag_snes_dual_window(U8 *, U32, U32, U32, U32, U32, U32);
 typedef struct {
 	U32 column, big, mapRow, screenBit, y, tileBase, paletteBase;
+	const U16 *offsets;
+	U32 line, verticalStride;
 } BgLine;
 extern U32 ag_snes_bg(const U16 *, const U32 (*)[2], const U32 (*)[2], U32 *, U32 *,
 	U8 *, U32, const BgLine *);
-_Static_assert(sizeof(BgLine) == 28, "SNES background assembly needs seven words");
+_Static_assert(sizeof(BgLine) == 40, "SNES background assembly needs ten words");
 extern void ag_snes_mode7(U8 *, const U8 *, I32, I32, I32, I32, U32);
 extern void ag_snes_ext(const U8 *, U8 *, U8 *);
 extern void ag_snes_split(const U8 *, const U8 *, U8 *, U8 *, U8 *, U8 *);
@@ -477,25 +479,21 @@ INLINE void bgTiles(int n, int bpp, U32 line, const U16 *offs)	/* offs: a scroll
 {
 	const bool big = R(05) >> (4 + n) & 1;
 	const int sh = big ? 4 : 3;
-	U32 x = P.hofs[n] & ~7, y = line + P.vofs[n], *c = V.tile[n].c, *m = V.tile[n].m, i;
-	U32 map = ~0u, e = 0;
-	bool lo = false, hi = false;
+	U32 x = P.hofs[n] & ~7, y = line + P.vofs[n], *c = V.tile[n].c, *m = V.tile[n].m;
 	V.tile[n].first = -(P.hofs[n] & 7);
 #if SNES_COLOR_PPC
-	if (!offs)
-	{
-		const BgLine params = {
-			x >> 3, big, mapAt(n, 0, y, sh, sh) * 2, (P.reg[7 + n] & 1) << 11, y,
-			(P.reg[0x0B + (n >> 1)] >> ((n & 1) * 4) & 15) << 13,
-			(R(05) & 7) == 0 ? n << 5 : 0
-		};
-		const U32 has = ag_snes_bg(P.vram, V.bits, V.flip, c, m, V.tile[n].prio, bpp, &params);
-		V.tile[n].has[0] = has & 1;
-		V.tile[n].has[1] = has & 2;
-		V.kind[n] = 1;
-		return;
-	}
-#endif
+	const U32 sc = P.reg[7 + n];
+	const BgLine params = {
+		x >> 3, big, mapAt(n, 0, offs ? 0 : y, sh, sh) * 2, (sc & 1) << 11, y,
+		(P.reg[0x0B + (n >> 1)] >> ((n & 1) * 4) & 15) << 13,
+		(R(05) & 7) == 0 ? n << 5 : 0, offs, line, sc & 2 ? 2048u << (sc & 1) : 0
+	};
+	const U32 has = ag_snes_bg(P.vram, V.bits, V.flip, c, m, V.tile[n].prio, bpp, &params);
+	V.tile[n].has[0] = has & 1;
+	V.tile[n].has[1] = has & 2;
+#else
+	U32 i, map = ~0u, e = 0;
+	bool lo = false, hi = false;
 	for (i = 0; i < 33; i++, x += 8, c += 2, m += 2)
 	{
 		U32 at, l, r, p, xx = x, yy = y;
@@ -535,6 +533,7 @@ INLINE void bgTiles(int n, int bpp, U32 line, const U16 *offs)	/* offs: a scroll
 	}
 	V.tile[n].has[0] = lo;
 	V.tile[n].has[1] = hi;
+#endif
 	V.kind[n] = 1;
 }
 

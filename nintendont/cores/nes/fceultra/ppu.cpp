@@ -1136,6 +1136,8 @@ static_assert(sizeof(NesBackground) == 48, "video.S background layout");
 extern "C" uint8 *nes_background(uint8 *, NesBackground *, int first, int count);
 extern "C" uint8 *nes_mmc5_extended(uint8 *, NesBackground *, int first, int count,
 	const uint8 *exram, const uint8 *chr, uint32 mask);
+extern "C" uint8 *nes_mmc5_split(uint8 *, NesBackground *, int first, int count,
+	const uint8 *exram, const uint8 *page, uint32 row);
 extern uint8 mmc5ABMode;
 #endif
 
@@ -1212,14 +1214,30 @@ static void RefreshLine(int lastpixel) {
 #define PPUT_MMC5
 	if (MMC5Hack && geniestage != 1) {
 #if NES_BROADWAY
-		// The old PPU selects one bank set for an entire unsplit run.
-		// Match MMC5BGVRAMADR in boards/mmc5.cpp, retaining the original
-		// per-fetch mapper path for split screens and instrumentation.
-		if (!newppu && !debug_loggingCD && !(MMC5HackSPMode & 0x80) && numtiles >= 16) {
+		// Use the old PPU's bank selection, and carry shift registers
+		// and the nametable cursor across both sides of a split.
+		const bool split = (MMC5HackSPMode & 0x80) && MMC5HackCHRMode <= 1;
+		if (!newppu && !debug_loggingCD && numtiles >= 16) {
 			uint8 **banks = (!Sprite16 && !mmc5ABMode) ? MMC5SPRVPage : MMC5BGVPage;
 			NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
 				vnapage, banks, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
-			if (MMC5HackCHRMode == 1) {
+			if (split) {
+				int row = ((scanline >> 3) + MMC5HackSPScroll) & 31;
+				if (row >= 30) row -= 30;
+				const uint8 *page = MMC5HackVROMPTR + ((MMC5HackSPPage & MMC5HackVROMMask & 63) << 12);
+				// In extended split mode the original tile loop uses
+				// the split fetch for both sides of the boundary.
+				const int boundary = MMC5HackSPMode & 31;
+				for (int x = firsttile; x < lasttile; ) {
+					const int end = MMC5HackCHRMode == 0 && x < boundary && boundary < lasttile
+						? boundary : lasttile;
+					if (MMC5HackCHRMode == 1 || ((x >= boundary) == !!(MMC5HackSPMode & 0x40)))
+						P = nes_mmc5_split(P, &bg, x, end - x, MMC5HackExNTARAMPtr, page, row);
+					else
+						P = nes_background(P, &bg, x, end - x);
+					x = end;
+				}
+			} else if (MMC5HackCHRMode == 1) {
 				P = nes_mmc5_extended(P, &bg, firsttile, numtiles, MMC5HackExNTARAMPtr,
 					MMC5HackVROMPTR + ((MMC50x5130 & 3) << 18), MMC5HackVROMMask & 63);
 			} else {

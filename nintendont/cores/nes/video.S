@@ -6,8 +6,9 @@
 	.balign 4
 	.globl \name
 	.type \name,@function
-/* r3 output, r4 NesBackground, r5 first tile, r6 count (16..34).
- * Extended MMC5: r7 ExRAM, r8 CHR base, r9 4 KiB bank mask. */
+/* r3 output, r4 NesBackground, r5 first tile, r6 count (1..34).
+ * Extended MMC5: r7 ExRAM, r8 CHR base, r9 4 KiB bank mask.
+ * Split MMC5: r7 ExRAM, r8 selected CHR page, r9 wrapped tile row. */
 \name:
 	stwu 1,-64(1)
 	.irp r,21,22,23,24,25,26,27,28,29,30,31
@@ -32,7 +33,14 @@
 	lwz 9,36(4)
 	lwz 28,40(4)
 	lwz 27,44(4)
-	.if \extended
+	.if \extended == 2
+	clrlwi 27,27,29
+	add 26,26,27
+	rlwinm 10,25,1,26,28
+	addi 10,10,0x3c0
+	slwi 27,25,5
+	rlwinm 25,25,1,29,29
+	.elseif \extended
 	clrlwi 27,27,20
 	add 26,26,27
 	.else
@@ -49,6 +57,7 @@
 	addi 12,12,-32
 	xori 12,12,0x400
 .Lname\@:
+	.if \extended != 2
 	/* Resolve nametable and attribute rows only when crossing the edge. */
 	lwz 10,16(4)
 	rlwinm 29,12,24,28,29
@@ -62,6 +71,7 @@
 	add 11,10,31
 	.endif
 	add 10,10,30
+	.endif
 .Ltile\@:
 	cmpwi 5,2
 	blt .Lfetch\@
@@ -101,6 +111,22 @@
 .Lnext\@:
 	addi 3,3,8
 .Lfetch\@:
+	.if \extended == 2
+	/* Split plane uses screen X, even for the two prefetched columns.
+	   Keep the upstream bitwise OR with the wrapped ExRAM row. */
+	or 29,27,5
+	srwi 30,5,2
+	lbzx 29,20,29
+	add 30,10,30
+	clrlwi 30,30,22
+	lbzx 30,20,30
+	rlwimi 25,5,0,30,30
+	slwi 29,29,4
+	srw 30,30,25
+	srwi 23,23,2
+	add 31,26,29
+	rlwimi 23,30,2,28,29
+	.else
 	clrlwi 29,12,27
 	.if \extended
 	/* ExRAM holds palette bits 7:6 and the 4 KiB CHR bank in bits 5:0. */
@@ -125,6 +151,7 @@
 	rlwimi 23,30,2,28,29
 	lwzx 31,26,31
 	add 31,31,29
+	.endif
 	.endif
 	slwi 21,21,8
 	slwi 22,22,8
@@ -159,6 +186,7 @@
 	.endm
 	background nes_background,0
 	background nes_mmc5_extended,1
+	background nes_mmc5_split,2
 
 /* RefreshSprites draws back to front. C++ retains sprite-zero hit
  * detection. Use the volatile CR0/CR1 bits as the

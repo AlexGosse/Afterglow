@@ -57,7 +57,8 @@ if (X1 >= 2) {
 #endif
 
 #ifdef PPUT_MMC5SP
-	cc = MMC5HackExNTARAMPtr[0x3c0 + (xs >> 2) + ((ys & 0x1C) << 1)];
+	// Columns 32 and 33 are prefetches. ExRAM has ten address bits.
+	cc = MMC5HackExNTARAMPtr[(0x3c0 + (xs >> 2) + ((ys & 0x1C) << 1)) & 0x3ff];
 	cc = ((cc >> ((xs & 2) + ((ys & 0x2) << 1))) & 3);
 #else
 	#ifdef PPUT_MMC5CHR1

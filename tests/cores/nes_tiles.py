@@ -98,7 +98,8 @@ extern "C" void mmc5(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
     mmc5ABMode = flags & 1;
     PPU[0] = flags & 32;
     const int MMC5Hack = 1, geniestage = 0, MMC5HackCHRMode = (flags >> 1) & 1;
-    const int MMC5HackSPMode = (flags & 0xc0) | 12, MMC5HackSPScroll = 3, MMC5HackSPPage = 1;
+    const int MMC5HackSPMode = (flags & 0xc0) | state[5], MMC5HackSPScroll = state[6], MMC5HackSPPage = state[7];
+    scanline = state[8];
     uint8 *MMC5HackExNTARAMPtr = data + 4128, *MMC5HackVROMPTR = chr;
     uint32 MMC5HackVROMMask = flags >> 8, MMC50x5130 = (flags >> 2) & 3;
     for (int i=0; i<4; i++) vnapage[i] = data + 1024*i;
@@ -128,8 +129,11 @@ def test_mmc5(tmp):
         b[0].mem_map(base, len(patterns))
         b[0].mem_write(base, patterns)
 
-    def check(first, count, addr, flags, label=""):
-        state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr, flags])
+    def check(first, count, addr, flags, label="", boundary=12, row=3):
+        line = rng.randrange(240)
+        scroll = (row - (line >> 3)) & 31
+        state = words([rng.getrandbits(32), rng.getrandbits(32), rng.randrange(16), addr,
+                       flags, boundary, scroll, rng.randrange(64), line])
         buffers = {DST: rng.randbytes(256), DELTA: state, SRC: rng.randbytes(5152)}
         args = [DST, DELTA, SRC, base, first, count, rng.randrange(8), rng.choice([0,4096])+rng.randrange(8)]
         (ref, c), (asm, ppc) = [invoke(b, "mmc5", args, buffers, bool(label)) for b in builds]
@@ -148,7 +152,19 @@ def test_mmc5(tmp):
         check(1, 16, 0x113, mode | 0x3f04, "extended 16" if mode else "normal 16")
         check(0, 15, 0x71f, mode | 0x3f04)
         for split in (0x80, 0xc0):
-            check(0, 34, 0x71f, mode | split | 0x3f04)
+            label = ("extended" if mode else "normal") + (" right" if split & 64 else " left")
+            check(0, 34, 0x71f, mode | split | 0x3f04, "split " + label)
+            check(0, 16, 0x71f, mode | split | 0x3f04, "split 16 " + label)
+            for boundary in range(32):
+                for row in range(32):
+                    first = rng.randrange(19)
+                    flags = mode | split | (rng.choice([0, 3, 7, 15, 31, 63]) << 8) | rng.choice([0,1,32,33])
+                    check(first, rng.randrange(16, 35-first), rng.randrange(32768), flags,
+                          boundary=boundary, row=row)
+            # Last two prefetches reach the wrap of the 1 KiB ExRAM.
+            for row in (28, 29, 30, 31):
+                check(0, 34, 0x7fff, mode | split | 0x3f04, boundary=31, row=row)
+            check(0, 15, 0x71f, mode | split | 0x3f04)
     for b in builds:
         assert b[0].mem_read(base, len(patterns)) == patterns
 

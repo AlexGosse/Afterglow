@@ -105,9 +105,9 @@ void replay(const unsigned *trace, unsigned n) {
 """)
 
 
-def build(tmp, portable, extra=(), linker=()):
+def build(tmp, portable, extra=(), linker=(), assembly="dynacache.S"):
     objs = []
-    for src in (tmp/"routines.c", tmp/"replay.c", CORE/"dynacache.S", *extra):
+    for src in (tmp/"routines.c", tmp/"replay.c", CORE/assembly, *extra):
         objs.append(src.name + ".o")
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-std=gnu11", "-fgnu89-inline", "-I", CPU,

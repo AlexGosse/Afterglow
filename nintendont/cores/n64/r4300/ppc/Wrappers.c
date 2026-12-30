@@ -264,6 +264,25 @@ void invalidate_func_range(unsigned int addr, unsigned int bytes){
 
 #endif
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+_Static_assert(__builtin_offsetof(R4300, gpr) == 8 &&
+               __builtin_offsetof(R4300, fpr_double) == 680 &&
+               __builtin_offsetof(R4300, fpr_single) == 808 &&
+               __builtin_offsetof(R4300, stop) == 960 &&
+               __builtin_offsetof(R4300, llbit) == 964, "Broadway memory state layout");
+_Static_assert(MEM_LW == 0 && MEM_LH == 1 && MEM_LB == 2 &&
+               MEM_LD == 3 && MEM_LWU == 4 && MEM_LHU == 5 &&
+               MEM_LBU == 6 && MEM_LWC1 == 7 && MEM_LDC1 == 8 &&
+               MEM_LL == 9 && MEM_LWL == 10 && MEM_LWR == 11 &&
+               MEM_LDL == 12 && MEM_LDR == 13 && MEM_SW == 14 &&
+               MEM_SH == 15 && MEM_SB == 16 && MEM_SD == 17 &&
+               MEM_SWC1 == 18 && MEM_SDC1 == 19 && MEM_SC == 20 &&
+               MEM_SWL == 21 && MEM_SWR == 22 && MEM_SDL == 23 &&
+               MEM_SDR == 24 && MEM_READ_WORD == 0 && MEM_READ_BYTE == 1 &&
+               MEM_READ_HALF == 2 && MEM_READ_LONG == 3 && MEM_WRITE_WORD == 4 &&
+               MEM_WRITE_BYTE == 5 && MEM_WRITE_HALF == 6 && MEM_WRITE_LONG == 7,
+               "Broadway memory dispatch table");
+#else
 unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
                       memType type, unsigned int pc, int isDelaySlot,
                       int reverse){
@@ -530,4 +549,4 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 	//end_section(DYNAMEM_SECTION);
 	return r4300.pc != pc ? r4300.pc : 0;
 }
-
+#endif

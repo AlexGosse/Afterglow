@@ -49,7 +49,7 @@ void invalidate_func_range(unsigned,unsigned);
 """)
     (tmp/"decode.c").write_text('#include "types.h"\n' + decoder[decoder.index("long src;"):])
     (tmp/"wrap.c").write_text('#include "types.h"\n' + wrapper[
-        wrapper.index("#if defined(__powerpc__)"):wrapper.index("unsigned int dyna_mem(unsigned int addr,")])
+        wrapper.index("#if defined(__powerpc__)"):wrapper.index("#if defined(__powerpc__)", wrapper.index("void invalidate_func_range("))])
     (tmp/"replay.c").write_text(r"""
 #include "types.h"
 unsigned long op, count_per_op;

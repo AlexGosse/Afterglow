@@ -77,10 +77,14 @@ def compile_test(tmp, c, assembly):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-c", "input.c", "-Dentry=" + name, *opts, "-o", name + ".o"],
                        cwd=tmp, check=True)
-    subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
-                    ROOT / "nintendont/ppc" / assembly, "-o", "input.o"], cwd=tmp, check=True)
+    objects = []
+    for source in (assembly if isinstance(assembly, tuple) else (assembly,)):
+        obj = str(len(objects)) + ".o"
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
+                        ROOT / "nintendont/ppc" / source, "-o", obj], cwd=tmp, check=True)
+        objects.append(obj)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native",
-                    "portable.o", "native.o", "input.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "portable.o", "native.o", *objects, "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(0x10000, 0x500000)
     with (tmp / "test.elf").open("rb") as f:

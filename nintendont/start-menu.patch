@@ -55362,7 +55362,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,929 @@
+@@ -0,0 +1,975 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55405,7 +55405,7 @@ index 0000000..b21513c
 +/* the field of a line, cut out; empty when it isn't there or too long */
 +#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 +#define AG_FIX_PPC
-+extern void ag_fix_field(const char *, int, char *, u32);
++extern const char *ag_fix_field(const char *, int, char *, u32);
 +extern int ag_fix_system(const char *, const char *const *, int);
 +extern void ag_fix_insert(const char **, int, const char *, const char *const *, int);
 +#define field ag_fix_field
@@ -56112,6 +56112,17 @@ index 0000000..b21513c
 +	return strcasecmp(name, "System Volume Information") == 0;
 +}
 +
++#ifdef AG_FIX_PPC
++typedef struct {
++	u32 head[256];
++	struct { const char *name; u32 next; } record[];
++} FolderIndex;
++_Static_assert(sizeof(FolderIndex) == 1024 && sizeof(((FolderIndex *)0)->record[0]) == 8,
++	"shelf_index.S requires 32-bit pointers and indices");
++static FolderIndex *folderIndex;
++extern void ag_fix_index(FolderIndex *, int, const char *, u32);
++extern bool ag_fix_known(const FolderIndex *, const char *, u32, u8 *);
++#endif
 +static int oneFolder(const char *folder)
 +{
 +	static FILINFO info;
@@ -56120,15 +56131,36 @@ index 0000000..b21513c
 +	int i, like = -1, sys = SYS_NONE;
 +	bool ok = true;
 +	DIR dir;
++#ifdef AG_FIX_PPC
++	const u32 prefix = strlen(place);
++	if (folderIndex)
++		memset(folderIndex->head, 0, sizeof(folderIndex->head));
++#endif
 +
 +	for (i = 0; i < hadCount; i++)
 +	{
 +		char path[300];
 +		const char *p, *const f = place;
++#ifdef AG_FIX_PPC
++		const char *original = field(had[i], 3, path, sizeof(path));
++		p = afterDrive(path);
++		if (strncasecmp(p, f, prefix) == 0 && p[prefix] == '/')
++		{
++			bool same = sameDrive(path, folder);
++			if (like < 0 || same)
++				like = i;
++			if (folderIndex && same)
++			{
++				const char *entry = p + prefix + 1;
++				ag_fix_index(folderIndex, i, original + (entry - path), strcspn(entry, "/"));
++			}
++		}
++#else
 +		field(had[i], 3, path, sizeof(path));
 +		p = afterDrive(path);
 +		if (strncasecmp(p, f, strlen(f)) == 0 && p[strlen(f)] == '/' && (like < 0 || sameDrive(path, folder)))
 +			like = i;
++#endif
 +	}
 +	if (strcasecmp(place, "/wbfs") == 0)
 +		sys = SYS_WII;
@@ -56153,6 +56185,11 @@ index 0000000..b21513c
 +			continue;
 +		if (!toUTF8(info.fname, name, sizeof(name)))
 +			ok = false;
++#ifdef AG_FIX_PPC
++		if (ok && folderIndex)
++			known = ag_fix_known(folderIndex, name, strlen(name), seen);
++		else
++#endif
 +		for (i = 0; ok && i < hadCount; i++)
 +		{
 +			char path[300];
@@ -56220,8 +56257,17 @@ index 0000000..b21513c
 +	seen = calloc(lines + 1, 1);
 +	if (seen == NULL)
 +		return FIX_CANT;
++#ifdef AG_FIX_PPC
++	// Reuse a single length index across folders. On low memory use the original scan.
++	folderIndex = lines > 0 && lines <= 65535 ?
++		malloc(sizeof(FolderIndex) + lines * sizeof(folderIndex->record[0])) : NULL;
++#endif
 +	for (i = 0; i < folders && result == FIX_DONE; i++)
 +		result = oneFolder(folder[i]);
++#ifdef AG_FIX_PPC
++	free(folderIndex);
++	folderIndex = NULL;
++#endif
 +	if (result == FIX_DONE)
 +		all = malloc((lines + addedCount + 1) * sizeof(*all));
 +	if (result == FIX_DONE && all == NULL)

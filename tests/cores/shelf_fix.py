@@ -13,7 +13,7 @@ def build(tmp):
     table = src[src.index("static const char *const order"):src.index("static const char *const *had")]
     fields = src[src.index("#if defined(__powerpc__)"):src.index("/* usb1:")]
     sooner = src[src.index("#ifndef AG_FIX_PPC"):src.index("int ShelfFix(")]
-    insert = src[src.index("#ifdef AG_FIX_PPC", src.index("int ShelfFix(")):].split("\t\tn++;")[0]
+    insert = src[src.index("#ifdef AG_FIX_PPC\n\t\tag_fix_insert("):].split("\t\tn++;")[0]
     c = """
 #define HW_RVL
 typedef unsigned int u32;

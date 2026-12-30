@@ -58,6 +58,22 @@ extern "C" void PREF_gba_map(u16 *systemColorMap16) {
     code += 'extern "C" void PREF_gb_line(u16 *dest, u16 *gbLineMix, u16 *systemColorMap16, int gbBorderColumnSkip) {\n'
     code += "bool gbBorderOn = gbBorderColumnSkip != 0;\n"
     code += between(gb, "#ifdef AG_VBA_PPC\n\tag_gb_line", "\n}") + "\n}\n"
+    code += """
+namespace PREF_scroll {
+#define vram ((u8*)0x700000)
+#define paletteRAM ((u8*)0x600000)
+#define VCOUNT (*(u16*)0x400000)
+#define MOSAIC (*(u16*)0x400002)
+static inline void memcpy(u32 *to, const u32 *from, unsigned bytes) {
+    for (unsigned i = 0; i < bytes / 4; ++i) to[i] = from[i];
+}
+""" + between(gfx, "typedef void (*TileReader_Dest)", "#ifdef AG_VBA_PPC\n// Share one register")
+    code += """
+extern "C" void PREF_gba_text(u16 control, u16 x, u16 y, u32 *dest) {
+    gfxDrawTextScreen(control, x, y, dest);
+}
+}
+"""
     files = []
     for name in ("ref", "ppc", "video"):
         path = GBA / "video.S"
@@ -151,7 +167,22 @@ def main():
                             (1 + 2 * (bank % 4)) << 24, DST], 32, (bank, flip, y) == (0, 0, 1))
     assert cpu.mem_read(MAP, len(color_map)) == color_map
     assert cpu.mem_read(TILES, len(tiles)) == tiles and cpu.mem_read(PALETTE, 512) == palette
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, guards and ABI")
+    tiles = rng.randbytes(0x20000)
+    cpu.mem_write(TILES, tiles)
+    for size in range(4):
+        for depth in (0, 128):
+            for i in range(128):
+                x = (248 if i < 64 else 504) + (i & 7) if i % 64 < 16 else rng.randrange(512)
+                y = rng.choice((0, 248, 255, 256, 511))
+                control = (size << 14) | depth | (rng.randrange(0x2000) & 0x1f0f)
+                if i >= 8:
+                    control |= 64
+                regs = struct.pack(">HH", rng.randrange(160), rng.randrange(256))
+                cpu.mem_write(SRC, regs)
+                compare("gba_text", [control, x, y, DST], 960, size == 3 and i == 7)
+                assert cpu.mem_read(SRC, 4) == regs
+    assert cpu.mem_read(TILES, len(tiles)) == tiles and cpu.mem_read(PALETTE, 512) == palette
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, guards and ABI")
 
 
 if __name__ == "__main__":

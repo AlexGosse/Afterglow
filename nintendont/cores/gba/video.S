@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Afterglow / VBA-M, Broadway EABI. Leaf routines use volatile regs only.
+ * Afterglow / VBA-M, Broadway EABI. Scroll state uses a saved register frame.
  * Screen entries and palette RAM are little endian. Pixel buffers are native.
  */
 	.text
@@ -158,8 +158,7 @@
 	stw 11,\out(8)
 	.endm
 
-	.macro tile sym, bpp, shift
-	entry \sym
+	.macro draw_tile bpp, shift, standalone=0
 	lhbrx 9,0,3
 	.if \bpp == 4
 	rlwinm 10,9,25,23,26   /* palette bank * 32 bytes */
@@ -180,12 +179,135 @@
 	.irp pos,0,1,2,3,4,5,6,7
 	pixel \bpp,\pos,4*\pos
 	.endr
+	.if \standalone
 	blr
+	.else
+	b 4f
+	.endif
 2:
 	.irp pos,0,1,2,3,4,5,6,7
 	pixel \bpp,\pos,28-4*\pos
 	.endr
+4:
+	.endm
+
+	.macro tile sym, bpp, shift
+	entry \sym
+	draw_tile \bpp,\shift,1
 	finish \sym
 	.endm
 	tile ag_gba_tile8,8,3
 	tile ag_gba_tile4,4,2
+
+/* Text backgrounds in modes 0 and 1. Arguments are control, horizontal
+ * and vertical offsets, output, VRAM, palette RAM, VCOUNT and MOSAIC.
+ * The first and last tile may straddle the visible screen. They decode
+ * to the stack. All other tiles go straight to their final addresses.
+ */
+	entry ag_gba_text
+	stwu 1,-112(1)
+	stmw 18,56(1)
+	mr 18,6
+	addi 31,18,928           /* last aligned tile start */
+	mr 29,3
+	mr 26,8
+	rlwinm 27,3,25,5,6
+	oris 27,27,0x0100
+	rlwinm 25,3,12,16,17
+	add 25,25,7
+	rlwinm 23,3,3,16,20
+	add 23,23,7
+	li 30,0
+	andi. 11,3,64
+	beq 1f
+	andi. 30,10,15           /* mosaic width minus one */
+	rlwinm 11,10,28,28,31
+	addi 11,11,1
+	divwu 12,9,11
+	mullw 9,12,11
+1:
+	add 24,5,9
+	li 22,31
+	rlwimi 22,3,23,26,26     /* width in tiles minus one */
+	srwi 21,4,3
+	and 21,21,22
+	rlwinm 20,4,2,27,29
+	subf 19,20,18            /* virtual left edge, including clipped pixels */
+	andi. 11,3,0x8000
+	beq 2f
+	andi. 11,24,256
+	beq 2f
+	addi 11,22,1
+	slwi 11,11,6             /* second map row, 2 or 4 KiB */
+	add 23,23,11
+2:
+	rlwinm 11,24,3,21,25     /* (yyy & 0xf8) * 8 */
+	add 23,23,11
+	addi 20,18,960
+.Ltext_tile:
+	rlwinm 3,21,1,26,30
+	rlwimi 3,21,6,20,20      /* second 2 KiB block if tile index >=32 */
+	add 3,3,23
+	mr 4,24
+	mr 5,25
+	mr 6,26
+	mr 7,27
+	mr 8,19
+	cmplw 19,18
+	blt 1f
+	cmplw 19,31
+	ble 2f
+1:
+	addi 8,1,16
+2:
+	andi. 11,29,128
+	beq .Ltext_4
+	draw_tile 8,3
+	b .Ltext_written
+.Ltext_4:
+	draw_tile 4,2
+.Ltext_written:
+	cmplw 8,19
+	beq .Ltext_next
+	mr 9,19
+	addi 10,19,32
+	cmplw 19,18
+	bge 1f
+	subf 11,19,18
+	add 8,8,11
+	mr 9,18
+	b 2f
+1:
+	mr 10,20
+2:
+	lwz 11,0(8)
+	addi 8,8,4
+	stw 11,0(9)
+	addi 9,9,4
+	cmplw 9,10
+	blt 2b
+.Ltext_next:
+	addi 21,21,1
+	addi 19,19,32
+	and 21,21,22
+	cmplw 19,20
+	blt .Ltext_tile
+	cmpwi 30,0
+	beq .Ltext_done
+	/* Repeat the first pixel of each mosaic group, clipping the last. */
+1:
+	lwz 11,0(18)
+	addi 18,18,4
+	mtctr 30
+2:
+	cmplw 18,20
+	bge .Ltext_done
+	stw 11,0(18)
+	addi 18,18,4
+	bdnz 2b
+	cmplw 18,20
+	blt 1b
+.Ltext_done:
+	lmw 18,56(1)
+	addi 1,1,112
+	finish ag_gba_text

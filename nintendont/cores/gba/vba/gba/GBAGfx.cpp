@@ -272,8 +272,12 @@ static void gfxDrawTextScreen(u16 control, u16 hofs, u16 vofs, u32 *line)
 
 void gfxDrawTextScreen(u16 control, u16 hofs, u16 vofs, u32 *line)
 {
+#ifdef AG_VBA_PPC
+   ag_gba_text(control, hofs, vofs, line, vram, paletteRAM, VCOUNT, MOSAIC);
+#else
    if (control & 0x80) gfxDrawTextScreen<gfxReadTile_Dest>(control, hofs, vofs, line);
    else gfxDrawTextScreen<gfxReadTilePal_Dest>(control, hofs, vofs, line);
+#endif
 }
 
 #ifdef AG_VBA_PPC

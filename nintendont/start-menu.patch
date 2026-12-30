@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1291 @@
+@@ -0,0 +1,1307 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54184,6 +54184,13 @@ index 0000000..2305cbd
 +#define FNV_START	0x811C9DC5u
 +#define FNV(h, c)	(((h) ^ (u8)(c)) * 0x01000193u)
 +
++#ifdef AG_SHELF_NAV
++_Static_assert(sizeof(WCHAR) == 2, "shelf_hash.S requires 16-bit FatFs names");
++extern u32 ag_shelf_name(const WCHAR *);
++extern u32 ag_shelf_bytes(u32, const char *);
++extern u32 ag_shelf_sum(u32, u32);
++#define hashName ag_shelf_name
++#else
 +static u32 upper(u32 c)
 +{
 +	return c >= 'a' && c <= 'z' ? c - 32 : c;
@@ -54221,6 +54228,7 @@ index 0000000..2305cbd
 +	return h;
 +}
 +
++#endif
 +/* Lines that were changed after the file was read. They live as long as the list. */
 +typedef struct Changed { struct Changed *next; char line[]; } Changed;
 +static Changed *changedLines = NULL;
@@ -54515,9 +54523,13 @@ index 0000000..2305cbd
 +	}
 +	if (!dirOpen)
 +	{
++#ifdef AG_SHELF_NAV
++		hash = ag_shelf_bytes(hash, folder[folderNow]);
++#else
 +		const char *c;
 +		for (c = folder[folderNow]; *c != 0; c++)
 +			hash = FNV(hash, *c);
++#endif
 +		sum = 0;
 +		dirOpen = f_opendir_char(&dir, folder[folderNow]) == FR_OK;	// a missing one counts as empty
 +	}
@@ -54531,8 +54543,12 @@ index 0000000..2305cbd
 +			sum += hashName(info.fname);
 +	if (!dirOpen)
 +	{
++#ifdef AG_SHELF_NAV
++		hash = ag_shelf_sum(hash, sum);
++#else
 +		for (i = 24; i >= 0; i -= 8)
 +			hash = FNV(hash, sum >> i);
++#endif
 +		folderNow++;
 +	}
 +	return true;
@@ -55375,7 +55391,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,991 @@
+@@ -0,0 +1,996 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -55527,6 +55543,10 @@ index 0000000..b21513c
 +
 +#endif
 +/* ------------------------------------------------------------ pictures */
++#ifdef AG_FIX_PPC
++extern u32 ag_fix_cover_hash(const char *);
++#define coverHash ag_fix_cover_hash
++#else
 +static u32 coverHash(const char *cover)
 +{
 +	u32 h = 2166136261u;
@@ -55535,6 +55555,7 @@ index 0000000..b21513c
 +	return h;
 +}
 +
++#endif
 +typedef struct { FIL file; bool bad; } PngFile;
 +
 +static void pngRead(png_structp png, png_bytep to, png_size_t n)

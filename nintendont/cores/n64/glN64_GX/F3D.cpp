@@ -25,6 +25,7 @@
 #include "Combiner.h"
 #include "Textures.h"
 
+#ifndef AG_GBI_PPC
 void F3D_SPNoOp( u32 w0, u32 w1 )
 {
 	gSPNoOp();
@@ -50,6 +51,7 @@ void F3D_Reserved0( u32 w0, u32 w1 )
 	DebugMsg( DEBUG_MEDIUM | DEBUG_IGNORED | DEBUG_UNKNOWN, "G_RESERVED0: w0=0x%08lX w1=0x%08lX\n", w0, w1 );
 #endif
 }
+#endif
 
 void F3D_MoveMem( u32 w0, u32 w1 )
 {
@@ -95,6 +97,7 @@ void F3D_MoveMem( u32 w0, u32 w1 )
 	}
 }
 
+#ifndef AG_GBI_PPC
 void F3D_Vtx( u32 w0, u32 w1 )
 {
 	gSPVertex( w1, _SHIFTR( w0, 20, 4 ) + 1, _SHIFTR( w0, 16, 4 ) );
@@ -124,6 +127,7 @@ void F3D_Reserved2( u32 w0, u32 w1 )
 void F3D_Reserved3( u32 w0, u32 w1 )
 {
 }
+#endif
 
 void F3D_Sprite2D_Base( u32 w0, u32 w1 )
 {
@@ -131,6 +135,7 @@ void F3D_Sprite2D_Base( u32 w0, u32 w1 )
 	RSP.PC[RSP.PCi] += 8;
 }
 
+#ifndef AG_GBI_PPC
 void F3D_Tri1( u32 w0, u32 w1 )
 {
 	gSP1Triangle( _SHIFTR( w1, 16, 8 ) / 10, 
@@ -224,6 +229,7 @@ void F3D_MoveWord( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3D_Texture( u32 w0, u32 w1 )
 {
@@ -310,6 +316,7 @@ void F3D_SetOtherMode_L( u32 w0, u32 w1 )
 	}
 }
 
+#ifndef AG_GBI_PPC
 void F3D_EndDL( u32 w0, u32 w1 )
 {
 	gSPEndDisplayList();
@@ -334,6 +341,7 @@ void F3D_Quad( u32 w0, u32 w1 )
 {
 	gSP1Quadrangle( _SHIFTR( w1, 24, 8 ) / 10, _SHIFTR( w1, 16, 8 ) / 10, _SHIFTR( w1, 8, 8 ) / 10, _SHIFTR( w1, 0, 8 ) / 10 );
 }
+#endif
 
 
 // GoldenEye 007 sky/water hackery (cause it's better than just a black sky, I guess...)
@@ -625,6 +633,7 @@ void F3D_RDPHalf_Cont( u32 w0, u32 w1 )
 		F3DGOLDEN_AppendTriangleWord( w1 );
 }
 
+#ifndef AG_GBI_PPC
 void F3D_Tri4( u32 w0, u32 w1 )
 {
 	gSP4Triangles( _SHIFTR( w0,  0, 4 ), _SHIFTR( w1,  0, 4 ), _SHIFTR( w1,  4, 4 ),
@@ -632,6 +641,7 @@ void F3D_Tri4( u32 w0, u32 w1 )
 				   _SHIFTR( w0,  8, 4 ), _SHIFTR( w1, 16, 4 ), _SHIFTR( w1, 20, 4 ),
 				   _SHIFTR( w0, 12, 4 ), _SHIFTR( w1, 24, 4 ), _SHIFTR( w1, 28, 4 ) );
 }
+#endif
 
 void F3D_Init()
 {

@@ -23,10 +23,12 @@
 #include "gDP.h"
 #include "GBI.h"
 
+#ifndef AG_GBI_PPC
 void F3DEX2_Mtx( u32 w0, u32 w1 )
 {
 	gSPMatrix( w1, _SHIFTR( w0, 0, 8 ) ^ G_MTX_PUSH );
 }
+#endif
 
 void F3DEX2_MoveMem( u32 w0, u32 w1 )
 {
@@ -56,6 +58,13 @@ void F3DEX2_MoveMem( u32 w0, u32 w1 )
 	}
 }
 
+#ifdef AG_GBI_PPC
+extern "C" void ag_gbi_force_matrix(u32 value)
+{
+    if (value == 0) gSP.changed |= CHANGED_MATRIX;
+    else gSP.changed &= ~CHANGED_MATRIX;
+}
+#else
 void F3DEX2_Vtx( u32 w0, u32 w1 )
 {
 	u32 n = _SHIFTR( w0, 12, 8 );
@@ -146,6 +155,7 @@ void F3DEX2_MoveWord( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3DEX2_Texture( u32 w0, u32 w1 )
 {
@@ -232,10 +242,12 @@ void F3DEX2_SetOtherMode_L( u32 w0, u32 w1 )
 	}
 }
 
+#ifndef AG_GBI_PPC
 void F3DEX2_GeometryMode( u32 w0, u32 w1 )
 {
 	gSPGeometryMode( ~_SHIFTR( w0, 0, 24 ), w1 );
 }
+#endif
 
 void F3DEX2_DMAIO( u32 w0, u32 w1 )
 {
@@ -251,6 +263,7 @@ void F3DEX2_Special_1( u32 w0, u32 w1 )
 		gSPDlistCount( param, w1 );
 }
 
+#ifndef AG_GBI_PPC
 void F3DEX2_Special_2( u32 w0, u32 w1 )
 {
 }
@@ -268,6 +281,7 @@ void F3DEX2_Quad( u32 w0, u32 w1 )
 		           _SHIFTR( w1, 9, 7 ), 
 				   _SHIFTR( w1, 1, 7 ) );
 }
+#endif
 
 void F3DEX2_Init()
 {

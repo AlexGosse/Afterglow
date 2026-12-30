@@ -22,6 +22,7 @@
 #include "gDP.h"
 #include "GBI.h"
 
+#ifndef AG_GBI_PPC
 void F3DEX_Vtx( u32 w0, u32 w1 )
 {
 	gSPVertex( w1, _SHIFTR( w0, 10, 6 ), _SHIFTR( w0, 17, 7 ) );
@@ -51,6 +52,7 @@ void F3DEX_Quad( u32 w0, u32 w1 )
 {
 	gSP1Quadrangle( _SHIFTR( w1, 25, 7 ), _SHIFTR( w1, 17, 7 ), _SHIFTR( w1, 9, 7 ), _SHIFTR( w1, 1, 7 ) );
 }
+#endif
 
 void F3DEX_Branch_Z( u32 w0, u32 w1 )
 {

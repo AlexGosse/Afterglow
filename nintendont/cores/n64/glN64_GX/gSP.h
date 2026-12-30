@@ -133,11 +133,12 @@ struct gSPInfo
 	} DMAOffsets;
 };
 
+#include "gbi_abi.h"
 extern gSPInfo gSP;
 
 void gSPLoadUcodeEx( u32 uc_start, u32 uc_dstart, u16 uc_dsize );
-void gSPNoOp();
-void gSPMatrix( u32 matrix, u8 param );
+AG_GBI_API void gSPNoOp();
+AG_GBI_API void gSPMatrix( u32 matrix, u8 param );
 void gSPCombineMatrices( u32 mode );
 void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply );
 void gSPViewport( u32 v );
@@ -146,46 +147,46 @@ void gSPForceMatrix( u32 mptr );
 void gSPLight( u32 l, s32 n );
 void gSPLightAcclaim( u32 l, s32 n );
 void gSPLookAt( u32 l, u32 n );
-void gSPVertex( u32 v, u32 n, u32 v0 );
+AG_GBI_API void gSPVertex( u32 v, u32 n, u32 v0 );
 void gSPF3DAMVertex( u32 v, u32 n, u32 v0 );
 void gSPNIVertex( u32 v, u32 n, u32 v0 );
 void gSPCIVertex( u32 v, u32 n, u32 v0 );
 void gSPDMAVertex( u32 v, u32 n, u32 v0 );
-void gSPDisplayList( u32 dl );
+AG_GBI_API void gSPDisplayList( u32 dl );
 void gSPDMADisplayList( u32 dl, u32 n );
-void gSPBranchList( u32 dl );
+AG_GBI_API void gSPBranchList( u32 dl );
 void gSPBranchLessZ( u32 branchdl, u32 vtx, f32 zval );
 void gSPBranchLessW( u32 branchdl, u32 vtx, f32 wval );
 void gSPDlistCount( u32 count, u32 v );
 void gSPSprite2DBase( u32 base );
 void gSPProcessVertex( u32 v );
 void gSPTriangle( s32 v0, s32 v1, s32 v2 );
-void gSP1Triangle( s32 v0, s32 v1, s32 v2 );
-void gSP2Triangles( s32 v00, s32 v01, s32 v02,
+AG_GBI_API void gSP1Triangle( s32 v0, s32 v1, s32 v2 );
+AG_GBI_API void gSP2Triangles( s32 v00, s32 v01, s32 v02,
 				    s32 v10, s32 v11, s32 v12 );
-void gSP4Triangles( s32 v00, s32 v01, s32 v02,
+AG_GBI_API void gSP4Triangles( s32 v00, s32 v01, s32 v02,
 				    s32 v10, s32 v11, s32 v12,
 					s32 v20, s32 v21, s32 v22,
 					s32 v30, s32 v31, s32 v32 );
 void gSPDMATriangles( u32 tris, u32 n );
-void gSP1Quadrangle( s32 v0, s32 v1, s32 v2, s32 v4 );
-void gSPPopMatrix( u32 param );
-void gSPPopMatrixN( u32 param, u32 num );
-void gSPSegment( s32 seg, s32 base );
-void gSPClipRatio( u32 r );
-void gSPInsertMatrix( u32 where, u32 num );
-void gSPModifyVertex( u32 vtx, u32 where, u32 val );
-void gSPNumLights( s32 n );
-void gSPLightColor( u32 lightNum, u32 packedColor );
-void gSPFogFactor( s16 fm, s16 fo );
-void gSPPerspNormalize( u16 scale );
+AG_GBI_API void gSP1Quadrangle( s32 v0, s32 v1, s32 v2, s32 v4 );
+AG_GBI_API void gSPPopMatrix( u32 param );
+AG_GBI_API void gSPPopMatrixN( u32 param, u32 num );
+AG_GBI_API void gSPSegment( s32 seg, s32 base );
+AG_GBI_API void gSPClipRatio( u32 r );
+AG_GBI_API void gSPInsertMatrix( u32 where, u32 num );
+AG_GBI_API void gSPModifyVertex( u32 vtx, u32 where, u32 val );
+AG_GBI_API void gSPNumLights( s32 n );
+AG_GBI_API void gSPLightColor( u32 lightNum, u32 packedColor );
+AG_GBI_API void gSPFogFactor( s16 fm, s16 fo );
+AG_GBI_API void gSPPerspNormalize( u16 scale );
 void gSPTexture( f32 sc, f32 tc, s32 level, s32 tile, s32 on );
 bool needReplaceTex1ByTex0();
 void gSPUpdateTextureTiles();
-void gSPEndDisplayList();
-void gSPGeometryMode( u32 clear, u32 set );
-void gSPSetGeometryMode( u32 mode );
-void gSPClearGeometryMode( u32 mode );
+AG_GBI_API void gSPEndDisplayList();
+AG_GBI_API void gSPGeometryMode( u32 clear, u32 set );
+AG_GBI_API void gSPSetGeometryMode( u32 mode );
+AG_GBI_API void gSPClearGeometryMode( u32 mode );
 void gSPLine3D( s32 v0, s32 v1, s32 flag );
 void gSPLineW3D( s32 v0, s32 v1, s32 wd, s32 flag );
 void gSPObjRectangle( u32 sp );

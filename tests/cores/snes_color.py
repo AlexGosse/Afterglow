@@ -61,7 +61,7 @@ def build(tmp, portable):
                      ("math", "slow", "dim", "finish", "swap"), "ag_snes_math")
 
 
-def build_ppu(tmp, portable, code, asm, entries, required):
+def build_ppu(tmp, portable, code, asm, entries, required, *, roundtrip=False):
     src = tmp / "wrappers.c"
     src.write_text(code)
     objects = []
@@ -70,11 +70,18 @@ def build_ppu(tmp, portable, code, asm, entries, required):
         files.extend(SNES / name for name in asm.split())
     for file in files:
         obj = tmp / (file.stem + ".o")
-        subprocess.run([ZIG, "cc", "-target", "powerpc-linux-musl", "-fno-pic",
-                        "-DHW_RVL", "-std=gnu11", "-I", str(SNES), "-ffreestanding",
-                        "-ffunction-sections", "-fdata-sections", "-fno-stack-protector",
-                        "-fno-strict-aliasing", "-O3", *(["-DAFTERGLOW_PORTABLE"] if portable else []),
-                        "-c", str(file), "-o", str(obj)], check=True)
+        target = [ZIG, "cc", "-target", "powerpc-linux-musl"]
+        flags = ["-fno-pic", "-DHW_RVL", "-std=gnu11", "-I", str(SNES), "-ffreestanding",
+                 "-ffunction-sections", "-fdata-sections", "-fno-stack-protector",
+                 "-fno-strict-aliasing", "-O3"]
+        if portable:
+            flags.append("-DAFTERGLOW_PORTABLE")
+        if roundtrip and file == src:
+            listing = tmp / "compiler.s"
+            subprocess.run([*target, *flags, "-S", str(file), "-o", str(listing)], check=True)
+            file = listing
+            flags = ["-fno-pic"]
+        subprocess.run([*target, *flags, "-c", str(file), "-o", str(obj)], check=True)
         objects.append(str(obj))
     exe = tmp / "test.elf"
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "--gc-sections",

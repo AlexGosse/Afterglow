@@ -102,7 +102,7 @@ def cartridge(depth=0):
     return bytes(rom)
 
 
-def replay(tmp, portable, profiles):
+def replay(tmp, portable, profiles, *, roundtrip=False):
     # Only the opcodes in this cartridge need dispatch targets. Keeping the
     # full indirect branch graph takes minutes per build in LLVM.
     ops = (SNES / "cpuops.h").read_text()
@@ -113,7 +113,7 @@ def replay(tmp, portable, profiles):
         (tmp / file).write_bytes((SNES / file).read_bytes())
     sources = (SNES / "engine.mk").read_text().split("snes_SRC :=", 1)[1].splitlines()[0]
     asm = " ".join(s for s in sources.split() if s.endswith(".S"))
-    kernel = build_ppu(tmp, portable, WRAPPER, asm, ("step",), "ag_snes_sprites")
+    kernel = build_ppu(tmp, portable, WRAPPER, asm, ("step",), "ag_snes_sprites", roundtrip=roundtrip)
     cpu, names, _ = kernel
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     for symbol in ("ag_snes_move", "ag_snes_brr"):

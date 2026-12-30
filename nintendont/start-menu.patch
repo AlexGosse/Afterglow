@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1247 @@
+@@ -0,0 +1,1276 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -55003,15 +55003,25 @@ index 0000000..2305cbd
 +	const u32 p = in->down;
 +	const int was = sel;
 +	bool edge = false;
++#ifndef AG_SHELF_NAV
 +	int i;
++#endif
 +
 +	if (in->pointer && in->moved && in->py > TOP && in->py < BOTTOM)
++#ifdef AG_SHELF_NAV
++	{
++		extern int ag_shelf_point(const Item *, int, int, int, const float *);
++		const float geometry[] = { scroll, TOP, scroll + VIEW + 1, in->px, in->py, coverW(), coverH() };
++		sel = ag_shelf_point(items, count, firstAtY(scroll - coverH() - 1), sel, geometry);
++	}
++#else
 +		for (i = firstAtY(scroll - coverH() - 1); i < count && items[i].y <= scroll + VIEW + 1; i++)
 +		{
 +			const float y = items[i].y - scroll + TOP;
 +			if (in->px >= items[i].x && in->px < items[i].x + coverW() && in->py >= y && in->py < y + coverH())
 +				sel = i;
 +		}
++#endif
 +	// pointing at the top or bottom edge scrolls
 +	if (in->pointer && in->py > TOP - 30 && in->py < TOP + 26)
 +	{
@@ -55107,15 +55117,33 @@ index 0000000..2305cbd
 +		Draw_Text(0, Draw_Fit(0, s, w - 8), x + w / 2, ty, SOFT, .5f);
 +}
 +
++#ifdef AG_SHELF_NAV
++extern void ag_shelf_grid(const Item *, int, int, int, int, const float *);
++void __attribute__((used)) ag_grid_heading(const Item *t, float y)
++{
++	Draw_Text(1, name[t->sys], t->x, floorf(y - 29), SOFT, 0);
++}
++void __attribute__((used)) ag_grid_cover(const Item *t, float y, float w, float h)
++{
++	drawCover(t, t->x, y, w, h, false);
++}
++#endif
 +static void draw(const PageInput *in)
 +{
 +	const float w = coverW(), h = coverH(), o = TOP - scroll;
 +	const int first = firstAtY(scroll - h - 21);
 +	float total = 0, x;
-+	int sys = first ? items[first - 1].sys : -1, i, s;
++	int s;
++#ifndef AG_SHELF_NAV
++	int sys = first ? items[first - 1].sys : -1, i;
++#endif
 +
 +	Draw_Clip(TOP + 1, BOTTOM);
 +	items[sel].pop += (1.f - items[sel].pop) * Draw_Ease(in->dt, 40);
++#ifdef AG_SHELF_NAV
++	const float geometry[] = { o, w, h, TOP - 10, BOTTOM + 40, TOP - 20, BOTTOM + 20 };
++	ag_shelf_grid(items, count, first, sel, small, geometry);
++#else
 +	for (i = first; i < count && o + items[i].y < BOTTOM + 40; i++)
 +	{
 +		Item *t = &items[i];
@@ -55128,6 +55156,7 @@ index 0000000..2305cbd
 +		if (i != sel && o + t->y + h > TOP - 20 && o + t->y < BOTTOM + 20)
 +			drawCover(t, t->x, o + t->y, w, h, false);
 +	}
++#endif
 +	{
 +		const Item *t = &items[sel];
 +		const float z = 1.f + (small ? .16f : .08f) * t->pop;

@@ -1,0 +1,112 @@
+"""Run a synthetic LoROM across frames, state restore and reset on big-endian PPC."""
+from pathlib import Path
+from struct import unpack
+from tempfile import TemporaryDirectory
+
+from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC, UC_PPC_REG_MSR
+from snes_color import SNES, STACK, STOP, build_ppu
+
+WRAPPER = """
+#include "engine.c"
+/* Standalone test binary, no platform libraries. */
+void *memcpy(void *d, const void *s, size_t n) {
+    for (size_t i = 0; i < n; ++i) ((U8 *)d)[i] = ((const U8 *)s)[i];
+    return d;
+}
+void *memset(void *d, int v, size_t n) {
+    for (size_t i = 0; i < n; ++i) ((U8 *)d)[i] = v;
+    return d;
+}
+int memcmp(const void *a, const void *b, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        int v = ((const U8 *)a)[i] - ((const U8 *)b)[i];
+        if (v) return v;
+    }
+    return 0;
+}
+static U8 rom[32768], ram[1];
+static int info[4];
+void *inputs[] = {rom, S.wram, info, outRoom, made};
+int step(U8 *state, int action) {
+    if (action == 0 && !ag_load(rom, sizeof rom, ram, sizeof ram)) return 0;
+    if (action == 2 && !ag_setState(state, ag_state(NULL, 0))) return 0;
+    if (action == 3) ag_reset();
+    ag_frame(true);
+    ppu_finish(info, info + 1);
+    info[2] = madeN;
+    info[3] = ag_state(state, 0x80000);
+    return info[3] != 0;
+}
+"""
+
+
+def cartridge():
+    rom = bytearray(32768)
+    rom[0x7fd5] = 0x20
+    rom[0x7ffd] = 0x80
+    code = bytearray.fromhex("78 18 fb")  # SEI, CLC, XCE
+    def write(reg, value):
+        code.extend((0xa9, value, 0x8d, reg, 0x21))
+
+    # Give sprite tile zero a striped pattern and palette entry 129 a color.
+    write(0x15, 0x80)
+    write(0x16, 0)
+    write(0x17, 0)
+    for _ in range(8):
+        write(0x18, 0xaa)
+        write(0x19, 0)
+    write(0x21, 129)
+    write(0x22, 31)
+    write(0x22, 0)
+    write(0x2c, 16)
+    write(0, 15)
+    # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000, STP.
+    code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00 db"))
+    rom[:len(code)] = code
+    rom[4096:4608] = bytes(range(256)) * 2
+    return bytes(rom)
+
+
+def replay(tmp, portable):
+    # Only the opcodes in this cartridge need dispatch targets. Keeping the
+    # full indirect branch graph takes minutes per build in LLVM.
+    ops = (SNES / "cpuops.h").read_text()
+    targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "78 18 FB A9 8D C2 A2 A0 54 DB".split())
+    start = ops.index("{ A16(0)")
+    (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
+    for file in ("engine.c", "cpu.c"):
+        (tmp / file).write_bytes((SNES / file).read_bytes())
+    sources = (SNES / "engine.mk").read_text().split("snes_SRC :=", 1)[1].splitlines()[0]
+    asm = " ".join(s for s in sources.split() if s.endswith(".S"))
+    cpu, names, (rom, wram, info, pixels, audio) = build_ppu(
+        tmp, portable, WRAPPER, asm, ("step",), "ag_snes_sprites")
+    cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
+    for symbol in ("ag_snes_move", "ag_snes_brr"):
+        assert (symbol in names) != portable
+    data = cartridge()
+    cpu.mem_write(rom, data)
+    state = 0x380000
+    frames = []
+    for action in (0, 1, 2, 3):
+        if action == 2:
+            cpu.mem_write(state, frames[0][2])
+        cpu.reg_write(UC_PPC_REG_0 + 1, STACK)
+        cpu.reg_write(UC_PPC_REG_0 + 3, state)
+        cpu.reg_write(UC_PPC_REG_0 + 4, action)
+        cpu.reg_write(UC_PPC_REG_LR, STOP)
+        cpu.emu_start(names["step"], STOP, timeout=10000000)
+        assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0 + 3)
+        assert cpu.mem_read(wram + 0x2000, 512) == data[4096:4608]
+        w, h, n, size = unpack(">4I", cpu.mem_read(info, 16))
+        assert (w, h) == (256, 224) and 0 < n < 1024 and 0 < size <= 0x80000
+        frames.append((bytes(cpu.mem_read(pixels, h * 1024)), bytes(cpu.mem_read(audio, n * 4)),
+                       bytes(cpu.mem_read(state, size))))
+    assert any(frames[1][0])
+    assert frames[1] == frames[2]
+    return frames
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as folder:
+        assert replay(Path(folder), True) == replay(Path(folder), False)
+    print("PASS SNES LoROM video, PCM, WRAM and serialized states across restore and reset")

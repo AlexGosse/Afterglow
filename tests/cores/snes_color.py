@@ -65,7 +65,9 @@ def build_ppu(tmp, portable, code, asm, entries, required):
     src = tmp / "wrappers.c"
     src.write_text(code)
     objects = []
-    files = [src] if portable else [src, SNES / asm]
+    files = [src]
+    if not portable:
+        files.extend(SNES / name for name in asm.split())
     for file in files:
         obj = tmp / (file.stem + ".o")
         subprocess.run([ZIG, "cc", "-target", "powerpc-linux-musl", "-fno-pic",

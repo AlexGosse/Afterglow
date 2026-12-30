@@ -1099,4 +1099,206 @@
 	addi 1,1,64
 	blr
 	endfn alist_iirf
+
+	/* Linear, GoldenEye and exponential envelopes share the mixing loop.
+	 * Stack arguments follow the eight integer argument registers. */
+	entry alist_envmix_lin
+	mr 0,10
+	mr 10,9
+	mr 9,8
+	mr 8,7
+	mr 7,6
+	mr 6,5
+	li 5,1
+	li 11,0
+	addi 12,1,8
+	b .LrampSetup
+	endfn alist_envmix_lin
+
+	entry alist_envmix_ge
+	li 11,1
+	b .LwithAux
+	endfn alist_envmix_ge
+	entry alist_envmix_exp
+	li 11,2
+.LwithAux:
+	lwz 0,8(1)
+	addi 12,1,12
+.LrampSetup:
+	stwu 1,-96(1)
+	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	stw \r,4*\r-40(1)
+	.endr
+	mr 31,11
+	clrlwi 14,0,16
+	lwz 15,0(12)
+	lwz 16,4(12)
+	lwz 17,8(12)
+	lwz 18,12(12)
+	lwz 19,16(12)
+	lwz 20,20(12)
+	lwz 11,0(3)
+	add 20,11,20
+	addi 3,3,94
+	.irp r,6,7,8,9,10
+	add \r,\r,3
+	.endr
+	cmpwi 4,0
+	beq .LresumeRamp
+	extsh 15,15
+	extsh 16,16
+	lha 21,0(17)
+	lha 22,2(17)
+	lhz 23,0(18)
+	lhz 24,2(18)
+	lwz 27,0(19)
+	lwz 28,4(19)
+	mullw 29,21,27
+	mullw 30,22,28
+	.irp r,21,22,23,24
+	slwi \r,\r,16
+	.endr
+	/* Signed division by eight rounds toward zero. */
+	srawi 25,27,3
+	addze 25,25
+	srawi 26,28,3
+	addze 26,26
+	b .LrampCount
+.LresumeRamp:
+	lha 16,0(20)
+	lha 15,4(20)
+	lwz 23,8(20)
+	lwz 24,12(20)
+	lwz 25,16(20)
+	lwz 26,20(20)
+	lwz 21,32(20)
+	lwz 22,36(20)
+	cmpwi 31,0
+	bne .LresumeFull
+	clrrwi 23,23,16
+	clrrwi 24,24,16
+	b .LrampCount
+.LresumeFull:
+	mr 27,25
+	mr 28,26
+	lwz 29,24(20)
+	lwz 30,28(20)
+.LrampCount:
+	cmpwi 31,2
+	beq .Lexponential
+	srwi. 14,14,1
+	beq .LsaveRamp
+	mtctr 14
+	b .LrampSample
+.Lexponential:
+	addi 14,14,15
+	srwi. 14,14,4
+	beq .LsaveRamp
+	subf 25,21,23
+	subf 26,22,24
+
+	.macro exponent value,step,rate,seq
+	cmpwi \step,0
+	beq 1f
+	mulhw 11,\seq,\rate
+	mullw \seq,\seq,\rate
+	srwi \seq,\seq,16
+	rlwimi \seq,11,16,0,15
+	/* Subtract at double width before the arithmetic shift. */
+	srawi 11,\seq,31
+	srawi 12,\value,31
+	subfc \step,\value,\seq
+	subfe 11,12,11
+	srwi \step,\step,3
+	rlwimi \step,11,29,0,2
+1:
+	.endm
+.LrampBlock:
+	exponent 21,25,27,29
+	exponent 22,26,28,30
+	li 11,8
+	mtctr 11
+
+	/* A signed overflow crosses the target in the step direction. */
+	.macro advance value,step,target
+	cmpwi \step,0
+	add 11,\value,\step
+	bgt 1f
+	cmpw 11,\value
+	bgt 2f
+	cmpw 11,\target
+	ble 2f
+	b 3f
+1:	cmpw 11,\value
+	blt 2f
+	cmpw 11,\target
+	blt 3f
+2:	mr 11,\target
+	li \step,0
+3:	mr \value,11
+	.endm
+
+	.macro send base,vol,gain
+	srawi 11,\vol,16
+	mullw 11,11,\gain
+	addi 11,11,16384
+	srawi 11,11,15
+	cmpwi 11,32767
+	ble 1f
+	li 11,32767
+1:	mullw 11,11,3
+	lhau 12,2(\base)
+	srawi 11,11,15
+	add 11,11,12
+	clamp 11,4
+	sth 11,0(\base)
+	.endm
+.LrampSample:
+	advance 21,25,23
+	advance 22,26,24
+	lhau 3,2(10)
+	send 6,21,15
+	send 7,22,15
+	cmpwi 5,0
+	beq .LdryOnly
+	send 8,21,16
+	send 9,22,16
+.LdryOnly:
+	bdnz .LrampSample
+	cmpwi 31,2
+	bne .LsaveRamp
+	addic. 14,14,-1
+	bne .LrampBlock
+.LsaveRamp:
+	sth 16,0(20)
+	sth 15,4(20)
+	stw 21,32(20)
+	stw 22,36(20)
+	cmpwi 31,2
+	bne .LsaveLinear
+	stw 27,16(20)
+	stw 28,20(20)
+	stw 29,24(20)
+	stw 30,28(20)
+	b .LsaveTargets
+.LsaveLinear:
+	stw 25,16(20)
+	stw 26,20(20)
+	cmpwi 31,0
+	bne .LsaveTargets
+	srwi 23,23,16
+	srwi 24,24,16
+	sth 23,8(20)
+	sth 24,12(20)
+	b .LrampReturn
+.LsaveTargets:
+	stw 23,8(20)
+	stw 24,12(20)
+.LrampReturn:
+	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+	lwz \r,4*\r-40(1)
+	.endr
+	addi 1,1,96
+	blr
+	endfn alist_envmix_exp
 #endif

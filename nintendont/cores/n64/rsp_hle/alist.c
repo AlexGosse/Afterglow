@@ -31,6 +31,14 @@
 #include "hle_external.h"
 #include "hle_internal.h"
 #include "memory.h"
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(__builtin_offsetof(struct hle_t, dmem) == 4 &&
+               TASK_DATA_PTR == 0xff0 && TASK_DATA_SIZE == 0xff4, "RSP task layout");
+_Static_assert(__builtin_offsetof(struct hle_t, alist_buffer) == 96 &&
+               __builtin_offsetof(struct hle_t, user_defined) == 84 &&
+               __builtin_offsetof(struct hle_t, dram) == 0 &&
+               S8 == 0 && S16 == 0 && _BIG_ENDIAN, "mixer.S requires Broadway RSP layout");
+#else
 
 struct ramp_t
 {
@@ -96,10 +104,6 @@ static int16_t ramp_step(struct ramp_t* ramp)
 }
 
 /* global functions */
-#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
-_Static_assert(__builtin_offsetof(struct hle_t, dmem) == 4 &&
-               TASK_DATA_PTR == 0xff0 && TASK_DATA_SIZE == 0xff4, "RSP task layout");
-#else
 void alist_process(struct hle_t* hle, const acmd_callback_t abi[], unsigned int abi_size)
 {
     uint32_t w1, w2;
@@ -146,15 +150,6 @@ void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_
 
     segments[segment] = offset;
 }
-#endif
-
-#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
-_Static_assert(__builtin_offsetof(struct hle_t, alist_buffer) == 96 &&
-               __builtin_offsetof(struct hle_t, user_defined) == 84 &&
-               __builtin_offsetof(struct hle_t, dram) == 0 &&
-               S8 == 0 && S16 == 0 && _BIG_ENDIAN, "mixer.S requires Broadway RSP layout");
-#define AG_RSP_MIXER
-#else
 void alist_clear(struct hle_t* hle, uint16_t dmem, uint16_t count)
 {
     while(count != 0) {
@@ -264,7 +259,6 @@ void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t
 }
 
 
-#endif
 void alist_envmix_exp(
         struct hle_t* hle,
         bool init,
@@ -521,7 +515,6 @@ void alist_envmix_lin(
     memcpy(hle->dram + address, (uint8_t *)save_buffer, 80);
 }
 
-#ifndef AG_RSP_MIXER
 void alist_envmix_nead(
         struct hle_t* hle,
         bool swap_wet_LR,

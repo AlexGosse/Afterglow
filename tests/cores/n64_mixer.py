@@ -18,14 +18,29 @@ TRANSFERS = [f"{op}_u{width}" for op in ("load", "store") for width in (8, 16, 3
 
 def build(tmp, portable):
     sources = [CORE / "rsp_hle/alist.c", CORE / "rsp_hle/audio.c", CORE / "rsp_hle/memory.c",
-               CORE / "mixer.S", CORE / "residuals.S", tmp / "copy.c"]
+               CORE / "mixer.S", CORE / "residuals.S", tmp / "copy.c", tmp / "ramp.c"]
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
-                        "-ffunction-sections", "-O3", "-I.", "-D_BIG_ENDIAN=1",
+                        "-ffunction-sections", "-O3", "-I.", "-I", CORE / "rsp_hle", "-D_BIG_ENDIAN=1",
                         *(["-DAFTERGLOW_PORTABLE"] if portable else []),
                         "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
+    # Compare before section GC so even an uncalled command cannot disappear.
+    def exports(obj):
+        with (tmp / obj).open("rb") as f:
+            elf = ELFFile(f)
+            return {s.name for s in elf.get_section_by_name(".symtab").iter_symbols()
+                    if s["st_info"]["bind"] == "STB_GLOBAL" and s["st_shndx"] != "SHN_UNDEF"}
+    if portable:
+        assert not exports("mixer.S.o")
+        (tmp / "commands").write_text("\n".join(sorted(exports("alist.c.o") | exports("memory.c.o"))))
+    else:
+        assert not exports("alist.c.o") and not exports("memory.c.o")
+        expected = set((tmp / "commands").read_text().splitlines())
+        actual = exports("mixer.S.o")
+        assert actual == expected, actual ^ expected
+        print("PASS matching RSP command and transfer exports", len(actual))
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "alist_mix",
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
                     *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
@@ -33,6 +48,7 @@ def build(tmp, portable):
                     "--undefined=alist_repeat64", "--undefined=alist_copy_blocks", "--undefined=env",
                     "--undefined=alist_filter",
                     "--undefined=alist_polef", "--undefined=alist_iirf",
+                    "--undefined=ramp",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -217,11 +233,43 @@ def check_recursive(machines, rng):
     print("PASS 512 pole and IIR blocks, startup, resume, input wrap and in-place paths")
 
 
+def check_ramps(machines, rng):
+    for i in range(128):
+        for mode in range(3):
+            ram = bytearray(rng.randbytes(4096))
+            if i % 4 == 0:
+                struct.pack_into(">6h2i", ram, 512, -32768, 32767, -32768, 0, 32767, 0, 7, -8)
+            buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
+                       DELTA: bytes(ram)}
+            for j in range(3):
+                flags = int(j == 0 and i % 5 != 0) | (i & 2)
+                n = (0, 1, 2, 8, 16, 33, 128, 256)[(i+j) % 8]
+                args = (DST, mode, flags, n, DELTA+512)
+                a, b = [invoke(m, "ramp", args, buffers, i == 7 and j == 0) for m in machines]
+                assert a[0] == b[0], (mode, i, j, args)
+                if a[1]:
+                    print("Envelope", mode, "C / PPC", a[1], b[1])
+                buffers = {key: bytes(value) for key, value in a[0].items()}
+    print("PASS 1152 linear, GE and exponential mixers, gain limits, ramps and saved state")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
         (tmp / "sys").mkdir()
         (tmp / "sys/types.h").write_text("#include <stddef.h>\n")
+        (tmp / "ramp.c").write_text("""
+#include "alist.h"
+void ramp(struct hle_t *h, unsigned mode, unsigned flags, unsigned n, short *p) {
+    if (mode == 0)
+        alist_envmix_lin(h, flags & 1, 0, 512, 1024, 1536, 2048, n,
+                         p[0], p[1], p+2, p+4, (int32_t *)(p+6), 128);
+    else
+        (mode == 1 ? alist_envmix_ge : alist_envmix_exp)(
+            h, flags & 1, flags & 2, 0, 512, 1024, 1536, 2048, n,
+            p[0], p[1], p+2, p+4, (int32_t *)(p+6), 128);
+}
+""")
         (tmp / "assert.h").write_text("#define assert(c) ((void)0)\n")
         (tmp / "string.h").write_text("""
 #include <stddef.h>
@@ -300,6 +348,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_envelope(machines, rng)
     check_filter(machines, rng)
     check_recursive(machines, rng)
+    check_ramps(machines, rng)
 
 
 if __name__ == "__main__":

@@ -77,6 +77,16 @@ extern void ag_snes_flatten(U8 *, U8 *, const U32 *, const U8 *);
 extern void ag_snes_mosaic(U8 *, U8 *, U32, U32 *, U32 *);
 extern void ag_snes_tiles(U8 *, U8 *, const U32 *, const U32 *, const U8 *, const U8 *, U32, U32);
 extern void ag_snes_flat(U32 *, U32 *, const U32 *, const U32 *, const U32 *, U32, U32, int);
+extern void ag_snes_screen(const LineB *, const void *, const void *, const U8 *, U8 *, U8 *, const U8 *, U32);
+#define SCREEN_OFFSET(field, origin) (__builtin_offsetof(__typeof__(V), field) - __builtin_offsetof(__typeof__(V), origin))
+_Static_assert(SCREEN_OFFSET(winAny, win) == 1728 && SCREEN_OFFSET(flatP, flatC) == 2304 &&
+	sizeof(V.tile[0]) == 588 && SCREEN_OFFSET(tile[0].m, tile) == 272 &&
+	SCREEN_OFFSET(tile[0].prio, tile) == 544 && SCREEN_OFFSET(tile[0].first, tile) == 580 &&
+	SCREEN_OFFSET(tile[0].has, tile) == 584 && SCREEN_OFFSET(objC, kind) == 4 &&
+	SCREEN_OFFSET(objP, kind) == 292 && SCREEN_OFFSET(objFrom, kind) == 580 &&
+	SCREEN_OFFSET(objTo, kind) == 584 && SCREEN_OFFSET(objHas, kind) == 588,
+	"SNES screen dispatch assumes padded layer and object buffers");
+#undef SCREEN_OFFSET
 _Static_assert(PADX == 16 && sizeof(LineB) == 288, "SNES mosaic assembly requires padded scanlines");
 _Static_assert(sizeof(P.oam) == 544 && sizeof(V.count) == 240 && sizeof(V.tooMany) == 240 &&
 	sizeof(V.list[0]) == 32, "SNES object search assumes 128 objects and 32 slots per line");
@@ -1017,6 +1027,7 @@ INLINE void flatPaint(const LineB *cc, const LineB *pp, U32 prio, int s, int fro
 #endif
 }
 
+#if !SNES_COLOR_PPC
 static void bg(int n, U32 prio, int s)
 {
 	const U32 on = P.reg[0x2C + s], mask = P.reg[0x2E + s];
@@ -1053,8 +1064,31 @@ static void obj(U32 prio, int s)
 		flatPaint(&V.objC, &V.objP, prio, s, V.objFrom, V.objTo, 0, s == 0, false);
 }
 
+#endif
+
 static void screen(int s)
 {
+#if SNES_COLOR_PPC
+	/* Layer number in bits 0..2 (4 = OBJ), priority above it. */
+#define BG(n, p) ((n) + (p) * 8)
+#define OBJ(p) BG(4, p)
+	static const U8 order[][13] = {
+		{BG(3,0),BG(2,0),OBJ(0),BG(3,1),BG(2,1),OBJ(1),BG(1,0),BG(0,0),OBJ(2),BG(1,1),BG(0,1),OBJ(3),255},
+		{BG(2,0),OBJ(0),BG(2,1),OBJ(1),BG(1,0),BG(0,0),OBJ(2),BG(1,1),BG(0,1),OBJ(3),255},
+		{BG(2,0),OBJ(0),OBJ(1),BG(1,0),BG(0,0),OBJ(2),BG(1,1),BG(0,1),OBJ(3),BG(2,1),255},
+		{BG(1,0),OBJ(0),BG(0,0),OBJ(1),BG(1,1),OBJ(2),BG(0,1),OBJ(3),255},
+		{OBJ(0),BG(0,0),OBJ(1),OBJ(2),BG(0,1),OBJ(3),255},
+		{OBJ(0),BG(0,0),OBJ(1),OBJ(2),OBJ(3),255},
+		{BG(1,0),OBJ(0),BG(0,0),OBJ(1),BG(1,1),OBJ(2),OBJ(3),255}
+	};
+#undef OBJ
+#undef BG
+	const U32 mode = R(05) & 7;
+	const U32 index = mode == 0 ? 0 : mode == 1 ? 1 + !!(R(05) & 8) :
+		mode == 7 ? 5 + !!(R(33) & 0x40) : mode == 6 ? 4 : 3;
+	ag_snes_screen(V.win, V.tile, V.flatC, V.kind, AT(V.pix[s]), s ? NULL : AT(V.lay),
+		order[index], P.reg[0x2C + s] | P.reg[0x2E + s] << 8 | withLay << 16);
+#else
 	memset(V.pix[s].w, 0, sizeof(LineB));
 	if (s == 0)
 		memset(V.lay.w, 0x20, sizeof(LineB));
@@ -1082,6 +1116,7 @@ static void screen(int s)
 	default:
 		bg(1, 0, s); obj(0, s); bg(0, 0, s); obj(1, s); bg(1, 1, s); obj(2, s); bg(0, 1, s); obj(3, s);
 	}
+#endif
 }
 
 #if !SNES_COLOR_PPC

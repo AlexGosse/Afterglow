@@ -674,3 +674,188 @@ ag_snes_tables:
 	bdnz .LrestorePalette
 	blr
 	.size ag_snes_tables,.-ag_snes_tables
+
+/* Clear padded outputs and paint the selected screen back to front.
+ * r3 window rows, r4 tile cache, r5 flat colours, r6 layer kinds,
+ * r7 pixel origin, r8 tag origin (NULL for sub), r9 order, r10 flags.
+ * The C layout assertions cover each group of related fields. */
+	.globl ag_snes_screen
+	.type ag_snes_screen,@function
+ag_snes_screen:
+	mflr 0
+	stwu 1,-112(1)
+	stw 0,116(1)
+	stmw 14,40(1)
+	mr 14,3
+	mr 15,4
+	mr 16,5
+	mr 17,6
+	mr 18,7
+	mr 19,8
+	mr 20,9
+	mr 21,10
+	srwi 22,10,8
+	srwi 23,10,16
+	lbz 24,588(17)
+	lis 25,0x0101
+	ori 25,25,0x0101
+	li 0,9
+	mtctr 0
+	li 0,0
+	cmpwi 8,0
+	beq .LclearSub
+	slwi 9,25,5
+.LclearMain:
+	.irp off,-16,-12,-8,-4,0,4,8,12
+	stw 0,\off(7)
+	stw 9,\off(8)
+	.endr
+	addi 7,7,32
+	addi 8,8,32
+	bdnz .LclearMain
+	b .Llayer
+.LclearSub:
+	.irp off,-16,-12,-8,-4,0,4,8,12
+	stw 0,\off(7)
+	.endr
+	addi 7,7,32
+	bdnz .LclearSub
+.Llayer:
+	lbz 10,0(20)
+	addi 20,20,1
+	cmpwi 10,255
+	beq .LscreenDone
+	clrlwi 11,10,29
+	li 12,1
+	slw 12,12,11
+	and. 0,12,21
+	beq .Llayer
+	srwi 10,10,3
+	li 26,0
+	and. 0,12,22
+	beq .LnoWindow
+	add 9,14,11
+	lbz 9,1728(9)
+	cmpwi 9,0
+	beq .LnoWindow
+	mulli 9,11,288
+	add 26,14,9
+	addi 26,26,16
+.LnoWindow:
+	cmpwi 11,4
+	beq .Lobjects
+	lbzx 0,17,11
+	cmpwi 0,0
+	beq .Llayer
+	mullw 9,12,25
+	cmpwi 0,1
+	bne .LflatLayer
+	mulli 5,11,588
+	add 5,5,15
+	add 6,5,10
+	lbz 6,584(6)
+	cmpwi 6,0
+	beq .Llayer
+	lwz 11,580(5)
+	addi 6,5,272
+	addi 7,5,544
+	add 3,18,11
+	li 4,0
+	cmpwi 19,0
+	beq .LtileWindow
+	cmpwi 23,0
+	beq .LtileWindow
+	add 4,19,11
+.LtileWindow:
+	mr. 8,26
+	beq .LcallTiles
+	add 8,26,11
+.LcallTiles:
+	bl ag_snes_tiles
+	b .Llayer
+.LflatLayer:
+	cmpwi 0,3
+	bne .LflatOrigin
+	cmpwi 19,0
+	bne .LflatOrigin
+	addi 11,11,4
+.LflatOrigin:
+	mulli 5,11,288
+	add 5,5,16
+	addi 5,5,16
+	addi 6,5,2304
+	mr 3,18
+	mr 4,19
+	mr 7,26
+	mr 8,9
+	mullw 9,10,25
+	li 10,64
+	bl ag_snes_flat
+	b .Llayer
+
+.Lobjects:
+	srw 11,24,10
+	andi. 0,11,1
+	beq .Llayer
+	lwz 3,580(17)
+	lwz 4,584(17)
+	addi 4,4,3
+	subf 4,3,4
+	srawi. 4,4,2
+	ble .Llayer
+	mtctr 4
+	addi 5,17,20
+	addi 6,17,308
+	mullw 7,10,25
+	lis 8,0x7f7f
+	ori 8,8,0x7f7f
+	slwi 9,25,4
+	cmpwi 1,26,0
+	cmpwi 5,19,0
+	/* A visible sprite colour has bit 7 set; transparent dots
+	 * retain priority 0x40. Compare all four priorities together. */
+.LobjectWord:
+	lwzx 10,5,3
+	cmpwi 10,0
+	beq .LobjectNext
+	lwzx 11,6,3
+	xor 11,11,7
+	add 11,11,8
+	andc 11,10,11
+	andc. 11,11,8
+	beq .LobjectNext
+	srwi 11,11,7
+	mulli 11,11,255
+	beq 1,.LobjectVisible
+	lwzx 12,26,3
+	andc. 11,11,12
+	beq .LobjectNext
+.LobjectVisible:
+	srwi 12,10,2
+	and 12,12,9
+	cmpwi 11,-1
+	beq .LobjectStore
+	lwzx 0,18,3
+	and 10,10,11
+	andc 0,0,11
+	or 10,10,0
+	beq 5,.LobjectStore
+	lwzx 0,19,3
+	and 12,12,11
+	andc 0,0,11
+	or 12,12,0
+.LobjectStore:
+	stwx 10,18,3
+	beq 5,.LobjectNext
+	stwx 12,19,3
+.LobjectNext:
+	addi 3,3,4
+	bdnz .LobjectWord
+	b .Llayer
+.LscreenDone:
+	lmw 14,40(1)
+	lwz 0,116(1)
+	mtlr 0
+	addi 1,1,112
+	blr
+	.size ag_snes_screen,.-ag_snes_screen

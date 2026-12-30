@@ -3,6 +3,7 @@
 #include "../Util.h"
 #include "gbGlobals.h"
 #include "gbSGB.h"
+#include "broadway.h"
 
 void gbSetBGPalette(u8 value, bool ColoursChanged=false);
 void gbSetObj0Palette(u8 value, bool ColoursChanged=false);
@@ -484,6 +485,15 @@ void gbDrawSpriteTile(int tile, int x,int y,int t, int flags,
     }
   }
 
+#ifdef AG_VBA_PPC
+  const AgGbColors colors = {gbPalette, gbColorOption ? gbColorFilter : nullptr,
+                             gbOAMLatch, gbSgbMode ? gbSgbATF + (y >> 3) * 20 : nullptr};
+  const u32 packed = flags | (gbCgbMode ? 0x100 : 0) | (gbSgbMode ? 0x200 : 0)
+                   | (ColorizeGameboy ? 0x400 : 0) | ((register_LCDC & 1) << 11)
+                   | ((u32)ObjPal << 16);
+  ag_gb_sprite(gbLineMix, gbLineBuffer, bank0, x, tile | (t << 8) | (size ? 0x1000 : 0),
+               packed, spriteNumber, &colors);
+#else
   int flipx = (flags & 0x20);
   int flipy = (flags & 0x40);
 
@@ -583,10 +593,15 @@ void gbDrawSpriteTile(int tile, int x,int y,int t, int flags,
     gbLineMix[xxx] = gbColorOption ? gbColorFilter[gbPalette[c] & 0x7FFF] :
       gbPalette[c] & 0x7FFF;
   }
+#endif
 }
 
 void gbDrawSprites(bool draw)
 {
+#ifdef AG_VBA_PPC
+  ag_gb_objects(gbSpritesTicks, gbOAMLatch, (layerSettings & 0x1000) ? register_LCDC : 0,
+                register_LY, gbSpeed, draw ? gbDrawSpriteTile : nullptr);
+#else
   int x = 0;
   int y = 0;
   int count = 0;
@@ -637,4 +652,5 @@ void gbDrawSprites(bool draw)
     }
   }
   return;
+#endif
 }

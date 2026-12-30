@@ -8,6 +8,14 @@ void ag_gba_map(u16 *map);
 void ag_gba_pads(const u32 *pad, u32 *held);
 void ag_gba_clear(u32 *line);
 void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
+typedef void (*AgGbTile)(int, int, int, int, int, int, int);
+void ag_gb_objects(u8 *ticks, const u8 *oam, int lcdc, int y, int speed, AgGbTile draw);
+struct AgGbColors {
+    const u16 *palette, *filter;
+    const u8 *oam, *superRow;
+};
+void ag_gb_sprite(u16 *line, u16 *tags, const u8 *bank, int x, u32 tileRow,
+                  u32 flags, int number, const AgGbColors *colors);
 void ag_gb_line(u16 *dest, const u16 *line, const u16 *map, int skip);
 void ag_gba_sprites(u32 *line, const u8 *oam, const u8 *vram, const u8 *palette,
                     int *budget, u32 display, u32 mosaic, u32 vcount);

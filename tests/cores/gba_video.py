@@ -113,10 +113,25 @@ namespace PREF_gb_objects {
 #define gbMemory ((u8*)0x700000)
 #define gbVram ((u8*)0x708000)
 static int gbCgbMode, gbSgbMode, gbColorOption, gbSpeed, register_VBK, register_LCDC;
+static int register_LY, layerSettings;
+static void memset(u8 *p, int value, unsigned size) {
+    for (unsigned i=0; i<size; ++i) ((volatile u8*)p)[i]=value;
+}
 static bool ColorizeGameboy;
 static void gbSetObj0Palette(u8 value) { *(u8*)0x330000 = value; }
 static void gbSetObj1Palette(u8 value) { *(u8*)0x330001 = value; }
-""" + between(gb_gfx, "void gbDrawSpriteTile(", "void gbDrawSprites(") + """
+""" + gb_gfx[gb_gfx.index("void gbDrawSpriteTile("):] + """
+extern "C" void PREF_gb_objects(int draw, int lcdc, int y, int mode, int layer) {
+    layerSettings = layer;
+    register_LY = y;
+    register_LCDC = lcdc;
+    gbCgbMode = mode & 1;
+    gbSgbMode = mode & 2;
+    ColorizeGameboy = mode & 4;
+    gbColorOption = mode & 8;
+    gbSpeed = mode & 16;
+    gbDrawSprites(draw);
+}
 extern "C" void PREF_gb_sprite(int x, int flags, int speed) {
     gbSpeed = speed;
     gbDrawSpriteTile(0, x, 0, 0, flags, 0, 0);
@@ -133,7 +148,7 @@ extern "C" void PREF_gb_sprite(int x, int flags, int speed) {
                         *(["-DAFTERGLOW_PORTABLE"] if name == "portable" else []),
                         "-c", str(GBA / "vba/gba/GBAGfx.cpp"), "-o", f"gfx_{name}.o"], cwd=folder, check=True)
     files = []
-    for name in ("ref", "ppc", "video", "objects"):
+    for name in ("ref", "ppc", "video", "objects", "gb_objects"):
         path = GBA / (name + ".S")
         if name in ("ref", "ppc"):
             path = folder / (name + ".cpp")
@@ -166,10 +181,17 @@ def main():
 
     def compare(name, args, size, measure=False, dest=DST):
         results, counts = [], []
+        gb_draw = name == "gb_objects" and args[0]
+        if gb_draw:
+            tags = bytes(cpu.mem_read(0x320000, 320))
+            ticks = bytes(cpu.mem_read(DST, 300))
         objects = name == "gba_objects"
         if objects:
             budget = bytes(cpu.mem_read(MAP, 512))
         for variant in ("ref_", "ppc_"):
+            if gb_draw:
+                cpu.mem_write(0x320000-32, GUARD + tags + GUARD)
+                cpu.mem_write(0x330000, bytes(2))
             if objects:
                 cpu.mem_write(MAP - 32, GUARD + budget + GUARD)
             cpu.mem_write(dest - 32, GUARD + b"\x6a" * size + GUARD)
@@ -194,6 +216,10 @@ def main():
             assert all(cpu.reg_read(UC_PPC_REG_0 + i) == v for i, v in preserved.items())
             assert cpu.mem_read(dest - 32, 32) == cpu.mem_read(dest + size, 32) == GUARD
             results.append(bytes(cpu.mem_read(dest, size)))
+            if gb_draw:
+                assert cpu.mem_read(0x320000-32, 32) == cpu.mem_read(0x320000+320, 32) == GUARD
+                assert cpu.mem_read(DST, 300) == ticks
+                results[-1] += cpu.mem_read(0x320000, 320) + cpu.mem_read(0x330000, 2)
             if objects:
                 assert cpu.mem_read(MAP-32, 32) == cpu.mem_read(MAP+512, 32) == GUARD
                 remaining = bytes(cpu.mem_read(MAP, 512))
@@ -316,7 +342,32 @@ def main():
                 expected = x + 11 + ticks[tick_x] * (2 if speed else 4)
                 selected = compare("gb_sprite", [x, flags, speed], 2, dest=0x330000)
                 assert selected[flags >> 4] == expected + (128 if flags else 0)
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, guards and ABI")
+    cpu.mem_write(0x410000, rng.randbytes(300))
+    cpu.mem_write(0x420000, rng.randbytes(300))
+    cpu.mem_write(0x510000, bytes(rng.randrange(4) for _ in range(360)))
+    cpu.mem_write(0x708000, rng.randbytes(0x4000))
+    cpu.mem_write(PALETTE, rng.randbytes(65536))
+    cpu.mem_write(MAP, rng.randbytes(256))
+    for i in range(512):
+        lcdc = (i & 7) | 0x80
+        if i % 29 == 0:
+            lcdc &= 127
+        y = rng.randrange(144)
+        layer = 0 if i % 31 == 0 else 0x1000
+        mode = (i >> 3) & 31
+        latch = bytearray(rng.randbytes(160))
+        for j in range(i % 21):
+            latch[4*j] = y + 16 - rng.randrange(8)
+            latch[4*j+1] = rng.choice((1, 7, 8, 150, 166, 167, rng.randrange(1, 168)))
+        cpu.mem_write(SRC, bytes(latch))
+        args = [lcdc, y, mode, layer]
+        ticks = compare("gb_objects", [0, *args], 300, i == 19)
+        assert max(ticks) <= 50 and list(ticks) == sorted(ticks)
+        tags = [rng.choice((0, 1, 2, 3, 0x100, 0x101, 0x300, 0x303)) for _ in range(160)]
+        cpu.mem_write(0x320000, struct.pack(">160H", *tags))
+        compare("gb_objects", [1, *args], 320, i in (19, 39), dest=0x310000)
+        assert cpu.mem_read(SRC, 160) == latch
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, 512 GB sprite lines and timings, guards and ABI")
 
 
 if __name__ == "__main__":

@@ -155,7 +155,7 @@ u8 gbSCXLine[300];
 u8 gbBgpLine[300];
 u8 gbObp0Line[300];
 u8 gbObp1Line[300];
-u8 gbSpritesTicks[300];
+u8 gbSpritesTicks[300] __attribute__((aligned(4)));
 u8 oldRegister_WY;
 bool gbLYChangeHappened = false;
 bool gbLCDChangeHappened = false;

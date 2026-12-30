@@ -84,7 +84,7 @@ void entry(char *data, int count, u32 *out) {
     }
 }
 """
-        return compile_test(tmp, c, "favorite.S")
+        return compile_test(tmp, c, "favorite_parse.S")
     if whole:
         start = scope.index("#ifdef AG_SHELF_NAV\n\textern bool ag_shelf_read")
         loop = scope[start:scope.index("hideOwn(l);", start)]

@@ -1,4 +1,4 @@
-"""Assemble and partially link each engine's PowerPC objects before the SDK build.
+"""Assemble and partially link launcher and engine PowerPC objects before the SDK build.
 
 Exercises the production path defines and catches conflicting exports even when
 isolated kernel tests link just one object. C/C++ and SDK symbols remain external.
@@ -39,7 +39,7 @@ def check_sources(engine):
 
 
 def check(engine, tmp):
-    sources = check_sources(engine)
+    sources = sorted(engine.glob("*.S")) if engine.name == "ppc" else check_sources(engine)
     objects = []
     for i, source in enumerate(sources):
         obj = tmp / f"{engine.name}_{i}.o"
@@ -64,5 +64,6 @@ def check(engine, tmp):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as work:
+        check(CORES.parent / "ppc", Path(work))
         for mk in sorted(CORES.glob("*/engine.mk")):
             check(mk.parent, Path(work))

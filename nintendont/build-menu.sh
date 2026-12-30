@@ -53,7 +53,17 @@ git init -q "$root/build-menu/flow"
   cp out/boot.dol "$root/card/apps/wiiflow/games.dol"
 )
 cp -r "$root/nintendont/cores" .
-cp "$root"/nintendont/ppc/*.S loader/source/
+# The loader flattens all source directories into one object directory.
+for asm in "$root"/nintendont/ppc/*.S; do
+  name=${asm##*/}
+  for other in loader/{source,source/unzip,pages,bearssl}/"${name%.S}".{c,cpp,s,S} common/config/"${name%.S}".{c,cpp,s,S}; do
+    if [[ -f $other ]]; then
+      echo "Loader object collision between $asm and $other" >&2
+      exit 1
+    fi
+  done
+  cp "$asm" loader/source/
+done
 cp "$root"/nintendont/start-menu-data/* loader/data/
 asset() {
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Fledge68/WiiFlow_Lite/69c0d4d61984f4ed6fca51b4520320cadfac960d/data/$1" -o "loader/data/$2"

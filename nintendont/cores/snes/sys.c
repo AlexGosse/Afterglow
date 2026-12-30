@@ -107,6 +107,42 @@ static void hdma_run(void);
 
 static U32 vblankLine(void) { return ppu_overscan() ? 240 : 225; }
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define PPC_JOYPADS
+#endif
+
+static void readPads(void)
+{
+	S.joy[0] = cart.pad[0] >> 16;
+#ifdef PPC_JOYPADS
+	if (cart.four)
+	{
+		/* WRIO bit 7 selects the pair starting at byte 4 or 12.
+		 * Only the high half of each serial word is transferred. */
+		U32 offset, first, second;
+		__asm__("rlwinm %0,%3,28,28,28\n\t"
+		        "xori %0,%0,12\n\t"
+		        "lhzx %1,%4,%0\n\t"
+		        "lhzx %2,%5,%0"
+		        : "=&r"(offset), "=&r"(first), "=r"(second)
+		        : "r"(S.wrio), "b"(cart.pad), "b"(cart.pad+1), "m"(cart.pad));
+		S.joy[1] = first;
+		S.joy[3] = second;
+	}
+	else
+	{
+		S.joy[1] = cart.pad[1] >> 16;
+		S.joy[3] = 0;
+	}
+	S.joy[2] = 0;
+#else
+	S.joy[1] = cart.four && !(S.wrio & 0x80) ? cart.pad[3] >> 16 : cart.pad[1] >> 16;
+	S.joy[2] = 0;
+	S.joy[3] = !cart.four ? 0 : S.wrio & 0x80 ? cart.pad[2] >> 16 : cart.pad[4] >> 16;
+#endif
+	S.joyAt[0] = S.joyAt[1] = 16;
+}
+
 static void newLine(void)
 {
 	U32 lines = cart.lines;
@@ -130,13 +166,7 @@ static void newLine(void)
 		S.inNmi = 1;
 		ppu_vblank();
 		if (S.nmitimen & 1)
-		{
-			S.joy[0] = cart.pad[0] >> 16;
-			S.joy[1] = cart.four && !(S.wrio & 0x80) ? cart.pad[3] >> 16 : cart.pad[1] >> 16;
-			S.joy[2] = 0;
-			S.joy[3] = !cart.four ? 0 : S.wrio & 0x80 ? cart.pad[2] >> 16 : cart.pad[4] >> 16;
-			S.joyAt[0] = S.joyAt[1] = 16;
-		}
+			readPads();
 		if (S.nmitimen & 0x80)
 			C.nmi = 1;
 		cart.frameDone = true;
@@ -194,6 +224,28 @@ static U32 padBit(int port)
 			return 2;	/* that is how games find the adapter */
 		return cart.pad[port] >> 31;
 	}
+#ifdef PPC_JOYPADS
+	/* Rotate the next serial bit across the word boundary into bit zero.
+	 * Both lanes on a multitap advance with the same clock. */
+	S.joyAt[port] = n + 1;
+	if (port == 1 && cart.four)
+	{
+		const int one = S.wrio & 0x80 ? 1 : 3;
+		U32 second;
+		if (n >= 16)
+			return 3;
+		__asm__("rlwnm %0,%2,%4,31,31\n\t"
+		        "rlwnm %1,%3,%4,31,31\n\t"
+		        "rlwimi %0,%1,1,30,30"
+		        : "=&r"(v), "=&r"(second) : "r"(cart.pad[one]), "r"(cart.pad[one+1]), "r"(n+1));
+	}
+	else
+	{
+		if (n >= 16)
+			return 1;
+		__asm__("rlwnm %0,%1,%2,31,31" : "=r"(v) : "r"(cart.pad[port]), "r"(n+1));
+	}
+#else
 	if (port == 1 && cart.four)
 	{
 		const int one = S.wrio & 0x80 ? 1 : 3;
@@ -202,6 +254,7 @@ static U32 padBit(int port)
 	else
 		v = n < 16 ? cart.pad[port] >> (31 - n) & 1 : 1;
 	S.joyAt[port] = n + 1;
+#endif
 	return v;
 }
 

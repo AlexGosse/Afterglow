@@ -64,6 +64,8 @@ INLINE bool idleFirst(U8 op)
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define PPC_BLOCK_MOVE
 #define PPC_INDEX_LOOP
+#define PPC_DECIMAL
+extern U32 ag_snes_decimal(U32 a, U32 v, U32 flags) __attribute__((cold));
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
 
 /* A taken BNE -3 can repeat one register-only instruction until either

@@ -126,10 +126,20 @@
 #define EOR(v)	(a ^= (v), NZA(a))
 #define LDA(v)	(a = (v), NZA(a))
 #define SETV(yes) (rest = (rest & ~F_V) | ((yes) ? F_V : 0))
-#define ADC(v)	do { const U32 _v = (v); if (UNLIKELY(rest & F_D)) { U32 _cv = cf | (rest & F_V); a = decimal(a, _v, &_cv, M8); cf = _cv & 1; rest = (rest & ~F_V) | (_cv & F_V); } \
-	else { const U32 _r = a + _v + cf; rest = (rest & ~F_V) | ((~(a ^ _v) & (a ^ _r) & ASIGN) >> (M8 ? 1 : 9)); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
-#define SBC(v)	do { const U32 _v = (v) ^ AMASK; if (UNLIKELY(rest & F_D)) { U32 _cv = cf | (rest & F_V) | 0x100; a = decimal(a, _v, &_cv, M8); cf = _cv & 1; rest = (rest & ~F_V) | (_cv & F_V); } \
-	else { const U32 _r = a + _v + cf; rest = (rest & ~F_V) | ((~(a ^ _v) & (a ^ _r) & ASIGN) >> (M8 ? 1 : 9)); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
+#ifdef PPC_DECIMAL
+#define BINARY_V(v, sum) __asm__("rlwimi %0,%1,%2,25,25" : "+r"(rest) \
+	: "r"(~(a ^ (v)) & (a ^ (sum))), "i"(M8 ? 31 : 23))
+#define DECIMAL(v, sub) do { const U32 _packed = ag_snes_decimal(a, v, cf | (sub) | (M8 << 1)); \
+	a = _packed & AMASK; cf = (_packed >> 16) & 1; rest = (rest & ~F_V) | ((_packed >> 16) & F_V); } while (0)
+#else
+#define BINARY_V(v, sum) (rest = (rest & ~F_V) | ((~(a ^ (v)) & (a ^ (sum)) & ASIGN) >> (M8 ? 1 : 9)))
+#define DECIMAL(v, sub) do { U32 _cv = cf | (rest & F_V) | (sub); a = decimal(a, v, &_cv, M8); \
+	cf = _cv & 1; rest = (rest & ~F_V) | (_cv & F_V); } while (0)
+#endif
+#define ADC(v)	do { const U32 _v = (v); if (UNLIKELY(rest & F_D)) DECIMAL(_v, 0); \
+	else { const U32 _r = a + _v + cf; BINARY_V(_v, _r); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
+#define SBC(v)	do { const U32 _v = (v) ^ AMASK; if (UNLIKELY(rest & F_D)) DECIMAL(_v, 0x100); \
+	else { const U32 _r = a + _v + cf; BINARY_V(_v, _r); cf = _r >> (M8 ? 8 : 16); a = _r & AMASK; } NZA(a); } while (0)
 #define CMP(v)	do { const U32 _r = a - (v); cf = _r >> 31 ^ 1; NZA(_r); } while (0)
 #define CPX(v)	do { const U32 _r = x - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
 #define CPY(v)	do { const U32 _r = y - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)

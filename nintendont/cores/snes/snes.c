@@ -24,14 +24,21 @@ static int soundRate(void)
 	return 32040;
 }
 
-static void frame(const u32 pad[4], bool draw, CoreFrame *out)
+static void setPads(const u32 pad[4])
 {
+	if (pad[2] || pad[3])		/* only once a third controller is used: some games mind the adapter */
+		cart.four = true;
+#ifdef PPC_JOYPADS
+	extern void ag_snes_pads(U32 *, const U32 *);
+	_Static_assert(CORE_A == 1 && CORE_B == 2 && CORE_SELECT == 4 && CORE_START == 8 &&
+		CORE_UP == 16 && CORE_DOWN == 32 && CORE_LEFT == 64 && CORE_RIGHT == 128 &&
+		CORE_X == 256 && CORE_Y == 512 && CORE_L == 1024 && CORE_R == 2048, "SNES pad lookup order");
+	ag_snes_pads(cart.pad, pad);
+#else
 	static const u16 is[][2] = { { CORE_B, 0x8000 }, { CORE_Y, 0x4000 }, { CORE_SELECT, 0x2000 }, { CORE_START, 0x1000 },
 		{ CORE_UP, 0x800 }, { CORE_DOWN, 0x400 }, { CORE_LEFT, 0x200 }, { CORE_RIGHT, 0x100 },
 		{ CORE_A, 0x80 }, { CORE_X, 0x40 }, { CORE_L, 0x20 }, { CORE_R, 0x10 } };
-	int i, k, w = 0, h = 0;
-	if (pad[2] || pad[3])		/* only once a third controller is used: some games mind the adapter */
-		cart.four = true;
+	int i, k;
 	for (i = 0; i < 4; i++)
 	{
 		U32 b = 0;
@@ -43,6 +50,13 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 		if ((b & 0xC00) == 0xC00) b &= ~0xC00;
 		cart.pad[i] = b << 16;
 	}
+#endif
+}
+
+static void frame(const u32 pad[4], bool draw, CoreFrame *out)
+{
+	int w = 0, h = 0;
+	setPads(pad);
 	ag_frame(draw);
 	if (draw)
 		ppu_finish(&w, &h);

@@ -54,6 +54,70 @@ static constexpr unsigned gbRotate(unsigned from, unsigned to)
     return (to - from) & 31;
 }
 
+template<int step>
+static inline __attribute__((always_inline)) u8 gbStepPpc(u8 operand)
+{
+    // Bit four changes exactly when the low nibble carries or borrows.
+    u32 value, half, flags;
+    __asm__("addi %0,%3,%5\n\t"
+            "xor %1,%0,%3\n\t"
+            "clrlwi %0,%0,24\n\t"
+            "cntlzw %2,%0\n\t"
+            "rlwinm %2,%2,2,24,24\n\t"
+            "rlwimi %2,%1,1,26,26\n\t"
+            "rlwimi %2,%4,0,27,27"
+            : "=&r"(value), "=&r"(half), "=&r"(flags)
+            : "b"(operand), "r"(AF.W), "i"(step));
+    AF.B.B0 = flags | (step < 0 ? N_FLAG : 0);
+    return value;
+}
+
+static inline __attribute__((always_inline)) void gbAddHlPpc(u16 operand)
+{
+    u32 result, half, flags;
+    __asm__("add %0,%3,%4\n\t"
+            "xor %1,%3,%4\n\t"
+            "rlwinm %2,%5,0,24,24\n\t"
+            "xor %1,%1,%0\n\t"
+            "rlwimi %2,%0,20,27,27\n\t"
+            "rlwimi %2,%1,25,26,26"
+            : "=&r"(result), "=&r"(half), "=&r"(flags)
+            : "r"(u32(HL.W)), "r"(u32(operand)), "r"(AF.W));
+    HL.W = result;
+    AF.B.B0 = flags;
+}
+
+static inline __attribute__((always_inline)) u16 gbSpOffsetPpc(u8 operand)
+{
+    // SP adds a signed byte, but the flags come from bits 4 and 8.
+    u32 result, carries, flags;
+    __asm__("extsb %1,%4\n\t"
+            "add %0,%3,%1\n\t"
+            "xor %1,%1,%3\n\t"
+            "xor %1,%1,%0\n\t"
+            "rlwinm %2,%1,28,27,27\n\t"
+            "rlwimi %2,%1,1,26,26"
+            : "=&r"(result), "=&r"(carries), "=r"(flags)
+            : "r"(SP.W), "r"(operand));
+    AF.B.B0 = flags;
+    return result;
+}
+
+template<bool left, bool throughCarry>
+static inline __attribute__((always_inline)) void gbRotateAPpc()
+{
+    // Unlike a CB rotate, these always clear Z. All bits come from AF.
+    u32 af;
+    __asm__("rlwinm %0,%1,%2,%3,%4\n\t"
+            "rlwimi %0,%1,%5,%6,%6\n\t"
+            "rlwimi %0,%1,%7,27,27"
+            : "=&r"(af)
+            : "r"(AF.W), "i"(left ? 1 : 31), "i"(left ? 16 : 17), "i"(left ? 22 : 23),
+              "i"(gbRotate(throughCarry ? 4 : left ? 15 : 8, left ? 8 : 15)),
+              "i"(left ? 23 : 16), "i"(gbRotate(left ? 15 : 8, 4)));
+    AF.W = af;
+}
+
 // CB prefix, bits 7..3. Read the whole pair to fold high-byte selection
 // into the rotate. SET/RES return a pair; shifts return just the selected
 // byte so writing A does not undo the simultaneous update of F.

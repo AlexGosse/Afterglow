@@ -3802,7 +3802,9 @@ void gbDrawLine() {
 void gbEmulate(int ticksToStop) {
 	gbRegister tempRegister;
 	u8 tempValue;
+#ifndef AG_VBA_PPC
 	s8 offset;
+#endif
 
 	clockTicks = 0;
 	gbDmaTicks = 0;

@@ -17,14 +17,22 @@
    break;
  case 0x04:
    // INC B
+#ifdef AG_VBA_PPC
+   BC.B.B1 = gbStepPpc<1>(BC.B.B1);
+#else
    BC.B.B1++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[BC.B.B1]| (BC.B.B1&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x05:
    // DEC B
+#ifdef AG_VBA_PPC
+   BC.B.B1 = gbStepPpc<-1>(BC.B.B1);
+#else
    BC.B.B1--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[BC.B.B1]|
      ((BC.B.B1&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x06:
    // LD B, NN
@@ -32,9 +40,13 @@
    break;
  case 0x07:
    // RLCA
+#ifdef AG_VBA_PPC
+   gbRotateAPpc<true, false>();
+#else
    tempValue=AF.B.B1&0x80? C_FLAG:0;
    AF.B.B1=(AF.B.B1<<1)|(AF.B.B1>>7);
    AF.B.B0=tempValue;
+#endif
    break;
  case 0x08:
    // LD (NNNN), SP
@@ -45,10 +57,14 @@
    break;
  case 0x09:
    // ADD HL,BC
+#ifdef AG_VBA_PPC
+   gbAddHlPpc(BC.W);
+#else
    tempRegister.W=(HL.W+BC.W)&0xFFFF;
    AF.B.B0= (AF.B.B0 & Z_FLAG)| ((HL.W^BC.W^tempRegister.W)&0x1000? H_FLAG:0)|
      (((long)HL.W+(long)BC.W)&0x10000? C_FLAG:0);
    HL.W=tempRegister.W;
+#endif
    break;
  case 0x0a:
    // LD A,(BC)
@@ -61,14 +77,22 @@
    break;
  case 0x0c:
    // INC C
+#ifdef AG_VBA_PPC
+   BC.B.B0 = gbStepPpc<1>(BC.B.B0);
+#else
    BC.B.B0++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[BC.B.B0]| (BC.B.B0&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x0d:
    // DEC C
+#ifdef AG_VBA_PPC
+   BC.B.B0 = gbStepPpc<-1>(BC.B.B0);
+#else
    BC.B.B0--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[BC.B.B0]|
      ((BC.B.B0&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x0e:
    // LD C, NN
@@ -76,9 +100,13 @@
    break;
  case 0x0f:
    // RRCA
+#ifdef AG_VBA_PPC
+   gbRotateAPpc<false, false>();
+#else
    tempValue=AF.B.B1&0x01;
    AF.B.B1=(AF.B.B1>>1)|(tempValue? 0x80:0);
    AF.B.B0=(tempValue<<4);
+#endif
    break;
  case 0x10:
    // STOP
@@ -112,14 +140,22 @@
    break;
  case 0x14:
    // INC D
+#ifdef AG_VBA_PPC
+   DE.B.B1 = gbStepPpc<1>(DE.B.B1);
+#else
    DE.B.B1++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[DE.B.B1]| (DE.B.B1&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x15:
    // DEC D
+#ifdef AG_VBA_PPC
+   DE.B.B1 = gbStepPpc<-1>(DE.B.B1);
+#else
    DE.B.B1--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[DE.B.B1]|
      ((DE.B.B1&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x16:
    //  LD D,NN
@@ -127,9 +163,13 @@
    break;
  case 0x17:
    // RLA
+#ifdef AG_VBA_PPC
+   gbRotateAPpc<true, true>();
+#else
    tempValue=AF.B.B1&0x80? C_FLAG:0;
    AF.B.B1=(AF.B.B1<<1)|((AF.B.B0&C_FLAG)>>4);
    AF.B.B0=tempValue;
+#endif
    break;
  case 0x18:
    // JR NN
@@ -137,10 +177,14 @@
    break;
  case 0x19:
    // ADD HL,DE
+#ifdef AG_VBA_PPC
+   gbAddHlPpc(DE.W);
+#else
    tempRegister.W=(HL.W+DE.W)&0xFFFF;
    AF.B.B0= (AF.B.B0 & Z_FLAG)| ((HL.W^DE.W^tempRegister.W)&0x1000? H_FLAG:0)|
      (((long)HL.W+(long)DE.W)&0x10000? C_FLAG:0);
    HL.W=tempRegister.W;
+#endif
    break;
  case 0x1a:
    // LD A,(DE)
@@ -153,14 +197,22 @@
    break;
  case 0x1c:
    // INC E
+#ifdef AG_VBA_PPC
+   DE.B.B0 = gbStepPpc<1>(DE.B.B0);
+#else
    DE.B.B0++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[DE.B.B0]| (DE.B.B0&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x1d:
    // DEC E
+#ifdef AG_VBA_PPC
+   DE.B.B0 = gbStepPpc<-1>(DE.B.B0);
+#else
    DE.B.B0--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[DE.B.B0]|
      ((DE.B.B0&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x1e:
    // LD E,NN
@@ -168,9 +220,13 @@
    break;
  case 0x1f:
    // RRA
+#ifdef AG_VBA_PPC
+   gbRotateAPpc<false, true>();
+#else
    tempValue=AF.B.B1&0x01;
    AF.B.B1=(AF.B.B1>>1)|(AF.B.B0&C_FLAG? 0x80:0);
    AF.B.B0=(tempValue<<4);
+#endif
    break;
  case 0x20:
    // JR NZ,NN
@@ -198,14 +254,22 @@
    break;
  case 0x24:
    // INC H
+#ifdef AG_VBA_PPC
+   HL.B.B1 = gbStepPpc<1>(HL.B.B1);
+#else
    HL.B.B1++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[HL.B.B1]| (HL.B.B1&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x25:
    // DEC H
+#ifdef AG_VBA_PPC
+   HL.B.B1 = gbStepPpc<-1>(HL.B.B1);
+#else
    HL.B.B1--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[HL.B.B1]|
      ((HL.B.B1&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x26:
    // LD H,NN
@@ -227,10 +291,14 @@
    break;
  case 0x29:
    // ADD HL,HL
+#ifdef AG_VBA_PPC
+   gbAddHlPpc(HL.W);
+#else
    tempRegister.W=(HL.W+HL.W)&0xFFFF; AF.B.B0= (AF.B.B0 & Z_FLAG)|
                              ((HL.W^HL.W^tempRegister.W)&0x1000? H_FLAG:0)|
                              (((long)HL.W+(long)HL.W)&0x10000? C_FLAG:0);
    HL.W=tempRegister.W;
+#endif
    break;
  case 0x2a:
    // LDI A,(HL)
@@ -244,14 +312,22 @@
    break;
  case 0x2c:
    // INC L
+#ifdef AG_VBA_PPC
+   HL.B.B0 = gbStepPpc<1>(HL.B.B0);
+#else
    HL.B.B0++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[HL.B.B0]| (HL.B.B0&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x2d:
    // DEC L
+#ifdef AG_VBA_PPC
+   HL.B.B0 = gbStepPpc<-1>(HL.B.B0);
+#else
    HL.B.B0--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[HL.B.B0]|
      ((HL.B.B0&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x2e:
    // LD L,NN
@@ -288,15 +364,23 @@
    break;
  case 0x34:
    // INC (HL)
+#ifdef AG_VBA_PPC
+   gbWriteMemory(HL.W, gbStepPpc<1>(rmwValue));
+#else
    tempValue=rmwValue+1;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[tempValue]| (tempValue&0x0F? 0:H_FLAG);
    gbWriteMemory(HL.W,tempValue);
+#endif
    break;
  case 0x35:
    // DEC (HL)
+#ifdef AG_VBA_PPC
+   gbWriteMemory(HL.W, gbStepPpc<-1>(rmwValue));
+#else
    tempValue=rmwValue-1;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[tempValue]|
      ((tempValue&0x0F)==0x0F? H_FLAG:0);gbWriteMemory(HL.W,tempValue);
+#endif
    break;
  case 0x36:
    // LD (HL),NN
@@ -316,10 +400,14 @@ case 0x38:
   break;
  case 0x39:
    // ADD HL,SP
+#ifdef AG_VBA_PPC
+   gbAddHlPpc(SP.W);
+#else
    tempRegister.W=(HL.W+SP.W)&0xFFFF;
    AF.B.B0= (AF.B.B0 & Z_FLAG)| ((HL.W^SP.W^tempRegister.W)&0x1000? H_FLAG:0)|
      (((long)HL.W+(long)SP.W)&0x10000? C_FLAG:0);
    HL.W=tempRegister.W;
+#endif
    break;
  case 0x3a:
    // LDD A,(HL)
@@ -333,14 +421,22 @@ case 0x38:
    break;
  case 0x3c:
    // INC A
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbStepPpc<1>(AF.B.B1);
+#else
    AF.B.B1++;
    AF.B.B0= (AF.B.B0 & C_FLAG)|ZeroTable[AF.B.B1]| (AF.B.B1&0x0F? 0:H_FLAG);
+#endif
    break;
  case 0x3d:
    // DEC A
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbStepPpc<-1>(AF.B.B1);
+#else
    AF.B.B1--;
    AF.B.B0= N_FLAG|(AF.B.B0 & C_FLAG)|ZeroTable[AF.B.B1]|
      ((AF.B.B1&0x0F)==0x0F? H_FLAG:0);
+#endif
    break;
  case 0x3e:
    // LD A,NN
@@ -1348,11 +1444,15 @@ case 0x38:
    break;
  case 0xe8:
    // ADD SP,NN
+#ifdef AG_VBA_PPC
+   SP.W = gbSpOffsetPpc(gbReadOpcode(PC.W++));
+#else
    offset = (s8)gbReadOpcode(PC.W++);
    tempRegister.W = SP.W + offset;
    AF.B.B0 = ((SP.W^offset^tempRegister.W)&0x100? C_FLAG : 0) |
              ((SP.W^offset^tempRegister.W)& 0x10? H_FLAG : 0);
    SP.W = tempRegister.W;
+#endif
    break;
  case 0xe9:
    // LD PC,HL
@@ -1436,11 +1536,15 @@ case 0x38:
    break;
  case 0xf8:
    // LD HL,SP+NN
+#ifdef AG_VBA_PPC
+   HL.W = gbSpOffsetPpc(gbReadOpcode(PC.W++));
+#else
    offset = (s8)gbReadOpcode(PC.W++);
    tempRegister.W = SP.W + offset;
    AF.B.B0 = ((SP.W^offset^tempRegister.W)&0x100? C_FLAG : 0) |
              ((SP.W^offset^tempRegister.W)& 0x10? H_FLAG : 0);
    HL.W = tempRegister.W;
+#endif
    break;
  case 0xf9:
    // LD SP,HL

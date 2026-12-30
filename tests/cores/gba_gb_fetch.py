@@ -40,7 +40,7 @@ __attribute__((noinline))
 """ + src[src.index("u8 gbReadOpcode(u16 address)"):src.index("if (address < 0xa000)", src.index("u8 gbReadOpcode(u16 address)"))] + """
     return gbReadMemory(address);
 }
-""" + src[src.index("#ifdef AG_VBA_PPC\nstatic inline u16 gbReadPairPpc"):src.index("void gbEmulate(int ticksToStop) {")] + """
+""" + src[src.index("#ifdef AG_VBA_PPC\nstatic inline u16 gbReadPairPpc"):src.index('#ifdef AG_VBA_PPC\n#include "gbBasePpc.h"')] + """
 extern "C" void PREF_draw(u32 op, u32 pc, int n, int odd) {
     gbRegister tempRegister;
     u32* out = (u32*)0x300000;

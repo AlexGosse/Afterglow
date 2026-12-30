@@ -7,12 +7,20 @@
    break;
  case 0x02:
    // LD (BC),A
+#ifdef AG_VBA_PPC
+   gbWritePpc(BC.W,AF.B.B1);
+#else
    gbWriteMemory(BC.W,AF.B.B1);
+#endif
    break;
  case 0x03:
    // INC BC
    gbOamBugAccess(BC.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<1>(BC);
+#else
    BC.W++;
+#endif
    break;
  case 0x04:
    // INC B
@@ -35,7 +43,11 @@
    break;
  case 0x06:
    // LD B, NN
+#ifdef AG_VBA_PPC
+   BC.B.B1=gbLoadPpc<true>(PC.W++);
+#else
    BC.B.B1=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x07:
    // RLCA
@@ -66,12 +78,20 @@
    break;
  case 0x0a:
    // LD A,(BC)
+#ifdef AG_VBA_PPC
+   AF.B.B1=gbLoadPpc<false>(BC.W);
+#else
    AF.B.B1=gbReadMemory(BC.W);
+#endif
    break;
  case 0x0b:
    // DEC BC
    gbOamBugAccess(BC.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<-1>(BC);
+#else
    BC.W--;
+#endif
    break;
  case 0x0c:
    // INC C
@@ -94,7 +114,11 @@
    break;
  case 0x0e:
    // LD C, NN
+#ifdef AG_VBA_PPC
+   BC.B.B0=gbLoadPpc<true>(PC.W++);
+#else
    BC.B.B0=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x0f:
    // RRCA
@@ -108,6 +132,13 @@
    break;
  case 0x10:
    // STOP
+#ifdef AG_VBA_PPC
+   opcode = gbLoadPpc<true>(PC.W++);
+   if (gbCgbMode && (gbMemory[0xff4d] & 1)) {
+     gbSpeedSwitch();
+     gbMemory[0xff4d] = gbSpeed ? 0x80 : 0;
+   }
+#else
    opcode = gbReadOpcode(PC.W++);
    if(gbCgbMode) {
      if(gbMemory[0xff4d] & 1) {
@@ -121,6 +152,7 @@
          gbMemory[0xff4d] = 0x80;
      }
    }
+#endif
    break;
  case 0x11:
    // LD DE, NNNN
@@ -128,12 +160,20 @@
    break;
  case 0x12:
    // LD (DE),A
+#ifdef AG_VBA_PPC
+   gbWritePpc(DE.W,AF.B.B1);
+#else
    gbWriteMemory(DE.W,AF.B.B1);
+#endif
    break;
  case 0x13:
    // INC DE
    gbOamBugAccess(DE.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<1>(DE);
+#else
    DE.W++;
+#endif
    break;
  case 0x14:
    // INC D
@@ -156,7 +196,11 @@
    break;
  case 0x16:
    //  LD D,NN
+#ifdef AG_VBA_PPC
+   DE.B.B1=gbLoadPpc<true>(PC.W++);
+#else
    DE.B.B1=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x17:
    // RLA
@@ -185,12 +229,20 @@
    break;
  case 0x1a:
    // LD A,(DE)
+#ifdef AG_VBA_PPC
+   AF.B.B1=gbLoadPpc<false>(DE.W);
+#else
    AF.B.B1=gbReadMemory(DE.W);
+#endif
    break;
  case 0x1b:
    // DEC DE
    gbOamBugAccess(DE.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<-1>(DE);
+#else
    DE.W--;
+#endif
    break;
  case 0x1c:
    // INC E
@@ -213,7 +265,11 @@
    break;
  case 0x1e:
    // LD E,NN
+#ifdef AG_VBA_PPC
+   DE.B.B0=gbLoadPpc<true>(PC.W++);
+#else
    DE.B.B0=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x1f:
    // RRA
@@ -241,12 +297,20 @@
  case 0x22:
    // LDI (HL),A
    gbOamBugAccess(HL.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbWritePpc(gbPostStepPpc<1>(HL),AF.B.B1);
+#else
    gbWriteMemory(HL.W++,AF.B.B1);
+#endif
    break;
  case 0x23:
    // INC HL
    gbOamBugAccess(HL.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<1>(HL);
+#else
    HL.W++;
+#endif
    break;
  case 0x24:
    // INC H
@@ -269,13 +333,21 @@
    break;
  case 0x26:
    // LD H,NN
+#ifdef AG_VBA_PPC
+   HL.B.B1=gbLoadPpc<true>(PC.W++);
+#else
    HL.B.B1=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x27:
    // DAA
+#ifdef AG_VBA_PPC
+   gbDaaPpc();
+#else
    tempRegister.W=AF.B.B1;
    tempRegister.W|=(AF.B.B0&(C_FLAG|H_FLAG|N_FLAG))<<4;
    AF.W=DAATable[tempRegister.W];
+#endif
    break;
  case 0x28:
    // JR Z,NN
@@ -299,12 +371,20 @@
  case 0x2a:
    // LDI A,(HL)
    gbOamBugAccess(HL.W, GB_OAM_BUG_READ_INC, 0);
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbLoadPpc<false>(gbPostStepPpc<1>(HL));
+#else
    AF.B.B1 = gbReadMemory(HL.W++);
+#endif
    break;
  case 0x2b:
    // DEC HL
    gbOamBugAccess(HL.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<-1>(HL);
+#else
    HL.W--;
+#endif
    break;
  case 0x2c:
    // INC L
@@ -327,12 +407,20 @@
    break;
  case 0x2e:
    // LD L,NN
+#ifdef AG_VBA_PPC
+   HL.B.B0=gbLoadPpc<true>(PC.W++);
+#else
    HL.B.B0=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x2f:
    // CPL
+#ifdef AG_VBA_PPC
+   __asm__("xori %0,%0,65280\n\tori %0,%0,96" : "+r"(AF.W));
+#else
    AF.B.B1 ^= 255;
    AF.B.B0|=N_FLAG|H_FLAG;
+#endif
    break;
  case 0x30:
    // JR NC,NN
@@ -350,12 +438,20 @@
  case 0x32:
    // LDD (HL),A
    gbOamBugAccess(HL.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbWritePpc(gbPostStepPpc<-1>(HL),AF.B.B1);
+#else
    gbWriteMemory(HL.W--,AF.B.B1);
+#endif
    break;
  case 0x33:
    // INC SP
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<1>(SP);
+#else
    SP.W++;
+#endif
    break;
  case 0x34:
    // INC (HL)
@@ -379,11 +475,19 @@
    break;
  case 0x36:
    // LD (HL),NN
+#ifdef AG_VBA_PPC
+   gbWritePpc(HL.W,gbLoadPpc<true>(PC.W++));
+#else
    gbWriteMemory(HL.W,gbReadOpcode(PC.W++));
+#endif
    break;
  case 0x37:
    // SCF
+#ifdef AG_VBA_PPC
+   __asm__("rlwinm %0,%0,0,16,24\n\tori %0,%0,16" : "+r"(AF.W));
+#else
    AF.B.B0 = (AF.B.B0 & Z_FLAG) | C_FLAG;
+#endif
    break;
 case 0x38:
   // JR C,NN
@@ -407,12 +511,20 @@ case 0x38:
  case 0x3a:
    // LDD A,(HL)
    gbOamBugAccess(HL.W, GB_OAM_BUG_READ_INC, 0);
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbLoadPpc<false>(gbPostStepPpc<-1>(HL));
+#else
    AF.B.B1 = gbReadMemory(HL.W--);
+#endif
    break;
  case 0x3b:
    // DEC SP
    gbOamBugAccess(SP.W, GB_OAM_BUG_WRITE, 0);
+#ifdef AG_VBA_PPC
+   gbPostStepPpc<-1>(SP);
+#else
    SP.W--;
+#endif
    break;
  case 0x3c:
    // INC A
@@ -435,11 +547,19 @@ case 0x38:
    break;
  case 0x3e:
    // LD A,NN
+#ifdef AG_VBA_PPC
+   AF.B.B1=gbLoadPpc<true>(PC.W++);
+#else
    AF.B.B1=gbReadOpcode(PC.W++);
+#endif
    break;
  case 0x3f:
    // CCF
+#ifdef AG_VBA_PPC
+   __asm__("xori %0,%0,16\n\trlwinm %0,%0,0,27,24" : "+r"(AF.W));
+#else
    AF.B.B0^=C_FLAG;AF.B.B0&=~(N_FLAG|H_FLAG);
+#endif
    break;
 #ifdef AG_VBA_PPC
 // Register-to-register and (HL) loads share the three-bit source selector.
@@ -693,6 +813,9 @@ case 0x38:
 #endif
  case 0x76:
    // HALT
+#ifdef AG_VBA_PPC
+   gbHaltPpc();
+#else
    // If an EI is pending, the interrupts are triggered before Halt state !!
    // Fix Torpedo Range's intro.
    if (IFF & 0x40)
@@ -712,6 +835,7 @@ case 0x38:
      else
        IFF |= 0x80;
    }
+#endif
    break;
 #ifndef AG_VBA_PPC
  case 0x77:
@@ -1402,7 +1526,11 @@ case 0x38:
    break;
  case 0xe0:
    // LD (FF00+NN),A
+#ifdef AG_VBA_PPC
+   gbWritePpc<true>(0xff00 + gbLoadPpc<true>(PC.W++),AF.B.B1);
+#else
    gbWriteMemory(0xff00 + gbReadOpcode(PC.W++),AF.B.B1);
+#endif
    break;
  case 0xe1:
    // POP HL
@@ -1412,7 +1540,11 @@ case 0x38:
    break;
  case 0xe2:
    // LD (FF00+C),A
+#ifdef AG_VBA_PPC
+   gbWritePpc<true>(0xff00 + BC.B.B0,AF.B.B1);
+#else
    gbWriteMemory(0xff00 + BC.B.B0,AF.B.B1);
+#endif
    break;
    // E3 illegal
    // E4 illegal
@@ -1486,7 +1618,11 @@ case 0x38:
    break;
  case 0xf0:
    // LD A,(FF00+NN)
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbLoadPpc<false,true>(0xff00+gbLoadPpc<true>(PC.W++));
+#else
    AF.B.B1 = gbReadMemory(0xff00+gbReadOpcode(PC.W++));
+#endif
    break;
  case 0xf1:
    // POP AF
@@ -1496,12 +1632,20 @@ case 0x38:
    break;
  case 0xf2:
    // LD A,(FF00+C)
+#ifdef AG_VBA_PPC
+   AF.B.B1 = gbLoadPpc<false,true>(0xff00+BC.B.B0);
+#else
    AF.B.B1 = gbReadMemory(0xff00+BC.B.B0);
+#endif
    break;
  case 0xf3:
    // DI
+#ifdef AG_VBA_PPC
+   __asm__("ori %0,%0,8" : "+r"(IFF));
+#else
  //   IFF&=0xFE;
      IFF|=0x08;
+#endif
    break;
    // F4 illegal
  case 0xf4:
@@ -1551,6 +1695,9 @@ case 0x38:
    break;
  case 0xfb:
    // EI
+#ifdef AG_VBA_PPC
+   if (!(IFF & 0x30)) __asm__("ori %0,%0,80" : "+r"(IFF));
+#else
    if (!(IFF & 0x30))
      // If an EI is executed right before HALT,
      // the interrupts are triggered before the Halt state !!
@@ -1558,6 +1705,7 @@ case 0x38:
      // IFF |= 0x10 : 1 ticks before the EI enables the interrupts
      // IFF |= 0x40 : marks that an EI is being executed.
      IFF|=0x50;
+#endif
    break;
    // FC illegal (FC = breakpoint)
  case 0xfc:

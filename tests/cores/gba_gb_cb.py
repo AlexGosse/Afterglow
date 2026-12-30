@@ -26,6 +26,8 @@ def build(folder, regular=False):
             ops = (ops if regular == "combined" else "") + src[
                 src.index("#ifdef AG_VBA_PPC\n// Register-to-register"):
                 src.index("#ifdef AG_VBA_PPC\n// The low")]
+            # HALT is checked with the interrupt cases in gba_gb_base.py.
+            ops = ops[:ops.index(" case 0x76:")] + ops[ops.index("#ifndef AG_VBA_PPC\n case 0x77:"):]
     else:
         src = (GBA / "vba/gb/gbCodesCB.h").read_text()
         ops = src[:src.index(" default:")]

@@ -54,7 +54,7 @@ static __attribute__((noinline)) void gbWriteMemory(u16 a, u8 v) {
     gbMemoryMap[a>>12][a&4095] = v;
 }
 #ifdef AG_VBA_PPC
-""" + gb[gb.index("#ifdef AG_VBA_PPC\nstatic inline u16 gbReadPairPpc"):gb.index("void gbEmulate(int ticksToStop) {")] + """
+""" + gb[gb.index("#ifdef AG_VBA_PPC\nstatic inline u16 gbReadPairPpc"):gb.index('#ifdef AG_VBA_PPC\n#include "gbBasePpc.h"')] + """
 #else
 // Original byte-at-a-time ordering, independent of the new helper bodies.
 static void gbPushPair(const gbRegister& r) {

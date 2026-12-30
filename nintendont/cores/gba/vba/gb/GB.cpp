@@ -3898,6 +3898,10 @@ static inline void gbRelativeJump()
 #endif
 }
 
+#ifdef AG_VBA_PPC
+#include "gbBasePpc.h"
+#endif
+
 void gbEmulate(int ticksToStop) {
 	gbRegister tempRegister;
 	u8 tempValue;

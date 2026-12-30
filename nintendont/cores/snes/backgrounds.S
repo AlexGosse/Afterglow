@@ -60,7 +60,47 @@ ag_snes_bg:
 
 	.macro render depth,shift
 .Lstart\depth:
-	beq 5,.Ldepth\depth
+	bne 5,.Loffsets\depth
+	bne 1,.Ldepth\depth
+	/* Small tiles at constant scroll use a single scanline of each
+	 * screen. Both 64-byte rows are aligned and fit entirely in VRAM.
+	 * r24 caches the previous full map entry, including palette,
+	 * priority and flips; r12, r25 and r26 retain its decoded pixels. */
+	add 15,16,17
+	clrlwi 15,15,16
+	clrlwi 16,16,16
+	add 15,15,3
+	add 16,16,3
+	li 24,-1
+.Lfixed\depth:
+	bne 1,.Ldepth\depth
+	andi. 0,14,32
+	rlwinm 9,14,1,26,30
+	beq .Lfirst\depth
+	lhzx 22,15,9
+	b .Ltest\depth
+.Lfirst\depth:
+	lhzx 22,16,9
+.Ltest\depth:
+	cmpw 22,24
+	bne .Lnew\depth
+	/* Blank slots only update priority, never their old colour/mask. */
+	cmpwi 12,2
+	beq .Lstore\depth
+	lwz 9,-8(7)
+	lwz 10,-4(7)
+	stw 9,0(7)
+	stw 10,4(7)
+	stw 25,0(6)
+	stw 26,4(6)
+	b .Lstore\depth
+.Lnew\depth:
+	mr 24,22
+	andi. 0,22,0x4000
+	srwi 11,22,15
+	rlwinm 12,22,\shift,22-\shift,31-\shift
+	b .Lrow\depth
+.Loffsets\depth:
 	/* BG3 supplies a horizontal/vertical pair per entry. A missing
 	 * override (FFFF) keeps the layer's own scroll on that axis. */
 	li 22,33
@@ -98,27 +138,26 @@ ag_snes_bg:
 	 * either wraps or selects the other 2 KiB screen. */
 	srw 9,14,15
 	slwi 10,9,6
-	rlwinm 9,9,1,26,30
 	and 10,10,17
-	add 9,9,16
-	add 9,9,10
+	rlwimi 10,9,1,26,30
+	add 9,10,16
 	clrlwi 9,9,16
 	lhzx 22,3,9
 	srwi 10,22,14
 	srwi 11,22,15
-	mr 12,22
-	beq 1,.Lsmall\depth
+	beq 1,.Lsingle\depth
 	xor 9,10,14
 	srwi 0,18,3
 	xor 0,0,11
 	rlwinm 9,9,0,31,31
 	rlwimi 9,0,4,27,27
-	add 12,12,9
+	add 12,22,9
 .Lsmall\depth:
-	neg 11,11
 	andi. 0,10,1
-	xor 11,11,18
 	rlwinm 12,12,\shift,22-\shift,31-\shift
+.Lrow\depth:
+	neg 11,11
+	xor 11,11,18
 	rlwimi 12,11,1,28,30
 	add 12,12,19
 	clrlwi 12,12,16
@@ -201,12 +240,15 @@ ag_snes_bg:
 	addi 7,7,8
 	/* CR5.EQ (bit 22) is true for constant scroll. Decrement CTR
 	 * on both paths; only the constant case loops directly. */
-	bdnzt 22,.Ldepth\depth
+	bdnzt 22,.Lfixed\depth
 	beq 5,.LendBg
 	mfctr 22
 	cmpwi 22,0
 	bne .Loverride\depth
 	b .LendBg
+.Lsingle\depth:
+	mr 12,22
+	b .Lsmall\depth
 	.endm
 
 	render 2,4

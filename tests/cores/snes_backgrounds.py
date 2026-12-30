@@ -37,8 +37,28 @@ def main():
                              ("render", "init"), "ag_snes_bg") for portable in (True, False)]
     for k in kernels:
         run(k, "init", (), b"\0", (), False)
-    rng = Random(61)
+    rng = Random(60)
     cases = 0
+    # Repeated map entries, including a blank run with stale slot contents.
+    # Map base 0x10000 wraps to VRAM byte zero, then scroll into the other screen.
+    for depth, x, y in product((2, 4, 8), (0, 8, 248, 256, 504, 512), range(8)):
+        vram = bytearray(65536)
+        vram[8192:8192+8*depth] = rng.randbytes(8*depth)
+        entries = (0, 1, 0x2000, 0x4000, 0x8000, 0x1c00, 0xffff, 0)
+        for i in range(64):
+            start = (i // 32)*2048 + (i % 32)*2
+            vram[start:start+2] = entries[i//8].to_bytes(2, "big")
+        mode = {2: 0, 4: 1, 8: 3}[depth]
+        args = 0, depth, mode, 0x81, 1, x, (y-129) & 65535
+        inputs = bytes(vram), rng.randbytes(4*588), rng.randbytes(4)
+        measure = x == 248 and y == 0
+        ref, asm = [run(k, "render", args, bytes(1), inputs, measure, (1, 2)) for k in kernels]
+        assert ref[0] == asm[0], args
+        if measure:
+            print(f"SNES {depth} bpp runs, C {ref[1]}, PPC {asm[1]} instructions")
+            assert asm[1] < ref[1]
+        cases += 1
+    rng = Random(61)
     for depth, size, screen, layer in product((2, 4, 8), (0, 1), range(4), range(4)):
         mode = (size << (4+layer)) | (0 if depth == 2 else 1 if depth == 4 else 3)
         for i, pos in enumerate((0, 7, 248, 255, 504, 511, 1023, 65535, rng.randrange(65536))):

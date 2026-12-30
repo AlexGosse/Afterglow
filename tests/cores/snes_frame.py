@@ -1,9 +1,12 @@
 """Run a synthetic LoROM across frames, state restore and reset on big-endian PPC."""
+from bisect import bisect_right
+from collections import Counter
 from pathlib import Path
 from struct import unpack
 from tempfile import TemporaryDirectory
 
-from unicorn import UC_HOOK_CODE
+from elftools.elf.elffile import ELFFile
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_CODE
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC, UC_PPC_REG_MSR
 from snes_color import SNES, STACK, STOP, build_ppu
 
@@ -28,6 +31,10 @@ int memcmp(const void *a, const void *b, size_t n) {
 static U8 rom[32768], ram[1];
 static int info[4];
 void *inputs[] = {rom, S.wram, info, outRoom, made};
+NOINLINE int snapshot(U8 *state) {
+    info[3] = ag_state(state, 0x80000);
+    return info[3] != 0;
+}
 int step(U8 *state, int action) {
     if (action == 0 && !ag_load(rom, sizeof rom, ram, sizeof ram)) return 0;
     if (action == 2 && !ag_setState(state, ag_state(NULL, 0))) return 0;
@@ -35,8 +42,7 @@ int step(U8 *state, int action) {
     ag_frame(true);
     ppu_finish(info, info + 1);
     info[2] = madeN;
-    info[3] = ag_state(state, 0x80000);
-    return info[3] != 0;
+    return snapshot(state);
 }
 """
 
@@ -79,7 +85,7 @@ def cartridge():
     return bytes(rom)
 
 
-def replay(tmp, portable):
+def replay(tmp, portable, profile=None):
     # Only the opcodes in this cartridge need dispatch targets. Keeping the
     # full indirect branch graph takes minutes per build in LLVM.
     ops = (SNES / "cpuops.h").read_text()
@@ -106,6 +112,21 @@ def replay(tmp, portable):
     state = 0x380000
     frames = []
     for action in (0, 1, 2, 3):
+        if action == 1 and profile is not None:
+            # Count a steady frame after setup. Serialization belongs to the
+            # test harness and isn't performed every frame on the console.
+            blocks = Counter()
+            stopped = []
+
+            def count(u, pc, size, _):
+                if pc == names["snapshot"]:
+                    stopped.append(pc)
+                    u.hook_del(hook)
+                else:
+                    blocks[pc] += size // 4
+
+            cpu.ctl_flush_tb()
+            hook = cpu.hook_add(UC_HOOK_BLOCK, count)
         if action == 2:
             cpu.mem_write(state, frames[0][2])
         cpu.reg_write(UC_PPC_REG_0 + 1, STACK)
@@ -113,6 +134,15 @@ def replay(tmp, portable):
         cpu.reg_write(UC_PPC_REG_0 + 4, action)
         cpu.reg_write(UC_PPC_REG_LR, STOP)
         cpu.emu_start(names["step"], STOP, timeout=10000000)
+        if action == 1 and profile is not None:
+            assert stopped and blocks
+            with (tmp / "test.elf").open("rb") as f:
+                symbols = ELFFile(f).get_section_by_name(".symtab")
+                functions = sorted((s["st_value"], s.name) for s in symbols.iter_symbols()
+                                   if s["st_info"]["type"] == "STT_FUNC" or s.name.startswith("ag_snes_"))
+            starts = [a for a, _ in functions]
+            for pc, instructions in blocks.items():
+                profile[functions[bisect_right(starts, pc) - 1][1]] += instructions
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0 + 3)
         assert cpu.mem_read(wram + 0x2000, 512) == data[4096:4608]
         w, h, n, size = unpack(">4I", cpu.mem_read(info, 16))
@@ -128,5 +158,9 @@ def replay(tmp, portable):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        assert replay(Path(folder), True) == replay(Path(folder), False)
+        counts = [Counter(), Counter()]
+        assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
+        for label, profile in zip(("C", "PPC"), counts):
+            print(f"{label} steady frame {sum(profile.values()):,} instructions", profile.most_common(12))
+        assert sum(counts[1].values()) < sum(counts[0].values())
     print("PASS SNES LoROM video, PCM, WRAM and serialized states across restore and reset")

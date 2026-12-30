@@ -143,6 +143,12 @@ void alist_set_address(struct hle_t* hle, uint32_t so, uint32_t *segments, size_
     segments[segment] = offset;
 }
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(__builtin_offsetof(struct hle_t, alist_buffer) == 96 &&
+               __builtin_offsetof(struct hle_t, dram) == 0 &&
+               S8 == 0 && S16 == 0 && _BIG_ENDIAN, "mixer.S requires Broadway RSP layout");
+#define AG_RSP_MIXER
+#else
 void alist_clear(struct hle_t* hle, uint16_t dmem, uint16_t count)
 {
     while(count != 0) {
@@ -187,6 +193,8 @@ void alist_copy_every_other_sample(struct hle_t* hle, uint16_t dmemo, uint16_t d
     }
 }
 
+#endif
+
 void alist_repeat64(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint8_t count)
 {
     uint16_t buffer[64];
@@ -222,6 +230,7 @@ void alist_copy_blocks(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16
     } while(block_left > 0);
 }
 
+#ifndef AG_RSP_MIXER
 void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t right, uint16_t count)
 {
     uint16_t       *dst  = (uint16_t*)(hle->alist_buffer + dmemo);
@@ -252,6 +261,7 @@ void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t
 }
 
 
+#endif
 void alist_envmix_exp(
         struct hle_t* hle,
         bool init,
@@ -561,6 +571,7 @@ void alist_envmix_nead(
 }
 
 
+#ifndef AG_RSP_MIXER
 void alist_mix(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count, int16_t gain)
 {
     int16_t       *dst = (int16_t*)(hle->alist_buffer + dmemo);
@@ -607,6 +618,7 @@ void alist_add(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count
     }
 }
 
+#endif
 static void alist_resample_reset(struct hle_t* hle, uint16_t pos, uint32_t* pitch_accu)
 {
     unsigned k;

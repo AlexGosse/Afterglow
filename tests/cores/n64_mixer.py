@@ -1,0 +1,85 @@
+"""Run production alist.c against Broadway on synthetic RSP buffers."""
+from pathlib import Path
+import random
+import struct
+import subprocess
+import tempfile
+
+from elftools.elf.elffile import ELFFile
+from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
+from nes_engine import BASE, STOP, DST, DELTA, invoke
+from n64 import CORE, ZIG
+
+OPS = ("add", "mix", "multQ44", "interleave", "clear", "move",
+       "copy_every_other_sample", "load", "save")
+
+
+def build(tmp, portable):
+    sources = [CORE / "rsp_hle/alist.c", CORE / "mixer.S", tmp / "copy.c"]
+    objects = []
+    for path in sources:
+        objects.append(path.name + ".o")
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
+                        "-ffunction-sections", "-O3", "-I.", "-D_BIG_ENDIAN=1",
+                        *(["-DAFTERGLOW_PORTABLE"] if portable else []),
+                        "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
+    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "alist_mix",
+                    "--gc-sections", *["--undefined=alist_"+op for op in OPS],
+                    *objects, "-o", "test.elf"], cwd=tmp, check=True)
+    cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
+    cpu.mem_map(BASE, 0x210000)
+    with (tmp / "test.elf").open("rb") as f:
+        elf = ELFFile(f)
+        for sec in elf.iter_sections():
+            if sec["sh_flags"] & 2 and sec.data_size:
+                assert sec["sh_addr"] + sec.data_size < STOP
+                cpu.mem_write(sec["sh_addr"], sec.data())
+        symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
+    return cpu, symbols
+
+
+def main():
+    with tempfile.TemporaryDirectory() as path:
+        tmp = Path(path)
+        (tmp / "sys").mkdir()
+        (tmp / "sys/types.h").write_text("#include <stddef.h>\n")
+        (tmp / "assert.h").write_text("#define assert(c) ((void)0)\n")
+        (tmp / "string.h").write_text("""
+#include <stddef.h>
+void *memcpy(void*, const void*, size_t);
+void *memset(void*, int, size_t);
+""")
+        (tmp / "copy.c").write_text("""
+void *memcpy(void *d, const void *s, unsigned n) {
+    for(unsigned i=0;i<n;i++) ((unsigned char*)d)[i]=((const unsigned char*)s)[i];
+    return d;
+}
+""")
+        machines = [build(tmp, p) for p in (True, False)]
+    rng = random.Random(132)
+    for i in range(240):
+        buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
+                   DELTA: rng.randbytes(4096)}
+        n = (0, 1, 2, 3, 4, 7, 256, 511)[i % 8]
+        if i >= 120:
+            n = i - 120
+        src = (0, 2, 4, 1024, 1536)[i // 8 % 5]
+        gain = (-32768, -4, 0, 1024, 32767)[i % 5]
+        q = (-128, -1, 0, 1, 127)[i % 5]
+        start = (4094, 65534, 64)[i % 3]
+        out = 2 if i < 40 else (0 if i < 120 else (i // 16 % 4) * 2)
+        args = ((2, src, n), (2, src, n, gain), (2, n, q), (out, src, 2048, n),
+                (start, n), (start, src, n), (start, src, n),
+                (src+3, 107, n), (src+3, 107, n))
+        for op, params in zip(OPS, args):
+            measure = i in (30, 70) and op not in ("load", "save")
+            ref, native = [invoke(m, "alist_"+op, (DST, *params), buffers, measure)
+                           for m in machines]
+            assert ref[0] == native[0], (op, params)
+            if measure:
+                print(op, "instructions C / PPC", ref[1], native[1])
+    print("PASS N64 RSP 2160 mixer, interleave, wrapping, DMA and overlap comparisons")
+
+
+if __name__ == "__main__":
+    main()

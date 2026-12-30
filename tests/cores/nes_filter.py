@@ -175,6 +175,15 @@ def main():
                                f"Neo q={q} n={n} span={span}" if round_no == 1 else "")
                 assert info[1] == taps+1
                 assert info[3] == (round_no+1 if options & 2 else 0)
+        # Leave and re-enter constant windows. A transition one input
+        # beyond floor(phase) still affects the interpolated second sum.
+        for q, taps in ((1, 484), (2, 1024)):
+            for phase in (0, 1, 32768, 65535):
+                for offset in (-1, 0, 1, 2):
+                    compare("setup", [q, 100, 32000, 47<<16, 3, phase])
+                    first = taps+1 + 47*5 + offset
+                    samples = [0x7fffffff]*first + [-123456789]*(taps+400) + [0]*(taps+233)
+                    compare("neo", [SRC, DST, len(samples), INFO], words(samples))
     print("NES filter tests passed")
 
 

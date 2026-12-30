@@ -28,8 +28,9 @@
 	blelr
 	mtctr 4
 	lwz 7,4(5)
+	addi 3,3,-4
 .Llow:
-	lha 8,2(3)
+	lha 8,6(3)
 	srawi 10,7,3
 	clrlwi 9,7,29
 	subfic 9,9,0
@@ -37,8 +38,7 @@
 	subfe 7,10,7
 	add 7,7,8
 	srawi 10,7,16
-	stw 10,0(3)
-	addi 3,3,4
+	stwu 10,4(3)
 	bdnz .Llow
 	srawi 6,7,31
 	stw 6,0(5)
@@ -78,8 +78,10 @@
 	lwz 12,4(9)
 	lwz 9,0(10)
 	lwz 10,4(10)
+	addi 3,3,-4
+	addi 4,4,-4
 .Lfilter:
-	lwz 15,0(3)
+	lwzu 15,4(3)
 	li 14,0
 	mulhw 5,15,8
 	mullw 0,15,8
@@ -103,9 +105,7 @@
 	srawi 15,15,31
 	xori 15,15,32767
 .Lfiltered:
-	stw 15,0(4)
-	addi 3,3,4
-	addi 4,4,4
+	stwu 15,4(4)
 	bdnz .Lfilter
 	lwz 3,8(1)
 	lwz 4,12(1)
@@ -157,7 +157,7 @@
 	 * at in[b] * total and in[b+1] * total. Only expiration advances
 	 * the persistent cursors. Adjacent windows can overlap. */
 	addi 4,4,1         /* inclusive end b + taps + 1 */
-	beq .Lbase
+	beq .Lflat_end
 .Lexpire:
 	lwz 5,0(22)
 	cmplw 5,3
@@ -166,7 +166,12 @@
 	addi 23,23,4
 	addic. 26,26,-1
 	bne .Lexpire
+.Lflat_end:
+	mr 5,16
+	b .Lflat
 .Lbase:
+	cmplw 5,4
+	bgt .Lflat_until
 	slwi 3,3,2
 	add 3,3,14
 	lwz 5,0(3)
@@ -175,19 +180,17 @@
 	mullw 8,5,27
 	mulhw 9,6,27
 	mullw 10,6,27
-	cmpwi 26,0
-	beq .Lround
 	mtctr 26
-	mr 28,22
-	mr 29,23
+	addi 28,22,-4
+	addi 29,23,-4
 .Levent:
-	lwz 5,0(28)
+	lwzu 5,4(28)
 	cmplw 5,4
 	bgt .Lround
 	subf 5,5,4
+	lwzu 6,4(29)
 	slwi 5,5,2
 	add 5,5,24
-	lwz 6,0(29)
 	lwz 11,0(5)
 	lwz 12,4(5)
 	mullw 30,11,6
@@ -198,13 +201,33 @@
 	adde 7,7,31
 	addc 10,10,0
 	adde 9,9,3
-	addi 28,28,4
-	addi 29,29,4
 	bdnz .Levent
 .Lround:
 	narrow 3,7,8,6
 	narrow 4,9,10,6
 	b .Linterp
+
+	/* No transition in either window: the two FIR sums are equal.
+	 * Keep the original narrowing before the signed shift. Reuse that
+	 * sample until floor(phase) + 1 reaches the next event, or EOF. */
+.Lflat_until:
+	addi 5,5,-1
+	slwi 5,5,16
+.Lflat:
+	slwi 3,3,2
+	lwzx 6,14,3
+	mulhw 7,6,27
+	mullw 8,6,27
+	narrow 3,7,8,6
+	srawi 3,3,11
+.Lrepeat:
+	add 20,20,19
+	stw 3,0(15)
+	cmplw 20,5
+	addi 15,15,4
+	addi 21,21,1
+	blt .Lrepeat
+	b .Lwindow
 
 .Ldense:
 	slwi 3,3,2

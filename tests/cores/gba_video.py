@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 from elftools.elf.elffile import ELFFile
-from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK
+from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK, UC_HOOK_MEM_READ
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR
 
 
@@ -58,6 +58,29 @@ extern "C" void PREF_gba_map(u16 *systemColorMap16) {
     code += 'extern "C" void PREF_gb_line(u16 *dest, u16 *gbLineMix, u16 *systemColorMap16, int gbBorderColumnSkip) {\n'
     code += "bool gbBorderOn = gbBorderColumnSkip != 0;\n"
     code += between(gb, "#ifdef AG_VBA_PPC\n\tag_gb_line", "\n}") + "\n}\n"
+    code += """
+namespace PREF_objects {
+#define vram ((u8*)0x700000)
+#define paletteRAM ((u8*)0x600000)
+#define oam ((u8*)0x400000)
+#define lineOBJpixleft ((int*)0x500000)
+static int layerEnable;
+static u16 DISPCNT, MOSAIC, VCOUNT;
+""" + gfx[gfx.index("void gfxDrawSprites("):] + """
+extern "C" void PREF_gba_objects(u32 *dst, int layer, u16 display, u16 mosaic, u16 y, int window) {
+    DISPCNT = display;
+    VCOUNT = y;
+    MOSAIC = mosaic;
+    layerEnable = layer;
+    if (window) gfxDrawOBJWin(dst);
+    else gfxDrawSprites(dst);
+}
+#undef vram
+#undef paletteRAM
+#undef oam
+#undef lineOBJpixleft
+}
+"""
     code += """
 namespace PREF_scroll {
 #define vram ((u8*)0x700000)
@@ -182,7 +205,18 @@ def main():
                 compare("gba_text", [control, x, y, DST], 960, size == 3 and i == 7)
                 assert cpu.mem_read(SRC, 4) == regs
     assert cpu.mem_read(TILES, len(tiles)) == tiles and cpu.mem_read(PALETTE, 512) == palette
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, guards and ABI")
+    # A three-pixel mosaic group carries a nonzero phase from the first
+    # 8-pixel sprite. At x=0 the next sprite must use its own color.
+    reads = []
+    hook = cpu.hook_add(UC_HOOK_MEM_READ, lambda *args: reads.append(args[2]), begin=DST-4, end=DST-1)
+    disabled = struct.pack("<4H", 0x200, 0, 0, 0)
+    cpu.mem_write(PALETTE + 512, struct.pack("<3H", 0, 0x1234, 0x5678))
+    cpu.mem_write(TILES + 65536, bytes([1] * 64 + [2] * 64))
+    cpu.mem_write(SRC, struct.pack("<8H", 0x3000, 16, 0, 0, 0x3000, 0, 2, 0) + disabled * 126)
+    edge = compare("gba_objects", [DST, 0x1000, 0, 0x200, 0, 0], 960)
+    cpu.hook_del(hook)
+    assert not reads and struct.unpack_from(">I", edge)[0] == 0x5678
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, OBJ mosaic edge, guards and ABI")
 
 
 if __name__ == "__main__":

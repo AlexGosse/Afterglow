@@ -729,6 +729,9 @@ void gfxDrawRotScreen16Bit160(u16 control,
 
 #endif
 
+// OBJ mosaic starts a screen-space group at x=0. Even if the legacy
+// per-sprite counter carries over, this pixel must keep its own sample.
+// See VBA-M src/core/gba/gbaGfx.h, horizontal OBJ mosaic latch.
 void gfxDrawSprites(u32 *lineOBJ)
 {
     // OPTIMIZATION: Removed Ternary to prevent branch penalty
@@ -877,11 +880,11 @@ void gfxDrawSprites(u32 *lineOBJ)
 					  if ((color==0) && (((prio >> 25)&3) <
 										 ((lineOBJ[sx]>>25)&3))) {
 						lineOBJ[sx] = (lineOBJ[sx] & 0xF9FFFFFF) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  } else if((color) && (prio < (lineOBJ[sx]&0xFF000000))) {
 						lineOBJ[sx] = READ16LE(&spritePalette[color]) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  }
 
@@ -926,11 +929,11 @@ void gfxDrawSprites(u32 *lineOBJ)
 					  if ((color==0) && (((prio >> 25)&3) <
 										 ((lineOBJ[sx]>>25)&3))) {
 						lineOBJ[sx] = (lineOBJ[sx] & 0xF9FFFFFF) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  } else if((color) && (prio < (lineOBJ[sx]&0xFF000000))) {
 						lineOBJ[sx] = READ16LE(&spritePalette[palette+color]) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  }
 					}
@@ -999,11 +1002,11 @@ void gfxDrawSprites(u32 *lineOBJ)
 					  if ((color==0) && (((prio >> 25)&3) <
 										 ((lineOBJ[sx]>>25)&3))) {
 						lineOBJ[sx] = (lineOBJ[sx] & 0xF9FFFFFF) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  } else if((color) && (prio < (lineOBJ[sx]&0xFF000000))) {
 						lineOBJ[sx] = READ16LE(&spritePalette[color]) | prio;
-						if((a0 & 0x1000) && m)
+						if((a0 & 0x1000) && m && sx > 0)
 						  lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 					  }
 
@@ -1076,11 +1079,11 @@ void gfxDrawSprites(u32 *lineOBJ)
 						if ((color==0) && (((prio >> 25)&3) <
 										   ((lineOBJ[sx]>>25)&3))) {
 						  lineOBJ[sx] = (lineOBJ[sx] & 0xF9FFFFFF) | prio;
-						  if((a0 & 0x1000) && m)
+						  if((a0 & 0x1000) && m && sx > 0)
 							lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 						} else if((color) && (prio < (lineOBJ[sx]&0xFF000000))) {
 						  lineOBJ[sx] = READ16LE(&spritePalette[palette + color]) | prio;
-						  if((a0 & 0x1000) && m)
+						  if((a0 & 0x1000) && m && sx > 0)
 							lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 						}
 					  }
@@ -1116,11 +1119,11 @@ void gfxDrawSprites(u32 *lineOBJ)
 						if ((color==0) && (((prio >> 25)&3) <
 										   ((lineOBJ[sx]>>25)&3))) {
 						  lineOBJ[sx] = (lineOBJ[sx] & 0xF9FFFFFF) | prio;
-						  if((a0 & 0x1000) && m)
+						  if((a0 & 0x1000) && m && sx > 0)
 							lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 						} else if((color) && (prio < (lineOBJ[sx]&0xFF000000))) {
 						  lineOBJ[sx] = READ16LE(&spritePalette[palette + color]) | prio;
-						  if((a0 & 0x1000) && m)
+						  if((a0 & 0x1000) && m && sx > 0)
 							lineOBJ[sx]=(lineOBJ[sx-1] & 0xF9FFFFFF) | prio;
 
 						}

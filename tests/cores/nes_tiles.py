@@ -24,6 +24,7 @@ def source():
                 if line.startswith("#define FCEU_dwmemset"))
     return """
 #include "kernels.h"
+#define INLINE inline
 typedef uint8_t uint8;
 typedef uint32_t uint32;
 #define FCEU_MAYBE_UNUSED
@@ -61,10 +62,29 @@ extern "C" void sprites(uint8 *dst, uint8 *sprites, uint8 *pal, int count, int f
 static uint8 *SPRAM, *VPage[8], *MMC5SPRVPage[8];
 static int scanline, maxsprites, MMC5Hack, geniestage;
 static const bool debug_loggingCD = false;
-static void (*const PPU_hook)(int) = nullptr;
+void (*PPU_hook)(uint32);
+static uint32 *events, mutations;
+static __attribute__((noinline)) void hook(uint32 addr) {
+    *events++ = addr;
+    if (mutations && addr != 0x2000) {
+        // Switch banks between the two plane reads and change the last
+        // sprite's match status. The current pattern pointer must survive.
+        MMC5Hack ^= 1;
+        SPRAM[252] = scanline;
+        SPRAM[255] ^= 0x83;
+        SPRAM[3] ^= 0x4f;
+    }
+}
 """ + fetch + """
 extern "C" void fetch_rows(uint8 *dst, uint8 *oam, uint8 *chr, int line, int flags, int limit) {
     SPRAM = oam; SPRBUF = dst;
+    PPU_hook = flags & 256 ? hook : nullptr;
+    mutations = flags & 512;
+    events = (uint32 *)(dst+260);
+    if (mutations) {
+        SPRAM = dst+384;
+        for (int i=0; i<256; ++i) SPRAM[i] = oam[i];
+    }
     for (int i=0; i<8; i++) {
         VPage[i] = chr;
         MMC5SPRVPage[i] = chr + ((i ^ 4)-i)*1024;
@@ -258,13 +278,15 @@ def main():
             sprites(bytes([0, 0, 0, 10]) * n, 2, f"{n} blank")
             sprites(rng.randbytes(n * 4), 2, f"{n} mixed")
 
-        def fetch(oam, line, flags, limit, label=""):
-            buffers = {DST: rng.randbytes(259), SRC: bytes(oam), COEF: patterns}
+        def fetch(oam, line, flags, limit, label="", measure=False):
+            buffers = {DST: rng.randbytes(640 if flags & 256 else 259), SRC: bytes(oam), COEF: patterns}
             args = [DST, SRC, COEF, line, flags, limit]
-            (ref, c), (asm, ppc) = [invoke(b, "fetch_rows", args, buffers, bool(label)) for b in builds]
+            (ref, c), (asm, ppc) = [invoke(b, "fetch_rows", args, buffers, measure or bool(label))
+                                   for b in builds]
             assert ref == asm, (args, ref[DST].hex(), asm[DST].hex())
             if label:
                 print(f"NES OAM {label}: C++ {c}, PPC {ppc}")
+            return c, ppc
 
         for limit in (8, 64):
             for line in (0, 7, 8, 15, 16, 127, 239, 240):
@@ -276,6 +298,44 @@ def main():
                 for i in range(64):
                     oam[4*i] = 200-(i%16) if i<n else 255
                 fetch(oam, 200, 32, limit, f"{n} matches, limit {limit}")
+        for limit in (8, 64):
+            for height in (8, 16):
+                flags = 256 | (32 if height == 16 else 8)
+                for n in (0, 1, 4, 7, 8, 9, 32, 64):
+                    oam = bytearray(rng.randbytes(256))
+                    for i in range(64):
+                        oam[4*i] = 180-(i % height) if i < n else 255
+                        oam[4*i+2] = 128*(i & 1)
+                    fetch(oam, 180, flags, limit, f"hook {height}px {n} matches limit {limit}")
+                for index in range(64):
+                    oam = bytearray([255]*256)
+                    oam[index*4:index*4+4] = bytes((0, index, 128, index))
+                    fetch(oam, index % height, flags, limit)
+                for line in (0, 7, 8, 15, 16, 127, 239, 240):
+                    for mode in range(16):
+                        fetch(rng.randbytes(256), line, flags | mode, limit)
+                        fetch(rng.randbytes(256), line, flags | mode | 512, limit)
+        # Vary where the eighth callback lands, including an empty tail and
+        # a lone match on the last OAM entry. Exercise a bank switch there.
+        for tail in range(57):
+            for height in (8, 16):
+                flags = 256 | (32 if height == 16 else 8)
+                oam = bytearray(rng.randbytes(256))
+                for i in range(64):
+                    oam[4*i] = 90 if i < 7 or i in (63-tail, 63) else 255
+                fetch(oam, 90, flags, 64)
+                fetch(oam, 90, flags | 512, 64)
+        for limit in (8, 64):
+            for grouping in (1, 4, 16):
+                oam = bytearray(rng.randbytes(256))
+                for i in range(64):
+                    oam[4*i] = (i//grouping)*224//(64//grouping)
+                for height in (8, 16):
+                    flags = 256 | (32 if height == 16 else 8)
+                    pairs = [fetch(oam, line, flags, limit, measure=True) for line in range(240)]
+                    c, ppc = map(sum, zip(*pairs))
+                    print(f"NES 240 lines {height}px limit {limit} groups {grouping}: C++ {c}, PPC {ppc}")
+                    assert ppc < c
 
 
 if __name__ == "__main__":

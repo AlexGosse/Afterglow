@@ -286,25 +286,43 @@ nes_expand_sprites:
 
 /* Evaluate 64 OAM entries for an uninstrumented scanline. Return the
  * number of matches, including the first beyond the output limit. */
-	.section .text.nes_fetch_sprites,"ax",@progbits
+	.macro fetch_oam name,unroll
+	.section .text.\name,"ax",@progbits
 	.balign 4
-	.globl nes_fetch_sprites
-	.type nes_fetch_sprites,@function
-nes_fetch_sprites:
-	li 10,0
+	.globl \name
+	.type \name,@function
+\name:
+	.if \unroll == 8
 	li 11,8
-	cmpwi 1,7,16
 	mtctr 11
-.Loam:
-	.irp byte,0,4,8,12,16,20,24,28
-	lbz 11,\byte(3)
+	.else
+	/* After eight mapper-visible fetches, r9 is the number of
+	 * remaining entries (1..56). No further callbacks are due. */
+	mtctr 9
+	addi 3,3,-4
+	.endif
+	li 10,0
+	cmpwi 1,7,16
+.Loam\@:
+	.set .Lslot,0
+	.rept \unroll
+	.if \unroll == 1
+	lbzu 11,4(3)
+	subf 11,11,6
+	cmplw 11,7
+	bdnzf 0,.Loam\@
+	bge .Loverflow\@
+	addi 10,10,1
+	.else
+	lbz 11,.Lslot(3)
 	subf 11,11,6
 	cmplw 11,7
 	bge 4f
 	addi 10,10,1
 	cmplw 10,9
-	bgt .Loverflow
-	lwz 12,\byte(3)
+	bgt .Loverflow\@
+	.endif
+	lwz 12,.Lslot(3)
 	andi. 0,12,0x8000
 	beq 1f
 	subf 11,11,7
@@ -329,13 +347,23 @@ nes_fetch_sprites:
 	stw 12,0(4)
 	addi 4,4,4
 4:
+	.set .Lslot,.Lslot+4
 	.endr
-	addi 3,3,32
-	bdnz .Loam
-.Loverflow:
+	.if \unroll == 1
+	mfctr 11
+	cmpwi 11,0
+	bne .Loam\@
+	.else
+	addi 3,3,\unroll*4
+	bdnz .Loam\@
+	.endif
+.Loverflow\@:
 	mr 3,10
 	blr
-	.size nes_fetch_sprites,.-nes_fetch_sprites
+	.size \name,.-\name
+	.endm
+	fetch_oam nes_fetch_sprites,8
+	fetch_oam nes_fetch_sprite_tail,1
 
 /* FCEUX A2007. r3 NesPpuPorts, r4 address captured before line update.
  * Use the live address for incrementing, even after a line update that

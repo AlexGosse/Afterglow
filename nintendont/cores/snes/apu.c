@@ -51,11 +51,20 @@ INLINE I32 clamp(I32 v) { return UNLIKELY(v != (I16)v) ? v < 0 ? -0x8000 : 0x7FF
 /* in how many samples a rate's time has come, 0: now */
 INLINE U32 dueIn(U32 counter, U32 rate) { return rate == 0 ? ~0u : (counter + rateOff[rate]) % rates[rate]; }
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define AG_PPC_BRR
+extern void ag_snes_brr(I16 *, U32, U32);
+#endif
+
 INLINE void decode(Voice *v)
 {
-	const U32 h = v->header, shift = h >> 4;
+	const U32 h = v->header;
 	const U32 bytes = A.ram[(U16)(v->block + v->at)] << 8 | A.ram[(U16)(v->block + v->at + 1)];
 	I16 *const b = v->buf + v->bufAt;
+#ifdef AG_PPC_BRR
+	ag_snes_brr(b, bytes, h);
+#else
+	const U32 shift = h >> 4;
 	I32 old = b[11] >> 1, older = b[10] >> 1;
 	int i;
 	for (i = 0; i < 4; i++)
@@ -74,6 +83,7 @@ INLINE void decode(Voice *v)
 		older = old;
 		old = s >> 1;
 	}
+#endif
 	v->bufAt = v->bufAt == 8 ? 0 : v->bufAt + 4;
 }
 

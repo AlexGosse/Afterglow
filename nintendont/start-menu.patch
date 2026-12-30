@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1316 @@
+@@ -0,0 +1,1323 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54295,6 +54295,12 @@ index 0000000..2305cbd
 + * list, or else there would be no way to it. */
 +static void hideOwn(List *l)
 +{
++#ifdef AG_SHELF_NAV
++	_Static_assert(GAMECUBE == 0 && EXTRAS == 6 && __builtin_offsetof(List, own) == 12,
++		"shelf_read.S requires the shelf system identifiers and hidden slot");
++	extern void ag_shelf_hide(List *, const char *, const char *);
++	ag_shelf_hide(l, "GC\tGALE01\t", "Melee Settings");
++#else
 +	static char copy[2048];
 +	static Favorite f;
 +	bool melee = false;
@@ -54318,6 +54324,7 @@ index 0000000..2305cbd
 +	l->count--;
 +	memmove(l->items + l->own, l->items + l->own + 1, (l->count - l->own) * sizeof(Item));
 +	l->items[l->count] = it;
++#endif
 +}
 +
 +/* Takes l->text apart. Anything that isn't as it should be means: let the games list program make a new one. */

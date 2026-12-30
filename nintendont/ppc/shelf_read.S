@@ -112,3 +112,104 @@ ag_shelf_read:
 	addi 1,1,64
 	blr
 	.size ag_shelf_read,.-ag_shelf_read
+
+	/* After all records have passed addGame, their system and ID
+	 * are already validated. Match GC + exact six-byte ID without
+	 * rebuilding a Favorite. Move the settings record to the end. */
+	.globl ag_shelf_hide
+	.type ag_shelf_hide,@function
+ag_shelf_hide:
+	lwz 6,4(3)
+	lwz 7,8(3)
+	li 8,-1
+	li 9,0
+	li 10,0
+	cmpwi 7,0
+	blelr
+	mtctr 7
+.Lfind:
+	lbz 11,9(6)
+	cmpwi 11,0
+	bne .Lapp
+	cmpwi 9,0
+	bne .Ladvance
+	lwz 11,0(6)
+	li 12,0
+.Lid:
+	lbzx 0,4,12
+	lbzx 7,11,12
+	cmpw 0,7
+	bne .Ladvance
+	addi 12,12,1
+	cmpwi 12,10
+	blt .Lid
+	li 9,1
+	cmpwi 8,0
+	bge .Lmove
+	b .Ladvance
+.Lapp:
+	cmpwi 11,6
+	bne .Ladvance
+	cmpwi 8,0
+	bge .Ladvance
+	addi 11,6,12
+	li 12,0
+.Ltitle:
+	lbzx 0,5,12
+	lbzx 7,11,12
+	cmpw 0,7
+	bne .Ladvance
+	addi 12,12,1
+	cmpwi 7,0
+	bne .Ltitle
+	mr 8,10
+	cmpwi 9,0
+	bne .Lmove
+.Ladvance:
+	addi 6,6,88
+	addi 10,10,1
+	bdnz .Lfind
+	blr
+.Lmove:
+	stwu 1,-112(1)
+	mflr 0
+	stw 0,116(1)
+	stw 31,108(1)
+	stw 8,12(3)
+	lwz 7,8(3)
+	addi 7,7,-1
+	stw 7,8(3)
+	lwz 6,4(3)
+	mulli 8,8,88
+	mulli 7,7,88
+	add 3,6,8
+	add 31,6,7
+	subf. 5,8,7
+	beq .Lrestore
+	li 10,22
+	mtctr 10
+	li 11,0
+	addi 12,1,16
+.Lsave:
+	lwzx 9,3,11
+	stwx 9,12,11
+	addi 11,11,4
+	bdnz .Lsave
+	addi 4,3,88
+	bl memmove
+	li 10,22
+	mtctr 10
+	li 11,0
+	addi 12,1,16
+.Lput:
+	lwzx 9,12,11
+	stwx 9,31,11
+	addi 11,11,4
+	bdnz .Lput
+.Lrestore:
+	lwz 0,116(1)
+	lwz 31,108(1)
+	mtlr 0
+	addi 1,1,112
+	blr
+	.size ag_shelf_hide,.-ag_shelf_hide

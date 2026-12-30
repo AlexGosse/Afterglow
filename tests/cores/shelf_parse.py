@@ -70,23 +70,38 @@ void entry(char *line, int n, Item *out, u32 *results) {
     if whole:
         start = scope.index("#ifdef AG_SHELF_NAV\n\textern bool ag_shelf_read")
         loop = scope[start:scope.index("hideOwn(l);", start)]
+        hide = scope[scope.index("static void hideOwn("):scope.index("/* Takes l->text apart")]
+        melee = patch[patch.index("static inline bool Favorite_IsMelee("):].split("#endif")[0]
         c = c[:c.index("void entry(")] + """
 #define FOLDERS_MAX 32
 #ifdef AFTERGLOW_PORTABLE
 extern char *strdup(const char *);
+int memcmp(const void *a, const void *b, __SIZE_TYPE__ n) {
+    const u8 *s=a, *t=b;
+    while (n--) if (*s++ != *t++) return 1;
+    return 0;
+}
+""" + melee + """
 #else
+void *memmove(void *to, const void *from, unsigned n) {
+    u8 *d=to; const u8 *s=from;
+    while (n--) *d++ = *s++;
+    return to;
+}
 static int remaining;
 char *strdup(const char *s) { return remaining-- ? (char *)s : NULL; }
 #endif
+""" + hide + """
 static bool readRows(List *l, int games, int withFolders, char **folder, int *num) {
     char *line, *next;
     #define folders (*num)
 """ + loop + """
     #undef folders
+    hideOwn(l);
     return true;
 }
 void entry(char *text, int games, int withFolders, int prior, int capacity, u32 *out) {
-    List l = {text, (Item *)(out + 35), 0, -1};
+    List l = {text, (Item *)(out + 36), 0, -1};
 #ifndef AFTERGLOW_PORTABLE
     remaining = capacity;
 #else
@@ -96,6 +111,7 @@ void entry(char *text, int games, int withFolders, int prior, int capacity, u32 
     out[0] = readRows(&l, games, withFolders, (char **)(out+3), &prior);
     out[1] = l.count;
     out[2] = prior;
+    out[35] = l.own;
 }
 #ifndef AFTERGLOW_PORTABLE
 void setCapacity(int n) { remaining = n; }
@@ -152,7 +168,7 @@ def check_rows(state):
         text = b"#shelf 1\t1\t12345678\n" + body + b"\0"
         text += bytes(-len(text) % 4)
         output = SRC + len(text)
-        data = text + b"\xcd" * (140 + games * 88)
+        data = text + b"\xcd" * (144 + games * 88)
         args = [SRC, games, keep, previous, capacity, output]
         ref, before = run(state, "portable", args, data, len(data), SRC, measure)
         asm, after = run(state, "native", args, data, len(data), SRC, measure)
@@ -178,6 +194,19 @@ def check_rows(state):
         body = b"\n".join(rng.choices(options, k=10)) + b"\n"
         compare(body, rng.randrange(1, 4), rng.randrange(2), rng.choice([0, 1, 31]), rng.randrange(4))
     assert compare(folder + b"\n" + (game+b"\n")*512, 512, measure=True) == (1, 512, 1)
+    melee = b"GC\tGALE01\tMelee\tsd:/games/Melee"
+    app = b"APP\t\tMelee Settings\tsd:/apps/settings"
+    for i in range(6):
+        for j in range(6):
+            if i == j:
+                continue
+            rows = [game]*6
+            rows[i], rows[j] = melee, app
+            assert compare(b"\n".join([folder, *rows, b""]), 6) == (1, 5, 1)
+    for ident in (b"GALE0", b"GALE011", b"GALP01", b"gale01", b""):
+        line = melee.replace(b"GALE01", ident)
+        assert compare(b"\n".join([folder, app, line, b""]), 2) == (1, 2, 1)
+    assert compare(b"\n".join([folder, app, app, melee, b""]), 3) == (1, 2, 1)
     print("PASS", total, "shelf row streams, truncation, folder limits and duplication failures")
 
 

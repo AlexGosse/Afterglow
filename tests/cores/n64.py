@@ -61,6 +61,8 @@ int ref_init(u8 *file, u32 size) {
 
 
 class Cartridge:
+    limits = {"timeout": 10_000_000}
+
     def __init__(self, tmp, reference, image):
         self.cpu = cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
         self.image, self.reads = image, []
@@ -102,7 +104,7 @@ class Cartridge:
             cpu.reg_write(UC_PPC_REG_0+i, 0x56780000+i)
         for i, value in enumerate(args, 3):
             cpu.reg_write(UC_PPC_REG_0+i, value)
-        cpu.emu_start(self.sym[self.symbols[function]], STOP, timeout=10000000)
+        cpu.emu_start(self.sym[self.symbols[function]], STOP, **self.limits)
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP
         assert cpu.reg_read(UC_PPC_REG_0+1) == STACK
         for i in range(14, 32):

@@ -72,6 +72,9 @@ void *samples(void) { return heard; }
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "pads_in",
                     *objects, "-o", "test.elf"], cwd=tmp, check=True)
     machine = Cartridge(tmp, portable, b"")
+    # Short leaf callbacks use an instruction cap to avoid creating a
+    # host timeout thread for every input poll. PC must still reach STOP.
+    machine.limits = {"count": 100_000}
     machine.symbols = {name: name for name in machine.sym}
     return machine
 

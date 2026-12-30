@@ -68,6 +68,16 @@ static I32 spcOwed;	/* clocks it may still run; below 0: it ran too long */
 #define TCALL(n) case n << 4 | 1: PSH(pc >> 8 & 0xFF); PSH(pc & 0xFF); pc = LEAT(0xFFDE - n * 2); N;
 #define CARRYBIT (at = mABS, bit = at >> 13, RD(at & 0x1FFF) >> bit & 1)
 
+#ifdef AG_PPC_DSP
+/* Consume complete taken iterations only. Leave the final decrement,
+ * partial iterations and their exact clock debt to the interpreter. */
+extern U64 ag_spc_delay(U32 clocks, U32 counter, U32 cost);
+#define SPC_DELAY(d, cost) do { \
+	const U64 result = ag_spc_delay(left, (d), (cost)); \
+	left = result >> 32; (d) = (U32)result; \
+} while (0)
+#endif
+
 static void spcGo(I32 clocks)
 {
 	U8 *const ram = A.ram;
@@ -88,7 +98,31 @@ static void spcGo(I32 clocks)
 		SHIFT(0x00, oASL) SHIFT(0x20, oROL) SHIFT(0x40, oLSR) SHIFT(0x60, oROR) SHIFT(0x80, oDEC) SHIFT(0xA0, oINC)
 		BITS(0) BITS(1) BITS(2) BITS(3) BITS(4) BITS(5) BITS(6) BITS(7)
 		TCALL(0) TCALL(1) TCALL(2) TCALL(3) TCALL(4) TCALL(5) TCALL(6) TCALL(7) TCALL(8) TCALL(9) TCALL(10) TCALL(11) TCALL(12) TCALL(13) TCALL(14) TCALL(15)
-		BR(0x10, !NOF()) BR(0x30, NOF()) BR(0x50, !v_) BR(0x70, v_) BR(0x90, !cy) BR(0xB0, cy) BR(0xD0, (nz & 0xFF) != 0) BR(0xF0, (nz & 0xFF) == 0)
+		BR(0x10, !NOF()) BR(0x30, NOF()) BR(0x50, !v_) BR(0x70, v_) BR(0x90, !cy) BR(0xB0, cy) BR(0xF0, (nz & 0xFF) == 0)
+#ifdef AG_PPC_DSP
+		case 0xD0:
+			if (nz & 0xFF)
+			{
+				const I8 disp = ram[pc & 0xFFFF];
+				pc += 1 + disp;
+				left -= 2;
+				if (disp == -3 && left >= 6)
+				{
+					/* DEC reg / BNE. The first branch can have been entered
+					 * without executing DEC, so do not infer the register from nz. */
+					switch (ram[pc & 0xFFFF])
+					{
+					case 0x1D: if (x != 1) { SPC_DELAY(x, 6); NZ_(x); } break;
+					case 0xDC: if (y != 1) { SPC_DELAY(y, 6); NZ_(y); } break;
+					case 0x9C: if (a != 1) { SPC_DELAY(a, 6); NZ_(a); } break;
+					}
+				}
+			}
+			else pc++;
+			N;
+#else
+		BR(0xD0, (nz & 0xFF) != 0)
+#endif
 		case 0x2F: pc += 1 + (I8)ram[pc & 0xFFFF]; if (ram[(pc) & 0xFFFF] == 0x2F && ram[(pc + 1) & 0xFFFF] == 0xFE && left > 0) left &= 3; N;
 
 		case 0xE8: a = F8; NZ_(a); N;
@@ -189,8 +223,44 @@ timer:		{
 
 		case 0x2E: { const U32 s = RD(mDP); if (a != s) { pc += 1 + (I8)ram[pc & 0xFFFF]; left -= 2; } else pc++; } N;
 		case 0xDE: { const U32 s = RD(mDPX); if (a != s) { pc += 1 + (I8)ram[pc & 0xFFFF]; left -= 2; } else pc++; } N;
+#ifdef AG_PPC_DSP
+		case 0x6E:
+		{
+			U32 s;
+			at = mDP;
+			s = (RD(at) - 1) & 0xFF;
+			WR(at, s);
+			if (s != 0)
+			{
+				const I8 disp = ram[pc & 0xFFFF];
+				pc += 1 + disp;
+				left -= 2;
+				/* DBNZ dp must still issue every I/O access or self-modifying write. */
+				if (disp == -3 && left >= 7 && (at & 0xFFF0) != 0xF0 && (U16)(at - pc) >= 3)
+				{
+					SPC_DELAY(s, 7);
+					ram[at] = s;
+				}
+			}
+			else pc++;
+		} N;
+		case 0xFE:
+			y = (y - 1) & 0xFF;
+			if (y != 0)
+			{
+				const I8 disp = ram[pc & 0xFFFF];
+				pc += 1 + disp;
+				left -= 2;
+				if (disp == -2 && left >= 6)
+					SPC_DELAY(y, 6);
+			}
+			else pc++;
+			N;
+#undef SPC_DELAY
+#else
 		case 0x6E: { U32 s; at = mDP; s = (RD(at) - 1) & 0xFF; WR(at, s); if (s != 0) { pc += 1 + (I8)ram[pc & 0xFFFF]; left -= 2; } else pc++; } N;
 		case 0xFE: y = (y - 1) & 0xFF; if (y != 0) { pc += 1 + (I8)ram[pc & 0xFFFF]; left -= 2; } else pc++; N;
+#endif
 		case 0x5F: pc = LEAT(pc); N;
 		case 0x1F: { const U32 t = (LEAT(pc) + x) & 0xFFFF; pc = RD(t) | RD((t + 1) & 0xFFFF) << 8; } N;
 		case 0x3F: { const U32 t = LEAT(pc); pc += 2; PSH(pc >> 8 & 0xFF); PSH(pc & 0xFF); pc = t; } N;

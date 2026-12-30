@@ -324,3 +324,34 @@ ag_snes_mix:
 .Ldry:
 	mixrun 0
 	.size ag_snes_mix,.-ag_snes_mix
+
+/* SPC700 delay loops. r3 clocks, r4 byte counter (0 means 256),
+ * r5 taken clocks (6 or 7). Return remaining clocks:counter in r3:r4.
+ * Do not consume the terminating iteration, whose branch costs less. */
+	.globl ag_spc_delay
+	.type ag_spc_delay,@function
+ag_spc_delay:
+	addi 6,4,-1
+	clrlwi 6,6,24
+	mullw 7,6,5
+	cmplw 3,7
+	blt .LpartialDelay
+	subf 3,7,3
+	li 4,1
+	blr
+.LpartialDelay:
+	/* clocks < 255 * 7. Rounded-up 16-bit reciprocals give exact
+	 * floor division throughout that range without a hardware divide. */
+	cmpwi 5,6
+	li 6,10923
+	beq .LdelaySix
+	li 6,9363
+.LdelaySix:
+	mullw 6,6,3
+	srwi 6,6,16
+	mullw 7,6,5
+	subf 4,6,4
+	clrlwi 4,4,24
+	subf 3,7,3
+	blr
+	.size ag_spc_delay,.-ag_spc_delay

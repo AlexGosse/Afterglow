@@ -1,0 +1,84 @@
+"""Compare SPC700 countdown loops with the interpreter at clock boundaries."""
+from itertools import product
+from pathlib import Path
+from random import Random
+from tempfile import TemporaryDirectory
+
+from snes_color import build_ppu, run
+
+WRAPPERS = """
+#include "engine.c"
+void *inputs[] = { A.ram };
+void *memset(void *dst, int byte, size_t n) {
+    for (size_t i = 0; i < n; i++) ((volatile U8 *)dst)[i] = byte;
+    return dst;
+}
+void *memcpy(void *dst, const void *src, size_t n) {
+    for (size_t i = 0; i < n; i++) ((volatile U8 *)dst)[i] = ((const U8 *)src)[i];
+    return dst;
+}
+void countdown(U32 *out, U32 pc, U32 clocks, U32 value, U32 psw, U32 debt)
+{
+    A.pc = pc;
+    A.psw = psw;
+    A.clock = 0xfffffff0;
+    A.stopped = 0;
+    A.sp = 0xff;
+    A.a = A.x = A.y = value;
+    A.in[0] = value;
+    A.out[0] = 0;
+    A.timerOut[0] = value & 15;
+    spcOwed = -(I32)debt;
+    spcGo(clocks);
+    out[0] = A.pc; out[1] = A.psw; out[2] = A.clock; out[3] = spcOwed;
+    out[4] = A.a; out[5] = A.x; out[6] = A.y; out[7] = A.stopped;
+    out[8] = A.out[0]; out[9] = A.timerOut[0];
+}
+"""
+
+
+def main():
+    with TemporaryDirectory() as tmp:
+        kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "audio.S",
+                             ("countdown",), "ag_spc_delay") for portable in (True, False)]
+    rng = Random(49)
+    cases = 0
+
+    def compare(code, pc, value, clocks, psw, debt=0, start=0, measure=False):
+        nonlocal cases
+        ram = bytearray(65552)
+        ram[0x42 | ((psw & 32) << 3)] = value
+        for i, byte in enumerate(code + b"\xff"):
+            ram[(pc + i) & 65535] = byte
+        args = (pc + start) & 65535, clocks, value, psw, debt
+        ref, asm = [run(k, "countdown", args, bytes(40), (bytes(ram),), measure, mutable=(0,))
+                    for k in kernels]
+        assert ref[0] == asm[0], (code, pc, args, ref[0][:40], asm[0][:40])
+        if measure:
+            print(f"SPC700 {code.hex()} 128 iterations: C {ref[1]}, PPC {asm[1]} instructions")
+        cases += 1
+
+    for code in (b"\xfe\xfe", b"\x6e\x42\xfd", b"\x1d\xd0\xfd", b"\xdc\xd0\xfd", b"\x9c\xd0\xfd"):
+        cost = 7 if code[0] == 0x6e else 6
+        for value, pc in product((0, 1, 2, 3, 127, 255), (0x200, 65535)):
+            end = (value or 256) * cost - 2
+            for clocks in (*range(16), *range(end - 4, end + 4), rng.randrange(end)):
+                compare(code, pc, value, clocks, rng.randrange(256), rng.randrange(3))
+        if code[1] == 0xd0:
+            for value in (0, 1, 2, 90):
+                compare(code, 0x200, value, 30, 0x81, start=1)
+        # With a zero counter the loop takes 256 iterations. Stop well
+        # before termination and on each side of a taken branch.
+        for clocks in range(128 * cost - cost, 128 * cost + cost):
+            compare(code, 0x200, 0, clocks, 0xff)
+        compare(code, 0x200, 128, 128 * cost - 2, 0, measure=True)
+    for addr, pc in ((0xf4, 512), (0xfd, 512), (0x42, 0x42), (0x42, 0x41)):
+        compare(bytes([0x6e, addr, 0xfd]), pc, 9, 35, 0)
+    compare(b"\x6e\x42\xfe", 0x40, 9, 35, 0)  # write changes displacement to -3
+    compare(b"\x00\xfe\xfd", 0x200, 9, 35, 0)
+    compare(b"\x00\xd0\xfd", 0x200, 9, 35, 0)
+    print(f"PASS {cases} SPC700 delay runs, clock debt, I/O, self-modification, wraparound and ABI")
+
+
+if __name__ == "__main__":
+    main()

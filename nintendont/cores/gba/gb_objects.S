@@ -4,6 +4,58 @@
  */
 	.text
 	.balign 4
+	.globl ag_gb_latch_oam
+	.type ag_gb_latch_oam,@function
+/* Capture all 40 objects at the mode 2 -> 3 boundary. Both the RAM
+ * allocation + 0xfe00 and the latch are word aligned. */
+ag_gb_latch_oam:
+	.irp i,0,16,32,48,64,80,96,112,128,144
+	lwz 5,\i(4)
+	lwz 6,\i+4(4)
+	lwz 7,\i+8(4)
+	lwz 8,\i+12(4)
+	stw 5,\i(3)
+	stw 6,\i+4(3)
+	stw 7,\i+8(3)
+	stw 8,\i+12(3)
+	.endr
+	blr
+	.size ag_gb_latch_oam,.-ag_gb_latch_oam
+
+	.globl ag_gb_window_ticks
+	.type ag_gb_window_ticks,@function
+/* Add 1 or 3 ticks from window X (0..159) to 299. At most 50 sprite
+ * ticks per pixel, so a word add cannot carry between lanes. */
+ag_gb_window_ticks:
+	lis 6,0x0101
+	ori 6,6,0x0101
+	mullw 5,5,6
+	rlwinm 6,4,3,27,28
+	clrrwi 4,4,2
+	srw 6,5,6
+	lwzx 7,3,4
+	add 7,7,6
+	stwx 7,3,4
+	subfic 8,4,156
+	srwi. 8,8,2
+	beq 2f
+	mtctr 8
+1:
+	addi 4,4,4
+	lwzx 7,3,4
+	add 7,7,5
+	stwx 7,3,4
+	bdnz 1b
+2:
+	/* No sprite can start after x=159, so the tail is uniform. */
+	lwz 7,160(3)
+	add 7,7,5
+	.irp i,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34
+	stw 7,160+4*\i(3)
+	.endr
+	blr
+	.size ag_gb_window_ticks,.-ag_gb_window_ticks
+
 	.globl ag_gb_objects
 	.type ag_gb_objects,@function
 /* r3 ticks (300 aligned bytes), r4 latch, r5 LCDC, r6 LY, r7 speed,

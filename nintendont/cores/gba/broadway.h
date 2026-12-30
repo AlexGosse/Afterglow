@@ -35,6 +35,8 @@ struct AgGbLine {
 void ag_gb_render(const AgGbLine *state);
 typedef void (*AgGbTile)(int, int, int, int, int, int, int);
 void ag_gb_objects(u8 *ticks, const u8 *oam, int lcdc, int y, int speed, AgGbTile draw);
+void ag_gb_latch_oam(u8 *latch, const u8 *oam);
+void ag_gb_window_ticks(u8 *ticks, unsigned x, unsigned delay);
 struct AgGbColors {
     const u16 *palette, *filter;
     const u8 *oam, *superRow;

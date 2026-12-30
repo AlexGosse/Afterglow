@@ -8,7 +8,7 @@ import random
 import struct
 from tempfile import TemporaryDirectory
 
-from unicorn import UC_HOOK_BLOCK
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_MEM_WRITE
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR
 from gba_gb_render import CODE, GBA, GUARD, INPUT, OUT, STACK, STOP, VRAM, FILTER, build_renderer
 
@@ -61,7 +61,8 @@ void gbSgbResetPacketState() {}
 void gbSgbRenderBorder() {}
 void gbDoHdma() { __builtin_trap(); }
 void gbCopyMemory(u16, u16, int) { __builtin_trap(); }
-void gbCheatWrite(bool) {}
+unsigned cheats;
+void gbCheatWrite(bool) { ++cheats; }
 void systemFrame() { ++frames; vbaFrameDone = true; }
 void systemDrawScreen() {}
 void systemUpdateMotionSensor() {}
@@ -92,7 +93,42 @@ __attribute__((noinline)) u8 gbReadMemory(u16 address) {
 #endif
 """ + gfx[gfx.index("u8 gbInvertTab"):] + """
 """ + gb[gb.index("int gbGetNextEvent(int"):gb.index("struct EmulatedSystem GBSystem")] + """
-extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer) {
+extern "C" void PREF_edges() {
+    gbMemory = (u8*)0x400000;
+    u32 *out = (u32*)0x300000;
+    for (unsigned pending = 1; pending < 32; ++pending) {
+        PC.W = 0x37a1;
+        SP.W = 0xfffe;
+        register_IF = 0xe0 | pending;
+        cheats = 0;
+#ifdef AG_VBA_PPC
+        gbServiceInterruptPpc(pending);
+#else
+        if (pending & 1) gbVblank_interrupt();
+        else if (pending & 2) gbLcd_interrupt();
+        else if (pending & 4) gbTimer_interrupt();
+        else if (pending & 8) gbSerial_interrupt();
+        else gbJoypad_interrupt();
+#endif
+        *out++ = PC.W;
+        *out++ = SP.W;
+        *out++ = register_IF;
+        *out++ = gbMemory[0xff0f];
+        *out++ = gbMemory[0xfffc] | (gbMemory[0xfffd] << 8);
+        *out++ = cheats;
+    }
+    for (unsigned i=0; i<16384; ++i) {
+        register_STAT = i & 255;
+        gbInt48Signal = (i >> 8) & 15;
+        register_IF = 0x81;
+        register_LCDC = (i & 4096) ? 128 : 0;
+        register_LY = (i & 8192) ? 143 : 144;
+        register_LYC = 144;
+        gbCompareLYToLYC();
+        *out++ = (gbInt48Signal << 16) | (register_IF << 8) | register_STAT;
+    }
+}
+extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer, u32 irq) {
     gbMemory = (u8*)0x400000;
     gbVram = (u8*)0x500000;
     gbLineBuffer = (u16*)0x320000;
@@ -109,7 +145,12 @@ extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer) {
     gbTimerMode = 2;
     gbTimerClockTicks = 16;
     register_LCDC = 0xf3;
-    register_WX = 49;
+    register_WX = irq ? 166 : 49 + cgb;
+    if (irq) {
+        register_IE = register_IF = 0x1f;
+        register_STAT = 0x78;
+        register_LYC = 32;
+    }
     register_WY = oldRegister_WY = inUseRegister_WY = 32;
     PC.W = 0x100;
     SP.W = 0xfffe;
@@ -125,12 +166,59 @@ extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer) {
                     register_IF, register_LY, register_STAT, u32(gbInternalTimer), u32(gbLcdTicks),
                     u32(gbLcdTicksDelayed), u32(gbWindowLine), u32(gbLcdLYIncrementTicks),
                     u32(gbLcdLYIncrementTicksDelayed), u32(gbDivTicks), u32(gbTimerTicks),
-                    u32(soundTicks), frames, audioTicks };
+                    u32(soundTicks), cheats, u32(gbInt48Signal), u32(gbInterruptLaunched),
+                    u32(gbInterruptWait), u32(gbDmaTicks), frames, audioTicks };
     memcpy((void*)0x330000, state, sizeof state);
 }
 }
 """
     return build_renderer(folder, code, "gb_render gb_objects video")
+
+
+def test_edges(cpu, symbols):
+    writes = []
+
+    def stack_write(cpu, access, addr, size, value, data):
+        writes.append((addr - INPUT, size, value))
+
+    hook = cpu.hook_add(UC_HOOK_MEM_WRITE, stack_write,
+                        begin=INPUT + 0xfffc, end=INPUT + 0xfffd)
+    for variant in ("ref_edges", "ppc_edges"):
+        writes.clear()
+        cpu.reg_write(UC_PPC_REG_0 + 1, STACK)
+        cpu.reg_write(UC_PPC_REG_LR, STOP)
+        cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+        assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+        assert writes == [(0xfffd, 1, 0x37), (0xfffc, 1, 0xa1)] * 31
+        result = cpu.mem_read(OUT, (31 * 6 + 16384) * 4)
+        if variant == "ref_edges":
+            expected = result
+            cpu.mem_write(OUT, bytes(len(result)))
+        else:
+            assert expected == result
+    cpu.hook_del(hook)
+    oam = bytes(range(160))
+    cpu.mem_write(INPUT + 0xfe00, oam)
+    cpu.mem_write(OUT - 32, GUARD + bytes(160) + GUARD)
+    cpu.reg_write(UC_PPC_REG_0 + 3, OUT)
+    cpu.reg_write(UC_PPC_REG_0 + 4, INPUT + 0xfe00)
+    cpu.reg_write(UC_PPC_REG_LR, STOP)
+    cpu.emu_start(symbols["ag_gb_latch_oam"], STOP, count=100)
+    assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+    assert cpu.mem_read(OUT - 32, 224) == GUARD + oam + GUARD
+    for x in range(160):
+        for delay in (1, 3):
+            ticks = bytes(i % 51 for i in range(160)) + bytes([50]) * 140
+            cpu.mem_write(OUT - 32, GUARD + ticks + GUARD)
+            for reg, value in enumerate((OUT, x, delay)):
+                cpu.reg_write(UC_PPC_REG_0 + 3 + reg, value)
+            cpu.reg_write(UC_PPC_REG_LR, STOP)
+            cpu.emu_start(symbols["ag_gb_window_ticks"], STOP, count=1000)
+            assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            expected = ticks[:x] + bytes(v + delay for v in ticks[x:])
+            assert cpu.mem_read(OUT - 32, 364) == GUARD + expected + GUARD
+    print("PASS 31 IRQ masks and stack writes, 16384 coincidence cases, OAM latch, 320 window timings")
+
 
 def main():
     rng = random.Random(826)
@@ -141,7 +229,11 @@ def main():
     histories = ("gbSCXLine", "gbSCYLine", "gbBgpLine", "gbObp0Line",
                  "gbObp1Line", "gbSpritesTicks")
     image = bytes(cpu.mem_read(CODE, STOP-CODE))
+    test_edges(cpu, symbols)
     ram = bytearray(rng.randbytes(65536))
+    for i in range(5):
+        # Mark a different register for each interrupt, then return with IME.
+        ram[0x40+8*i:0x42+8*i] = bytes((4 + i*8, 0xd9))
     ram[0x200:0x204] = bytes.fromhex("3c cb 07 c9")
     for i in range(40):
         start = 0xfe00 + i*4
@@ -160,12 +252,13 @@ def main():
         "stack": "c5 cb 11 80 89 34 35 c1 cd 00 02 c3 00 01",
         "raster": "3c e0 43 e0 42 e0 47 e0 48 e0 49 c3 00 01",
         "halt": "76 c3 00 01",
+        "irq": "fb 00 76 18 fd",
     }
     for label, program in programs.items():
         data = bytes.fromhex(program)
         ram[0x100:0x100+len(data)] = data
         modes = [(0, 0), (0, 1), (1, 1)]
-        if label in ("halt", "stack"):
+        if label in ("halt", "stack", "irq"):
             modes.append((2, 1))
         for cgb, draw in modes:
             for variant in ("ref_draw", "ppc_draw"):
@@ -174,14 +267,16 @@ def main():
                 cpu.mem_write(OUT-32, GUARD + bytes(0x30100))
                 cpu.reg_write(UC_PPC_REG_0+1, STACK)
                 cpu.reg_write(UC_PPC_REG_LR, STOP)
-                for i, v in enumerate((cgb, draw, int(label != "halt"))):
+                for i, v in enumerate((cgb, draw, int(label != "halt"), int(label == "irq"))):
                     cpu.reg_write(UC_PPC_REG_0+3+i, v)
                 count = 0
                 cpu.emu_start(symbols[variant], STOP, timeout=15000000)
                 assert cpu.reg_read(UC_PPC_REG_PC) == STOP
                 assert cpu.mem_read(OUT-32, 32) == GUARD
-                state = struct.unpack(">23I", cpu.mem_read(OUT+0x30000, 92))
+                state = struct.unpack(">28I", cpu.mem_read(OUT+0x30000, 112))
                 assert state[-2] == 1, state
+                if label == "irq":
+                    assert state[21] > 2, state
                 history = [cpu.mem_read(symbols[f"_ZN3{variant[:3]}{len(n)}{n}E"], 300)
                            for n in histories]
                 result = state, cpu.mem_read(INPUT, 65536), cpu.mem_read(OUT, 0x30100), history

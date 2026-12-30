@@ -711,6 +711,29 @@ void gbDoHdma() {
 
 // fix for Harley and Lego Racers
 void gbCompareLYToLYC() {
+#ifdef AG_VBA_PPC
+	if (!(register_LCDC & 0x80))
+		return;
+	unsigned stat = register_STAT, flags = register_IF;
+	__asm__("cmplw %3,%4\n\t"
+	        "bne 2f\n\t"
+	        "ori %0,%0,4\n\t"
+	        "andi. 0,%0,64\n\t"
+	        "beq 3f\n\t"
+	        "cmpwi %1,0\n\t"
+	        "bne 1f\n\t"
+	        "ori %2,%2,2\n\t"
+	        "1: ori %1,%1,8\n\t"
+	        "b 3f\n\t"
+	        "2: rlwinm %0,%0,0,30,28\n\t"
+	        "rlwinm %1,%1,0,29,27\n\t"
+	        "3:"
+	        : "+&r"(stat), "+&r"(gbInt48Signal), "+&r"(flags)
+	        : "r"(u32(register_LY)), "r"(u32(register_LYC))
+	        : "r0", "cr0");
+	register_STAT = stat;
+	register_IF = flags;
+#else
 	if (register_LCDC & 0x80) {
 		if (register_LY == register_LYC) {
 
@@ -731,6 +754,7 @@ void gbCompareLYToLYC() {
 			gbInt48Signal &= ~8;
 		}
 	}
+#endif
 }
 
 // DMG OAM corruption bug. Fires when a 16-bit register operation
@@ -2040,6 +2064,29 @@ void gbJoypad_interrupt() {
 	gbWriteMemory(--SP.W, PC.B.B0);
 	PC.W = 0x60;
 }
+
+#ifdef AG_VBA_PPC
+static void __attribute__((noinline)) gbServiceInterruptPpc(unsigned pending)
+{
+	// Priority runs from VBlank (bit 0) through joypad (bit 4).
+	// Isolate the lowest pending bit. 8 * (39 - clz(bit)) maps it to
+	// the corresponding vector, 0x40 through 0x60.
+	unsigned bit, vector;
+	__asm__("neg %0,%2\n\t"
+	        "and %0,%0,%2\n\t"
+	        "cntlzw %1,%0\n\t"
+	        "subfic %1,%1,39\n\t"
+	        "slwi %1,%1,3"
+	        : "=&r"(bit), "=r"(vector) : "r"(pending) : "xer");
+	if (bit <= 2)
+		gbCheatWrite(false);
+	gbMemory[0xff0f] = register_IF &= ~bit;
+	// The stack can overlap I/O. Preserve both memory callbacks and order.
+	gbWriteMemory(--SP.W, PC.B.B1);
+	gbWriteMemory(--SP.W, PC.B.B0);
+	PC.W = vector;
+}
+#endif
 
 void gbSpeedSwitch() {
 	gbBlackScreen = true;
@@ -4286,7 +4333,11 @@ void gbEmulate(int ticksToStop) {
 						// Snapshot OAM as it is latched for the duration of this
 						// scanline; CPU writes to OAM during modes 2/3 must not
 						// affect what gets rendered until the next mode 2 entry.
+#ifdef AG_VBA_PPC
+						ag_gb_latch_oam(gbOAMLatch, &gbMemory[0xfe00]);
+#else
 						memcpy(gbOAMLatch, &gbMemory[0xfe00], 0xa0);
+#endif
 						if ((gbScreenOn) && (register_LCDC & 0x80)) {
 							gbDrawSprites(false);
 							// Used to add a one tick delay when a window line is drawn.
@@ -4313,11 +4364,15 @@ void gbEmulate(int ticksToStop) {
 										wx = 0;
 
 									if ((wx <= 159) && (tempgbWindowLine <= 143)) {
+#ifdef AG_VBA_PPC
+										ag_gb_window_ticks(gbSpritesTicks, wx, gbSpeed ? 3 : 1);
+#else
 										for (int i = wx; i < 300; i++)
 											if (gbSpeed)
 												gbSpritesTicks[i] += 3;
 											else
 												gbSpritesTicks[i] += 1;
+#endif
 									}
 								}
 							}
@@ -4781,6 +4836,9 @@ void gbEmulate(int ticksToStop) {
 					gbIntBreak = 0;
 				}
 
+#ifdef AG_VBA_PPC
+				gbServiceInterruptPpc(register_IF & register_IE & 0x1f);
+#else
 				if (register_IF & register_IE & 1)
 					gbVblank_interrupt();
 				else if (register_IF & register_IE & 2)
@@ -4791,6 +4849,7 @@ void gbEmulate(int ticksToStop) {
 					gbSerial_interrupt();
 				else if (register_IF & register_IE & 16)
 					gbJoypad_interrupt();
+#endif
 			}
 
 			IFF &= ~0x81;

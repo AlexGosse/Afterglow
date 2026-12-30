@@ -3,7 +3,7 @@ from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
 
-from nes_engine import DST, NES, build, invoke, words
+from nes_engine import DELTA, DST, NES, build, invoke, words
 
 
 def source():
@@ -12,6 +12,8 @@ def source():
     sound = (NES / "fceultra/sound.cpp").read_text()
     frame = sound[sound.index("#if NES_BROADWAY\nstatic_assert(sizeof(ENVUNIT)"):
                   sound.index("void FrameSoundUpdate(void)")]
+    status = sound[sound.index("static DECLFW(StatusWrite)"):
+                   sound.index("#if NES_BROADWAY\nstatic_assert(sizeof(ENVUNIT)")]
     return """
 #include "kernels.h"
 using int32 = int32_t;
@@ -42,6 +44,35 @@ extern "C" void tick(State *state, int first, int n) {
     s=state;
     for(int i=0;i<n;++i) FrameSoundStuff((first+i)&3);
 }
+#define DECLFW(name) __attribute__((noinline)) void name(uint8 V)
+#define DECLFR(name) __attribute__((noinline)) uint8 name()
+#define FCEUDEF_DEBUGGER
+enum { FCEU_IQDPCM=0x100, FCEU_IQFCOUNT=0x200 };
+static uint8 SIRQStat, EnabledChannels, fceuindbg;
+static int32 DMCSize;
+static uint32_t events;
+static void DoPCM() { events = 1; }
+static void PrepDPCM() { DMCSize=17; events |= 2; }
+static void X6502_IRQEnd(int channel) { events |= channel; }
+""" + status + """
+extern "C" void statuses(State *state, uint32_t *out, int n, int start) {
+    s=state;
+    for (int i=start;i<start+n;i++) {
+        for (int j=0;j<4;j++) lengthcount[j] = i & (1<<j) ? 254-j : 0;
+        SIRQStat=i >> 5;
+        DMCSize=(i & 16) ? 64 : 0;
+        fceuindbg=(i >> 5) & 1;
+        events=0;
+        *out++=StatusRead();
+        *out++=SIRQStat | events;
+        StatusWrite(i >> 5);
+        *out++=EnabledChannels;
+        *out++=DMCSize;
+        *out++=StatusRead();
+        *out++=SIRQStat | events;
+        for (int j=0;j<4;j++) *out++=lengthcount[j];
+    }
+}
 """
 
 
@@ -70,7 +101,16 @@ def main():
         assert ref[0] == asm[0], (i, data, ref[0], asm[0])
         if n == 240:
             print(f"NES {n} frame ticks, PPC instructions: C++ {ref[1]}, assembly {asm[1]}")
-    print("PASS NES envelope decay and reload, linear and length counters, sweeps, guards and registers")
+    # Test all five activity bits independently against all status writes,
+    # alternating normal and debugger reads. Keep each log under 64 KiB.
+    for start in range(0,8192,1024):
+        data = {DST: bytes(72), DELTA: bytes(1024*40)}
+        args = [DST, DELTA, 1024, start]
+        ref, asm = [invoke(k, "statuses", args, data, start==0) for k in kernels]
+        assert ref[0] == asm[0], start
+        if start == 0:
+            print(f"NES 1024 APU status sequences, PPC instructions: C++ {ref[1]}, assembly {asm[1]}")
+    print("PASS NES envelope decay and reload, linear and length counters, status I/O, sweeps, guards and registers")
 
 
 if __name__ == "__main__":

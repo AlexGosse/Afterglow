@@ -350,16 +350,32 @@ static DECLFW(Write_DMCRegs)
 
 static DECLFW(StatusWrite)
 {
-	int x;
-
     DoSQ1();
     DoSQ2();
     DoTriangle();
     DoNoise();
     DoPCM();
 
-    for(x=0;x<4;x++)
+#if NES_BROADWAY
+    /* Move the four enable bits into CR7, then zero disabled counters. */
+    __asm__ volatile(
+        "mtcrf 1,%[channels]\n\t"
+        "bt 31,1f\n\t"
+        "stw %[zero],0(%[len])\n"
+        "1: bt 30,2f\n\t"
+        "stw %[zero],4(%[len])\n"
+        "2: bt 29,3f\n\t"
+        "stw %[zero],8(%[len])\n"
+        "3: bt 28,4f\n\t"
+        "stw %[zero],12(%[len])\n"
+        "4:"
+        : "+m"(lengthcount)
+        : [channels] "r"((unsigned)V), [zero] "r"(0), [len] "b"(lengthcount)
+        : "cr7");
+#else
+    for(int x=0;x<4;x++)
 		if(!(V&(1<<x))) lengthcount[x]=0;   /* Force length counters to 0. */
+#endif
 
     if(V&0x10)
     {
@@ -377,13 +393,34 @@ static DECLFW(StatusWrite)
 
 static DECLFR(StatusRead)
 {
-   int x;
    uint8 ret;
 
+#if NES_BROADWAY
+   /* cntlzw's bit 5 is set exactly when a channel is silent. Pack
+      all five bits, then invert once to obtain the active channel mask. */
+   unsigned mask=lengthcount[0], a=lengthcount[1], b=lengthcount[2], c=lengthcount[3], d=DMCSize;
+   __asm__(
+     "cntlzw %[mask],%[mask]\n\t"
+     "cntlzw %[a],%[a]\n\t"
+     "cntlzw %[b],%[b]\n\t"
+     "cntlzw %[c],%[c]\n\t"
+     "cntlzw %[d],%[d]\n\t"
+     "srwi %[mask],%[mask],5\n\t"
+     "rlwimi %[mask],%[a],28,30,30\n\t"
+     "rlwimi %[mask],%[b],29,29,29\n\t"
+     "rlwimi %[mask],%[c],30,28,28\n\t"
+     "rlwimi %[mask],%[d],31,27,27\n\t"
+     "xori %[mask],%[mask],31"
+     : [mask] "+&r"(mask), [a] "+&r"(a), [b] "+&r"(b),
+       [c] "+&r"(c), [d] "+&r"(d));
+   ret=SIRQStat | mask;
+#else
+   int x;
    ret=SIRQStat;
 
    for(x=0;x<4;x++) ret|=lengthcount[x]?(1<<x):0;
    if(DMCSize) ret|=0x10;
+#endif
 
    #ifdef FCEUDEF_DEBUGGER
    if(!fceuindbg)
@@ -464,7 +501,28 @@ static void FrameSoundStuff(int V)
 
 #endif
 
- /* Triangle linear counter. */
+ /* Triangle linear counter. Keep the reload flag set while control
+    bit 7 is high. A normal tick must never decrement below zero. */
+#if NES_BROADWAY
+  unsigned mode=TriMode, linear=TriCount, config=PSG[8];
+  __asm__(
+      "cmpwi %[mode],0\n\t"
+      "bne 1f\n\t"
+      "cmpwi %[linear],0\n\t"
+      "beq 2f\n\t"
+      "addi %[linear],%[linear],-1\n\t"
+      "b 2f\n"
+      "1:\n\t"
+      "andi. %[linear],%[reg],127\n\t"
+      "andi. %[reg],%[reg],128\n\t"
+      "bne 2f\n\t"
+      "li %[mode],0\n"
+      "2:"
+      : [mode] "+&r"(mode), [linear] "+&b"(linear), [reg] "+r"(config)
+      : : "cr0");
+  TriCount=linear;
+  TriMode=mode;
+#else
   if(TriMode) // In load mode?
    TriCount=PSG[0x8]&0x7F;
   else if(TriCount)
@@ -473,7 +531,6 @@ static void FrameSoundStuff(int V)
   if(!(PSG[0x8]&0x80))
    TriMode=0;
 
-#if !NES_BROADWAY
   for(P=0;P<3;P++)
   {
    if(EnvUnits[P].reloaddec)

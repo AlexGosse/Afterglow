@@ -1141,6 +1141,19 @@ void OGL_UpdateStates()
 	gSP.changed &= CHANGED_TEXTURE | CHANGED_MATRIX;
 }
 
+#if defined(AG_MODES_PPC)
+static_assert(sizeof(GLVertex) == 68 && __builtin_offsetof(GLVertex, color) == 16 &&
+              __builtin_offsetof(GLVertex, s0) == 48 && __builtin_offsetof(GLVertex, s1) == 56 &&
+              __builtin_offsetof(SPVertex, r) == 28 && __builtin_offsetof(SPVertex, s) == 44 &&
+              __builtin_offsetof(gDPTile, fuls) == 56 &&
+              __builtin_offsetof(CachedTexture, scaleS) - __builtin_offsetof(CachedTexture, offsetS) == 76 &&
+              __builtin_offsetof(CachedTexture, shiftScaleS) - __builtin_offsetof(CachedTexture, offsetS) == 84,
+              "Broadway triangle layout");
+extern "C" void ag_emit_triangle(GLVertex *, const SPVertex *, const SPVertex *, const SPVertex *,
+                                 const float *, const gDPTile *, const float *, const gDPTile *,
+                                 float, float);
+#endif
+
 void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 {
 	int v[] = { v0, v1, v2 };
@@ -1194,6 +1207,22 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 //	float lod_fraction = min( 1.0f, max( 0.0f, lod - 1.0f ) / max( 1.0f, gSP.texture.level ) );
 
 
+#ifdef AG_MODES_PPC
+	// The GX TEV combiner selects vertex shading for ordinary triangles.
+	// Only fetch texture state after OGL_UpdateStates has installed it.
+	if (!OGL.EXT_secondary_color && combiner.vertex.color == SHADE &&
+	    combiner.vertex.alpha == SHADE_ALPHA &&
+	    (!(combiner.usesT0 || combiner.usesT1) || !cache.current[0]->frameBufferTexture))
+	{
+		const f32 halfScale = (GBI_IsTexturePersp() && gDP.otherMode.texturePersp == 0) ? 0.5f : 1.0f;
+		ag_emit_triangle(&OGL.vertices[OGL.numVertices], &vertices[v0], &vertices[v1], &vertices[v2],
+		                 combiner.usesT0 ? &cache.current[0]->offsetS : nullptr, gSP.textureTile[0],
+		                 combiner.usesT1 ? &cache.current[1]->offsetS : nullptr, gSP.textureTile[1],
+		                 gSP.texture.scales * halfScale, gSP.texture.scalet * halfScale);
+		OGL.numVertices += 3;
+	}
+	else
+#endif
 	for (int i = 0; i < 3; i++)
 	{
 		OGL.vertices[OGL.numVertices].x = vertices[v[i]].x;

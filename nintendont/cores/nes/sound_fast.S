@@ -59,18 +59,24 @@ nes_mix_apu:
 	blr
 	.size nes_mix_apu,.-nes_mix_apu
 
-/* r3 wave, r4 cycles (>0), r5 amplitude, r6 period, r7 duty/tap,
+/* r3 wave, r4 cycles (>0), r5 amplitude, r6 period, r7 duty/tap/scale,
  * r8 timer, r9 phase/LFSR. Return the updated r8:r9 as a 64-bit pair.
- * Both pulse channels and noise accumulate constant runs, including
+ * Pulse, noise and triangle accumulate constant runs, including
  * silent runs that clock the oscillator without accessing the buffer. */
-	.macro oscillator name,noise
+	.macro oscillator name,noise=0,triangle=0
 	.section .text.\name,"ax",@progbits
 	.balign 4
 	.globl \name
 	.type \name,@function
 \name:
-	cmpwi 6,5,0
 	addi 3,3,-4
+	.if \triangle
+	cmpwi 6,8
+	blt .Lultra
+	clrrwi 5,5,16
+	.else
+	cmpwi 6,5,0
+	.endif
 .Lrun\@:
 	/* A transition occurs iff 1 <= timer <= remaining cycles. CR1
 	 * retains that decision until the entire run has been mixed. */
@@ -85,7 +91,9 @@ nes_mix_apu:
 	mr 10,4
 	subf 8,4,8
 .Lgate\@:
-	.if \noise
+	.if \triangle
+	cmpwi 6,5,0
+	.elseif \noise
 	andi. 0,9,0x4000
 	bne .Lsilent\@
 	.else
@@ -138,7 +146,17 @@ nes_mix_apu:
 .Lclock\@:
 	bge 1,.Ldone\@
 	cmpwi 4,0
-	.if \noise
+	.if \triangle
+	/* Preserve the full step counter even as the waveform wraps.
+	 * Bit 4 selects the rising half. Complement the falling half. */
+	addi 9,9,1
+	rlwinm 11,9,28,31,31
+	addi 11,11,-1
+	xor 11,9,11
+	clrlwi 11,11,28
+	mullw 5,11,7
+	clrrwi 5,5,16
+	.elseif \noise
 	srw 11,9,7
 	srwi 12,9,14
 	xor 11,11,12
@@ -153,9 +171,38 @@ nes_mix_apu:
 	mr 3,8
 	mr 4,9
 	blr
+	.if \triangle
+	/* Periods 1..7: walk the unrounded ramp directly. The two endpoints
+	 * each repeat for one step as the slope changes sign. */
+.Lultra:
+	andi. 0,9,16
+	mtctr 4
+	clrrwi 10,5,16
+	bne .Lcycle
+	neg 7,7
+.Lcycle:
+	lwz 11,4(3)
+	addic. 8,8,-1
+	add 11,11,10
+	stwu 11,4(3)
+	bne .Lkeep
+	addi 9,9,1
+	mr 8,6
+	andi. 0,9,15
+	beq .Lturn
+	add 5,5,7
+	clrrwi 10,5,16
+.Lkeep:
+	bdnz .Lcycle
+	b .Ldone\@
+.Lturn:
+	neg 7,7
+	b .Lkeep
+	.endif
 	.size \name,.-\name
 	.endm
 
 	oscillator nes_pulse,0
 	oscillator nes_noise,1
+	oscillator nes_triangle,0,1
 #endif

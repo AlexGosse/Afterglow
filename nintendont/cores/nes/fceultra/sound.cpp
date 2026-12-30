@@ -620,6 +620,8 @@ extern "C" uint64_t nes_pulse(int32 *wave, int32 cycles, int32 amp, int32 reload
                              int32 duty, int32 counter, int32 phase);
 extern "C" uint64_t nes_noise(int32 *wave, int32 cycles, uint32 amp, int32 reload,
                              int32 tap, int32 counter, uint16 shift);
+extern "C" uint64_t nes_triangle(int32 *wave, int32 cycles, int32 raw, int32 reload,
+                                int32 scale, int32 counter, int32 step);
 #endif
 
 /* This has the correct phase.  Don't mess with it. */
@@ -807,7 +809,9 @@ static void RDoSQLQ(void)
 
 static void RDoTriangle(void)
 {
+#if !NES_BROADWAY
  uint32 V; //mbg merge 7/17/06 made uitn32
+#endif
  int32 tcout;
 
  tcout=(tristep&0xF);
@@ -834,6 +838,16 @@ static void RDoTriangle(void)
   const uint32 end=SOUNDTS;
   const int32 reload=(PSG[0xa]|((PSG[0xb]&7)<<8))+1;
 
+#if NES_BROADWAY
+  if(ChannelBC[2]<end)
+  {
+   const uint64_t state=nes_triangle(&WaveHi[ChannelBC[2]],end-ChannelBC[2],
+                                     tcout/256*FSettings.TriangleVolume,reload,
+                                     3*256*FSettings.TriangleVolume,wlcount[2],tristep);
+   wlcount[2]=(int32)(state>>32);
+   tristep=(int32)state;
+  }
+#else
   if(reload<8)
   {
    /* Ultrasonic periods (games use these to silence the channel) reload nearly
@@ -884,6 +898,7 @@ static void RDoTriangle(void)
    }
    wlcount[2]=rc;
   }
+#endif
  }
 
  ChannelBC[2]=SOUNDTS;

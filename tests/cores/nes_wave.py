@@ -1,4 +1,4 @@
-"""Run FCEUX high-quality pulse and noise synthesis against its C++ loops."""
+"""Run FCEUX high-quality pulse, noise and triangle synthesis against C++."""
 from pathlib import Path
 from random import Random
 from tempfile import TemporaryDirectory
@@ -22,13 +22,16 @@ using uint8 = uint8_t;
 static uint32 ChannelBC[5], SOUNDTS;
 static int32 *WaveHi, wlcount[4], lengthcount[4];
 static uint8 PSG[16], PAL;
-static struct { int Square1Volume, Square2Volume, NoiseVolume; } FSettings;
+static uint8 TriCount;
+static int32 tristep;
+static struct { int Square1Volume, Square2Volume, NoiseVolume, TriangleVolume; } FSettings;
 static struct { uint8 Speed, Mode, decvolume; } EnvUnits[3];
 """ + section("static const int RectDuties", "static uint8 fcnt") + \
         section("extern const uint32 NoiseFreqTableNTSC", "static const uint32 NTSCDMCTable") + \
         section("int CheckFreq(", "static void SQReload(") + \
         section("static INLINE void AddRun(", "void RDoPCM(") + \
         section("#if NES_BROADWAY\n/* Counter", "static void RDoSQ1(") + \
+        section("static void RDoTriangle(", "static void RDoTriangleNoisePCMLQ(") + \
         section("static void RDoNoise(", "DECLFW(Write_IRQFM)") + """
 extern "C" void render(int32 *buf, int32 *s, int ch, uint32 end, int freq,
                        int mode, int volume, int level) {
@@ -47,6 +50,14 @@ extern "C" void render(int32 *buf, int32 *s, int ch, uint32 end, int freq,
         FSettings.NoiseVolume=volume;
         RDoNoise();
         s[1]=nreg;
+    } else if(ch==2) {
+        tristep=s[1];
+        TriCount=mode;
+        PSG[10]=freq;
+        PSG[11]=freq>>8;
+        FSettings.TriangleVolume=volume;
+        RDoTriangle();
+        s[1]=tristep;
     } else {
         RectDutyCount[ch]=s[1];
         PSG[ch*4]=mode;
@@ -64,7 +75,9 @@ extern "C" void render(int32 *buf, int32 *s, int ch, uint32 end, int freq,
 
 def main():
     with TemporaryDirectory() as tmp:
-        kernels = [build(Path(tmp), portable, source, "render", "sound_fast.S", "nes_pulse")
+        asm = Path(tmp) / "wave.S"
+        asm.write_text('#include "kernels.S"\n#include "sound_fast.S"\n')
+        kernels = [build(Path(tmp), portable, source, "render", asm, "nes_pulse")
                    for portable in (True, False)]
     rng = Random(41)
 
@@ -87,6 +100,14 @@ def main():
             compare(ch, rng.randrange(2049), rng.randrange(1, 130),
                     rng.randrange(65536 if ch == 3 else 8), rng.randrange(16 if ch == 3 else 2048),
                     rng.randrange(256), rng.randrange(257), rng.randrange(16), rng.randrange(2))
+    for period in (1, 2, 3, 4, 5, 6, 7, 8, 9, 27, 2048):
+        for step in range(32):
+            for timer in (-1, 0, 1, 131, 132):
+                compare(2, 131, timer, 0x7fffffe0 + step, period-1, 1, rng.randrange(257))
+        for n in (0, 1, 7, 8, 13, 256):
+            compare(2, n, 1, 15, period-1, 0)
+            compare(2, n, 1, 16, period-1, 1, enabled=0)
+        compare(2, 30000, 1, 0, period-1, 1, label=f"triangle period {period}")
     for freq in (8, 95, 2047):
         compare(1, 30000, 5, 1, freq, 128, label=f"pulse period {(freq+1)*2}")
     for freq in (0, 1, 5, 15):

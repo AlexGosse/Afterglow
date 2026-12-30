@@ -91,7 +91,15 @@ extern bool frameAdvanceLagSkip;
 extern bool movieSubtitles;
 //-------------
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
+#define NES_PPC_PAD 1
+/* bus.S reads the same counters that the input drivers and saves use. */
+uint8 joy_readbit[2] asm("nes_pad_bits");
+bool FSAttached asm("nes_four_score") = false;
+#else
 static uint8 joy_readbit[2];
+static bool FSAttached = false;
+#endif
 uint8 joy[4]={0,0,0,0}; //HACK - should be static but movie needs it
 uint16 snesjoy[4]={0,0,0,0}; //HACK - should be static but movie needs it
 static uint8 LastStrobe;
@@ -108,9 +116,6 @@ uint8 FCEU_GetJoyJoy(void)
 extern uint8 coinon;
 extern uint8 coinon2;
 extern uint8 service;
-
-//set to true if the fourscore is attached
-static bool FSAttached = false;
 
 JOYPORT joyports[2] = { JOYPORT(0), JOYPORT(1) };
 FCPORT portFC;
@@ -306,6 +311,9 @@ static void LoadGP(int w, MovieRecord* mr)
 
 
 //basic joystick port driver
+#ifdef NES_PPC_PAD
+extern "C" uint8 ReadGP(int w) asm("nes_read_pad");
+#else
 static uint8 ReadGP(int w)
 {
 	uint8 ret;
@@ -327,6 +335,7 @@ static uint8 ReadGP(int w)
 		joy_readbit[w]++;
 	return ret;
 }
+#endif
 
 static void StrobeGP(int w)
 {

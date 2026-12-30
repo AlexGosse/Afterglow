@@ -166,6 +166,9 @@ def check_depth(state, rng):
 
 def rsp_wrapper():
     src = (GFX / "RSP.cpp").read_text()
+    turbo = (GFX / "Turbo3D.cpp").read_text()
+    rdp = turbo[turbo.index("#if defined(__powerpc__)"):turbo.index("static void Turbo3D_LoadGlobState")]
+    run = turbo[turbo.index("void RunTurbo3D()"):]
     header = (GFX / "RSP.h").read_text()
     rsp = header[header.index("typedef struct"):header.index("extern RSPInfo")]
     defs = src[src.index("#if defined(__powerpc__)"):src.index("void RSP_ProcessDList()")]
@@ -185,8 +188,27 @@ static u8 *RDRAM;
 static u32 RDRAMSize;
 static u32 *logPtr, events;
 static bool factor;
-static void RunTurbo3D() { RSP.busy = 99; }
-""" + defs + """
+#define RSP_SegmentToPhysical(x) (x)
+""" + defs + rdp + """
+// Keep the tiny test doubles out of line in both builds. The production
+// handlers load complete objects and call into the graphics backend.
+static __attribute__((noinline)) void Turbo3D_LoadGlobState(u32 addr) {
+    u32 *event = logPtr + (events++)*7;
+    event[0] = addr;
+    event[1] = RSP.PC[RSP.PCi];
+    event[6] = 10;
+    Turbo3D_ProcessRDP(addr);
+}
+static __attribute__((noinline)) void Turbo3D_LoadObject(u32 obj, u32 vertex, u32 tris) {
+    u32 *event = logPtr + (events++)*7;
+    event[0] = obj;
+    event[1] = vertex;
+    event[2] = tris;
+    event[3] = RSP.PC[RSP.PCi];
+    event[6] = 11;
+    Turbo3D_ProcessRDP(obj);
+}
+""" + run + """
 static void empty(u32,u32) {}
 template<unsigned which> static void record(u32 w0, u32 w1) {
     u32 *log = logPtr + (events++)*7;
@@ -255,7 +277,7 @@ def check_rsp(state, rng):
         count += 1
 
     stop = (0xfc000000, 42)
-    for mode in (0, 1, 2, 3):
+    for mode in (0, 1, 2):
         check(mode, [])
         check(mode, [stop])
         check(mode, [stop], halt=1)
@@ -270,6 +292,19 @@ def check_rsp(state, rng):
         for n in range(1, 65):
             check(mode, [(rng.randrange(0xfa000000), rng.getrandbits(32)) for _ in range(n)]+[stop],
                   stack=rng.randrange(18))
+    # Turbo3D object calls nest RDP lists using a different terminator.
+    check(3, [])
+    check(3, [stop, stop, stop], start=8, halt=1)
+    check(3, [stop, stop, stop], start=8)
+    check(3, [stop, (16, 0), stop], start=8)
+    for n in range(1, 64):
+        packets = [(0, 0)]
+        base = 8+16*(n+1)
+        for j in range(n):
+            packets.extend([(base if j%2 else 0, base+24), (rng.getrandbits(32), rng.getrandbits(32))])
+        packets.extend([(0, 0), (0, 0), (0x43000000, 3), (0x21000000, 2), (0, 0),
+                        (0x26000000, 66), (0x01000000, 0xff000000)])
+        check(3, packets, start=8, stack=n%18, measure=n==48)
     # Malformed list boundaries: the native loop must not wrap the PC or pop
     # below the bottom of the stack. Avoid executing undefined portable accesses.
     for mode in (0, 1):

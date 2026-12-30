@@ -143,6 +143,12 @@ struct VtxOut
 	};
 };
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG) && !defined(RSPTHREAD)
+#define AG_TURBO_PPC 1
+extern "C" void ag_rsp_turbo(RSPInfo *, u8 *, u32, void (*)(u32), void (*)(u32, u32, u32));
+extern "C" void ag_rsp_turbo_rdp(RSPInfo *, u8 *, u32, GBIFunc *, u32);
+#endif
+
 static bool Turbo3D_RangeValid( u32 addr, u32 size )
 {
 	return (addr != 0) && (size <= RDRAMSize) && ((addr + size) <= RDRAMSize);
@@ -154,6 +160,9 @@ static void Turbo3D_ProcessRDP( u32 _cmds )
 	if (addr == 0)
 		return;
 
+#ifdef AG_TURBO_PPC
+	ag_rsp_turbo_rdp(&RSP, RDRAM, RDRAMSize, GBI.cmd, addr);
+#else
 	const u32 savedPC = RSP.PC[RSP.PCi];
 	RSP.PC[RSP.PCi] = addr;
 
@@ -172,6 +181,7 @@ static void Turbo3D_ProcessRDP( u32 _cmds )
 	}
 
 	RSP.PC[RSP.PCi] = savedPC;
+#endif
 }
 
 static void Turbo3D_LoadGlobState( u32 pgstate )
@@ -309,6 +319,9 @@ static void Turbo3D_LoadObject( u32 pstate, u32 pvtx, u32 ptri )
 
 void RunTurbo3D()
 {
+#ifdef AG_TURBO_PPC
+	ag_rsp_turbo(&RSP, RDRAM, RDRAMSize, Turbo3D_LoadGlobState, Turbo3D_LoadObject);
+#else
 	static const u32 T3D_COMMAND_SIZE = 16;
 
 	while (!RSP.halt)
@@ -341,4 +354,5 @@ void RunTurbo3D()
 		// Go to the next instruction
 		RSP.PC[RSP.PCi] += T3D_COMMAND_SIZE;
 	}
+#endif
 }

@@ -48,6 +48,12 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+typedef struct {
+	U32 column, big, mapRow, screenBit, y, tileBase, paletteBase;
+} BgLine;
+extern U32 ag_snes_bg(const U16 *, const U32 (*)[2], const U32 (*)[2], U32 *, U32 *,
+	U8 *, U32, const BgLine *);
+_Static_assert(sizeof(BgLine) == 28, "SNES background assembly needs seven words");
 extern void ag_snes_mode7(U8 *, const U8 *, I32, I32, I32, I32, U32);
 extern void ag_snes_ext(const U8 *, U8 *, U8 *);
 extern void ag_snes_split(const U8 *, const U8 *, U8 *, U8 *, U8 *, U8 *);
@@ -474,6 +480,21 @@ INLINE void bgTiles(int n, int bpp, U32 line, const U16 *offs)	/* offs: a scroll
 	U32 map = ~0u, e = 0;
 	bool lo = false, hi = false;
 	V.tile[n].first = -(P.hofs[n] & 7);
+#if SNES_COLOR_PPC
+	if (!offs)
+	{
+		const BgLine params = {
+			x >> 3, big, mapAt(n, 0, y, sh, sh) * 2, (P.reg[7 + n] & 1) << 11, y,
+			(P.reg[0x0B + (n >> 1)] >> ((n & 1) * 4) & 15) << 13,
+			(R(05) & 7) == 0 ? n << 5 : 0
+		};
+		const U32 has = ag_snes_bg(P.vram, V.bits, V.flip, c, m, V.tile[n].prio, bpp, &params);
+		V.tile[n].has[0] = has & 1;
+		V.tile[n].has[1] = has & 2;
+		V.kind[n] = 1;
+		return;
+	}
+#endif
 	for (i = 0; i < 33; i++, x += 8, c += 2, m += 2)
 	{
 		U32 at, l, r, p, xx = x, yy = y;

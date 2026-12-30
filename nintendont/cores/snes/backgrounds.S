@@ -1,0 +1,177 @@
+/* GPL-2.0-or-later. SNES fixed-scroll backgrounds. r3 VRAM,
+ * r4/r5 forward/reversed bit expansion, r6/r7 colour/mask pairs,
+ * r8 priority bytes, r9 depth and r10 BgLine. Each entry spans
+ * eight dots, so a large map tile supplies two successive entries.
+ * Return bit 0/1 for any nonblank low/high priority pixels. */
+	.text
+	.balign 4
+	.globl ag_snes_bg
+	.type ag_snes_bg,@function
+ag_snes_bg:
+	stwu 1,-80(1)
+	stmw 14,8(1)
+	lwz 14,0(10)
+	lwz 15,4(10)
+	lwz 16,8(10)
+	lwz 17,12(10)
+	lwz 18,16(10)
+	lwz 19,20(10)
+	lwz 20,24(10)
+	li 21,0
+	lis 27,0x7f7f
+	ori 27,27,0x7f7f
+	li 0,33
+	mtctr 0
+	cmpwi 1,15,0
+	cmpwi 9,2
+	beq .Ldepth2
+	cmpwi 9,4
+	beq .Ldepth4
+	b .Ldepth8
+
+	/* Expand a pair of planes to two words of four pixels each.
+	 * The first plane is the low byte of a big-endian VRAM word. */
+	.macro planes pair,bit
+	rlwinm 9,\pair,3,21,28
+	rlwinm 10,\pair,27,21,28
+	lwzux 11,9,23
+	lwzux 12,10,23
+	lwz 9,4(9)
+	lwz 10,4(10)
+	.if \bit
+	slwi 11,11,\bit
+	slwi 9,9,\bit
+	or 25,25,11
+	or 26,26,9
+	.endif
+	slwi 12,12,\bit+1
+	slwi 10,10,\bit+1
+	.if \bit
+	or 25,25,12
+	or 26,26,10
+	.else
+	or 25,11,12
+	or 26,9,10
+	.endif
+	.endm
+
+	.macro render depth,shift
+.Ldepth\depth:
+	/* r16 is the start of the map row in bytes. Crossing column 31
+	 * either wraps or selects the other 2 KiB screen. */
+	srw 9,14,15
+	slwi 10,9,6
+	rlwinm 9,9,1,26,30
+	and 10,10,17
+	add 9,9,16
+	add 9,9,10
+	clrlwi 9,9,16
+	lhzx 22,3,9
+	srwi 10,22,14
+	srwi 11,22,15
+	mr 12,22
+	beq 1,.Lsmall\depth
+	xor 9,10,14
+	srwi 0,18,3
+	xor 0,0,11
+	rlwinm 9,9,0,31,31
+	rlwimi 9,0,4,27,27
+	add 12,12,9
+.Lsmall\depth:
+	neg 11,11
+	andi. 0,10,1
+	xor 11,11,18
+	rlwinm 12,12,\shift,22-\shift,31-\shift
+	rlwimi 12,11,1,28,30
+	add 12,12,19
+	clrlwi 12,12,16
+	mr 23,4
+	beq .Lnormal\depth
+	mr 23,5
+.Lnormal\depth:
+	/* Tile data is aligned to depth * 8 bytes. Each plane pair
+	 * stays inside the same VRAM page even at the last tile. */
+	add 24,3,12
+	lhz 28,0(24)
+	.if \depth == 2
+	cmpwi 28,0
+	.else
+	lhz 29,16(24)
+	.if \depth == 4
+	or. 0,28,29
+	.else
+	lhz 30,32(24)
+	lhz 31,48(24)
+	or 0,28,29
+	or 9,30,31
+	or. 0,0,9
+	.endif
+	.endif
+	beq .Lblank\depth
+	planes 28,0
+	.if \depth >= 4
+	planes 29,2
+	.endif
+	.if \depth == 8
+	planes 30,4
+	planes 31,6
+	and 9,25,27
+	and 10,26,27
+	add 9,9,27
+	add 10,10,27
+	or 9,9,25
+	or 10,10,26
+	.else
+	add 9,25,27
+	add 10,26,27
+	.if \depth == 2
+	rlwinm 11,22,24,27,29
+	or 11,11,20
+	.else
+	rlwinm 11,22,26,25,27
+	.endif
+	rlwimi 11,11,8,16,23
+	rlwimi 11,11,16,0,15
+	.endif
+	andc 9,9,27
+	andc 10,10,27
+	srwi 9,9,7
+	srwi 10,10,7
+	mulli 9,9,255
+	mulli 10,10,255
+	rlwinm 12,22,19,31,31
+	li 0,1
+	slw 0,0,12
+	or 21,21,0
+	stw 9,0(7)
+	stw 10,4(7)
+	.if \depth != 8
+	and 9,9,11
+	and 10,10,11
+	or 25,25,9
+	or 26,26,10
+	.endif
+	stw 25,0(6)
+	stw 26,4(6)
+	b .Lstore\depth
+.Lblank\depth:
+	li 12,2
+.Lstore\depth:
+	stb 12,0(8)
+	addi 14,14,1
+	addi 8,8,1
+	addi 6,6,8
+	addi 7,7,8
+	bdnz .Ldepth\depth
+	b .LendBg
+	.endm
+
+	render 2,4
+	render 4,5
+	render 8,6
+.LendBg:
+	mr 3,21
+	lmw 14,8(1)
+	addi 1,1,80
+	blr
+	.size ag_snes_bg,.-ag_snes_bg

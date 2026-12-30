@@ -48,6 +48,7 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+extern void ag_snes_tables(U32 (*)[2], U32 (*)[2], U16 *, const U16 *);
 extern void ag_snes_dual_window(U8 *, U32, U32, U32, U32, U32, U32);
 typedef struct {
 	U32 column, big, mapRow, screenBit, y, tileBase, paletteBase;
@@ -115,6 +116,9 @@ static U16 turn(U16 c)
 
 static void ppu_tables(void)
 {
+#if SNES_COLOR_PPC
+	ag_snes_tables(V.bits, V.flip, V.pal, P.cgram);
+#else
 	int i, k;
 	for (i = 0; i < 256; i++)
 		for (k = 0; k < 8; k++)
@@ -124,6 +128,7 @@ static void ppu_tables(void)
 		}
 	for (i = 0; i < 256; i++)
 		V.pal[i] = turn(P.cgram[i]);
+#endif
 	V.sprites = V.windows = true;
 	V.out = outRoom;
 }

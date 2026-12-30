@@ -622,3 +622,55 @@ ag_snes_sprites:
 	addi 1,1,96
 	blr
 	.size ag_snes_sprites,.-ag_snes_sprites
+
+/* Reset/restore tables. r3 normal bits, r4 reversed bits, r5 RGB555
+ * palette, r6 CGRAM. Each nibble becomes four bytes containing 0 or 1.
+ * Adding 0xfefefeff propagates carry through bytes equal to 1; masking
+ * leaves the next binary pattern. stwbrx reverses each group of four. */
+	.globl ag_snes_tables
+	.type ag_snes_tables,@function
+ag_snes_tables:
+	lis 7,0x0101
+	ori 7,7,0x0101
+	neg 8,7
+	li 9,0
+	li 11,4
+.LhighNibble:
+	li 10,0
+	li 12,16
+	mtctr 12
+.LlowNibble:
+	stw 9,0(3)
+	stw 10,4(3)
+	stwbrx 10,0,4
+	stwbrx 9,4,11
+	add 10,10,8
+	addi 3,3,8
+	addi 4,4,8
+	and 10,10,7
+	bdnz .LlowNibble
+	add 9,9,8
+	and. 9,9,7
+	bne .LhighNibble
+
+	/* Swap red and blue while discarding bit 15. CGRAM need only be
+	 * halfword-aligned and the palette is word-aligned. */
+	li 7,64
+	mtctr 7
+.LrestorePalette:
+	.irp offset,0,4
+	lhz 8,\offset(6)
+	lhz 9,\offset+2(6)
+	rlwinm 10,8,26,1,5
+	rlwimi 10,9,10,17,21
+	rlwimi 10,8,16,6,10
+	rlwimi 10,9,0,22,26
+	rlwimi 10,8,6,11,15
+	rlwimi 10,9,22,27,31
+	stw 10,\offset(5)
+	.endr
+	addi 5,5,8
+	addi 6,6,8
+	bdnz .LrestorePalette
+	blr
+	.size ag_snes_tables,.-ag_snes_tables

@@ -42,7 +42,7 @@ void wide(U8 *out, U32 line, U32 mode, U32 size, U32 field, U32 n, U32 depth)
 
 def main():
     with TemporaryDirectory() as tmp:
-        kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "mode7.S",
+        kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "mode7.S tiles.S",
                              ("affine", "wide", "init"), "ag_snes_mode7")
                    for portable in (True, False)]
     for k in kernels:

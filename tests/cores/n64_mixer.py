@@ -30,7 +30,7 @@ def build(tmp, portable):
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
                     *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
                     "--undefined=dispatch", "--undefined=alist_overload",
-                    "--undefined=alist_repeat64", "--undefined=alist_copy_blocks",
+                    "--undefined=alist_repeat64", "--undefined=alist_copy_blocks", "--undefined=env",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -167,6 +167,20 @@ def check_blocks(machines, rng):
     print("PASS RSP block transfers and repeating snapshots", cases)
 
 
+def check_envelope(machines, rng):
+    for i in range(256):
+        buffers = {DST: rng.randbytes(96+4096), DELTA: rng.randbytes(20)}
+        n = (0, 1, 7, 8, 9, 64, 127, 256)[i % 8]
+        for swap in (0, 1):
+            args = (DST, swap, n, DELTA, (i // 8) % 4)
+            a, b = [invoke(m, "env", args, buffers, i == 7 and not swap) for m in machines]
+            assert a[0] == b[0], (i, args)
+            if a[1]:
+                print("NEAD envelope C / PPC", a[1], b[1])
+            buffers = {key: bytes(value) for key, value in a[0].items()}
+    print("PASS 512 RSP envelope blocks, gain wrapping, shared outputs and wet channel swap")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -179,6 +193,13 @@ void *memcpy(void*, const void*, size_t);
 void *memset(void*, int, size_t);
 """)
         (tmp / "copy.c").write_text("""
+void alist_envmix_nead(void *, _Bool, unsigned short, unsigned short, unsigned short,
+                       unsigned short, unsigned short, unsigned, unsigned short *,
+                       unsigned short *, const short *);
+void env(void *h, unsigned swap, unsigned n, unsigned short *p, unsigned mode) {
+    alist_envmix_nead(h, swap, 0, mode==1 ? 0 : 512, 1024, mode==2 ? 1024 : 1536,
+                      mode==3 ? 0 : 2048, n, p, p+3, (const short *)(p+6));
+}
 typedef void (*callback)(void *, unsigned, unsigned);
 void alist_process(void *, const callback *, unsigned);
 unsigned alist_get_address(void *, unsigned, const unsigned *, unsigned);
@@ -240,6 +261,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_decoder(machines, rng)
     check_dispatch(machines, rng)
     check_blocks(machines, rng)
+    check_envelope(machines, rng)
 
 
 if __name__ == "__main__":

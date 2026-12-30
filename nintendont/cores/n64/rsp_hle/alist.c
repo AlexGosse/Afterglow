@@ -521,6 +521,7 @@ void alist_envmix_lin(
     memcpy(hle->dram + address, (uint8_t *)save_buffer, 80);
 }
 
+#ifndef AG_RSP_MIXER
 void alist_envmix_nead(
         struct hle_t* hle,
         bool swap_wet_LR,
@@ -574,7 +575,6 @@ void alist_envmix_nead(
 }
 
 
-#ifndef AG_RSP_MIXER
 void alist_mix(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16_t count, int16_t gain)
 {
     int16_t       *dst = (int16_t*)(hle->alist_buffer + dmemo);

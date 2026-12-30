@@ -753,4 +753,77 @@
 	addi 1,1,144
 	blr
 	endfn alist_repeat64
+
+	/* NEAD envelope. Snapshot gain and inversion settings separately from
+	 * the sample buffers. Preserve sequential writes for shared channels. */
+	entry alist_envmix_nead
+	addi 10,10,7
+	srwi. 10,10,3
+	beqlr
+	lwz 11,8(1)
+	lwz 12,12(1)
+	stwu 1,-64(1)
+	.irp r,21,22,23,24,25,26,27,28,29,30,31
+	stw \r,4*\r-64(1)
+	.endr
+	addi 3,3,94
+	.irp r,5,6,7,8,9
+	add \r,\r,3
+	.endr
+	cmpwi 4,0
+	beq .Lwet
+	mr 3,7
+	mr 7,8
+	mr 8,3
+.Lwet:
+	lwz 3,80(1)
+	lha 24,0(3)
+	lha 25,2(3)
+	lha 26,4(3)
+	lha 27,6(3)
+.LenvGroup:
+	li 3,8
+	mtctr 3
+	lhz 21,0(11)
+	lhz 22,2(11)
+	lhz 23,4(11)
+.Lenv:
+	lhau 3,2(9)
+	mullw 28,3,21
+	mullw 29,3,22
+	srawi 28,28,16
+	srawi 29,29,16
+	xor 28,28,24
+	xor 29,29,25
+	mullw 30,28,23
+	mullw 31,29,23
+	srawi 30,30,16
+	srawi 31,31,16
+	xor 30,30,26
+	xor 31,31,27
+	.macro channel base,value
+	lhau 3,2(\base)
+	add 3,3,\value
+	clamp 3,4
+	sth 3,0(\base)
+	.endm
+	channel 5,28
+	channel 6,29
+	channel 7,30
+	channel 8,31
+	bdnz .Lenv
+	.irp d,0,2,4
+	lhz 3,\d(12)
+	lhz 4,\d(11)
+	add 3,3,4
+	sth 3,\d(11)
+	.endr
+	addic. 10,10,-1
+	bne .LenvGroup
+	.irp r,21,22,23,24,25,26,27,28,29,30,31
+	lwz \r,4*\r-64(1)
+	.endr
+	addi 1,1,64
+	blr
+	endfn alist_envmix_nead
 #endif

@@ -1,15 +1,98 @@
 """Run both glN64_GX TMEM paths as big-endian PowerPC with synthetic texture bytes."""
 from pathlib import Path
 import random
+import struct
 import subprocess
 import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
-from nes_engine import BASE, STOP, SRC, DST, invoke
+from nes_engine import BASE, STOP, SRC, DST, COEF, invoke
 from n64 import CORE, ZIG
 
 GFX = CORE / "glN64_GX"
+
+
+def gx_wrapper():
+    """Compile the portable and assembly-backed production loops without GX cache ops."""
+    texture = (GFX / "Textures.cpp").read_text()
+    convert = (GFX / "convert.h").read_text()
+    getters = texture[texture.index("typedef u32 (*GetTexelFunc"):texture.index("inline u32 GetCI4IA_RGBA4444")]
+    tables = convert[convert.index("const static unsigned char Three2Four"):convert.index("const static unsigned char One2Eight")]
+    rows = texture[texture.index("#if defined(__powerpc__) && defined(__GX__)"):texture.index("void TextureCache_LoadBackground")]
+    bg, normal = texture.split("#ifdef AG_GX_ROWS")[1:]
+    code = """
+#define __GX__ 1
+#define min(a,b) ((a)<(b)?(a):(b))
+#define NULL 0
+#define _sync() ((void)0)
+#define TMEM ((u64*)0x200020)
+#define RDRAM ((u8*)TMEM)
+typedef unsigned short u16;
+typedef int s32;
+static struct {struct {s32 k0,k1,k2,k3;} convert;} gDP;
+struct CachedTexture {u32 realWidth, realHeight, tMem, palette;};
+""" + tables + getters + rows + """
+extern "C" void GXTEST(u8 *dest, u32 index, u32 bg, const u32 *p) {
+    GetTexelFunc functions[] = {
+        GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4,
+        GXGetCI4IA_IA8, GXGetCI8IA_IA8, GXGetCI16IA_IA8,
+        GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetCI16RGBA_RGB5A3,
+        GXGetI8_IA8, GXGetIA88_IA8, GXGetRGBA5551_RGB5A3, GXGetRGBA8888_RGBA8, GXGetUYVY8888_RGBA8
+    };
+    gDP.convert.k0=p[16]; gDP.convert.k1=p[17]; gDP.convert.k2=p[18]; gDP.convert.k3=p[19];
+    u32 GXsize = index < 3 ? 1 : index >= 12 ? 4 : 2;
+    GetTexelFunc GetTexel = functions[index];
+    CachedTexture tex = {p[0],p[1],p[2],p[3]};
+    CachedTexture *texInfo = &tex;
+    u32 x,y,i,j,k,l,tx,ty,line=p[4],bpl=p[5],wrapS=p[6],wrapT=p[7];
+    u16 clampSClamp=p[8],maskSMask=p[9],mirrorSBit=p[10],postClampS=p[11];
+    u16 clampTClamp=p[12],maskTMask=p[13],mirrorTBit=p[14],postClampT=p[15];
+    if(bg) {
+        u8 *src;
+        struct { struct { u32 address; } bgImage; } gSP = {{p[2]}};
+#ifdef AG_GX_ROWS
+""" + bg[:bg.index("#ifdef SHOW_DEBUG")] + """
+        }
+    } else {
+        u64 *src;
+#ifdef AG_GX_ROWS
+""" + normal[:normal.index("#ifdef SHOW_DEBUG")] + """
+        }
+    }
+}
+"""
+    return "\n".join(line for line in code.splitlines() if "__asm__ volatile" not in line)
+
+
+def check_gx(state, rng):
+    assert SRC == 0x200020
+    count = 0
+    for index in range(14):
+        for bg in (0, 1):
+            for case in range(24):
+                width = rng.choice([1, 7, 8, 11, 16, 29])
+                height = rng.choice([1, 3, 4, 7, 13])
+                axes = []
+                for axis in range(2):
+                    wrap = rng.choice([2, 4, 8, 16, 32])
+                    axes.extend([rng.choice([1, 5, 15, 65535]), wrap-1,
+                                 rng.choice([0, wrap]), rng.choice([3, 13, 65535])])
+                measure = index in (1, 6, 11, 12, 13) and case == 0 and not bg
+                if measure:
+                    width = height = 16
+                    axes = [15, 15, 0, 65535] * 2
+                args = [width, height, rng.randrange(512), rng.randrange(16), rng.randrange(1, 16),
+                        128, rng.randrange(1, 32), rng.randrange(1, 16), *axes]
+                buffers = {SRC: rng.randbytes(8192), DST: rng.randbytes(4096),
+                           COEF: struct.pack(">16I4i", *args, *(rng.randrange(-512,512) for _ in range(4)))}
+                outputs = [invoke(state, prefix+"_gx", (DST, index, bg, COEF), buffers, measure)
+                           for prefix in ("ref", "native")]
+                assert outputs[0][0] == outputs[1][0], (index, bg, args)
+                if measure:
+                    print("GX format", index, "16x16 C++ / PPC", outputs[0][1], outputs[1][1])
+                count += 1
+    print("PASS N64 GX", count, "textures, all 14 row kernels, wrap/mirror/clamp and ABI")
 
 
 def build(tmp):
@@ -49,11 +132,11 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 """ + block[:block.index("gDP.textureMode")] + """
 }
 """
-    (tmp / "wrapper.cpp").write_text(code)
+    (tmp / "wrapper.cpp").write_text(code+gx_wrapper())
     for name, flags in [("ref", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-strict-aliasing", "-fno-exceptions", *flags,
-                        f"-DTILE={name}_tile", f"-DBLOCK={name}_block",
+                        f"-DTILE={name}_tile", f"-DBLOCK={name}_block", f"-DGXTEST={name}_gx",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                     GFX / "tmem.S", "-o", "tmem.o"], cwd=tmp, check=True)
@@ -101,6 +184,7 @@ def main():
                         3072, 4095, *(rng.randrange(4096) for _ in range(20))]:
                 check("block", rng.randrange(4), n*8, (n, dxt, wide), n == 512 and dxt == 256)
     print("PASS N64 TMEM", count, "tile/block transfers, RDRAM offsets, odd runs and ABI")
+    check_gx(state, rng)
 
 
 if __name__ == "__main__":

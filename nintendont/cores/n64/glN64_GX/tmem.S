@@ -132,4 +132,189 @@ ag_tmem_block:
 	bne .Lblock_wide
 	blr
 	.size ag_tmem_block,.-ag_tmem_block
+
+	/* One GX output row. r3 destination, r4 source, r5 texel columns,
+	 * r6 row XOR in halfword units (0 or 2), r7 palette base.
+	 * All input and output words are big-endian. */
+	.macro texel j,kind
+	lhz 8,2*\j(5)
+	.ifc \kind,nibble
+	srwi 9,8,1
+	xor 9,9,6
+	lbzx 10,4,9
+	andi. 8,8,1
+	bne 1f
+	srwi 10,10,4
+1:	clrlwi 10,10,28
+	.endif
+	.ifc \kind,byte
+	xor 8,8,6
+	lbzx 10,4,8
+	.endif
+	.ifc \kind,short
+	xor 8,8,6
+	slwi 8,8,1
+	lhzx 10,4,8
+	.endif
+	.endm
+
+	.macro rgb5a3 j
+	andi. 8,10,1
+	beq 1f
+	srwi 11,10,1
+	ori 11,11,0x8000
+	b 2f
+1:	rlwinm 11,10,28,20,23
+	rlwimi 11,10,29,24,27
+	rlwimi 11,10,30,28,31
+2:	sth 11,2*\j(3)
+	.endm
+
+	.macro start name
+	.globl ag_\name
+	.type ag_\name,@function
+ag_\name:
+	.endm
+	.macro done name
+	blr
+	.size ag_\name,.-ag_\name
+	.endm
+
+	start ia31
+	slwi 6,6,1
+	.irp j,0,1,2,3,4,5,6,7
+	texel \j,nibble
+	andi. 9,10,1
+	neg 9,9
+	rlwimi 10,10,29,31,31
+	rlwimi 10,9,0,24,27
+	stb 10,\j(3)
+	.endr
+	done ia31
+
+	start i4
+	slwi 6,6,1
+	.irp j,0,1,2,3,4,5,6,7
+	texel \j,nibble
+	rlwimi 10,10,4,24,27
+	stb 10,\j(3)
+	.endr
+	done i4
+
+	start ia44
+	slwi 6,6,1
+	.irp j,0,1,2,3,4,5,6,7
+	texel \j,byte
+	srwi 9,10,4
+	rlwimi 9,10,4,24,27
+	stb 9,\j(3)
+	.endr
+	done ia44
+
+	.macro indexed name,kind,format
+	start \name
+	.ifnc \kind,short
+	slwi 6,6,1
+	.endif
+	.irp j,0,1,2,3
+	texel \j,\kind
+	rlwinm 9,10,3,21,28
+	.ifc \format,ia
+	lhbrx 10,7,9
+	sth 10,2*\j(3)
+	.else
+	lhzx 10,7,9
+	rgb5a3 \j
+	.endif
+	.endr
+	done \name
+	.endm
+	indexed ci4ia,nibble,ia
+	indexed ci8ia,byte,ia
+	indexed ci16ia,short,ia
+	indexed ci4rgb,nibble,rgb
+	indexed ci8rgb,byte,rgb
+	indexed ci16rgb,short,rgb
+
+	start i8
+	slwi 6,6,1
+	.irp j,0,1,2,3
+	texel \j,byte
+	rlwimi 10,10,8,16,23
+	sth 10,2*\j(3)
+	.endr
+	done i8
+
+	start ia88
+	.irp j,0,1,2,3
+	texel \j,short
+	srwi 9,10,8
+	rlwimi 9,10,8,16,23
+	sth 9,2*\j(3)
+	.endr
+	done ia88
+
+	start rgba16
+	.irp j,0,1,2,3
+	texel \j,short
+	rgb5a3 \j
+	.endr
+	done rgba16
+
+	start rgba32
+	.irp j,0,1,2,3
+	lhz 8,2*\j(5)
+	xor 8,8,6
+	slwi 8,8,2
+	lwzx 10,4,8
+	rotlwi 9,10,8
+	srwi 11,10,8
+	sth 9,2*\j(3)
+	sth 11,32+2*\j(3)
+	.endr
+	done rgba32
+
+	/* UYVY pairs. r7 points to signed k0..k3 instead of a palette.
+	 * The GX alpha byte stores the original luma for this format. */
+	.macro yuv_clamp reg
+	addi \reg,\reg,128
+	srawi \reg,\reg,8
+	add \reg,\reg,8
+	cmplwi \reg,255
+	ble 1f
+	srawi \reg,\reg,31
+	nor \reg,\reg,\reg
+1:
+	.endm
+	start uyvy
+	.irp j,0,1,2,3
+	lhz 8,2*\j(5)
+	xor 8,8,6
+	rlwinm 9,8,1,15,29
+	slwi 8,8,1
+	add 11,4,9
+	lhzx 8,4,8
+	lbz 9,0(11)
+	lbz 10,2(11)
+	clrlwi 8,8,24
+	addi 9,9,-128
+	addi 10,10,-128
+	lwz 11,0(7)
+	lwz 12,4(7)
+	lwz 0,8(7)
+	mullw 11,11,10
+	mullw 12,12,9
+	mullw 0,0,10
+	yuv_clamp 11
+	stb 8,2*\j(3)
+	stb 11,2*\j+1(3)
+	add 12,12,0
+	lwz 11,12(7)
+	mullw 11,11,9
+	yuv_clamp 12
+	yuv_clamp 11
+	stb 12,32+2*\j(3)
+	stb 11,33+2*\j(3)
+	.endr
+	done uyvy
 #endif

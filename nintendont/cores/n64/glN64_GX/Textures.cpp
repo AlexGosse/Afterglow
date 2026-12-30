@@ -1073,6 +1073,110 @@ void TextureCache_Destroy()
 	cache.bottom = NULL;
 }
 
+#if defined(__powerpc__) && defined(__GX__) && !defined(AFTERGLOW_PORTABLE)
+#define AG_GX_ROWS 1
+// All converters write one GX tile row (8 bytes, plus another 8 at +32 for RGBA8).
+typedef void GXRow(u8 *, const void *, const u16 *, u32, const void *);
+extern "C" {
+	extern GXRow ag_ia31, ag_i4, ag_ia44;
+	extern GXRow ag_ci4ia, ag_ci8ia, ag_ci16ia, ag_ci4rgb, ag_ci8rgb, ag_ci16rgb;
+	extern GXRow ag_i8, ag_ia88, ag_rgba16, ag_rgba32, ag_uyvy;
+}
+
+static GXRow *GXChooseRow(GetTexelFunc fn, u32 size)
+{
+	if (size == 1)
+	{
+		if (fn == GXGetIA31_IA4) return ag_ia31;
+		if (fn == GXGetI4_IA4) return ag_i4;
+		if (fn == GXGetIA44_IA4) return ag_ia44;
+	}
+	if (size == 2)
+	{
+		if (fn == GXGetCI4IA_IA8) return ag_ci4ia;
+		if (fn == GXGetCI8IA_IA8) return ag_ci8ia;
+		if (fn == GXGetCI16IA_IA8) return ag_ci16ia;
+		if (fn == GXGetCI4RGBA_RGB5A3) return ag_ci4rgb;
+		if (fn == GXGetCI8RGBA_RGB5A3) return ag_ci8rgb;
+		if (fn == GXGetCI16RGBA_RGB5A3) return ag_ci16rgb;
+		if (fn == GXGetI8_IA8) return ag_i8;
+		if (fn == GXGetIA88_IA8) return ag_ia88;
+		if (fn == GXGetRGBA5551_RGB5A3) return ag_rgba16;
+	}
+	if (size == 4 && fn == GXGetRGBA8888_RGBA8) return ag_rgba32;
+	if (size == 4 && fn == GXGetUYVY8888_RGBA8) return ag_uyvy;
+	return NULL;
+}
+
+// Compute coordinates once per column/row and share them across the tile.
+// Background textures use modulo addressing and never interleave their rows.
+template <bool background>
+static void GXConvertRows(GXRow *row, u8 *dest, CachedTexture *tex, u32 size,
+	const u8 *base, u32 line, u32 wrapS, u32 wrapT,
+	u16 clampS, u16 maskS, u16 mirrorS, u16 postS,
+	u16 clampT, u16 maskT, u16 mirrorT, u16 postT)
+{
+	const u32 step = size == 1 ? 8 : 4;
+	const void *lookup = TMEM + 256;
+	s32 coefficients[4];
+	if (row == ag_ci4ia || row == ag_ci4rgb)
+		lookup = TMEM + 256 + ((u8)tex->palette << 4);
+	else if (row == ag_uyvy)
+	{
+		coefficients[0] = gDP.convert.k0;
+		coefficients[1] = gDP.convert.k1;
+		coefficients[2] = gDP.convert.k2;
+		coefficients[3] = gDP.convert.k3;
+		lookup = coefficients;
+	}
+	for (u32 y = 0; y < tex->realHeight; y += 4)
+	{
+		const void *src[4];
+		u32 swizzle[4];
+		for (u32 k = 0; k < 4; ++k)
+		{
+			if (background)
+			{
+				u16 ty = (y+k) % wrapT;
+				src[k] = base + line * ty;
+				swizzle[k] = 0;
+			}
+			else
+			{
+				u16 ty = min(y+k, clampT) & maskT;
+				if ((y+k) & mirrorT) ty ^= maskT;
+				ty = min(ty, postT);
+				src[k] = &TMEM[(tex->tMem + line * ty) & 0x1ff];
+				swizzle[k] = (ty & 1) << 1;
+			}
+		}
+		for (u32 x = 0; x < tex->realWidth; x += step)
+		{
+			u16 columns[8];
+			for (u32 l = 0; l < step; ++l)
+			{
+				if (background)
+					columns[l] = (x+l) % wrapS;
+				else
+				{
+					u16 tx = min(x+l, clampS) & maskS;
+					if ((x+l) & mirrorS) tx ^= maskS;
+					columns[l] = min(tx, postS);
+				}
+			}
+			__asm__ volatile("dcbz %y0" : "=Z"(dest[0]) :: "memory");
+			if (size == 4) __asm__ volatile("dcbz %y0" : "=Z"(dest[32]) :: "memory");
+			for (u32 k = 0; k < 4; ++k)
+				row(dest + 8*k, src[k], columns, swizzle[k], lookup);
+			__asm__ volatile("dcbf %y0" : "=Z"(dest[0]) :: "memory");
+			if (size == 4) __asm__ volatile("dcbf %y0" : "=Z"(dest[32]) :: "memory");
+			dest += size == 4 ? 64 : 32;
+		}
+	}
+	_sync();
+}
+#endif
+
 void TextureCache_LoadBackground( CachedTexture *texInfo )
 {
 	u8 *dest = NULL, *scaledDest;
@@ -1234,6 +1338,12 @@ void TextureCache_LoadBackground( CachedTexture *texInfo )
 	{
 		texInfo->GXtexture = (u16*) dest;
 
+#ifdef AG_GX_ROWS
+		if (GXRow *row = GXChooseRow(GetTexel, GXsize))
+			GXConvertRows<true>(row, dest, texInfo, GXsize, &RDRAM[gSP.bgImage.address],
+				bpl, wrapS, wrapT, 0, 0, 0, 0, 0, 0, 0, 0);
+		else
+#endif
 		switch(GXsize)
 		{
 		case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
@@ -1605,6 +1715,13 @@ void TextureCache_Load( CachedTexture *texInfo )
 
 	if (!cache.enable2xSaI)
 	{
+#ifdef AG_GX_ROWS
+		if (GXRow *row = GXChooseRow(GetTexel, GXsize))
+			GXConvertRows<false>(row, dest, texInfo, GXsize, NULL, line, 1, 1,
+				clampSClamp, maskSMask, mirrorSBit, postClampS,
+				clampTClamp, maskTMask, mirrorTBit, postClampT);
+		else
+#endif
 		switch(GXsize)
 		{
 		case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4

@@ -238,7 +238,7 @@ int gbRamSizesMasks[6] = { 0x00000000,
                            0x0000ffff
 };
 
-int gbCycles[] = {
+static constexpr u8 gbCycles[] = {
 //  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
 		1, 3, 2, 2, 1, 1, 2, 1, 5, 2, 2, 2, 1, 1, 2, 1,  // 0
 		1, 3, 2, 2, 1, 1, 2, 1, 3, 2, 2, 2, 1, 1, 2, 1,  // 1
@@ -258,7 +258,7 @@ int gbCycles[] = {
 		3, 3, 2, 1, 1, 4, 2, 4, 3, 2, 4, 1, 0, 1, 2, 4   // f
 };
 
-int gbCyclesCB[] = {
+static constexpr u8 gbCyclesCB[] = {
 //  0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
 		2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2,  // 0
 		2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 4, 2,  // 1
@@ -3900,6 +3900,7 @@ static inline void gbRelativeJump()
 
 #ifdef AG_VBA_PPC
 #include "gbBasePpc.h"
+#include "gbDecodePpc.h"
 #endif
 
 void gbEmulate(int ticksToStop) {
@@ -3964,6 +3965,9 @@ void gbEmulate(int ticksToStop) {
 			opcode2 = 0;
 			execute = true;
 
+#ifdef AG_VBA_PPC
+			gbDecodePpc(opcode, opcode1, opcode2, rmwStage);
+#else
 			opcode2 = opcode1 = opcode = gbReadOpcode(PC.W++);
 
 			// If HALT state was launched while IME = 0 and (register_IF & register_IE & 0x1F),
@@ -4001,6 +4005,7 @@ void gbEmulate(int ticksToStop) {
 			}
 			if (rmwStage)
 				gbOldClockTicks--;
+#endif
 		}
 
 		if (!emulating)

@@ -25,21 +25,24 @@ def build(folder):
     patch = (ROOT / "nintendont/games-ppc.patch").read_text()
     body, assembly = patch.split("diff --git a/source/gui/ag_texture.S")
     body = "\n".join(line[1:] for line in body.splitlines() if line.startswith((" ", "+")))
+    mipmap = body[body.index("void STexture::_resizeD2x2"):]
     body = body[body.index("#if defined(__powerpc__)"):body.index("static inline u16 rgb8ToRGB565")]
     code = "typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;\n"
     code += body
+    code += mipmap.replace("void STexture::_resizeD2x2", 'extern "C" void PREFMipmap') + "\n"
     for fmt in FORMATS:
         code += f'extern "C" void PREF{fmt}(u8 *d,const u8 *s,u32 w,u32 h) {{ _convertTo{fmt}(d,s,w,h); }}\n'
-    (folder / "gx.S").write_text("\n".join(line[1:] for line in assembly.splitlines()
-                                           if line.startswith("+") and not line.startswith("+++")) + "\n")
+    for name, diff in zip(("gx.S", "mipmap.S"), assembly.split("diff --git"), strict=True):
+        (folder / name).write_text("\n".join(line[1:] for line in diff.splitlines()
+                                            if line.startswith("+") and not line.startswith("+++")) + "\n")
     for name in ("old", "new"):
         (folder / f"{name}.cpp").write_text(code.replace("PREF", name))
-    for source in ("old.cpp", "new.cpp", "gx.S"):
+    for source in ("old.cpp", "new.cpp", "gx.S", "mipmap.S"):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O2", "-DHW_RVL",
                         *(["-DAFTERGLOW_PORTABLE"] if source == "old.cpp" else []),
                         "-c", source, "-o", source + ".o"], check=True, cwd=folder)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "newRGBA",
-                    "old.cpp.o", "new.cpp.o", "gx.S.o", "-o", "games.elf"], check=True, cwd=folder)
+                    "old.cpp.o", "new.cpp.o", "gx.S.o", "mipmap.S.o", "-o", "games.elf"], check=True, cwd=folder)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(CODE, 0x400000)
     with (folder / "games.elf").open("rb") as stream:
@@ -55,6 +58,8 @@ def build(folder):
 def check(state, fmt, width, height, pixels, offset=0, measure=False):
     cpu, symbols = state
     size = ((width + 3) // 4) * ((height + 3) // 4) * (32 if fmt == "RGB565" else 64)
+    if fmt == "Mipmap":
+        size = (width // 2) * (height // 2) * 4
     preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
     preserved[1] = STACK
 
@@ -98,6 +103,14 @@ def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        # Exercise carry across byte boundaries and all low-bit rounding cases.
+        blocks = [bytes([v, 255 - v, 255, 0]) * 3 + bytes([255, 0, v, v]) for v in range(256)]
+        result = check(state, "Mipmap", 2, 512, b"".join(blocks))
+        assert result == bytes(sum(block[c::4]) // 4 for block in blocks for c in range(4))
+        for w, h, offset in ((0, 2, 0), (2, 0, 0), (1, 8, 0), (8, 1, 0), (7, 6, 0),
+                             (4, 5, 0), (8, 8, 1), (8, 8, 2), (2, 32, 0), (32, 2, 0),
+                             (6, 10, 0), (256, 256, 0)):
+            check(state, "Mipmap", w, h, rng.randbytes(w * h * 4), offset, measure=w == 256)
         for w, h in ((4, 4), (8, 12), (12, 8), (112, 156), (160, 224), (640, 360)):
             data = rng.randbytes(w * h * 4)
             tiled = check(state, "RGBA8", w, h, data, measure=w == 112)
@@ -106,7 +119,7 @@ def main():
         for fmt in FORMATS:
             for w, h, offset in ((0, 4, 0), (4, 0, 0), (2, 2, 0), (4, 2, 0), (8, 8, 2)):
                 check(state, fmt, w, h, rng.randbytes(256), offset)
-    print("PASS GX conversions, round trips, fallback, bounds and nonvolatile GPRs")
+    print("PASS GX conversions, mipmaps, round trips, fallback, bounds and nonvolatile GPRs")
 
 
 if __name__ == "__main__":

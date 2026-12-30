@@ -1,6 +1,6 @@
 --- a/source/gui/texture.cpp
 +++ b/source/gui/texture.cpp
-@@ -19,68 +19,93 @@
+@@ -19,68 +19,94 @@
  	u32 i = 8;
  	u32 maxWidth = 1090;
  	while (i < width && i < maxWidth)
@@ -16,6 +16,7 @@
  
 +#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 +#define AG_TEXTURE_PPC
++extern "C" void ag_mipmap(u8 *, const u8 *, u32, u32);
 +extern "C" void ag_linear_rgba(u8 *, const u8 *, u32, u32);
 +extern "C" void ag_gx_rgba8(u8 *, const u8 *, u32, u32);
 +extern "C" void ag_gx_rgb565(u8 *, const u8 *, u32, u32);
@@ -94,6 +95,63 @@
  static inline u16 rgb8ToRGB565(u8 *color)
  {
  	return ((color[0] >> 3) << 11) | ((color[1] >> 2) << 5) | (color[2] >> 3);
+@@ -605,51 +631,56 @@
+ // For powers of two
+ void STexture::_resizeD2x2(u8 *dst, const u8 *src, u32 srcWidth, u32 srcHeight)
+ {
++#ifdef AG_TEXTURE_PPC
++	if (srcWidth && srcHeight && !((srcWidth | srcHeight) & 1)
++		&& !(((unsigned long)src | (unsigned long)dst) & 3))
++		return ag_mipmap(dst, src, srcWidth, srcHeight);
++#endif
+ #if 0
+ 	u32 *dst32 = (u32 *)dst;
+ 	const u32 *src32 = (const u32 *)src;
+ 	u32 i = 0, i0 = 0, i1 = 1, i2 = srcWidth, i3 = srcWidth + 1, dstWidth = srcWidth >> 1, dstHeight = srcHeight >> 1;
+ 
+ 	for (u32 y = 0; y < dstHeight; ++y)
+ 	{
+ 		for (u32 x = 0; x < dstWidth; ++x)
+ 		{
+ 			dst32[i] = (((src32[i0] & 0xFCFCFCFC) >> 2)
+ 				+ ((src32[i1] & 0xFCFCFCFC) >> 2)
+ 				+ ((src32[i2] & 0xFCFCFCFC) >> 2)
+ 				+ ((src32[i3] & 0xFCFCFCFC) >> 2)) | 0x000000FF;
+ 			++i;
+ 			i0 += 2;
+ 			i1 += 2;
+ 			i2 += 2;
+ 			i3 += 2;
+ 		}
+ 		i0 += srcWidth;
+ 		i1 += srcWidth;
+ 		i2 += srcWidth;
+ 		i3 += srcWidth;
+ 	}
+ #else
+ 	u32 i = 0, i0 = 0, i1 = 4, i2 = srcWidth * 4, i3 = (srcWidth + 1) * 4, dstWidth = srcWidth >> 1, dstHeight = srcHeight >> 1, w4 = srcWidth * 4;
+ 
+ 	for (u32 y = 0; y < dstHeight; ++y)
+ 	{
+ 		for (u32 x = 0; x < dstWidth; ++x)
+ 		{
+ 			dst[i] = ((u32)src[i0] + src[i1] + src[i2] + src[i3]) >> 2;
+ 			dst[i + 1] = ((u32)src[i0 + 1] + src[i1 + 1] + src[i2 + 1] + src[i3 + 1]) >> 2;
+ 			dst[i + 2] = ((u32)src[i0 + 2] + src[i1 + 2] + src[i2 + 2] + src[i3 + 2]) >> 2;
+ 			dst[i + 3] = ((u32)src[i0 + 3] + src[i1 + 3] + src[i2 + 3] + src[i3 + 3]) >> 2;
+ 			i += 4;
+ 			i0 += 8;
+ 			i1 += 8;
+ 			i2 += 8;
+ 			i3 += 8;
+ 		}
+ 		i0 += w4;
+ 		i1 += w4;
+ 		i2 += w4;
+ 		i3 += w4;
+ 	}
+ #endif
+ }
 diff --git a/source/gui/ag_texture.S b/source/gui/ag_texture.S
 new file mode 100644
 --- /dev/null
@@ -172,3 +230,64 @@ new file mode 100644
 +	convert ag_linear_rgba,0,3,4,64
 +	convert ag_gx_rgba8,1,4,3,64
 +	convert ag_gx_rgb565,2,4,3,32
+diff --git a/source/gui/ag_mipmap.S b/source/gui/ag_mipmap.S
+new file mode 100644
+--- /dev/null
++++ b/source/gui/ag_mipmap.S
+@@ -0,0 +1,56 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * Halve an even, word-aligned RGBA image. r3 dst, r4 src, r5 width, r6 height.
++ * Accumulate R/B and G/A in independent 16-bit lanes. Each sum fits in
++ * ten bits, so rounding occurs only once after all four pixels are added.
++ */
++	.text
++	.balign 4
++	.globl ag_mipmap
++	.type ag_mipmap,@function
++ag_mipmap:
++	slwi 7,5,2
++	srwi 5,5,1
++	srwi 6,6,1
++	addi 3,3,-4
++	addi 4,4,-8
++	add 8,4,7
++	lis 9,0xff
++	ori 9,9,0xff
++1:
++	mtctr 5
++2:
++	lwzu 12,8(4)
++	lwz 0,4(4)
++	and 10,12,9
++	srwi 11,12,8
++	and 12,0,9
++	srwi 0,0,8
++	and 11,11,9
++	add 10,10,12
++	and 0,0,9
++	lwzu 12,8(8)
++	add 11,11,0
++	and 0,12,9
++	srwi 12,12,8
++	add 10,10,0
++	lwz 0,4(8)
++	and 12,12,9
++	add 11,11,12
++	and 12,0,9
++	srwi 0,0,8
++	add 10,10,12
++	and 0,0,9
++	add 11,11,0
++	srwi 10,10,2
++	slwi 11,11,6
++	and 10,10,9
++	andc 11,11,9
++	or 10,10,11
++	stwu 10,4(3)
++	bdnz 2b
++	add 4,4,7
++	add 8,8,7
++	addic. 6,6,-1
++	bne 1b
++	blr
++	.size ag_mipmap,.-ag_mipmap

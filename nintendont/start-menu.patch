@@ -41727,7 +41727,7 @@ new file mode 100644
 index 0000000..c3fbe50
 --- /dev/null
 +++ b/loader/source/gameopts.c
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,566 @@
 +/* See gameopts.h. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -41982,6 +41982,24 @@ index 0000000..c3fbe50
 +#endif
 +
 +/* ------------------------------------------------------------ the files */
++#ifdef AG_OPTION_PPC
++_Static_assert(FILE_MAX == 0x80000 && sizeof(gamesPath) >= 100 + sizeof("/" GAMES_FILE),
++    "option_load.S limits");
++extern char *ag_option_read(const char *);
++extern int ag_option_load(char **, char *, const char *, const char *, u32, const char *);
++#define readFile ag_option_read
++static void readFiles(void)
++{
++    if (state != NOT_READ || devices[DEV_SD] == NULL)
++        return;
++    state = UNKNOWN;
++    if (ag_option_load(text, gamesPath, MAIN_FILE, GAMES_FOLDER, sizeof(GAMES_FOLDER) - 1, "/" GAMES_FILE))
++    {
++        __sync_synchronize();
++        state = KNOWN;
++    }
++}
++#else
 +static char *readFile(const char *path)
 +{
 +	u32 size;
@@ -42020,6 +42038,8 @@ index 0000000..c3fbe50
 +	__sync_synchronize();
 +	state = KNOWN;
 +}
++
++#endif
 +
 +#ifdef AG_OPTION_PPC
 +_Static_assert(__builtin_offsetof(Change, now) == 11 && ALL == 0 && ONE == 1 && FILES == 2,

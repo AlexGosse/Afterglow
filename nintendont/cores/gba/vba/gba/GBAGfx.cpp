@@ -732,6 +732,23 @@ void gfxDrawRotScreen16Bit160(u16 control,
 // OBJ mosaic starts a screen-space group at x=0. Even if the legacy
 // per-sprite counter carries over, this pixel must keep its own sample.
 // See VBA-M src/core/gba/gbaGfx.h, horizontal OBJ mosaic latch.
+#ifdef AG_VBA_PPC
+void gfxDrawSprites(u32 *lineOBJ)
+{
+    gfxClearArray(lineOBJ);
+    if (layerEnable & 0x1000)
+        ag_gba_sprites(lineOBJ, oam, vram, paletteRAM, lineOBJpixleft,
+                       DISPCNT | ((layerEnable & 0x8000) << 1), MOSAIC, VCOUNT);
+}
+
+void gfxDrawOBJWin(u32 *lineOBJWin)
+{
+    gfxClearArray(lineOBJWin);
+    if ((layerEnable & 0x9000) == 0x9000)
+        ag_gba_objwin(lineOBJWin, oam, vram, paletteRAM, lineOBJpixleft,
+                      DISPCNT, MOSAIC, VCOUNT);
+}
+#else
 void gfxDrawSprites(u32 *lineOBJ)
 {
     // OPTIMIZATION: Removed Ternary to prevent branch penalty
@@ -1420,3 +1437,4 @@ void gfxDrawOBJWin(u32 *lineOBJWin)
     }
   }
 }
+#endif

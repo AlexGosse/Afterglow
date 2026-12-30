@@ -66,7 +66,7 @@ namespace PREF_objects {
 #define lineOBJpixleft ((int*)0x500000)
 static int layerEnable;
 static u16 DISPCNT, MOSAIC, VCOUNT;
-""" + gfx[gfx.index("void gfxDrawSprites("):] + """
+""" + gfx[gfx.index("#ifdef AG_VBA_PPC\nvoid gfxDrawSprites("):] + """
 extern "C" void PREF_gba_objects(u32 *dst, int layer, u16 display, u16 mosaic, u16 y, int window) {
     DISPCNT = display;
     VCOUNT = y;
@@ -97,10 +97,19 @@ extern "C" void PREF_gba_text(u16 control, u16 x, u16 y, u32 *dest) {
 }
 }
 """
+    # Compile the complete renderer with just the missing freestanding
+    # header declarations, so the real globals and prototypes are checked.
+    (folder / "zlib.h").write_text("typedef void *gzFile;\n")
+    (folder / "string.h").write_text('extern "C" void *memcpy(void *, const void *, unsigned);\n')
+    for name in ("portable", "native"):
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-DHW_RVL", "-DVBAGX",
+                        "-D__ppc__", "-I", str(GBA), "-I", str(GBA / "vba"), "-I", str(folder),
+                        *(["-DAFTERGLOW_PORTABLE"] if name == "portable" else []),
+                        "-c", str(GBA / "vba/gba/GBAGfx.cpp"), "-o", f"gfx_{name}.o"], cwd=folder, check=True)
     files = []
-    for name in ("ref", "ppc", "video"):
-        path = GBA / "video.S"
-        if name != "video":
+    for name in ("ref", "ppc", "video", "objects"):
+        path = GBA / (name + ".S")
+        if name in ("ref", "ppc"):
             path = folder / (name + ".cpp")
             path.write_text(code.replace("PREF_", name + "_"))
         files.append(name + ".o")
@@ -131,7 +140,12 @@ def main():
 
     def compare(name, args, size, measure=False, dest=DST):
         results, counts = [], []
+        objects = name == "gba_objects"
+        if objects:
+            budget = bytes(cpu.mem_read(MAP, 512))
         for variant in ("ref_", "ppc_"):
+            if objects:
+                cpu.mem_write(MAP - 32, GUARD + budget + GUARD)
             cpu.mem_write(dest - 32, GUARD + b"\x6a" * size + GUARD)
             for i, value in {**preserved, **dict(enumerate(args, 3))}.items():
                 cpu.reg_write(UC_PPC_REG_0 + i, value)
@@ -154,10 +168,19 @@ def main():
             assert all(cpu.reg_read(UC_PPC_REG_0 + i) == v for i, v in preserved.items())
             assert cpu.mem_read(dest - 32, 32) == cpu.mem_read(dest + size, 32) == GUARD
             results.append(bytes(cpu.mem_read(dest, size)))
-        assert results[0] == results[1], (name, args, results[0][:32], results[1][:32])
+            if objects:
+                assert cpu.mem_read(MAP-32, 32) == cpu.mem_read(MAP+512, 32) == GUARD
+                remaining = bytes(cpu.mem_read(MAP, 512))
+                if args[-1] or not args[1] & 0x1000:
+                    assert remaining == budget
+                results[-1] += remaining
+        if results[0] != results[1]:
+            i = next(i for i, (a, b) in enumerate(zip(*results)) if a != b) & ~3
+            raise AssertionError((name, args, i // 4, [v[i:i+16].hex() for v in results]))
         if measure:
             assert min(counts) > 0
-            print(f"{name}: PPC instructions C++ {counts[0]} -> asm {counts[1]}")
+            label = name if not objects else ("obj_window" if args[-1] else "sprites")
+            print(f"{label}: PPC instructions C++ {counts[0]} -> asm {counts[1]}")
         return results[0]
 
     color_map = compare("gba_map", [DST], 131072, True)
@@ -216,7 +239,45 @@ def main():
     edge = compare("gba_objects", [DST, 0x1000, 0, 0x200, 0, 0], 960)
     cpu.hook_del(hook)
     assert not reads and struct.unpack_from(">I", edge)[0] == 0x5678
-    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, OBJ mosaic edge, guards and ABI")
+    # Each color scanline produces the 128 cycle counters consumed
+    # by the next OBJ-window pass, including when the budget runs out.
+    palette = rng.randbytes(1024)
+    video = rng.randbytes(0x18000)
+    cpu.mem_write(PALETTE, palette)
+    cpu.mem_write(TILES, video)
+    for i in range(512):
+        y = rng.randrange(160)
+        layer = (0x1000, 0x9000, 0x9000, 0x9000)[i % 4] if i else 0
+        display = (i % 6) | ((i << 3) & 0x60)
+        mosaic = rng.randrange(65536)
+        oam = bytearray()
+        for j in range(128):
+            a0, a1, a2 = (rng.randrange(65536) for _ in range(3))
+            if i < 384:
+                a0 = (a0 & 0xff00) | ((y - rng.randrange(8)) & 255)
+                x = rng.choice([0, 1, 239, 240, 256, 448, 510, 511, rng.randrange(512)])
+                a1 = (a1 & 0xfe00) | x
+                if i < 256:
+                    a0 = (a0 & 0xf0ff) | ((i % 4) << 8) | (((i >> 2) % 3) << 10)
+                if i < 128:
+                    a2 |= 0x200
+                    a0 = (a0 & ~0x2000) | ((i << 9) & 0x2000)
+            matrix = (256, 0, 0, 256)[j % 4] if i < 128 else rng.randrange(-512, 513)
+            if i >= 384:
+                matrix = rng.randrange(-32768, 32768)
+            oam.extend(struct.pack("<3Hh", a0, a1, a2, matrix))
+        cpu.mem_write(SRC, bytes(oam))
+        for window in (0, 1):
+            try:
+                measure = i in ((83, 239, 301) if window else (91, 207, 300))
+                result = compare("gba_objects", [DST, layer, display, mosaic, y, window], 960, measure)
+                if i == (83 if window else 91):
+                    assert result[:960] != struct.pack(">I", 0x80000000) * 240
+            except AssertionError as error:
+                raise AssertionError((i, window, error.args)) from error
+        assert cpu.mem_read(SRC, 1024) == oam
+    assert cpu.mem_read(TILES, len(video)) == video and cpu.mem_read(PALETTE, 1024) == palette
+    print("PASS GB/GBA map, clear, 4096 button states, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, guards and ABI")
 
 
 if __name__ == "__main__":

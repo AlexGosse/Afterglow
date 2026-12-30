@@ -35,7 +35,7 @@ namespace PREF {
 #define VCOUNT (((u16*)0x400000)[9])
 #define MOSAIC (((u16*)0x400000)[10])
 #define DISPCNT (((u16*)0x400000)[11])
-''' + gfx[start:gfx.index("void gfxDrawSprites", start)]
+''' + gfx[start:gfx.index("#ifdef AG_VBA_PPC\nvoid gfxDrawSprites", start)]
     for mode, name in enumerate(ROUTINES, 2):
         code += f'extern "C" void PREF_rot{mode}(u32 *dst,u16 *r,int *pos,int changed) {{\n'
         code += f"  PREF::{name}(r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],pos[0],pos[1],changed,dst);\n}}\n"

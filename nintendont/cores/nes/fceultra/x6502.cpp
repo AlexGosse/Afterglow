@@ -171,6 +171,19 @@ static INLINE uint8 RdMem(unsigned int A)
  return(_DB);
 }
 
+#ifdef NES_PPC_ALU
+/* Fetch only the code stream here. Mapper callbacks and hooks retain the
+   original address, and a hook may change DB before the caller consumes it. */
+static INLINE uint8 RdCode(unsigned pc)
+{
+ _DB = ARead[pc] == CartBR ? nesCodeByte(Page, pc) : ARead[pc](pc);
+ if (readMemHook) readMemHook->call(pc, _DB);
+ return _DB;
+}
+#else
+#define RdCode RdMem
+#endif
+
 //normal memory write
 static INLINE void WrMem(unsigned int A, uint8 V)
 {
@@ -248,7 +261,7 @@ static uint8 ZNTable[256];
  {  \
   uint32 tmp;  \
   int32 disp;  \
-  disp=(int8)RdMem(_PC);  \
+  disp=(int8)RdCode(_PC);  \
   _PC++;  \
   ADDCYC(1);  \
   tmp=_PC;  \
@@ -419,14 +432,14 @@ static INLINE unsigned nesAbsolute()
 /* Zero Page */
 #define GetZP(target)  \
 {  \
- target=RdMem(_PC);   \
+ target=RdCode(_PC);   \
  _PC++;  \
 }
 
 /* Zero Page Indexed */
 #define GetZPI(target,i)  \
 {  \
- target=i+RdMem(_PC);  \
+ target=i+RdCode(_PC);  \
  _PC++;  \
 }
 
@@ -434,7 +447,7 @@ static INLINE unsigned nesAbsolute()
 #define GetIX(target)  \
 {  \
  uint8 tmp;  \
- tmp=RdMem(_PC);  \
+ tmp=RdCode(_PC);  \
  _PC++;  \
  tmp+=_X;  \
  target=RdRAM(tmp);  \
@@ -447,7 +460,7 @@ static INLINE unsigned nesAbsolute()
 {  \
  unsigned int rt;  \
  uint8 tmp;  \
- tmp=RdMem(_PC);  \
+ tmp=RdCode(_PC);  \
  _PC++;  \
  rt=RdRAM(tmp);  \
  tmp++;  \
@@ -467,7 +480,7 @@ static INLINE unsigned nesAbsolute()
 {  \
  unsigned int rt;  \
  uint8 tmp;  \
- tmp=RdMem(_PC);  \
+ tmp=RdCode(_PC);  \
  _PC++;  \
  rt=RdRAM(tmp);  \
  tmp++;  \
@@ -493,7 +506,7 @@ static INLINE unsigned nesAbsolute()
 #define RMW_ZP(op)  {uint8 A; uint8 x; GetZP(A); x=RdRAM(A); op; WrRAM(A,x); break; }
 #define RMW_ZPX(op) {uint8 A; uint8 x; GetZPI(A,_X); x=RdRAM(A); op; WrRAM(A,x); break;}
 
-#define LD_IM(op)  {uint8 x; x=RdMem(_PC); _PC++; op; break;}
+#define LD_IM(op)  {uint8 x; x=RdCode(_PC); _PC++; op; break;}
 #define LD_ZP(op)  {uint8 A; uint8 x; GetZP(A); x=RdRAM(A); op; break;}
 #define LD_ZPX(op)  {uint8 A; uint8 x; GetZPI(A,_X); x=RdRAM(A); op; break;}
 #define LD_ZPY(op)  {uint8 A; uint8 x; GetZPI(A,_Y); x=RdRAM(A); op; break;}
@@ -677,7 +690,7 @@ extern int test; test++;
    IncrementInstructionsCounters();
 
    _PI=_P;
-   b1=RdMem(_PC);
+   b1=RdCode(_PC);
 
    ADDCYC(CycTable[b1]);
 

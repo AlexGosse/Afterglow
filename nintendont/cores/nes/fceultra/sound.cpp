@@ -395,15 +395,28 @@ static DECLFR(StatusRead)
    return ret;
 }
 
+#if NES_BROADWAY
+static_assert(sizeof(ENVUNIT)==8 && __builtin_offsetof(ENVUNIT,reloaddec)==4,
+              "Broadway envelope layout");
+extern "C" void nes_frame_envelopes(ENVUNIT *env);
+extern "C" void nes_frame_tick(ENVUNIT *env, const uint8 *regs, int32 *lengths,
+                               int32 *freq, const uint8 *enabled, uint8 *count, uint8 *reload);
+#endif
+
 static void FrameSoundStuff(int V)
 {
- int P;
-
  DoSQ1();
  DoSQ2();
  DoNoise();
  DoTriangle();
 
+#if NES_BROADWAY
+ if (V & 1)
+   nes_frame_envelopes(EnvUnits);
+ else
+   nes_frame_tick(EnvUnits,PSG,lengthcount,curfreq,sweepon,SweepCount,SweepReload);
+#else
+ int P;
  if(!(V&1)) /* Envelope decay, linear counter, length counter, freq sweep */
  {
   if(!(PSG[8]&0x80))
@@ -449,8 +462,9 @@ static void FrameSoundStuff(int V)
   }
  }
 
- /* Now do envelope decay + linear counter. */
+#endif
 
+ /* Triangle linear counter. */
   if(TriMode) // In load mode?
    TriCount=PSG[0x8]&0x7F;
   else if(TriCount)
@@ -459,6 +473,7 @@ static void FrameSoundStuff(int V)
   if(!(PSG[0x8]&0x80))
    TriMode=0;
 
+#if !NES_BROADWAY
   for(P=0;P<3;P++)
   {
    if(EnvUnits[P].reloaddec)
@@ -480,6 +495,7 @@ static void FrameSoundStuff(int V)
     }
    }
   }
+#endif
 }
 
 void FrameSoundUpdate(void)

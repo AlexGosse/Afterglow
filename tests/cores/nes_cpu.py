@@ -5,7 +5,7 @@ import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
-from nes_engine import BASE, STOP, SRC, DST, NES, ZIG, invoke
+from nes_engine import BASE, STOP, SRC, DST, DELTA, NES, ZIG, invoke
 
 
 def source():
@@ -15,6 +15,7 @@ def source():
     return """
 #include <stdint.h>
 typedef uint8_t uint8;
+typedef int8_t int8;
 typedef uint16_t uint16;
 typedef uint32_t uint32;
 typedef int32_t int32;
@@ -79,7 +80,7 @@ struct Hook {
 };
 Hook readHook = {0x30000000}, writeHook = {0x40000000};
 Hook *readMemHook, *writeMemHook;
-""" + cpu[cpu.index("//normal memory read"):cpu.index("static INLINE uint8 RdRAM")] + """
+""" + cpu[cpu.index("//normal memory read"):cpu.index("static INLINE void WrRAM")] + """
 """ + cpu[cpu.index("/* Absolute */"):cpu.index("static uint8 CycTable")] + """
 extern "C" void mapPages(uint8 *data) {
     for (unsigned i = 0; i < 65536; ++i) {
@@ -99,6 +100,8 @@ extern "C" void fetch(uint32 *out, uint32 n, uint32 start, uint32 mode) {
     _PC = start;
     _DB = 0xa7;
     _X = 0xfd;
+    _Y = 0x81;
+    _P = _A = 0;
     for (unsigned i = 0; i < n; ++i) {
         trace = out;
         switch (mode >> 5) {
@@ -106,15 +109,74 @@ extern "C" void fetch(uint32 *out, uint32 n, uint32 start, uint32 mode) {
             case 1: { unsigned addr; GetABIRD(addr, _X); *trace++ = addr; break; }
             case 2: ST_ABX(_DB);
             case 3: RMW_ABX(INC);
+            case 4: *trace++ = RdCode(_PC); _PC++; break;
+            case 5: LD_IM(LDA);
+            case 6: { uint8 addr; GetZP(addr); *trace++ = addr; break; }
+            case 7: { unsigned addr; GetIX(addr); *trace++ = addr; break; }
+            case 8: { unsigned addr; GetIYRD(addr); *trace++ = addr; break; }
+            case 9: ST_IY(_DB);
+            case 10: JR(1); break;
+            case 11: { uint8 addr; GetZPI(addr, _X); *trace++ = addr; break; }
         }
         *trace++ = ((uint32)_PC << 16) | (_X << 8) | _DB;
         *trace++ = _count;
         *trace++ = _tcount;
         *trace++ = timestamp;
         *trace++ = soundtimestamp;
+        *trace++ = (_A << 8) | _P;
         out += 32;
     }
     ARead[start] = ARead[(start+1)&65535] = CartBR;
+}
+""" + dispatch_source(cpu)
+
+
+def dispatch_source(cpu):
+    flags = (NES / "fceultra/x6502.h").read_text()
+    return """
+#define FCEU_MAYBE_UNUSED
+#define DEBUG(x)
+uint8 *RAM;
+bool PAL;
+int test;
+Hook *execMemHook;
+static void IncrementInstructionsCounters() {}
+static void FCEU_SoundCPUHook(int cycles) {event(0x50000000, _PC, cycles);}
+static void irqLog(int cycles) {event(0x60000000, _PC, cycles);}
+""" + flags[flags.index("#define FCEU_IQEXT"):flags.index("void X6502_Reset")] + """
+""" + cpu[cpu.index("static INLINE void WrRAM"):cpu.index("uint8 X6502_DMR")] + """
+""" + cpu[cpu.index("#define PUSH"):cpu.index("static uint8 ZNTable")] + """
+""" + cpu[cpu.index("static uint8 CycTable"):cpu.index("int X6502_GetOpcodeCycles")] + """
+""" + cpu[cpu.index("void X6502_Run(int32 cycles)"):cpu.index("//---Called from debuggers")].replace(
+        '"ops.inc"', '"fceultra/ops.inc"') + """
+extern "C" void dispatch(uint8 *data, uint32 *out, unsigned pc, unsigned mode) {
+    RAM = data;
+    for (int i = 0; i < 32; ++i) Page[i] = data;
+    MapIRQHook = irqLog;
+    readMemHook = mode & 1 ? &readHook : nullptr;
+    writeMemHook = mode & 2 ? &writeHook : nullptr;
+    execMemHook = mode & 4 ? &writeHook : nullptr;
+    overclocking = mode & 8;
+    PAL = mode & 16;
+    for (unsigned code = 0; code < 256; ++code) {
+        memset(&X, 0, sizeof(X));
+        trace = out;
+        _PC = pc;
+        _A = 0x69;
+        _X = 0xfe;
+        _Y = 0x81;
+        _S = (uint8)mode;
+        _P = code;
+        timestamp = soundtimestamp = 0;
+        data[pc] = readMemHook ? code ^ 0xa5 : code;
+        data[(pc+1)&65535] = 255;
+        data[(pc+2)&65535] = 255;
+        X6502_Run(1);
+        *trace++ = timestamp;
+        *trace++ = soundtimestamp;
+        __builtin_memcpy(trace, &X, sizeof(X));
+        out += 64;
+    }
 }
 """
 
@@ -162,7 +224,9 @@ def check_fetch(builds):
         invoke(state, "mapPages", [SRC], {SRC: data}, False)
     edges = [(a, f) for a in (0, 0x87ff, 0xfffe, 0xffff)
              for f in (0, 1, 2, 3, 4, 7, 15, 16, 31)]
-    for op, name in enumerate(("operand pair", "indexed read address", "STA abs,X", "INC abs,X")):
+    for op, name in enumerate(("operand pair", "indexed read address", "STA abs,X", "INC abs,X",
+                               "code read", "LDA immediate", "zero page", "indirect X",
+                               "indirect Y", "STA indirect Y", "taken branch", "zero page X")):
         for start, flags in [(0x8001, 0), *edges]:
             measure = start == 0x8001
             n = 1024 if measure else 2
@@ -172,6 +236,13 @@ def check_fetch(builds):
             assert got == ref, (op, start, flags)
             if measure:
                 print(f"{name}, {n} operations: {before:,} -> {after:,}")
+    for pc, mode in ((0x8000, 0), (0x87fe, 2), (0xfffe, 8), (0xffff, 31)):
+        buffers = {DST: bytes(256 * 256), DELTA: data}
+        (ref, before), (got, after) = [
+            invoke(state, "dispatch", [DELTA, DST, pc, mode], buffers, mode == 0) for state in builds]
+        assert got == ref, (pc, mode)
+        if mode == 0:
+            print(f"all 256 opcode dispatches with snapshots: {before:,} -> {after:,}")
 
 
 def main():

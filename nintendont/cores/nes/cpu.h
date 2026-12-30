@@ -5,6 +5,17 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_PPC_ALU 1
 
+/* CartBR uses a 32-entry table of pre-biased 2 KiB pages. The word offset
+   is (pc >> 11) * 4 and the full 16-bit address indexes the mapped byte. */
+static inline uint8 nesCodeByte(uint8 *(&pages)[32], unsigned pc)
+{
+    const uint8 *base;
+    __asm__("rlwinm %0,%1,23,25,29\n\t"
+            "lwzx %0,%2,%0"
+            : "=&r"(base) : "r"(pc), "b"(pages), "m"(pages));
+    return base[pc];
+}
+
 /* Same-page CartBR pair. Keep two byte loads for odd operand addresses. */
 static inline unsigned nesOperandWord(const uint8 *src, uint8 &bus)
 {

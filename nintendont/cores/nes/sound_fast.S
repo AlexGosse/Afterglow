@@ -306,4 +306,156 @@ nes_n163:
 	mr 4,8
 	blr
 	.size nes_n163,.-nes_n163
+
+/* The frame sequencer runs after all four waveform callbacks.
+ * r3 ENVUNIT[3], r4 PSG, r5 lengths, r6 frequencies,
+ * r7 enabled, r8 sweep counters, r9 pending reloads. */
+	.macro length off,mask
+	lbz 11,\off(4)
+	andi. 0,11,\mask
+	bne .Lhold\@
+	lwz 12,\off(5)
+	addic. 12,12,-1
+	blt .Lhold\@
+	stw 12,\off(5)
+.Lhold\@:
+	.endm
+
+	.macro sweep ch,off
+	lbz 11,\ch(8)
+	addic. 11,11,-1
+	ble .Lexpired\ch
+	lbz 12,\ch(9)
+	cmpwi 12,0
+	bne .Lreload\ch
+	stb 11,\ch(8)
+.Lnext\ch:
+	.endm
+
+	.macro sweep_update ch,off
+.Lexpired\ch:
+	lbz 12,1+\off(4)
+	andi. 10,12,7
+	beq .Lreset\@
+	lbz 11,\ch(7)
+	cmpwi 11,0
+	beq .Lreset\@
+	lwz 11,\off(6)
+	cmpwi 11,8
+	blt .Lreset\@
+	srw 10,11,10
+	andi. 0,12,8
+	beq .Lpositive\@
+	subf 11,10,11
+	.if \ch == 0
+	addi 11,11,-1
+	.endif
+	b .Lfreq\@
+.Lpositive\@:
+	add 11,11,10
+	cmpwi 11,2048
+	bge .Lreset\@
+.Lfreq\@:
+	stw 11,\off(6)
+	b .Lreset\@
+.Lreload\ch:
+	lbz 12,1+\off(4)
+.Lreset\@:
+	rlwinm 11,12,28,29,31
+	li 0,0
+	addi 11,11,1
+	stb 0,\ch(9)
+	stb 11,\ch(8)
+	b .Lnext\ch
+	.endm
+
+	.macro envelope off
+	lbz 12,2+\off(3)
+	addic. 12,12,-1
+	ble .Ldecay\off
+.Lsave\off:
+	stb 12,2+\off(3)
+	.endm
+
+	.macro env_drop off
+	lbz 11,3+\off(3)
+	cmpwi 11,0
+	bne .Ldrop\@
+	lbz 12,1+\off(3)
+	andi. 12,12,2
+	beq .Ldivider\@
+.Ldrop\@:
+	addi 11,11,-1
+	clrlwi 11,11,28
+	stb 11,3+\off(3)
+.Ldivider\@:
+	.endm
+
+	.macro env_update off
+.Ldecay\off:
+	env_drop \off
+	lbz 12,\off(3)
+	addi 12,12,1
+	b .Lsave\off
+	.endm
+
+	.macro env_restart off,flag
+	cmpwi \flag,0
+	beq .Lkeep\@
+	li 12,15
+	stw 0,4+\off(3)
+	stb 12,3+\off(3)
+	b .LreloadCounter\@
+.Lkeep\@:
+	lbz 12,2+\off(3)
+	addic. 12,12,-1
+	bgt .LsaveCounter\@
+	env_drop \off
+.LreloadCounter\@:
+	lbz 12,\off(3)
+	addi 12,12,1
+.LsaveCounter\@:
+	stb 12,2+\off(3)
+	.endm
+
+	.section .text.nes_frame_tick,"ax",@progbits
+	.balign 4
+	.globl nes_frame_tick
+	.type nes_frame_tick,@function
+nes_frame_tick:
+	length 8,128
+	length 12,32
+	length 0,32
+	sweep 0,0
+	length 4,32
+	sweep 1,4
+	.globl nes_frame_envelopes
+	.type nes_frame_envelopes,@function
+nes_frame_envelopes:
+	lwz 9,4(3)
+	lwz 10,12(3)
+	lwz 11,20(3)
+	or 0,9,10
+	or. 0,0,11
+	bne .Lrestarts
+	envelope 0
+	envelope 8
+	envelope 16
+	blr
+	/* Keep ordinary divider ticks straight-line. The rarer reload and
+	 * decay paths rejoin at each channel's counter store. */
+	sweep_update 0,0
+	sweep_update 1,4
+.Lrestarts:
+	/* Process the flag in r11 first, before using r11 for decay. */
+	li 0,0
+	env_restart 16,11
+	env_restart 8,10
+	env_restart 0,9
+	blr
+	env_update 0
+	env_update 8
+	env_update 16
+	.size nes_frame_envelopes,.-nes_frame_envelopes
+	.size nes_frame_tick,.-nes_frame_tick
 #endif

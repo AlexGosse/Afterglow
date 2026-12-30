@@ -42,9 +42,12 @@ namespace PREF {
     code += gfx[gfx.index("int coeff[32]"):gfx.index("u32 line0[240]")]
     for mode in range(3, 6):
         mix = (source / f"Mode{mode}.cpp").read_text()
-        code += f'extern "C" void PREF_mix{mode}(u32 *lineMix,u32 *line2,u32 *lineOBJ,u32 background,\n'
-        code += '    int BLDMOD,int COLEV,int COLY) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
-        code += mix[mix.index("#ifdef AG_VBA_PPC"):mix.index("  gfxBG2Changed = 0;")] + "}\n"
+        for suffix in ("mix", "fx"):
+            start = mix.index("#ifdef AG_VBA_PPC", 0 if suffix == "mix" else mix.index("RenderLineNoWindow_Impl()"))
+            end = mix.index("  gfxBG2Changed = 0;", start)
+            code += f'extern "C" void PREF_{suffix}{mode}(u32 *lineMix,u32 *line2,u32 *lineOBJ,u32 background,\n'
+            code += '    int BLDMOD,int COLEV,int COLY) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
+            code += mix[start:end] + "}\n"
     code += "}\n"
     for variant in ("ref", "ppc", "affine"):
         path = GBA / "affine.S"
@@ -137,7 +140,7 @@ def main():
                     struct.pack(">ii", 128 * 256, 64 * 256), i == 0)
     assert cpu.mem_read(RAM, len(image)) == image and cpu.mem_read(PALETTE, 512) == palette
     for mode in range(3, 6):
-        for i in range(128):
+        for i in range(256):
             def layer(sprite):
                 priority = rng.choice([0, 2, 4, 6, 128]) if sprite else rng.choice([1, 3, 5, 7, 128])
                 return priority << 24 | rng.randrange(0x20000 if sprite else 0x10000)
@@ -146,11 +149,17 @@ def main():
             objects = struct.pack(">240I", *(layer(True) for _ in range(240)))
             cpu.mem_write(RAM, bg)
             cpu.mem_write(PALETTE, objects)
-            control = ((i % 4) << 6) | (0x10 if i & 4 else 0) | ((i & 24) << 7 & 0x400) | ((i & 16) << 9)
-            alpha = (i % 32) | ((i * 7 % 32) << 8)
-            compare(f"mix{mode}", [DST, RAM, PALETTE, 0x30001234, control, alpha, i % 32], measure=i == 29)
+            # Exercise every first/second target mask for BG2, OBJ and backdrop.
+            control = (i % 4) << 6
+            for bit, flag in enumerate((4, 16, 32, 0x400, 0x1000, 0x2000), 2):
+                if i & (1 << bit):
+                    control |= flag
+            alpha = rng.randrange(65536)
+            args = [DST, RAM, PALETTE, 0x30001234, control, alpha, i % 32]
+            compare(f"mix{mode}", args, measure=i == 253)
+            compare(f"fx{mode}", args, measure=i == 253)
             assert cpu.mem_read(RAM, 960) == bg and cpu.mem_read(PALETTE, 960) == objects
-    print("PASS 1024 affine lines, 384 mixed lines, coordinates, guards and ABI")
+    print("PASS 1024 affine lines, 1536 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

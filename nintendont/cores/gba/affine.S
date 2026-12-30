@@ -184,13 +184,14 @@ ag_gba_affine:
 	blr
 	.size ag_gba_affine,.-ag_gba_affine
 
-/* Modes 3-5, standard scanline. r3 dest, r4 BG2, r5 object pixels,
+/* Modes 3-5, standard and NoWindow scanlines. r3 dest, r4 BG2, r5 object pixels,
  * r6 backdrop, r7 BLDMOD, r8/r9 alpha coefficients, r10 brightness.
  * Preserve the original high-word priority on unblended pixels.
  */
-	.globl ag_gba_mix
-	.type ag_gba_mix,@function
-ag_gba_mix:
+	.macro mix name, fx
+	.globl \name
+	.type \name,@function
+\name:
 	stwu 1,-48(1)
 	stmw 24,16(1)
 	lis 24,0x0400
@@ -200,12 +201,15 @@ ag_gba_mix:
 	add 26,8,9
 	andi. 27,7,0x00c0
 	andi. 28,7,0x0010
+	.if \fx
+	slwi 0,7,8              /* align first-target bits with r29 */
+	.endif
 	addi 3,3,-4
 	addi 4,4,-4
 	addi 5,5,-4
 	li 11,240
 	mtctr 11
-.Lmix:
+.Lmix\@:
 	lwzu 11,4(4)
 	lwzu 12,4(5)
 	cmplw 11,6
@@ -216,11 +220,50 @@ ag_gba_mix:
 1:
 	rlwinm 30,11,0,0,7
 	cmplw 12,30
-	bge .Lstore_mix         /* foreground wins only on strictly lower priority */
+	.if \fx
+	blt .Lsprite\@
+	/* Background or backdrop wins. Only the sprite can sit
+	 * between BG2 and the backdrop, regardless of its alpha bit. */
+	and. 30,29,0
+	beq .Lstore_mix\@
+	cmpwi 27,0x40
+	blt .Lstore_mix\@
+	bgt .Lbg_bright\@
+	rlwinm 30,6,0,0,7
+	cmplw 12,30
+	bge .Lbehind\@
+	andi. 30,7,0x1000
+	beq .Lstore_mix\@
+	mr 30,12
+	mr 12,11
+	mr 11,30
+	b .Lalpha\@
+.Lbehind\@:
+	andi. 30,7,0x2000
+	beq .Lstore_mix\@
+	mr 12,11
+	mr 11,6
+	b .Lalpha\@
+.Lbg_bright\@:
+	mr 12,11
+	b .Lbrightness\@
+.Lsprite\@:
 	andis. 30,12,1
-	beq .Lopaque
+	bne .Lsemi\@
+	cmpwi 28,0
+	beq .Lopaque\@
+	cmpwi 27,0x40
+	blt .Lopaque\@
+	bgt .Lbrightness\@
+.Lsemi\@:
+	.else
+	bge .Lstore_mix\@
+	andis. 30,12,1
+	beq .Lopaque\@
+	.endif
 	and. 30,29,7
-	beq .Lbright
+	beq .Lbright\@
+.Lalpha\@:
 	/* Blend three channels independently in one multiply per pixel. */
 	rlwimi 12,12,16,0,15
 	rlwimi 11,11,16,0,15
@@ -231,41 +274,45 @@ ag_gba_mix:
 	add 11,11,12
 	srwi 11,11,4
 	cmpwi 26,16
-	ble .Lmask
+	ble .Lmask\@
 	and 30,11,24
 	srwi 31,30,5
 	subf 30,31,30
 	or 11,11,30
-	b .Lmask
-.Lbright:
+	b .Lmask\@
+.Lbright\@:
 	cmpwi 28,0
-	beq .Lopaque
+	beq .Lopaque\@
+.Lbrightness\@:
 	cmpwi 27,0x80
-	blt .Lopaque
+	blt .Lopaque\@
 	rlwimi 12,12,16,0,15
 	and 12,12,25
-	bgt .Ldarker
+	bgt .Ldarker\@
 	subf 30,12,25
 	mullw 30,30,10
 	srwi 30,30,4
 	add 11,12,30
-	b .Lmask
-.Ldarker:
+	b .Lmask\@
+.Ldarker\@:
 	mullw 30,12,10
 	srwi 30,30,4
 	and 30,30,25
 	subf 11,30,12
-.Lmask:
+.Lmask\@:
 	and 11,11,25
 	srwi 30,11,16
 	or 11,11,30
-	b .Lstore_mix
-.Lopaque:
+	b .Lstore_mix\@
+.Lopaque\@:
 	mr 11,12
-.Lstore_mix:
+.Lstore_mix\@:
 	stwu 11,4(3)
-	bdnz .Lmix
+	bdnz .Lmix\@
 	lmw 24,16(1)
 	addi 1,1,48
 	blr
-	.size ag_gba_mix,.-ag_gba_mix
+	.size \name,.-\name
+	.endm
+	mix ag_gba_mix,0
+	mix ag_gba_mix_fx,1

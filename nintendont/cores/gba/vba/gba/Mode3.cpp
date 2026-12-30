@@ -89,6 +89,10 @@ static inline void mode3RenderLineNoWindow_Impl() {
 
   u32 background = (customBackdropColor == -1) ? (READ16LE(&palette[0]) | 0x30000000) : ((customBackdropColor & 0x7FFF) | 0x30000000);
 
+#ifdef AG_VBA_PPC
+  ag_gba_mix_fx(lineMix, line2, lineOBJ, background, BLDMOD,
+                coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
+#else
   u32* l2 = line2; u32* lO = lineOBJ; u32* lM = lineMix;
 
   for(u32 x = 0; x < 240u; ++x) {
@@ -133,6 +137,7 @@ static inline void mode3RenderLineNoWindow_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxLastVCOUNT = VCOUNT;
 }

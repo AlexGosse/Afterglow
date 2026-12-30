@@ -15,5 +15,7 @@ void ag_gba_affine(u32 *line, const u8 *video, const u8 *palette, int *x, int *y
                    int changed, const u16 *registers, int mode);
 void ag_gba_mix(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
                 u32 blendControl, int alphaA, int alphaB, int brightness);
+void ag_gba_mix_fx(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
+                   u32 blendControl, int alphaA, int alphaB, int brightness);
 }
 #endif

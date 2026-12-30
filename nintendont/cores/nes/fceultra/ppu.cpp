@@ -732,6 +732,24 @@ static DECLFR(A200x) {	/* Not correct for $2004 reads. */
 	return PPUGenLatch;
 }
 
+#if NES_BROADWAY
+// Fixed addresses only. Page mappings and register values remain live.
+struct NesPpuPorts {
+	uint8 **patterns, **names;
+	uint8 *palette, *unused, *latch, *buffer;
+	uint32 *address;
+	uint8 *control, *chrRam, *ntRam;
+	int *line, *qtai;
+	uint8 *qtReg, *qtRam;
+};
+static_assert(sizeof(NesPpuPorts) == 56, "video.S port layout");
+static const NesPpuPorts ports = {VPage, vnapage, PALRAM, UPALRAM, &PPUGenLatch,
+	&VRAMBuffer, &RefreshAddr, PPU, &PPUCHRRAM, &PPUNTARAM, &scanline, &QTAIHack,
+	&qtaintramreg, QTAINTRAM};
+extern "C" uint8 nes_ppu_read(const NesPpuPorts *, uint32 tmp);
+extern "C" void nes_ppu_write(const NesPpuPorts *, void (*hook)(uint32), uint8 value);
+#endif
+
 static DECLFR(A2007) {
 	uint8 ret;
 	uint32 tmp = RefreshAddr & 0x3FFF;
@@ -777,6 +795,16 @@ static DECLFR(A2007) {
 		//OLDPPU
 		FCEUPPU_LineUpdate();
 
+#if NES_BROADWAY
+		// Hooks may remap memory before a read. Preserve the full callback
+		// and debugger path, including non-mutating debugger reads.
+		if (!PPU_hook && !debug_loggingCD
+#ifdef FCEUDEF_DEBUGGER
+			&& !fceuindbg
+#endif
+		)
+			return nes_ppu_read(&ports, tmp);
+#endif
 		if (tmp >= 0x3F00) {	// Palette RAM tied directly to the output data, without VRAM buffer
 			if (!(tmp & 3)) {
 				if (!(tmp & 0xC))
@@ -973,6 +1001,9 @@ static DECLFW(B2007) {
 		ppur.increment2007(ppur.status.sl >= 0 && ppur.status.sl < 241 && PPUON, INC32 != 0);
 		RefreshAddr = ppur.get_2007access();
 	} else {
+#if NES_BROADWAY
+		nes_ppu_write(&ports, PPU_hook, V);
+#else
 		PPUGenLatch = V;
 		if (tmp < 0x2000) {
 			if (PPUCHRRAM & (1 << (tmp >> 10)))
@@ -999,6 +1030,7 @@ static DECLFW(B2007) {
 			RefreshAddr++;
 		if (PPU_hook)
 			PPU_hook(RefreshAddr & 0x3fff);
+#endif
 	}
 }
 

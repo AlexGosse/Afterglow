@@ -308,4 +308,179 @@ nes_fetch_sprites:
 	mr 3,10
 	blr
 	.size nes_fetch_sprites,.-nes_fetch_sprites
+
+/* FCEUX A2007. r3 NesPpuPorts, r4 address captured before line update.
+ * Use the live address for incrementing, even after a line update that
+ * changed the scroll registers. Mapper and debugger reads stay in C++. */
+	.section .text.nes_ppu_read,"ax",@progbits
+	.balign 4
+	.globl nes_ppu_read
+	.type nes_ppu_read,@function
+nes_ppu_read:
+	mr 12,3
+	lwz 5,20(12)
+	lwz 6,24(12)
+	lwz 7,28(12)
+	cmplwi 4,0x3f00
+	lwz 8,0(6)
+	lbz 9,1(7)
+	bge .Lread_palette
+	lwz 10,16(12)
+	lbz 3,0(5)
+	cmplwi 4,0x2000
+	stb 3,0(10)
+	bge .Lread_name
+	lwz 10,0(12)
+	rlwinm 11,4,24,27,29
+	lwzx 10,10,11
+	lbzx 10,10,4
+	b .Lfill
+.Lread_palette:
+	andi. 0,4,3
+	clrlwi 11,4,27
+	bne .Lread_main
+	rlwinm. 11,4,30,30,31
+	beq .Lread_main
+	lwz 10,12(12)
+	addi 11,11,-1
+	b .Lread_colour
+.Lread_main:
+	lwz 10,8(12)
+.Lread_colour:
+	andi. 0,9,1
+	lbzx 3,10,11
+	beq .Lread_name
+	andi. 3,3,0x30
+.Lread_name:
+	/* Palette accesses refill the buffer from 0x1000 bytes below;
+	 * the mirrored nametable index already discards that bit. */
+	lwz 10,4(12)
+	rlwinm 11,4,24,28,29
+	clrlwi 4,4,22
+	lwzx 10,10,11
+	lbzx 10,10,4
+.Lfill:
+	andi. 0,9,0x18
+	stb 10,0(5)
+	beq .Lread_linear
+	lwz 10,40(12)
+	lwz 10,0(10)
+	cmpwi 10,240
+	bge .Lread_linear
+	andi. 0,8,0x7000
+	cmpwi 0,0x7000
+	beq .Lcoarse
+	addi 8,8,0x1000
+	stw 8,0(6)
+	blr
+.Lcoarse:
+	xori 8,8,0x7000
+	andi. 0,8,0x3e0
+	cmpwi 0,0x3a0
+	beq .Lrow29
+	cmpwi 0,0x3e0
+	bne .Lread32
+	xori 8,8,0x3e0
+	stw 8,0(6)
+	blr
+.Lrow29:
+	xori 8,8,0xba0
+	stw 8,0(6)
+	blr
+.Lread_linear:
+	lbz 10,0(7)
+	andi. 0,10,4
+	bne .Lread32
+	addi 8,8,1
+	stw 8,0(6)
+	blr
+.Lread32:
+	addi 8,8,32
+	stw 8,0(6)
+	blr
+	.size nes_ppu_read,.-nes_ppu_read
+
+/* B2007. r3 ports, r4 optional hook, r5 data.
+ * Latch even rejected writes. Invoke the mapper after incrementing. */
+	.section .text.nes_ppu_write,"ax",@progbits
+	.balign 4
+	.globl nes_ppu_write
+	.type nes_ppu_write,@function
+nes_ppu_write:
+	lwz 12,24(3)
+	lwz 7,16(3)
+	lwz 6,0(12)
+	clrlwi 8,6,18
+	cmplwi 8,0x2000
+	stb 5,0(7)
+	blt .Lwrite_chr
+	cmplwi 8,0x3f00
+	bge .Lwrite_palette
+	lwz 9,44(3)
+	rlwinm 10,8,22,30,31
+	clrlwi 8,8,22
+	lwz 9,0(9)
+	cmpwi 9,0
+	beq .Lwrite_name
+	lwz 9,48(3)
+	lbz 9,0(9)
+	andi. 0,9,1
+	beq .Lwrite_name
+	srwi 9,9,1
+	srw 10,10,9
+	lwz 9,52(3)
+	rlwimi 8,10,10,21,21
+	stbx 5,9,8
+	b .Ladvance
+.Lwrite_name:
+	lwz 9,36(3)
+	lwz 11,4(3)
+.Lwrite_page:
+	lbz 9,0(9)
+	srw 9,9,10
+	slwi 10,10,2
+	andi. 0,9,1
+	beq .Ladvance
+	lwzx 11,11,10
+	stbx 5,11,8
+.Ladvance:
+	lwz 7,28(3)
+	cmpwi 1,4,0
+	lbz 7,0(7)
+	addi 6,6,1
+	andi. 0,7,4
+	beq 1f
+	addi 6,6,31
+1:	stw 6,0(12)
+	beqlr 1
+	mtctr 4
+	clrlwi 3,6,18
+	bctr
+.Lwrite_chr:
+	lwz 9,32(3)
+	lwz 11,0(3)
+	srwi 10,8,10
+	b .Lwrite_page
+.Lwrite_palette:
+	clrlwi 5,5,26
+	andi. 0,8,3
+	lwz 9,8(3)
+	bne .Lwrite_colour
+	rlwinm. 10,8,30,30,31
+	bne .Lwrite_unused
+	stb 5,0(9)
+	stb 5,4(9)
+	stb 5,8(9)
+	stb 5,12(9)
+	b .Ladvance
+.Lwrite_unused:
+	lwz 9,12(3)
+	addi 10,10,-1
+	stbx 5,9,10
+	b .Ladvance
+.Lwrite_colour:
+	clrlwi 8,8,27
+	stbx 5,9,8
+	b .Ladvance
+	.size nes_ppu_write,.-nes_ppu_write
 #endif

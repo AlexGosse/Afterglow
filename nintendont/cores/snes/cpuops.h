@@ -144,10 +144,35 @@
 #define CPX(v)	do { const U32 _r = x - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
 #define CPY(v)	do { const U32 _r = y - (v); cf = _r >> 31 ^ 1; NZX(_r); } while (0)
 #define BITV(v)	do { const U32 _v = (v); zv = a & _v; nv = M8 ? _v << 8 : _v; rest = (rest & ~F_V) | ((_v >> (M8 ? 0 : 8)) & F_V); } while (0)
+#ifdef PPC_SHIFT
+/* Keep the outgoing carry separate from the width-limited result. For
+ * ROL insert bits 1..width-1 directly above the incoming carry bit. */
+#define SHIFT_ASL(v) __asm__("rlwinm %0,%2,%3,31,31\n\trlwinm %1,%2,1,%4,30" \
+	: "=&r"(cf), "=r"(v) : "r"(v), "i"(M8 ? 25 : 17), "i"(M8 ? 24 : 16))
+#define SHIFT_LSR(v) __asm__("clrlwi %0,%2,31\n\tsrwi %1,%2,1" \
+	: "=&r"(cf), "=r"(v) : "r"(v))
+#define SHIFT_ROL(v) do { U32 _new = cf; \
+	__asm__("rlwimi %0,%2,1,%3,30\n\trlwinm %1,%2,%4,31,31" \
+	: "+&r"(_new), "=r"(cf) : "r"(v), "i"(M8 ? 24 : 16), "i"(M8 ? 25 : 17)); \
+	(v) = _new; } while (0)
+#define SHIFT_ROR(v) __asm__("rlwimi %0,%1,%2,%3,%3\n\tclrlwi %1,%0,31\n\tsrwi %0,%0,1" \
+	: "+&r"(v), "+r"(cf) : "i"(M8 ? 8 : 16), "i"(M8 ? 23 : 15))
+#define ASL(v) do { SHIFT_ASL(v); NZA(v); } while (0)
+#define LSR(v) do { SHIFT_LSR(v); NZA(v); } while (0)
+#define ROL(v) do { SHIFT_ROL(v); NZA(v); } while (0)
+#define ROR(v) do { SHIFT_ROR(v); NZA(v); } while (0)
+/* Avoid indirect dispatch on consecutive accumulator shifts. Stop
+ * before fetching across an event boundary. */
+#define SHIFT_A(n, F) OP(n) COUNT(fs + 6); SHIFT_##F(a); \
+	if (UNLIKELY(left <= 0)) { NZA(a); goto over; } \
+	v = *p++; if (v == 0x##n) goto L##n; goto shifted;
+#else
 #define ASL(v)	(cf = (v) >> (M8 ? 7 : 15) & 1, v = ((v) << 1) & AMASK, NZA(v))
 #define LSR(v)	(cf = (v) & 1, v = (v) >> 1, NZA(v))
 #define ROL(v)	do { const U32 _o = (v) << 1 | cf; cf = _o >> (M8 ? 8 : 16); v = _o & AMASK; NZA(v); } while (0)
 #define ROR(v)	do { const U32 _o = (v) | cf << (M8 ? 8 : 16); cf = _o & 1; v = _o >> 1; NZA(v); } while (0)
+#define SHIFT_A(n, F) OP(n) COUNT(fs + 6); F(a); NEXT;
+#endif
 #define INCM(v)	(v = ((v) + 1) & AMASK, NZA(v))
 #define DECM(v)	(v = ((v) - 1) & AMASK, NZA(v))
 #define TSB(v)	(zv = (v) & a, v |= a)
@@ -262,10 +287,19 @@ static void NAME(Cpu *const c)
 	OP(0C) ABS(); RDA(v, ea); IDLE; TSB(v); RMWW(ea, v); NEXT;
 	OP(14) DP(); RDAZ(v, ea); IDLE; TRB(v); RMWWZ(ea, v); NEXT;
 	OP(1C) ABS(); RDA(v, ea); IDLE; TRB(v); RMWW(ea, v); NEXT;
-	OP(0A) COUNT(fs + 6); ASL(a); NEXT;
-	OP(2A) COUNT(fs + 6); ROL(a); NEXT;
-	OP(4A) COUNT(fs + 6); LSR(a); NEXT;
-	OP(6A) COUNT(fs + 6); ROR(a); NEXT;
+	SHIFT_A(0A, ASL)
+	SHIFT_A(2A, ROL)
+	SHIFT_A(4A, LSR)
+	SHIFT_A(6A, ROR)
+#ifdef PPC_SHIFT
+shifted:
+	if (v == 0x0a) goto L0A;
+	if (v == 0x4a) goto L4A;
+	if (v == 0x2a) goto L2A;
+	if (v == 0x6a) goto L6A;
+	NZA(a);
+	goto *tab[v];
+#endif
 	OP(1A) COUNT(fs + 6); INCM(a); NEXT;
 	OP(3A) COUNT(fs + 6); DECM(a); NEXT;
 

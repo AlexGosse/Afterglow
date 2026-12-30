@@ -5,6 +5,7 @@ isolated kernel tests link just one object. C/C++ and SDK symbols remain externa
 """
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -14,8 +15,31 @@ CORES = Path(__file__).resolve().parents[2] / "nintendont/cores"
 ZIG = os.getenv("ZIG", "zig")
 
 
-def check(engine, tmp):
+def check_sources(engine):
+    """Check the literal, addprefix and wildcard forms used by engine.mk."""
+    makefile = (engine / "engine.mk").read_text().replace("\\\n", " ")
+    lines = [line.split("#", 1)[0] for line in makefile.splitlines()]
+    src = " ".join(line for line in lines if line.startswith(engine.name + "_SRC"))
+    src = re.sub(r"\$\(addprefix\s+([^,]+),([^()]+)\)",
+                 lambda m: " ".join(m[1].strip() + f for f in m[2].split()), src)
+    declared = []
+    for name in re.findall(r"(?<!\S)([\w./*-]+\.S)(?=\s|\)|$)", src):
+        if "*" in name:
+            declared.extend(CORES.glob(name))
+        else:
+            declared.append(engine / name)
     sources = sorted(engine.rglob("*.S"))
+    if sorted(declared) != sources:
+        missing = set(sources) - set(declared)
+        extra = set(declared) - set(sources)
+        repeated = {p for p in declared if declared.count(p) > 1}
+        raise ValueError(f"{engine.name}/engine.mk assembly mismatch: "
+                         f"unlisted={missing}, absent={extra}, duplicates={repeated}")
+    return sources
+
+
+def check(engine, tmp):
+    sources = check_sources(engine)
     objects = []
     for i, source in enumerate(sources):
         obj = tmp / f"{engine.name}_{i}.o"

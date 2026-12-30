@@ -20,6 +20,7 @@
  */
 
 #include "mapinc.h"
+#include "../../kernels.h"
 
 static uint8 cmdreg, preg[4], creg[8], mirr;
 static uint8 IRQa;
@@ -166,15 +167,27 @@ static void DoAYSQ(int x) {
 		}
 }
 
+#if NES_BROADWAY
+extern "C" uint64_t nes_ay_tone(int32 *wave, uint32 cycles, int32 amp, int32 period,
+                               int32 timer, int32 phase);
+#endif
+
 static void DoAYSQHQ(int x) {
-	uint32 V;
 	int32 freq = ((sreg[x << 1] | ((sreg[(x << 1) + 1] & 15) << 8)) + 1) << 4;
 	int32 amp = (sreg[0x8 + x] & 15) << 6;
 
 	amp += amp >> 1;
 
 	if (!(sreg[0x7] & (1 << x))) {
-		for (V = CAYBC[x]; V < SOUNDTS; V++) {
+#if NES_BROADWAY
+		if ((uint32)CAYBC[x] < SOUNDTS) {
+			const uint64_t state = nes_ay_tone(WaveHi + CAYBC[x], SOUNDTS - CAYBC[x],
+			                                   amp, freq, vcount[x], dcount[x]);
+			vcount[x] = (int32)(state >> 32);
+			dcount[x] = (int32)state;
+		}
+#else
+		for (uint32 V = CAYBC[x]; V < SOUNDTS; V++) {
 			if (dcount[x])
 				WaveHi[V] += amp;
 			vcount[x]--;
@@ -183,6 +196,7 @@ static void DoAYSQHQ(int x) {
 				vcount[x] = freq;
 			}
 		}
+#endif
 	}
 	CAYBC[x] = SOUNDTS;
 }

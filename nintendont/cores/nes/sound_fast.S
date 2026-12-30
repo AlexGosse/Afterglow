@@ -63,13 +63,23 @@ nes_mix_apu:
  * r8 timer, r9 phase/LFSR. Return the updated r8:r9 as a 64-bit pair.
  * Pulse, noise and triangle accumulate constant runs, including
  * silent runs that clock the oscillator without accessing the buffer. */
-	.macro oscillator name,noise=0,triangle=0
+	.macro oscillator name,noise=0,triangle=0,ay=0
 	.section .text.\name,"ax",@progbits
 	.balign 4
 	.globl \name
 	.type \name,@function
 \name:
 	addi 3,3,-4
+	.if \ay
+	/* Sunsoft 5B (boards/69.cpp) passes timer and phase in r7:r8.
+	 * Even a zero timer emits one cycle before its first toggle. */
+	cmpwi 7,0
+	mr 9,8
+	mr 8,7
+	bgt .Lready\@
+	li 8,1
+.Lready\@:
+	.endif
 	.if \triangle
 	cmpwi 6,8
 	blt .Lultra
@@ -96,6 +106,9 @@ nes_mix_apu:
 	.elseif \noise
 	andi. 0,9,0x4000
 	bne .Lsilent\@
+	.elseif \ay
+	cmpwi 9,0
+	beq .Lsilent\@
 	.else
 	cmpw 9,7
 	bge .Lsilent\@
@@ -162,6 +175,8 @@ nes_mix_apu:
 	xor 11,11,12
 	rlwinm 9,9,1,17,30
 	rlwimi 9,11,0,31,31
+	.elseif \ay
+	xori 9,9,1
 	.else
 	addi 9,9,1
 	clrlwi 9,9,29
@@ -205,6 +220,7 @@ nes_mix_apu:
 	oscillator nes_pulse,0
 	oscillator nes_noise,1
 	oscillator nes_triangle,0,1
+	oscillator nes_ay_tone,0,0,1
 
 /* Namco 163, FCE Ultra boards/n106.cpp. Each output cycle sums two
  * successive half-cycles. The timer changes phase AFTER the half-cycle

@@ -29,6 +29,16 @@ static u8  * const dcBuf = (u8*)DEPTHCOPY_BUF_LO;
 #define DC_LUT_ENTRIES (DEPTHCOPY_LUT_SIZE / 2)
 static u16 * const dcLut = (u16*)DEPTHCOPY_LUT_LO;
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#define AG_DEPTH_PPC 1
+#if DC_LUT_ENTRIES != 65536
+#error "depth.S expects the complete Z16 table"
+#endif
+extern "C" void ag_depth_lut(u16 *, u32, u32, u32, u32);
+extern "C" void ag_depth_convert(u16 *, const u16 *, const u16 *, u32, u32);
+extern "C" void ag_depth_fill(u16 *, u32, u32);
+#endif
+
 // Not sure if these really help considering it's in MEM2?
 #define DC_PREFETCH( p )	__asm__ volatile( "dcbt 0,%0" : : "r"(p) )
 #define DC_CLAIM( p )		__asm__ volatile( "dcbz 0,%0" : : "r"(p) : "memory" )
@@ -75,6 +85,9 @@ static void _dcBuildLut( f32 nearz, f32 farz, u16 clearWord )
 
 	const u32 zFar = _dcZ24( farz );
 
+#ifdef AG_DEPTH_PPC
+	ag_depth_lut(dcLut, z0, k, zFar, clearWord);
+#else
 	for (u32 idx = 0; idx < DC_LUT_ENTRIES; idx++)
 	{
 		// The texel is z24 >> 8, bytes swapped; the middle of its 256 z24s stands for it.
@@ -95,6 +108,7 @@ static void _dcBuildLut( f32 nearz, f32 farz, u16 clearWord )
 
 		dcLut[idx] = _dcEncode( value );
 	}
+#endif
 
 	dc.lutValid = TRUE;
 	dc.lutNear = nearz;
@@ -104,6 +118,9 @@ static void _dcBuildLut( f32 nearz, f32 farz, u16 clearWord )
 
 static void _dcConvert( u16 *dst, u32 width, u32 height )
 {
+#ifdef AG_DEPTH_PPC
+	ag_depth_convert(dst, (const u16*)dcBuf, dcLut, width, height);
+#else
 	const u32 tilesPerRow = width >> 2;
 	const u32 claim = ((((u32)dst) & 31) == 0) && ((width & 15) == 0);
 	const u16 *tile = (const u16*)dcBuf;
@@ -132,6 +149,7 @@ static void _dcConvert( u16 *dst, u32 width, u32 height )
 			}
 		}
 	}
+#endif
 }
 
 void DepthCopy_Reset()
@@ -174,8 +192,12 @@ static void _dcFillClear( u32 address, u32 width, u32 height, u16 word )
 		return;
 
 	u16 *p = (u16*)&RDRAM[address];
+#ifdef AG_DEPTH_PPC
+	ag_depth_fill(p, count, word);
+#else
 	for (u32 i = 0; i < count; i++)
 		p[i] = word;
+#endif
 
 	FrameBuffer_RestampMarkers( address, address + count * 2 - 1 );
 }

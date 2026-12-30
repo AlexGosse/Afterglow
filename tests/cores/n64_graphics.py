@@ -8,6 +8,7 @@ import tempfile
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
 from nes_engine import BASE, STOP, SRC, DST, COEF, invoke
+from nes_filter import invoke as invoke_large
 from n64 import CORE, ZIG
 
 GFX = CORE / "glN64_GX"
@@ -95,6 +96,74 @@ def check_gx(state, rng):
     print("PASS N64 GX", count, "textures, all 14 row kernels, wrap/mirror/clamp and ABI")
 
 
+def depth_wrapper():
+    src = (GFX / "DepthCopy.cpp").read_text()
+    decls = src[src.index("#if defined(__powerpc__)"):src.index("// Not sure if these really help")]
+    encode = src[src.index("static inline u16 _dcEncode"):src.index("static inline u32 _dcZ24")]
+    lut = src[src.index("#ifdef AG_DEPTH_PPC"):src.index("dc.lutValid = TRUE;")]
+    convert = src[src.index("static void _dcConvert"):src.index("void DepthCopy_Reset")]
+    clear = src[src.index("#ifdef AG_DEPTH_PPC\n\tag_depth_fill"):src.index("FrameBuffer_RestampMarkers")]
+    return """
+#define DC_LUT_ENTRIES 65536
+#define DC_PREFETCH(x) __asm__ volatile("dcbt 0,%0" : : "r"(x))
+#define DC_CLAIM(x) __asm__ volatile("dcbz 0,%0" : : "r"(x) : "memory")
+typedef int BOOL;
+""" + decls + encode + """
+extern "C" void LUT(u16 *dcLut, u32 z0, u32 k, u32 zFar, u16 clearWord) {
+""" + lut + """
+}
+static const u16 *dcBuf, *dcLut;
+""" + convert + """
+extern "C" void CONVERT(u16 *dst, const u16 *src, const u16 *table, u32 width, u32 height) {
+    dcBuf = src;
+    dcLut = table;
+    _dcConvert(dst,width,height);
+}
+extern "C" void CLEAR(u16 *p, u32 count, u16 word) {
+""" + clear + """
+}
+"""
+
+
+def check_depth(state, rng):
+    count = 0
+
+    def check(name, args, buffers, measure=False):
+        nonlocal count
+        a, b = [invoke(state, prefix+name, args, buffers, measure)
+                for prefix in ("ref_", "native_")]
+        assert a[0] == b[0], (name, args)
+        if measure:
+            print("Depth", name, args, "C++ / PPC", a[1], b[1])
+        count += 1
+
+    for near, scale, far in [(0, 66977795, 0xffffff), (0, 0, 0), (0, 0xffffffff, 0xffff00),
+                             (0x7fffff, 0x17ffffff, 0xb00080), (0x700000, 99, 0x700000),
+                             (0x3000, 45000000, 0x123456), (0x900000, 90000, 0x400080)]:
+        # Full 65,536-entry C++ table exceeds the small harness's 2M instruction cap.
+        measure = far == 0xffffff
+        args = (DST, near, scale, far, 0xfffc)
+        a, b = [invoke_large(state, name, args, bytes(131072), measure)
+                for name in ("ref_lut", "native_lut")]
+        assert a[0] == b[0], args
+        if measure:
+            print("Depth LUT C++ / PPC", a[1], b[1])
+        count += 1
+    lut = rng.randbytes(131072)
+    for width, height in [(0, 4), (4, 0), (4, 4), (7, 9), (12, 4), (20, 16), (32, 16),
+                          (64, 32), (160, 4), (320, 240)]:
+        size = width*height*2
+        for offset in (0, 2, 8, 24):
+            check("convert", (DST+offset, SRC, COEF, width, height),
+                  {SRC: rng.randbytes(size), COEF: lut, DST: rng.randbytes(size+offset)},
+                  width == 64 and offset == 0)
+    for pixels in [*range(34), 255, 256, 4096, 320*240]:
+        for offset in (0, 2):
+            check("clear", (DST+offset, pixels, rng.randrange(65536)),
+                  {DST: rng.randbytes(pixels*2+offset)}, pixels == 4096 and offset == 0)
+    print("PASS N64 GX depth", count, "lookup tables, tile conversions and clear spans")
+
+
 def build(tmp):
     gdp = (GFX / "gDP.cpp").read_text()
     convert = (GFX / "convert.h").read_text()
@@ -132,16 +201,18 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 """ + block[:block.index("gDP.textureMode")] + """
 }
 """
-    (tmp / "wrapper.cpp").write_text(code+gx_wrapper())
+    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper())
     for name, flags in [("ref", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-strict-aliasing", "-fno-exceptions", *flags,
                         f"-DTILE={name}_tile", f"-DBLOCK={name}_block", f"-DGXTEST={name}_gx",
+                        f"-DLUT={name}_lut", f"-DCONVERT={name}_convert", f"-DCLEAR={name}_clear",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
-    subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
-                    GFX / "tmem.S", "-o", "tmem.o"], cwd=tmp, check=True)
+    for asm in ["tmem", "depth"]:
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
+                        GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
-                    "ref.o", "native.o", "tmem.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "ref.o", "native.o", "tmem.o", "depth.o", "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:
@@ -185,6 +256,7 @@ def main():
                 check("block", rng.randrange(4), n*8, (n, dxt, wide), n == 512 and dxt == 256)
     print("PASS N64 TMEM", count, "tile/block transfers, RDRAM offsets, odd runs and ABI")
     check_gx(state, rng)
+    check_depth(state, rng)
 
 
 if __name__ == "__main__":

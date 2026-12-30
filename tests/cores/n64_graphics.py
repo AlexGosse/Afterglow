@@ -442,7 +442,7 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
 """
 
 
-def model_paired_transfers(state):
+def model_paired_transfers(state, kernels=None):
     """Unicorn lacks Broadway PSQ. Decode the actual load/store words, replacing
     just those instructions with hooks. Scalar math, loops, callbacks and ABI
     execute on the normal PPC emulator. GQR scales follow n64.c frame().
@@ -450,11 +450,11 @@ def model_paired_transfers(state):
     """
     cpu, symbols = state
     source = (CORE / "n64.c").read_text()
-    for gqr, kind, shift in [(2, "U8", 8), (6, "S8", 0), (7, "S16", 0)]:
+    for gqr, kind, shift in [(2, "U8", 8), (3, "U16", 16), (4, "U8", 0), (5, "U16", 0), (6, "S8", 0), (7, "S16", 0)]:
         assert f"CAST_SetGQR{gqr}(GQR_TYPE_{kind}, {shift})" in source
     ops = {}
     lane = {}
-    for kernel in ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma"):
+    for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma"):
         addr = symbols[kernel]
         for pc in range(addr, addr+1024, 4):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
@@ -476,7 +476,7 @@ def model_paired_transfers(state):
         quant = (insn >> 12) & 7
         single = insn & 0x8000
         if insn >> 26 == 56:
-            fmt, scale = {2: ("B", 1/256), 6: ("b", 1), 7: ("h", 1)}[quant]
+            fmt, scale = {2: ("B", 1/256), 3: ("H", 1/65536), 4: ("B", 1), 5: ("H", 1), 6: ("b", 1), 7: ("h", 1)}[quant]
             fmt = ">" + fmt * (1 if single else 2)
             values = struct.unpack(fmt, cpu.mem_read(addr, struct.calcsize(fmt)))
             bits = struct.pack(">d", values[0] * scale)

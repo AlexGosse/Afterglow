@@ -58,6 +58,26 @@ static_assert(__builtin_offsetof(gDPInfo, otherMode.h) == 0 &&
               CHANGED_RENDERMODE == 1 && CHANGED_CYCLETYPE == 2 &&
               CHANGED_COMBINE == 64 && CHANGED_ALPHACOMPARE == 128,
               "Broadway display state layout");
+static_assert(__builtin_offsetof(gDPTile, cms) == 20 &&
+              __builtin_offsetof(gDPTile, cmt) == 24 &&
+              __builtin_offsetof(gDPTile, maskt) == 32 &&
+              __builtin_offsetof(gDPTile, originalMaskS) == 40 &&
+              __builtin_offsetof(gDPTile, fuls) == 56 &&
+              __builtin_offsetof(gDPTile, uls) == 72 &&
+              __builtin_offsetof(gDPInfo, fogColor) == 11028 &&
+              __builtin_offsetof(gDPInfo, blendColor) == 11044 &&
+              __builtin_offsetof(gDPInfo, envColor) == 11060 &&
+              __builtin_offsetof(gDPInfo, fillColor) == 11076 &&
+              __builtin_offsetof(gDPInfo, primColor) == 11104 &&
+              __builtin_offsetof(gDPInfo, primDepth) == 11128 &&
+              __builtin_offsetof(gDPInfo, textureImage) == 11136 &&
+              __builtin_offsetof(gDPInfo, scissor) == 11192 &&
+              __builtin_offsetof(gDPInfo, convert) == 11220 &&
+              __builtin_offsetof(gDPInfo, key) == 11244 &&
+              __builtin_offsetof(gSPInfo, segment) == 0 &&
+              CHANGED_TILE == 16 && CHANGED_COMBINE_COLORS == 32 &&
+              CHANGED_SCISSOR == 4 && CHANGED_FOGCOLOR == 256,
+              "Broadway tile and color state layout");
 #else
 void gDPSetOtherMode( u32 mode0, u32 mode1 )
 {
@@ -98,6 +118,7 @@ void gDPSetOtherMode( u32 mode0, u32 mode1 )
 
 #endif
 
+#if !defined(AG_MODES_PPC) || defined(SHOW_DEBUG)
 void gDPSetPrimDepth( u16 z, u16 dz )
 {
 	gDP.primDepth.z = _FIXED2FLOAT( _SHIFTR( z, 0, 15 ), 15 );
@@ -118,6 +139,7 @@ void gDPSetPrimDepth( u16 z, u16 dz )
 		gDP.primDepth.deltaZ);
 #endif
 }
+#endif
 
 #ifndef AG_MODES_PPC
 void gDPPipelineMode( u32 mode )
@@ -549,6 +571,7 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 #endif
 }
 
+#ifndef AG_MODES_PPC
 void gDPSetTextureImage( u32 format, u32 size, u32 width, u32 address )
 {
 	gDP.textureImage.format = format;
@@ -565,6 +588,7 @@ void gDPSetTextureImage( u32 format, u32 size, u32 width, u32 address )
 		gDP.textureImage.address );
 #endif
 }
+#endif
 
 void gDPSetDepthImage( u32 address )
 {
@@ -590,6 +614,7 @@ void gDPSetDepthImage( u32 address )
 #endif
 }
 
+#ifndef AG_MODES_PPC
 void gDPSetEnvColor( u32 r, u32 g, u32 b, u32 a )
 {
 	gDP.envColor.r = GXcastu8f32( r );
@@ -730,6 +755,7 @@ void gDPSetTileSize( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 		gDP.tiles[tile].flrt );
 #endif
 }
+#endif
 
 // GLideN64's CheckForFrameBufferTexture()
 static BOOL _gDPCheckForFrameBufferTexture( u32 address, u32 width, u32 bytes, u32 loadType )
@@ -1047,6 +1073,7 @@ void gDPBufferChanged( f32 maxY )
 	gDP.colorImage.height = MAX( gDP.colorImage.height, (u32)maxY );
 }
 
+#ifndef AG_MODES_PPC
 void gDPSetScissor( u32 mode, f32 ulx, f32 uly, f32 lrx, f32 lry )
 {
 	gDP.scissor.mode = mode;
@@ -1072,6 +1099,7 @@ void gDPSetScissor( u32 mode, f32 ulx, f32 uly, f32 lrx, f32 lry )
 		gDP.scissor.lry );
 #endif
 }
+#endif
 
 // GLideN64's DepthClearColor
 u32 DepthClearColor = 0xFFFCFFFC;
@@ -1181,6 +1209,7 @@ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
 #endif
 }
 
+#ifndef AG_MODES_PPC
 void gDPSetConvert( s32 k0, s32 k1, s32 k2, s32 k3, s32 k4, s32 k5 )
 {
 	gDP.convert.k0 = (k0 << (32 - 9) >> (32 - 10)) + 1;
@@ -1207,6 +1236,7 @@ void gDPSetKeyGB(u32 cG, u32 sG, u32 wG, u32 cB, u32 sB, u32 wB )
 	gDP.key.scale.b = GXcastu8f32( sB );
 	gDP.key.width.b = GXcastu8f32( wB );
 }
+#endif
 
 static inline u8 _gDPFillByte( u32 fill, u32 address )
 {

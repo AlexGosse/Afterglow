@@ -648,4 +648,109 @@
 	bdnz .Loverload
 	blr
 	endfn alist_overload
+
+	/* Copy one 32-byte group. Capture its eight words before any store.
+	 * The following group can consume bytes produced by this group. */
+	.macro group src,dst,d
+	lwz 6,\d(\src)
+	lwz 7,\d+4(\src)
+	lwz 8,\d+8(\src)
+	lwz 9,\d+12(\src)
+	lwz 10,\d+16(\src)
+	lwz 11,\d+20(\src)
+	lwz 12,\d+24(\src)
+	lwz 0,\d+28(\src)
+	stw 6,\d(\dst)
+	stw 7,\d+4(\dst)
+	stw 8,\d+8(\dst)
+	stw 9,\d+12(\dst)
+	stw 10,\d+16(\dst)
+	stw 11,\d+20(\dst)
+	stw 12,\d+24(\dst)
+	stw 0,\d+28(\dst)
+	.endm
+
+	entry alist_copy_blocks
+	/* The C do/while executes at least one group and one block. */
+	cmpwi 6,0
+	bne 1f
+	li 6,1
+1:	cmpwi 7,0
+	bne 2f
+	li 7,1
+2:	addi 6,6,31
+	srwi 6,6,5
+	mullw 6,6,7
+	addi 3,3,96
+	add 4,4,3
+	add 3,5,3
+	or 5,3,4
+	andi. 5,5,3
+	bne .LbyteBlocks
+	mtctr 6
+.LwordBlock:
+	group 3,4,0
+	addi 3,3,32
+	addi 4,4,32
+	bdnz .LwordBlock
+	blr
+.LbyteBlocks:
+	slwi 6,6,5
+	mtctr 6
+	addi 3,3,-1
+	addi 4,4,-1
+.LbyteBlock:
+	lbzu 5,1(3)
+	stbu 5,1(4)
+	bdnz .LbyteBlock
+	blr
+	endfn alist_copy_blocks
+
+	entry alist_repeat64
+	cmpwi 6,0
+	beqlr
+	addi 3,3,96
+	add 4,4,3
+	add 3,5,3
+	/* Snapshot 64 halfwords once, including when the destination
+	 * partially overlaps the source. No loop calls or heap storage. */
+	stwu 1,-144(1)
+	addi 5,1,16
+	or 7,3,4
+	andi. 7,7,3
+	bne .LbyteRepeat
+	mtctr 6
+	.irp d,0,32,64,96
+	group 3,5,\d
+	.endr
+.LwordRepeat:
+	.irp d,0,32,64,96
+	group 5,4,\d
+	.endr
+	addi 4,4,128
+	bdnz .LwordRepeat
+	addi 1,1,144
+	blr
+.LbyteRepeat:
+	li 7,128
+	mtctr 7
+	addi 3,3,-1
+	addi 5,5,-1
+.Lsnapshot:
+	lbzu 8,1(3)
+	stbu 8,1(5)
+	bdnz .Lsnapshot
+	addi 4,4,-1
+.LbyteRow:
+	addi 5,1,15
+	mtctr 7
+.LrepeatSample:
+	lbzu 8,1(5)
+	stbu 8,1(4)
+	bdnz .LrepeatSample
+	addic. 6,6,-1
+	bne .LbyteRow
+	addi 1,1,144
+	blr
+	endfn alist_repeat64
 #endif

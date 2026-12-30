@@ -199,8 +199,6 @@ void alist_copy_every_other_sample(struct hle_t* hle, uint16_t dmemo, uint16_t d
     }
 }
 
-#endif
-
 void alist_repeat64(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint8_t count)
 {
     uint16_t buffer[64];
@@ -236,7 +234,6 @@ void alist_copy_blocks(struct hle_t* hle, uint16_t dmemo, uint16_t dmemi, uint16
     } while(block_left > 0);
 }
 
-#ifndef AG_RSP_MIXER
 void alist_interleave(struct hle_t* hle, uint16_t dmemo, uint16_t left, uint16_t right, uint16_t count)
 {
     uint16_t       *dst  = (uint16_t*)(hle->alist_buffer + dmemo);

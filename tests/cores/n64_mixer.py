@@ -30,6 +30,7 @@ def build(tmp, portable):
                     "--gc-sections", *["--undefined=alist_"+op for op in OPS],
                     *["--undefined="+name for name in TRANSFERS], "--undefined=decode",
                     "--undefined=dispatch", "--undefined=alist_overload",
+                    "--undefined=alist_repeat64", "--undefined=alist_copy_blocks",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -147,6 +148,25 @@ def check_dispatch(machines, rng):
     print("PASS N64 command dispatch, segment access, invalid commands and overload")
 
 
+def check_blocks(machines, rng):
+    cases = 0
+    for count in (0, 1, 2, 3, 8):
+        for align in range(4):
+            src = 512 + align
+            for delta in (-256, -32, 32, 64, 128, 1024, 1025):
+                dst = src + delta
+                buffers = {DST: rng.randbytes(96+4096)}
+                for length in (None, 0, 1, 31, 32, 33, 64, 99, 128):
+                    if length is None:
+                        op, args = "alist_repeat64", (DST, dst, src, count)
+                    else:
+                        op, args = "alist_copy_blocks", (DST, dst, src, length, count)
+                    ref, native = [invoke(m, op, args, buffers, False) for m in machines]
+                    assert ref[0] == native[0], (op, args)
+                    cases += 1
+    print("PASS RSP block transfers and repeating snapshots", cases)
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -219,6 +239,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_transfers(machines, rng)
     check_decoder(machines, rng)
     check_dispatch(machines, rng)
+    check_blocks(machines, rng)
 
 
 if __name__ == "__main__":

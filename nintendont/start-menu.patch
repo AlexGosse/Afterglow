@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1199 @@
+@@ -0,0 +1,1226 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54162,6 +54162,9 @@ index 0000000..2305cbd
 +extern void ag_shelf_retain(const Item *, const CoverSlot *, int, Item *, int, short *);
 +extern void ag_shelf_rebind(CoverSlot *, int, const short *);
 +extern void ag_shelf_lines(const char **, const Item *, int, int);
++extern const char *ag_shelf_field(const char *, int, u32 *);
++extern const char *ag_shelf_match(const char *, const char *, int, const char **);
++extern int ag_shelf_prune(Item *, CoverSlot *, int, int);
 +extern int ag_shelf_nearest(const Item *list, int n, int at);
 +extern int ag_shelf_slot(const CoverSlot *list, int n, int at);
 +extern int ag_shelf_system(const Item *list, int n, int at, int by);
@@ -54543,15 +54546,24 @@ index 0000000..2305cbd
 +bool Shelf_SetPicture(const char *path, const char *thumb)
 +{
 +	const int all = count + (own >= 0);
-+	const u32 len = strlen(path);
 +	bool any = false;
-+	int i, k;
++	int i;
++#ifdef AG_SHELF_NAV
++	const int sysBytes = !strncmp(path, "@WII/", 5) ? 3 : !strncmp(path, "@GC/", 4) ? 2 : 0;
++#else
++	const u32 len = strlen(path);
++	int k;
++#endif
 +	if (state != VALID)
 +		return false;
 +	for (i = 0; i < all; i++)
 +	{
 +		const char *const line = items[i].line, *at = line, *end;
 +		Changed *c;
++#ifdef AG_SHELF_NAV
++		at = ag_shelf_match(line, path, sysBytes, &end);
++		if (at == NULL) continue;
++#else
 +		for (k = 0; k < 3 && at != NULL; k++)
 +			at = strchr(at, '\t') != NULL ? strchr(at, '\t') + 1 : NULL;
 +		if (at == NULL || strstr(line, "\tplaypm=") != NULL)
@@ -54573,6 +54585,7 @@ index 0000000..2305cbd
 +			at += len + 1;
 +		}
 +		end = at + strcspn(at, "\t");
++#endif
 +		c = malloc(sizeof(Changed) + strlen(line) + strlen(thumb) + 1);
 +		if (c == NULL)
 +			continue;
@@ -54689,9 +54702,13 @@ index 0000000..2305cbd
 +	}
 +
 +	// the fifth field
++#ifdef AG_SHELF_NAV
++	c = ag_shelf_field(items[best].line, 4, &n);
++#else
 +	for (c = items[best].line, n = 0; n < 4; c++)
 +		n += *c == '\t';
 +	n = strcspn(c, "\t");
++#endif
 +	if (n < sizeof(path))
 +	{
 +		memcpy(path, c, n);
@@ -54717,6 +54734,9 @@ index 0000000..2305cbd
 +	settledAt = -1;
 +	if (slots == 0)
 +		return;
++#ifdef AG_SHELF_NAV
++	keep = ag_shelf_prune(items, slot, slots, sel);
++#else
 +	for (i = 0; i < slots; i++)
 +		if (slot[i].item >= 0 && slot[i].item == sel)
 +			keep = i;
@@ -54727,6 +54747,7 @@ index 0000000..2305cbd
 +			items[slot[i].item].cover = NULL;
 +			slot[i].item = -1;
 +		}
++#endif
 +	Draw_Wait();
 +	if (keep > 0)
 +	{
@@ -54768,13 +54789,19 @@ index 0000000..2305cbd
 +{
 +	const int i = sel;
 +	const char *c;
++#ifndef AG_SHELF_NAV
 +	int tabs = 0;
++#endif
 +	u32 n;
 +	if (state != VALID || rested < .25f || i >= count)
 +		return false;
++#ifdef AG_SHELF_NAV
++	c = ag_shelf_field(items[i].line, 5, &n);
++#else
 +	for (c = items[i].line; *c != 0 && tabs < 5; c++)
 +		tabs += *c == '\t';
 +	n = strcspn(c, "\t");
++#endif
 +	if (strncmp(items[i].line, "WII\t", 4) == 0)
 +	{
 +		char id[8];

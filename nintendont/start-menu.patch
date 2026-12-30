@@ -50414,7 +50414,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3017 @@
+@@ -0,0 +1,3045 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51129,23 +51129,43 @@ index 0000000..8f66b97
 +	setSpread(was);
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_SKY_PPC
++_Static_assert(sizeof(SkyCorner) == 12 && __builtin_offsetof(SkyCorner, r) == 8, "sky_strip.S layout");
++extern void ag_sky_emit(const SkyCorner *, int, u32, volatile void *);
++static void drawLitStrip(const SkyCorner *c, int n, bool add, u32 light)
++#else
 +static void drawStrip(const SkyCorner *c, int n, bool add)
++#endif
 +{
 +	static bool adding = false;
++#ifndef AG_SKY_PPC
 +	int i;
++#endif
 +	if (add != adding)
 +		GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, add ? GX_BL_ONE : GX_BL_INVSRCALPHA, GX_LO_CLEAR);
 +	adding = add;
 +	if (n == 0)
 +		return;
 +	GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, n);
++#ifdef AG_SKY_PPC
++	ag_sky_emit(c, n, light, wgPipe);
++#else
 +	for (i = 0; i < n; i++, c++)
 +	{
 +		GX_Position3f32(c->x, c->y, 0);
 +		GX_Color4u8(c->r, c->g, c->b, c->a);
 +	}
++#endif
 +	GX_End();
 +}
++
++#ifdef AG_SKY_PPC
++static void drawStrip(const SkyCorner *c, int n, bool add)
++{
++	drawLitStrip(c, n, add, 256);
++}
++#endif
 +
 +void Draw_Clip(float top, float bottom)
 +{
@@ -51180,9 +51200,12 @@ index 0000000..8f66b97
 +static void drawSky(void)
 +{
 +	const u32 light = calm.tint * skyLight * 256.f;
-+	SkyCorner strip[SKY_MOST];
 +	const SkyCorner *c = kept;
-+	int i, k;
++	int i;
++#ifndef AG_SKY_PPC
++	SkyCorner strip[SKY_MOST];
++	int k;
++#endif
 +	Mtx m;
 +	setSpread(true);
 +	guMtxTrans(m, 0, 0, -100.f);
@@ -51201,6 +51224,10 @@ index 0000000..8f66b97
 +	for (i = 0; i < keptStrips; i++)
 +	{
 +		const int n = keptStrip[i].n;
++#ifdef AG_SKY_PPC
++		drawLitStrip(c, n, keptStrip[i].add, light);
++		c += n;
++#else
 +		for (k = 0; k < n; k++, c++)
 +		{
 +			strip[k] = *c;
@@ -51209,6 +51236,7 @@ index 0000000..8f66b97
 +			strip[k].b = c->b * light >> 8;
 +		}
 +		drawStrip(strip, n, keptStrip[i].add);
++#endif
 +	}
 +	sky_out = drawStrip;	// for the opening, which draws with the same pieces
 +	drawStrip(NULL, 0, false);

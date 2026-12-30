@@ -544,7 +544,11 @@ static INLINE void DMCDMA(void)
  }
 }
 
+#if NES_BROADWAY
+static __attribute__((noinline)) void clockSoundEvents(int cycles)
+#else
 void FCEU_SoundCPUHook(int cycles)
+#endif
 {
  fhcnt-=cycles*48;
  if(fhcnt<=0)
@@ -582,6 +586,37 @@ void FCEU_SoundCPUHook(int cycles)
   tester();
  }
 }
+
+#if NES_BROADWAY
+/* Called after each 6502 instruction. Avoid the event handler's stack
+ * frame when neither clock expires and there is no DMA read pending.
+ * Commit both clocks together only on that path. The event handler must
+ * see the old clocks so frame callbacks still precede DMA and DMC. */
+void FCEU_SoundCPUHook(int cycles)
+{
+ int frame, dmc;
+ __asm__ goto(
+  "mulli %[frame],%[cycles],48\n\t"
+  "subf. %[dmc],%[cycles],%[acc]\n\t"
+  "ble- %l[events]\n\t"
+  "subf. %[frame],%[frame],%[cnt]\n\t"
+  "ble- %l[events]\n\t"
+  "cmpwi %[size],0\n\t"
+  "beq 1f\n\t"
+  "cmpwi %[ready],0\n\t"
+  "beq- %l[events]\n"
+  "1:"
+  : [frame] "=&r"(frame), [dmc] "=&r"(dmc)
+  : [cycles] "r"(cycles), [acc] "r"(DMCacc), [cnt] "r"(fhcnt),
+    [size] "r"(DMCSize), [ready] "r"(DMCHaveDMA)
+  : "cr0" : events);
+ fhcnt=frame;
+ DMCacc=dmc;
+ return;
+events:
+ clockSoundEvents(cycles);
+}
+#endif
 
 /* Performance note for RDoPCM/RDoSQ/RDoTriangle/RDoNoise (high quality path):
    these run over every CPU cycle of the frame, so the work is kept out of the

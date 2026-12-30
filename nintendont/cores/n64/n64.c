@@ -54,7 +54,19 @@ int getVmodeAA(void)
 	return rmode->aa;
 }
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#define N64_NATIVE_IO 1
+/* The final core link localizes these names. Verify the plugin ABI at build time. */
+_Static_assert(__builtin_offsetof(AUDIO_INFO, AI_DRAM_ADDR_REG) == 32 &&
+	__builtin_offsetof(AUDIO_INFO, AI_LEN_REG) == 36 &&
+	__builtin_offsetof(AUDIO_INFO, AI_DACRATE_REG) == 48, "audio register offsets");
+_Static_assert(sizeof(CorePad) == 8 && __builtin_offsetof(CorePad, x) == 4 &&
+	__builtin_offsetof(CorePad, y) == 5 && __builtin_offsetof(CorePad, there) == 6 &&
+	sizeof(BUTTONS) == 4 && sizeof(CONTROL) == 12 && PLUGIN_MEMPAK == 2, "controller layout");
+AUDIO_INFO audio __asm__("ag_n64_audio");
+#else
 static AUDIO_INFO audio;
+#endif
 
 /* ------------------------------------------------------------ memory */
 void *N64_Malloc(size_t size)
@@ -201,7 +213,11 @@ static bool wantsExpansion(void)
 
 /* ------------------------------------------------------------ the time */
 extern R4300 r4300;
+#ifdef N64_NATIVE_IO
+bool pal __asm__("ag_n64_pal");
+#else
 static bool pal;
+#endif
 
 void N64_Vertical(void)
 {
@@ -234,6 +250,13 @@ void N64_Picture(void)
 
 /* ------------------------------------------------------------ the sound */
 #define HEARD	8192		/* pairs in one turn: a quarter of a second */
+#ifdef N64_NATIVE_IO
+_Static_assert(HEARD == 8192, "io.S sample capacity");
+s16 heard[HEARD][2] __asm__("ag_n64_samples") ATTRIBUTE_ALIGN(32);
+int heardNow __asm__("ag_n64_count");
+int rateNow __asm__("ag_n64_rate") = 32000;
+extern void setPads(const CorePad p[4]) __asm__("ag_n64_pads");
+#else
 static s16 heard[HEARD][2] ATTRIBUTE_ALIGN(32);
 static int heardNow = 0, rateNow = 32000;
 
@@ -312,6 +335,8 @@ static void setPads(const CorePad p[4])
 		Controls[i].Plugin = PLUGIN_MEMPAK;
 	}
 }
+
+#endif /* portable audio and controllers */
 
 /* ------------------------------------------------------------ on and off */
 static bool opened = false;

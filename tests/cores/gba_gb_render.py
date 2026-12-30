@@ -68,9 +68,13 @@ extern "C" void PREF_draw(int mode, int ly, int lcdc, int layers, int wx, int ol
 }
 }
 """
-    for name in ("ref", "ppc", "gb_render"):
-        path = GBA / "gb_render.S"
-        if name != "gb_render":
+    return build_renderer(folder, source, "gb_render")
+
+
+def build_renderer(folder, source, asm):
+    for name in ("ref", "ppc", asm):
+        path = GBA / (asm + ".S")
+        if name != asm:
             path = folder / (name + ".cpp")
             path.write_text(source.replace("PREF", name))
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O3", "-DHW_RVL",
@@ -78,7 +82,7 @@ extern "C" void PREF_draw(int mode, int ly, int lcdc, int layers, int wx, int ol
                         *(["-DAFTERGLOW_PORTABLE"] if name == "ref" else []),
                         "-c", str(path), "-o", name + ".o"], cwd=folder, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "ppc_draw",
-                    "ref.o", "ppc.o", "gb_render.o", "-o", "test.elf"], cwd=folder, check=True)
+                    "ref.o", "ppc.o", asm + ".o", "-o", "test.elf"], cwd=folder, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(CODE, STACK - CODE + 4096)
     with (folder / "test.elf").open("rb") as stream:

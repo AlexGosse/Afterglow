@@ -7,6 +7,7 @@
 #include "gb.h"
 #include "gbGlobals.h"
 #include "memmanager.h"
+#include "broadway.h"
 
 extern u8 *pix;
 
@@ -35,7 +36,7 @@ u8  gbSgbReadingController = 0;
 u16 gbSgbSCPPalette[4*512];
 u8  gbSgbATF[20 * 18];
 u8  *gbSgbATFList = nullptr;
-u8  gbSgbScreenBuffer[4160];
+u8  gbSgbScreenBuffer[4160] __attribute__((aligned(4)));
 
 void gbSgbAllocate()
 {
@@ -104,18 +105,27 @@ void gbSgbShutdown()
 
 void gbSgbFillScreen(u16 color)
 {
+#ifdef AG_VBA_PPC
+	const int stride = gbBorderLineSkip + 2;
+	ag_sgb_fill((u16*)pix + (gbBorderRowSkip + 1) * stride + gbBorderColumnSkip,
+	            stride, systemColorMap16[color]);
+#else
 	for(int y = 0; y < 144; y++) {
 		int yLine = (y+gbBorderRowSkip+1)*(gbBorderLineSkip+2) + gbBorderColumnSkip;
 		u16 *dest = (u16*)pix + yLine;
 		for(int x = 0; x < 160; x++)
 			gbSgbDraw16Bit(dest++, color);
 	}
+#endif
 }
 
 #define getmem(x) gbMemoryMap[(x) >> 12][(x) & 0xfff]
 
 void gbSgbRenderScreenToBuffer()
 {
+#ifdef AG_VBA_PPC
+  ag_sgb_transfer(gbSgbScreenBuffer, gbMemoryMap[8], gbMemoryMap[9], register_LCDC);
+#else
   u16 mapAddress = 0x9800;
 
   if(register_LCDC & 0x08)
@@ -148,8 +158,10 @@ void gbSgbRenderScreenToBuffer()
     }
     mapAddress += 12;
   }
+#endif
 }
 
+#ifndef AG_VBA_PPC
 void gbSgbDrawBorderTile(int x, int y, int tile, int attr)
 {
   u16 *dest = (u16*)pix + (y * (256+2)) + x;
@@ -228,9 +240,13 @@ void gbSgbDrawBorderTile(int x, int y, int tile, int attr)
   }
 }
 
+#endif
 void gbSgbRenderBorder()
 {
   if(gbBorderOn) {
+#ifdef AG_VBA_PPC
+    ag_sgb_border((u16*)pix, gbSgbBorder, gbSgbBorderChar, gbPalette, systemColorMap16);
+#else
     u8 *fromAddress = gbSgbBorder;
 
     for(u8 y = 0; y < 28; y++) {
@@ -241,6 +257,7 @@ void gbSgbRenderBorder()
         gbSgbDrawBorderTile(x*8,y*8,tile,attr);
       }
     }
+#endif
   }
 }
 
@@ -551,6 +568,9 @@ void gbSgbSetATFList()
 {
   gbSgbRenderScreenToBuffer();
 
+#ifdef AG_VBA_PPC
+  ag_sgb_attributes(gbSgbATFList, gbSgbScreenBuffer);
+#else
   u8 *fromAddress = gbSgbScreenBuffer;
   u8 *toAddress   = gbSgbATFList;
 
@@ -566,6 +586,7 @@ void gbSgbSetATFList()
       }
     }
   }
+#endif
 }
 
 void gbSgbMaskEnable()

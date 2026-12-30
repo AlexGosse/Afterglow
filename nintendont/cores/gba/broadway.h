@@ -42,6 +42,10 @@ struct AgGbColors {
 void ag_gb_sprite(u16 *line, u16 *tags, const u8 *bank, int x, u32 tileRow,
                   u32 flags, int number, const AgGbColors *colors);
 void ag_gb_line(u16 *dest, const u16 *line, const u16 *map, int skip);
+void ag_sgb_fill(u16 *dest, int stride, u16 color);
+void ag_sgb_transfer(u8 *dest, const u8 *page8, const u8 *page9, u32 lcdc);
+void ag_sgb_border(u16 *dest, const u8 *tiles, const u8 *patterns, const u16 *palette, const u16 *map);
+void ag_sgb_attributes(u8 *dest, const u8 *src);
 void ag_gba_sprites(u32 *line, const u8 *oam, const u8 *vram, const u8 *palette,
                     int *budget, u32 display, u32 mosaic, u32 vcount);
 void ag_gba_objwin(u32 *line, const u8 *oam, const u8 *vram, const u8 *palette,

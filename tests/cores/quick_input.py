@@ -140,6 +140,7 @@ def build_shelf(tmp):
     move = scope[scope.index("static void moveSystem("):scope.index("static void setFavorite(")]
     source = """
 typedef unsigned char u8;
+typedef unsigned int u32;
 #define HW_RVL
 #define COVERS_MAX 100
 #define GAMES_MAX 1500

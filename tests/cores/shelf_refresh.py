@@ -19,6 +19,7 @@ def build(tmp):
     lines = scope[scope.index("#ifdef AG_SHELF_NAV\n\tag_shelf_lines"):]
     c = """
 typedef unsigned char u8;
+typedef unsigned int u32;
 #define HW_RVL
 #define COVERS_MAX 100
 #define GAMES_MAX 1500

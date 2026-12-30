@@ -18,6 +18,7 @@ def build(tmp):
     nav = scope[scope.index("static int firstAtY("):scope.index("static void moveSystem(")]
     c = """
 typedef unsigned char u8;
+typedef unsigned int u32;
 typedef _Bool bool;
 #define true 1
 #define SYSTEMS 7

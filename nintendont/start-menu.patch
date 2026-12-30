@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1176 @@
+@@ -0,0 +1,1199 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54155,6 +54155,13 @@ index 0000000..2305cbd
 +_Static_assert(sizeof(Item) == 88 && __builtin_offsetof(Item, state) == 8 && __builtin_offsetof(Item, sys) == 9 &&
 +	sizeof(CoverSlot) == 8 && __builtin_offsetof(CoverSlot, item) == 4 && WANTED == 0,
 +	"shelf_nav.S requires the original item and cover slot layouts");
++_Static_assert(COVERS_MAX <= 100 && GAMES_MAX < 32768 && LOADED == 1 &&
++	__builtin_offsetof(Item, line) == 0 && __builtin_offsetof(Item, cover) == 4 &&
++	__builtin_offsetof(Item, title) == 12 && sizeof(((Item *)0)->title) >= 16,
++	"shelf_refresh.S requires matching slot capacity and record offsets");
++extern void ag_shelf_retain(const Item *, const CoverSlot *, int, Item *, int, short *);
++extern void ag_shelf_rebind(CoverSlot *, int, const short *);
++extern void ag_shelf_lines(const char **, const Item *, int, int);
 +extern int ag_shelf_nearest(const Item *list, int n, int at);
 +extern int ag_shelf_slot(const CoverSlot *list, int n, int at);
 +extern int ag_shelf_system(const Item *list, int n, int at, int by);
@@ -54377,7 +54384,10 @@ index 0000000..2305cbd
 +	static short to[COVERS_MAX];
 +	List old = { text, items, count, own };
 +	Changed *const oldLines = changedLines;
-+	int i, k;
++	int i;
++#ifndef AG_SHELF_NAV
++	int k;
++#endif
 +
 +	fresh.text = newText;
 +	if (!readList(&fresh, strlen(newText), false))
@@ -54387,6 +54397,9 @@ index 0000000..2305cbd
 +		stale = true;
 +		return true;
 +	}
++#ifdef AG_SHELF_NAV
++	ag_shelf_retain(items, slot, slots, fresh.items, fresh.count, to);
++#else
 +	for (i = 0; i < slots; i++)
 +	{
 +		const char *a, *b;
@@ -54405,6 +54418,7 @@ index 0000000..2305cbd
 +			}
 +		}
 +	}
++#endif
 +	taken = false;
 +	__sync_synchronize();
 +	offered = true;
@@ -54423,8 +54437,12 @@ index 0000000..2305cbd
 +		free(newText);
 +		return false;
 +	}
++#ifdef AG_SHELF_NAV
++	ag_shelf_rebind(slot, slots, to);
++#else
 +	for (i = 0; i < slots; i++)
 +		slot[i].item = to[i];
++#endif
 +	settledAt = -1;
 +	Draw_Wait();
 +	free(old.items);
@@ -54444,9 +54462,14 @@ index 0000000..2305cbd
 +	const char **line = malloc((all + 1) * sizeof(*line));
 +	char *newText = NULL;
 +	u32 size;
-+	int i, result = FIX_CANT;
++	int result = FIX_CANT;
++#ifdef AG_SHELF_NAV
++	ag_shelf_lines(line, items, count, own);
++#else
++	int i;
 +	for (i = 0; line != NULL && i < all; i++)	// in the order of the file
 +		line[i] = items[own < 0 || i < own ? i : i == own ? count : i - 1].line;
++#endif
 +	if (line != NULL)
 +		result = ShelfFix(line, all, (const char *const*)folder, folders, hash, &newText);
 +	free(line);

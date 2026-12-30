@@ -141,6 +141,8 @@ def build_shelf(tmp):
     source = """
 typedef unsigned char u8;
 #define HW_RVL
+#define COVERS_MAX 100
+#define GAMES_MAX 1500
 #define abs __builtin_abs
 """ + item + slot + """
 static Item *items;

@@ -23,6 +23,7 @@
 
 #include "fceu.h"
 #include "sound.h"
+#include "../kernels.h"
 #include "filter.h"
 #include "state.h"
 #include "wave.h"
@@ -591,6 +592,14 @@ void FCEU_SoundCPUHook(int cycles)
    (the old loop decremented it past zero), which the run code preserves. */
 static INLINE void AddRun(int32 *D, int32 n, int32 value)
 {
+#if NES_BROADWAY
+ /* Keep very short oscillator runs inline to avoid a call per transition. */
+ if(n>=8)
+ {
+  nes_add_run(D,n,value);
+  return;
+ }
+#endif
  for(int32 i=0;i<n;i++)
   D[i]+=value;
 }

@@ -76,6 +76,12 @@ void *N64_Calloc(size_t n, size_t size)
 #define PIECE	0x10000
 #define PIECES	(CORE_N64_KEEP / PIECE)
 static u8 *rom;
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#if CORE_N64_KEEP != 0x1000000 || CORE_N64_PRELOAD != 0x400000
+#error Update the cartridge.S layout to match the cache configuration
+#endif
+extern int ag_cart_init(u8 *file, u32 size);
+#else
 static bool whole;
 static enum { STRAIGHT, HALVES, WORDS } order;	/* how the file has the bytes */
 static s16 placeOf[0x4000000 / PIECE];		/* of a piece of the game, -1: not there */
@@ -88,11 +94,6 @@ static int filled;
 
 static void straighten(u8 *p, u32 size)
 {
-#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
-	extern void ag_rom_order(u8 *, u32, int);
-	if (order != STRAIGHT && size >= 4)
-		ag_rom_order(p, size >> 2, order == HALVES);
-#else
 	u32 *w = (u32*)p, *const end = (u32*)(p + (size & ~3));
 	if (order == HALVES)
 		for (; w < end; w++)
@@ -100,7 +101,6 @@ static void straighten(u8 *p, u32 size)
 	else if (order == WORDS)
 		for (; w < end; w++)
 			*w = __builtin_bswap32(*w);
-#endif
 }
 
 static u8 *pieceAt(u32 at)
@@ -162,6 +162,8 @@ void ROMCache_read(u8 *to, u32 at, u32 size)
 		size -= n;
 	}
 }
+
+#endif /* portable cartridge implementation */
 
 static bool has(const char *const *list, int n)
 {
@@ -395,6 +397,13 @@ static u32 room(const u8 *file, u32 size)
 
 static bool load(u8 *file, u32 size, u32 all, const char *name)
 {
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+	int i;
+	(void)name;
+	if (!ag_cart_init(file, size))
+		return false;
+	rom = file;
+#else
 	int i;
 	const u32 first = *(u32*)file;
 	(void)name;
@@ -420,6 +429,7 @@ static bool load(u8 *file, u32 size, u32 all, const char *name)
 		}
 		uses = 1;
 	}
+#endif
 	memcpy(&ROM_HEADER, rom, sizeof(ROM_HEADER));
 	ROM_SETTINGS.eeprom_16kb = bigChip();
 	pal = strchr("DFIPSUXY", ROM_HEADER.Country_code) != NULL && ROM_HEADER.Country_code != 0;

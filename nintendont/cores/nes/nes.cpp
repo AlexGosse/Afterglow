@@ -22,6 +22,7 @@
 #include "video.h"
 #include "emufile.h"
 #include "expand.h"
+#include "kernels.h"
 
 #define RATE	32000
 #define WIDTH	256
@@ -92,7 +93,7 @@ void GetMouseData(uint32 (&)[3]) {}
 
 static u32 joys;	/* a byte for each controller */
 static u16 picture[WIDTH * HEIGHT] __attribute__((aligned(32)));
-static s16 sound[2 * 2048];
+static s16 sound[2 * 2048] __attribute__((aligned(4)));
 static u32 extraBefore;
 static int diskAt;	/* turning a disk takes a moment: 0 nothing to do */
 
@@ -168,7 +169,6 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 {
 	uint8 *gfx = NULL;
 	int32 *wave = NULL, n = 0;
-	int i;
 	static bool four = false;
 	const bool wantFour = pad[2] || pad[3];
 	if (wantFour && !four)	/* only once a third controller is used: some games mind the adapter */
@@ -176,8 +176,11 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 		four = true;
 		FCEUI_SetInputFourscore(true);
 	}
+#if NES_BROADWAY
+	joys = nes_pack_pads(pad);
+#else
 	joys = 0;
-	for (i = 0; i < 4; i++)
+	for (int i = 0; i < 4; i++)
 	{
 		u32 b = pad[i] & 0xFF;	/* the first eight are in the NES's own order */
 		/* a real controller can't do this, and it breaks some games */
@@ -185,14 +188,19 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 		if ((b & (CORE_UP | CORE_DOWN)) == (CORE_UP | CORE_DOWN)) b &= ~(CORE_UP | CORE_DOWN);
 		joys |= b << (8 * i);
 	}
+#endif
 	if ((pad[0] & CORE_EXTRA) && !extraBefore && GameInfo->type == GIT_VSUNI)
 		FCEUI_VSUniCoin();
 	extraBefore = pad[0] & CORE_EXTRA;
 	FCEUI_Emulate(&gfx, &wave, &n, draw ? 0 : 1);
 	if (n > (int)(sizeof(sound) / 4))
 		n = sizeof(sound) / 4;
-	for (i = 0; i < n; i++)
+#if NES_BROADWAY
+	nes_stereo(sound, wave, n);
+#else
+	for (int i = 0; i < n; i++)
 		sound[i * 2] = sound[i * 2 + 1] = wave[i];
+#endif
 	out->pixels = NULL;
 	if (draw && gfx != NULL)
 	{

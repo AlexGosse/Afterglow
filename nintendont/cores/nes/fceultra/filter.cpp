@@ -7,6 +7,7 @@
 #include "x6502.h"
 #include "fceu.h"
 #include "filter.h"
+#include "../kernels.h"
 
 #include "fcoeffs.h"
 
@@ -119,6 +120,9 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
    (the existing "stay below 32767" rule still applies, see above). */
 static inline void FIRPair(const int32 *base, const int32 *coef, uint32 n, int32 &accOut, int32 &acc2Out)
 {
+#if NES_BROADWAY
+	nes_fir_pair(base,coef,n,&accOut,&acc2Out);
+#else
 	int32 acc = 0, acc2 = 0;
 	int32 h1 = base[n + 1];   // base[n-k+1], k = 0
 	int32 l0 = base[1];       // base[k+1],   k = 0
@@ -136,6 +140,7 @@ static inline void FIRPair(const int32 *base, const int32 *coef, uint32 n, int32
 	}
 	accOut = acc;
 	acc2Out = acc2;
+#endif
 }
 
 /* ---- Sparse FIR evaluation --------------------------------------------------
@@ -165,6 +170,9 @@ static int32 firPrefix[SQ2NCOEFFS+2];      // [m] = coef[0]+..+coef[m-1] (exact)
    MAX_FIR_EVENTS (the direct FIR is used then). */
 static int FIRBuildEvents(const int32 *in, uint32 inlen)
 {
+#if NES_BROADWAY
+	return nes_fir_events(in,inlen,firEvPos,firEvDelta,MAX_FIR_EVENTS);
+#else
 	int n=0;
 	int32 prev=in[0];
 	for(uint32 i=1;i<inlen;i++)
@@ -180,6 +188,7 @@ static int FIRBuildEvents(const int32 *in, uint32 inlen)
 		}
 	}
 	return n;
+#endif
 }
 
 /* Same result as FIRPair for the window starting at 'in[b]', n taps.

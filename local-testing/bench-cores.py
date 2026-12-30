@@ -49,7 +49,7 @@ static bool Core_Read(u32 at, void *to, u32 size) {
 }
 """ + between(source('include/core.h'), '#define CORE_N64_KEEP', '/* Big pieces') + between(n64, '#define PIECE', 'static bool has(') + """
 static void initialize(u32 size) {
-""" + between(n64, 'int i;\n	const u32 first =', '	memcpy(&ROM_HEADER').replace('(void)name;', '').replace('return false;', 'abort();').replace('rom = file;', '') + """
+""" + between(n64, 'int i;\n	const u32 first =', '#endif\n	memcpy(&ROM_HEADER').replace('(void)name;', '').replace('return false;', 'abort();').replace('rom = file;', '') + """
 }
 enum { NOTHING, EEPROM, SMALL, BIG };
 int marker;

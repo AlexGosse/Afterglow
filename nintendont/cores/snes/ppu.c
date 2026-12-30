@@ -44,7 +44,17 @@ static struct
 	bool anyWide;
 } V;
 #define OUT_W	512
-static U16 outRoom[OUT_W * 480];
+static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
+
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define SNES_COLOR_PPC 1
+extern void ag_snes_math(U16 *, const U8 *, const U8 *, const U8 *, const U16 *, U32, U32, U32);
+extern void ag_snes_slow(U16 *, const U8 *, const U8 *, const U8 *, const U16 *, U32, const U8 *, U32);
+extern void ag_snes_dim(U16 *, U32, U32, U8 *, U32 *);
+extern void ag_snes_finish(int *, int *, U16 *, const U8 *, U32, U32, U32, U32);
+#else
+#define SNES_COLOR_PPC 0
+#endif
 
 #define R(n)	P.reg[0x##n]
 #define REP(b)	((b) * 0x01010101u)
@@ -60,7 +70,19 @@ INLINE U32 opaque8(U32 c)
 	return t | (t - (t >> 7));
 }
 
-static U16 turn(U16 c) { return (c & 31) << 10 | (c & 0x3E0) | (c >> 10 & 31); }
+static U16 turn(U16 c)
+{
+#if SNES_COLOR_PPC
+	U32 out;
+	__asm__("rlwinm %0,%1,10,17,21\n\t"
+	        "rlwimi %0,%1,0,22,26\n\t"
+	        "rlwimi %0,%1,22,27,31"
+	        : "=&r"(out) : "r"((U32)c));
+	return out;
+#else
+	return (c & 31) << 10 | (c & 0x3E0) | (c >> 10 & 31);
+#endif
+}
 
 static void ppu_tables(void)
 {
@@ -887,6 +909,7 @@ static void screen(int s)
 	}
 }
 
+#if !SNES_COLOR_PPC
 INLINE U32 blend(U32 x, U32 y, bool minus, bool half)
 {
 	if (!minus)
@@ -907,6 +930,8 @@ INLINE U32 blend(U32 x, U32 y, bool minus, bool half)
 }
 
 static U16 direct(U32 c) { return turn((c << 7 & 0x6000) | (c << 4 & 0x380) | (c << 2 & 0x1C)); }
+
+#endif
 
 /* Convert one 256-dot scanline. AT(V.pix[0]) is word aligned, the palette
  * and destination are halfword aligned. Other colour modes stay separate. */
@@ -957,6 +982,9 @@ INLINE void mathLine(U16 *to, U32 which, bool sub, bool minus, bool half)
 	const U8 *const a = AT(V.pix[0]), *const b = AT(V.pix[1]), *const lay = AT(V.lay);
 	const U32 fixed = turn(P.fixed);
 	const U16 *const pal = V.pal;
+#if SNES_COLOR_PPC
+	ag_snes_math(to, a, b, lay, pal, fixed, which, sub | (half << 1) | (minus << 2));
+#else
 	int i, k;
 	for (i = 0; i < 256; i += 4)
 	{
@@ -984,12 +1012,17 @@ INLINE void mathLine(U16 *to, U32 which, bool sub, bool minus, bool half)
 			to[k] = c;
 		}
 	}
+#endif
 }
 
 /* anything else: windows for the colours, direct colours, 512 dots */
 NOINLINE void slowLine(U16 *to, bool wide, bool dir)
 {
 	const U8 *const a = AT(V.pix[0]), *const b = AT(V.pix[1]), *const lay = AT(V.lay), *const w = AT(V.win[5]);
+#if SNES_COLOR_PPC
+	ag_snes_slow(to, a, b, lay, V.pal, turn(P.fixed), V.winAny[5] ? w : NULL,
+		R(31) | (R(30) << 8) | (dir << 16) | (wide << 17));
+#else
 	const U32 black = R(30) >> 6, none = R(30) >> 4 & 3, which = R(31) & 0x3F;
 	const bool sub = R(30) & 2, minus = R(31) & 0x80, half = R(31) & 0x40;
 	const U32 fixed = turn(P.fixed);
@@ -1015,6 +1048,29 @@ NOINLINE void slowLine(U16 *to, bool wide, bool dir)
 		else
 			to[i] = c;
 	}
+#endif
+}
+
+INLINE void dimLine(U16 *to, U32 w, U32 bright)
+{
+	static U8 lut[32];
+	static U32 for_ = 99;
+#if SNES_COLOR_PPC
+	ag_snes_dim(to, w, bright, lut, &for_);
+#else
+	U32 n;
+	if (for_ != bright)
+	{
+		for (n = 0; n < 32; n++)
+			lut[n] = (n * bright + 7) / 15;
+		for_ = bright;
+	}
+	for (n = 0; n < w; n++)
+	{
+		const U32 c = to[n];
+		to[n] = lut[c >> 10 & 31] << 10 | lut[c >> 5 & 31] << 5 | lut[c & 31];
+	}
+#endif
 }
 
 static void ppu_line(U32 line)
@@ -1122,27 +1178,15 @@ static void ppu_line(U32 line)
 	}
 brightness:
 	if (bright < 15)
-	{
-		static U8 lut[32];
-		static U32 for_ = 99;
-		const U32 w = wide ? 512 : 256;
-		if (for_ != bright)
-		{
-			for (n = 0; n < 32; n++)
-				lut[n] = (n * bright + 7) / 15;
-			for_ = bright;
-		}
-		for (n = 0; n < w; n++)
-		{
-			const U32 c = to[n];
-			to[n] = lut[c >> 10 & 31] << 10 | lut[c >> 5 & 31] << 5 | lut[c & 31];
-		}
-	}
+		dimLine(to, wide ? 512 : 256, bright);
 }
 
 /* the finished picture: lines with 256 dots get as wide as the others */
 static void ppu_finish(int *width, int *height)
 {
+#if SNES_COLOR_PPC
+	ag_snes_finish(width, height, V.out, V.wide, P.overscan, !!P.interlace, !!P.odd, V.anyWide);
+#else
 	const int lines = P.overscan ? 239 : 224;
 	int l;
 	if (V.anyWide)
@@ -1156,4 +1200,5 @@ static void ppu_finish(int *width, int *height)
 			}
 	*width = V.anyWide ? 512 : 256;
 	*height = P.interlace ? lines * 2 : lines;
+#endif
 }

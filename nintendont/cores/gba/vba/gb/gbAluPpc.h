@@ -54,6 +54,23 @@ static constexpr unsigned gbRotate(unsigned from, unsigned to)
     return (to - from) & 31;
 }
 
+// Merge a byte into a packed pair, including the special case of
+// loading A without modifying F. (HL) still uses the original bus.
+template<unsigned dst, unsigned src>
+static inline __attribute__((always_inline)) void gbTransferPpc(gbRegister& pair, u16 source)
+{
+    __asm__("rlwimi %0,%1,%2,%3,%4" : "+r"(pair.W)
+            : "r"(source), "i"(gbRotate(src, dst)), "i"(24-dst), "i"(31-dst));
+}
+
+template<unsigned src>
+static inline __attribute__((always_inline)) u8 gbStoreBytePpc(const gbRegister& source)
+{
+    u8 value;
+    __asm__("rlwinm %0,%1,%2,24,31" : "=r"(value) : "r"(source.W), "i"(gbRotate(src, 0)));
+    return value;
+}
+
 template<int step>
 static inline __attribute__((always_inline)) u8 gbStepPpc(u8 operand)
 {

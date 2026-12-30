@@ -3799,6 +3799,34 @@ void gbDrawLine() {
 #endif
 }
 
+// A ROM immediate can be read as a pair only within one mapped page.
+// For mixed pages, overridden bytes and non-ROM accesses the first read
+// must remain visible to the second, including partial register updates.
+static inline void gbFetchWord(gbRegister& dest)
+{
+#ifdef AG_VBA_PPC
+	const u32 pc = PC.W;
+	if (pc < 0x8000 && (pc & 4095) != 4095 && !(gbCheatMap[pc] | gbCheatMap[pc+1])) {
+		const u8 *src = gbMemoryMap[pc >> 12] + (pc & 4095);
+		u32 value;
+		if (!((uintptr_t)src & 1)) {
+			__asm__("lhbrx %0,0,%1" : "=r"(value) : "r"(src), "m"(src[0]), "m"(src[1]));
+		} else {
+			u32 high;
+			__asm__("lbz %0,0(%2)\n\t"
+			        "lbz %1,1(%2)\n\t"
+			        "rlwimi %0,%1,8,16,23"
+			        : "=&r"(value), "=r"(high) : "b"(src), "m"(src[0]), "m"(src[1]));
+		}
+		PC.W = pc + 2;
+		dest.W = value;
+		return;
+	}
+#endif
+	dest.B.B0 = gbReadOpcode(PC.W++);
+	dest.B.B1 = gbReadOpcode(PC.W++);
+}
+
 void gbEmulate(int ticksToStop) {
 	gbRegister tempRegister;
 	u8 tempValue;

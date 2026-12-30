@@ -1,4 +1,4 @@
-"""Execute all CB-prefixed Game Boy cases and base shifts, steps and 16-bit adds."""
+"""Check Game Boy CB opcodes and base shifts, steps, adds and loads."""
 from pathlib import Path
 import random
 from tempfile import TemporaryDirectory
@@ -11,6 +11,7 @@ from gba_gb_render import GBA, GUARD, STACK, STOP, OUT, INPUT, build_renderer
 STEPS = [4+8*i+j for i in range(8) for j in (0, 1)]
 ADDS = [9+16*i for i in range(4)] + [0xe8, 0xf8]
 ROTATES = [7+8*i for i in range(4)]
+LOADS = [op for op in range(0x40, 0x80) if op != 0x76]
 
 
 def build(folder, regular=False):
@@ -21,6 +22,10 @@ def build(folder, regular=False):
             start = src.index(f" case 0x{op:02x}:")
             cases.append(src[start:src.index("   break;", start)] + "   break;\n")
         ops = "".join(cases)
+        if regular in ("loads", "combined"):
+            ops = (ops if regular == "combined" else "") + src[
+                src.index("#ifdef AG_VBA_PPC\n// Register-to-register"):
+                src.index("#ifdef AG_VBA_PPC\n// The low")]
     else:
         src = (GBA / "vba/gb/gbCodesCB.h").read_text()
         ops = src[:src.index(" default:")]
@@ -29,6 +34,8 @@ def build(folder, regular=False):
 #include "vba/gb/gb.h"
 namespace PREF {
 gbRegister AF, BC, DE, HL, SP, PC;
+u16 IFF;
+u8 register_IE, register_IF;
 u8 ZeroTable[256] = { 0x80 };
 static u8 memory;
 static u32 event;
@@ -44,6 +51,15 @@ static void gbWriteMemory(u16 addr, u8 v) {
 #ifdef AG_VBA_PPC
 #include "vba/gb/gbAluPpc.h"
 #endif
+// Keep synthetic input initialization and output tracing outside dispatch.
+static __attribute__((noinline)) void execute(u8 op, u8 rmwValue) {
+    gbRegister tempRegister;
+    u8 tempValue;
+    s8 offset;
+    switch(op) {
+""" + ops + """
+    }
+}
 extern "C" void PREF_draw(u32 n, u32 stream, u32 first) {
     u32* out = (u32*)0x300000;
     const u8* src = (u8*)0x400000;
@@ -57,9 +73,7 @@ extern "C" void PREF_draw(u32 n, u32 stream, u32 first) {
     for (u32 i = 0; i < n; ++i) {
         event = 0;
         u8 op = stream ? src[i] : first + (i >> 9);
-        u8 rmwValue = memory, tempValue;
-        gbRegister tempRegister;
-        s8 offset;
+        u8 rmwValue = memory;
         if (!stream) {
             u8 v = i;
             AF.W = (v << 8) | (i & 256 ? 0xff : 0xe0);
@@ -76,9 +90,7 @@ extern "C" void PREF_draw(u32 n, u32 stream, u32 first) {
             memory = i >> 8;
 #endif
         }
-        switch (op) {
-""" + ops + """
-        }
+        execute(op, rmwValue);
         *out++ = (u32(AF.W) << 16) | BC.W;
         *out++ = (u32(DE.W) << 16) | HL.W;
         *out++ = event;
@@ -137,6 +149,18 @@ def check(regular):
         if counts:
             print(f"GB {n} {label} operations, C++ {counts[0]} -> PPC {counts[1]} instructions")
 
+    if regular == "combined":
+        compare(2048, stream=bytes(rng.choices(LOADS + STEPS + ADDS + ROTATES, k=2048)), label="combined")
+        return
+    if regular == "loads":
+        for op in LOADS:
+            compare(512, op)
+        for label, group in (("register LD", [op for op in LOADS if op & 7 != 6 and op >> 3 != 14]),
+                             ("(HL) LD", [op for op in LOADS if op & 7 == 6 or op >> 3 == 14]),
+                             ("all LD", LOADS)):
+            compare(2048, stream=bytes(rng.choices(group, k=2048)), label=label)
+        print("PASS 63 LD opcodes, 32256 input cases and 6144 chained operations")
+        return
     if regular:
         for op in STEPS + ADDS + ROTATES:
             compare(65536 if op in ADDS else 512, op)
@@ -156,6 +180,8 @@ def check(regular):
 def main():
     check(False)
     check(True)
+    check("loads")
+    check("combined")
 
 
 if __name__ == "__main__":

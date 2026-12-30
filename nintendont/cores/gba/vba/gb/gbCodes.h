@@ -3,8 +3,7 @@
    break;
  case 0x01:
    // LD BC, NNNN
-   BC.B.B0=gbReadOpcode(PC.W++);
-   BC.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(BC);
    break;
  case 0x02:
    // LD (BC),A
@@ -50,8 +49,7 @@
    break;
  case 0x08:
    // LD (NNNN), SP
-   tempRegister.B.B0=gbReadOpcode(PC.W++);
-   tempRegister.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(tempRegister);
    gbWriteMemory(tempRegister.W++,SP.B.B0);
    gbWriteMemory(tempRegister.W,SP.B.B1);
    break;
@@ -126,8 +124,7 @@
    break;
  case 0x11:
    // LD DE, NNNN
-   DE.B.B0=gbReadOpcode(PC.W++);
-   DE.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(DE);
    break;
  case 0x12:
    // LD (DE),A
@@ -239,8 +236,7 @@
    break;
  case 0x21:
    // LD HL,NNNN
-   HL.B.B0=gbReadOpcode(PC.W++);
-   HL.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(HL);
    break;
  case 0x22:
    // LDI (HL),A
@@ -349,8 +345,7 @@
    break;
  case 0x31:
    // LD SP,NNNN
-   SP.B.B0=gbReadOpcode(PC.W++);
-   SP.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(SP);
    break;
  case 0x32:
    // LDD (HL),A
@@ -446,6 +441,39 @@ case 0x38:
    // CCF
    AF.B.B0^=C_FLAG;AF.B.B0&=~(N_FLAG|H_FLAG);
    break;
+#ifdef AG_VBA_PPC
+// Register-to-register and (HL) loads share the three-bit source selector.
+// Keep the original bus callbacks, including reads through H/L themselves.
+#define GB_LD_REG(d, pair, shift, s, reg, from) \
+ case 0x40 + 8*d + s: \
+   if (d != s) gbTransferPpc<shift,from>(pair, reg.W); \
+   break;
+#define GB_LD_GROUP(d, pair, shift) \
+ GB_LD_REG(d, pair, shift, 0, BC, 8) \
+ GB_LD_REG(d, pair, shift, 1, BC, 0) \
+ GB_LD_REG(d, pair, shift, 2, DE, 8) \
+ GB_LD_REG(d, pair, shift, 3, DE, 0) \
+ GB_LD_REG(d, pair, shift, 4, HL, 8) \
+ GB_LD_REG(d, pair, shift, 5, HL, 0) \
+ case 0x46 + 8*d: gbTransferPpc<shift,0>(pair, gbReadMemory(HL.W)); break; \
+ GB_LD_REG(d, pair, shift, 7, AF, 8)
+ GB_LD_GROUP(0, BC, 8)
+ GB_LD_GROUP(1, BC, 0)
+ GB_LD_GROUP(2, DE, 8)
+ GB_LD_GROUP(3, DE, 0)
+ GB_LD_GROUP(4, HL, 8)
+ GB_LD_GROUP(5, HL, 0)
+ GB_LD_GROUP(7, AF, 8)
+#undef GB_LD_GROUP
+#undef GB_LD_REG
+ case 0x70: gbWriteMemory(HL.W, gbStoreBytePpc<8>(BC)); break;
+ case 0x71: gbWriteMemory(HL.W, gbStoreBytePpc<0>(BC)); break;
+ case 0x72: gbWriteMemory(HL.W, gbStoreBytePpc<8>(DE)); break;
+ case 0x73: gbWriteMemory(HL.W, gbStoreBytePpc<0>(DE)); break;
+ case 0x74: gbWriteMemory(HL.W, gbStoreBytePpc<8>(HL)); break;
+ case 0x75: gbWriteMemory(HL.W, gbStoreBytePpc<0>(HL)); break;
+ case 0x77: gbWriteMemory(HL.W, gbStoreBytePpc<8>(AF)); break;
+#else
  case 0x40:
    // LD B,B
    BC.B.B1=BC.B.B1;
@@ -662,6 +690,7 @@ case 0x38:
    // LD (HL),L
    gbWriteMemory(HL.W,HL.B.B0);
    break;
+#endif
  case 0x76:
    // HALT
    // If an EI is pending, the interrupts are triggered before Halt state !!
@@ -684,6 +713,7 @@ case 0x38:
        IFF |= 0x80;
    }
    break;
+#ifndef AG_VBA_PPC
  case 0x77:
    // LD (HL),A
    gbWriteMemory(HL.W,AF.B.B1);
@@ -720,6 +750,7 @@ case 0x38:
    // LD A,A
    AF.B.B1=AF.B.B1;
    break;
+#endif
 #ifdef AG_VBA_PPC
 // The low three bits select B,C,D,E,H,L,(HL),A respectively.
 // The immediate opcodes are interleaved with control flow in the original table.
@@ -1176,8 +1207,7 @@ case 0x38:
    if(AF.B.B0&Z_FLAG)
      PC.W+=2;
    else {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W++);
+     gbFetchWord(tempRegister);
      gbWriteMemory(--SP.W,PC.B.B1);
      gbWriteMemory(--SP.W,PC.B.B0);
      PC.W=tempRegister.W;
@@ -1235,8 +1265,7 @@ case 0x38:
  case 0xcc:
    // CALL Z,NNNN
    if(AF.B.B0&Z_FLAG) {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W++);
+     gbFetchWord(tempRegister);
      gbWriteMemory(--SP.W,PC.B.B1);
      gbWriteMemory(--SP.W,PC.B.B0);
      PC.W=tempRegister.W;
@@ -1246,8 +1275,7 @@ case 0x38:
    break;
  case 0xcd:
    // CALL NNNN
-   tempRegister.B.B0=gbReadOpcode(PC.W++);
-   tempRegister.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(tempRegister);
    gbWriteMemory(--SP.W,PC.B.B1);
    gbWriteMemory(--SP.W,PC.B.B0);
    PC.W=tempRegister.W;
@@ -1304,8 +1332,7 @@ case 0x38:
    if(AF.B.B0&C_FLAG)
      PC.W+=2;
    else {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W++);
+     gbFetchWord(tempRegister);
      gbWriteMemory(--SP.W,PC.B.B1);
      gbWriteMemory(--SP.W,PC.B.B0);
      PC.W=tempRegister.W;
@@ -1368,8 +1395,7 @@ case 0x38:
  case 0xdc:
    // CALL C,NNNN
    if(AF.B.B0&C_FLAG) {
-     tempRegister.B.B0=gbReadOpcode(PC.W++);
-     tempRegister.B.B1=gbReadOpcode(PC.W++);
+     gbFetchWord(tempRegister);
      gbWriteMemory(--SP.W,PC.B.B1);
      gbWriteMemory(--SP.W,PC.B.B0);
      PC.W=tempRegister.W;
@@ -1460,8 +1486,7 @@ case 0x38:
    break;
  case 0xea:
    // LD (NNNN),A
-   tempRegister.B.B0=gbReadOpcode(PC.W++);
-   tempRegister.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(tempRegister);
    gbWriteMemory(tempRegister.W,AF.B.B1);
    break;
    // EB illegal
@@ -1552,8 +1577,7 @@ case 0x38:
    break;
  case 0xfa:
    // LD A,(NNNN)
-   tempRegister.B.B0=gbReadOpcode(PC.W++);
-   tempRegister.B.B1=gbReadOpcode(PC.W++);
+   gbFetchWord(tempRegister);
    AF.B.B1=gbReadMemory(tempRegister.W);
    break;
  case 0xfb:

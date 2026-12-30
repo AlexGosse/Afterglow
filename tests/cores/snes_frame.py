@@ -2,6 +2,7 @@
 from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
+from random import Random
 from struct import unpack
 from tempfile import TemporaryDirectory
 
@@ -47,7 +48,7 @@ int step(U8 *state, int action) {
 """
 
 
-def cartridge():
+def cartridge(depth=0):
     rom = bytearray(32768)
     rom[0x7fd5] = 0x20
     rom[0x7ffd] = 0x80
@@ -60,7 +61,23 @@ def cartridge():
     write(0x15, 0x80)
     write(0x16, 0)
     write(0x17, 0)
-    for reg, value in enumerate((1, 0x18, 0, 0x94, 0, 32, 0)):
+    if depth:
+        rng = Random(0x65816 + depth)
+        write(5, {2: 0, 4: 1, 8: 3}[depth])
+        # 2 KiB of varied tile graphics and a full 32x32 screen with
+        # mixed palettes, flip bits and priorities. DMA both in one pass.
+        rom[0x2000:0x2800] = rng.randbytes(2048)
+        for i in range(1024):
+            entry = rng.randrange(256 // depth) | rng.randrange(64) << 10
+            start = 0x2800 + i*2
+            rom[start:start+2] = entry.to_bytes(2, "little")
+        rom[0x3000:0x3200] = rng.randbytes(512)
+        write(0x21, 0)
+        for reg, value in enumerate((0, 0x22, 0, 0xb0, 0, 0, 2)):
+            write(reg, value, 0x43)
+        write(0x0b, 1, 0x42)
+    source = (0xa0, 0, 0, 16) if depth else (0x94, 0, 32, 0)
+    for reg, value in enumerate((1, 0x18, 0, *source)):
         write(reg, value, 0x43)
     write(0x0b, 1, 0x42)
     write(0x07, 4)  # BG1 map at word 0x400
@@ -85,7 +102,7 @@ def cartridge():
     return bytes(rom)
 
 
-def replay(tmp, portable, profile=None):
+def replay(tmp, portable, profiles):
     # Only the opcodes in this cartridge need dispatch targets. Keeping the
     # full indirect branch graph takes minutes per build in LLVM.
     ops = (SNES / "cpuops.h").read_text()
@@ -96,8 +113,8 @@ def replay(tmp, portable, profile=None):
         (tmp / file).write_bytes((SNES / file).read_bytes())
     sources = (SNES / "engine.mk").read_text().split("snes_SRC :=", 1)[1].splitlines()[0]
     asm = " ".join(s for s in sources.split() if s.endswith(".S"))
-    cpu, names, (rom, wram, info, pixels, audio) = build_ppu(
-        tmp, portable, WRAPPER, asm, ("step",), "ag_snes_sprites")
+    kernel = build_ppu(tmp, portable, WRAPPER, asm, ("step",), "ag_snes_sprites")
+    cpu, names, _ = kernel
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     for symbol in ("ag_snes_move", "ag_snes_brr"):
         assert (symbol in names) != portable
@@ -107,7 +124,18 @@ def replay(tmp, portable, profile=None):
         for symbol in expected:
             cpu.hook_add(UC_HOOK_CODE, lambda u, pc, size, name: seen.add(name),
                          symbol, names[symbol], names[symbol])
-    data = cartridge()
+    scenes = []
+    for depth, profile in profiles.items():
+        seen.clear()
+        scenes.append(play(tmp, kernel, depth, profile))
+        if not portable:
+            assert seen == set(expected), set(expected) - seen
+    return scenes
+
+
+def play(tmp, kernel, depth, profile):
+    cpu, names, (rom, wram, info, pixels, audio) = kernel
+    data = cartridge(depth)
     cpu.mem_write(rom, data)
     state = 0x380000
     frames = []
@@ -150,17 +178,21 @@ def replay(tmp, portable, profile=None):
         frames.append((bytes(cpu.mem_read(pixels, h * 1024)), bytes(cpu.mem_read(audio, n * 4)),
                        bytes(cpu.mem_read(state, size))))
     assert any(frames[1][0])
+    if depth:
+        assert len(set(frames[1][0])) > 8
     assert frames[1] == frames[2]
-    if not portable:
-        assert seen == set(expected), set(expected) - seen
     return frames
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        counts = [Counter(), Counter()]
+        counts = [{d: Counter() for d in (0, 2, 4, 8)} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
-        for label, profile in zip(("C", "PPC"), counts):
-            print(f"{label} steady frame {sum(profile.values()):,} instructions", profile.most_common(12))
-        assert sum(counts[1].values()) < sum(counts[0].values())
+        for depth in counts[0]:
+            scene = f"varied {depth} bpp" if depth else "striped"
+            for label, profiles in zip(("C", "PPC"), counts):
+                profile = profiles[depth]
+                print(f"{scene} {label} steady frame {sum(profile.values()):,} instructions",
+                      profile.most_common(5))
+            assert sum(counts[1][depth].values()) < sum(counts[0][depth].values())
     print("PASS SNES LoROM video, PCM, WRAM and serialized states across restore and reset")

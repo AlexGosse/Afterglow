@@ -21,8 +21,7 @@ ag_snes_bg:
 	lwz 11,28(10)
 	cmpwi 5,11,0
 	li 21,0
-	lis 27,0x7f7f
-	ori 27,27,0x7f7f
+	addi 8,8,-1
 	li 0,33
 	mtctr 0
 	cmpwi 1,15,0
@@ -191,15 +190,7 @@ ag_snes_bg:
 	.if \depth == 8
 	planes 30,4
 	planes 31,6
-	and 9,25,27
-	and 10,26,27
-	add 9,9,27
-	add 10,10,27
-	or 9,9,25
-	or 10,10,26
 	.else
-	add 9,25,27
-	add 10,26,27
 	.if \depth == 2
 	rlwinm 11,22,24,27,29
 	or 11,11,20
@@ -209,16 +200,24 @@ ag_snes_bg:
 	rlwimi 11,11,8,16,23
 	rlwimi 11,11,16,0,15
 	.endif
-	andc 9,9,27
-	andc 10,10,27
-	srwi 9,9,7
-	srwi 10,10,7
+	/* Each bit in the folded plane pair means a nonzero pixel.
+	 * Expand through the same forward/reversed bit table as the colour
+	 * planes, then turn 00/01 bytes into 00/FF without cross-byte carries. */
+	.if \depth == 2
+	srwi 9,28,8
+	or 9,9,28
+	.else
+	srwi 9,0,8
+	or 9,9,0
+	.endif
+	rlwinm 27,9,3,21,28
+	lwzux 9,27,23
+	lwz 10,4(27)
+	rlwinm 12,22,19,31,31
+	addi 0,12,1
+	or 21,21,0
 	mulli 9,9,255
 	mulli 10,10,255
-	rlwinm 12,22,19,31,31
-	li 0,1
-	slw 0,0,12
-	or 21,21,0
 	stw 9,0(7)
 	stw 10,4(7)
 	.if \depth != 8
@@ -233,9 +232,8 @@ ag_snes_bg:
 .Lblank\depth:
 	li 12,2
 .Lstore\depth:
-	stb 12,0(8)
+	stbu 12,1(8)
 	addi 14,14,1
-	addi 8,8,1
 	addi 6,6,8
 	addi 7,7,8
 	/* CR5.EQ (bit 22) is true for constant scroll. Decrement CTR

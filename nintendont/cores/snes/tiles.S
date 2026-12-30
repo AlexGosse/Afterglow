@@ -98,9 +98,10 @@ ag_snes_mosaic:
 	lwzx 11,6,\offset
 	.if \window
 	lwzx 0,8,\offset
-	andc 11,11,0
-	.endif
+	andc. 11,11,0
+	.else
 	cmpwi 11,0
+	.endif
 	beq .Lskip\@
 	cmpwi 11,-1
 	lwzx 12,5,\offset
@@ -128,8 +129,7 @@ ag_snes_mosaic:
 
 	.macro paint_row tags,window
 .Ltile\@:
-	lbz 11,0(7)
-	addi 7,7,1
+	lbzu 11,1(7)
 	cmpw 11,10
 	bne .Lnext\@
 	addi 30,31,4
@@ -148,6 +148,7 @@ ag_snes_mosaic:
 ag_snes_tiles:
 	stwu 1,-16(1)
 	stmw 30,8(1)
+	addi 7,7,-1
 	li 31,0
 	li 0,33
 	mtctr 0

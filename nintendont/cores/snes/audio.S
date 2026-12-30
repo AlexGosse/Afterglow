@@ -274,3 +274,53 @@ ag_snes_echo:
 	extsh 12,12
 	b .LroundEcho
 	.size ag_snes_echo,.-ag_snes_echo
+
+/* Add one completed voice to the dry and optional echo accumulators.
+ * r3 samples, r4 count, r5 mix, r6 echo or NULL, r7/r8 signed volumes.
+ * Saturation must happen after each individual voice. */
+	.macro accumulate base
+	lwz 11,0(\base)
+	lwz 12,128(\base)
+	add 11,11,9
+	add 12,12,10
+	saturate 11,0
+	saturate 12,0
+	stw 11,0(\base)
+	stw 12,128(\base)
+	.endm
+	.macro mixrun wet
+3:
+	lha 9,0(3)
+	cmpwi 9,0
+	beq 2f
+	mullw 10,9,8
+	mullw 9,9,7
+	srawi 10,10,7
+	srawi 9,9,7
+	accumulate 5
+	.if \wet
+	accumulate 6
+	.endif
+2:
+	addi 3,3,2
+	addi 5,5,4
+	.if \wet
+	addi 6,6,4
+	.endif
+	bdnz 3b
+	blr
+	.endm
+	.globl ag_snes_mix
+	.type ag_snes_mix,@function
+ag_snes_mix:
+	cmpwi 4,0
+	beqlr
+	or. 0,7,8
+	beqlr
+	mtctr 4
+	cmpwi 6,0
+	beq .Ldry
+	mixrun 1
+.Ldry:
+	mixrun 0
+	.size ag_snes_mix,.-ag_snes_mix

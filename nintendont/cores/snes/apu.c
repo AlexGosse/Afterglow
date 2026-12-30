@@ -144,6 +144,9 @@ static void envStep(Voice *v, const U8 *r, bool now_)	/* once a sample; now_: it
 #define RUN 32
 static I32 mix[2][RUN], echo[2][RUN];
 static I16 noises[RUN], voiceOut[2][RUN];
+#ifdef AG_PPC_DSP
+extern void ag_snes_mix(const I16 *, U32, I32 (*)[RUN], I32 (*)[RUN], I32, I32);
+#endif
 
 static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 {
@@ -252,6 +255,7 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 		pitch += v->count & 0x3FFF;
 		v->count = pitch > 0x7FFF ? 0x7FFF : pitch;
 		outs[i] = s;
+#ifndef AG_PPC_DSP
 		if (s != 0)
 		{
 			const I32 l = (s * vl) >> 7, q = (s * vr) >> 7;
@@ -263,7 +267,13 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 				echo[1][i] = clamp(echo[1][i] + q);
 			}
 		}
+#endif
 	}
+#ifdef AG_PPC_DSP
+	/* The 11-bit envelope keeps the voice samples in signed 16-bit range.
+	 * Only the next voice can observe the updated mix and echo buffers. */
+	ag_snes_mix(outs, count, mix, wet ? echo : NULL, vl, vr);
+#endif
 	v->out = s;
 	r[8] = v->env >> 4;
 	r[9] = s >> 8;

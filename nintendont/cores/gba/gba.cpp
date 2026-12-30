@@ -12,6 +12,7 @@
 #include <time.h>
 #include <zlib.h>
 #include "core.h"
+#include "stereo.h"
 #include "vbagx.h"
 #include "gbaoverrides.h"
 #include "drivers/EmulatorAudioDriver.h"
@@ -105,8 +106,7 @@ class Collect : public EmulatorAudioDriver
 		void commitWrite() override	/* it has them the way the Wii's sound chip wants them, right first */
 		{
 			u32 *p = (u32*)(sound + pieces++ * PIECE * 2);
-			for (int i = 0; i < PIECE; i++)
-				p[i] = p[i] << 16 | p[i] >> 16;
+			ag_gba_stereo(p, PIECE);
 		}
 };
 static Collect collect;

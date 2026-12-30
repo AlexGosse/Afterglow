@@ -908,6 +908,49 @@ INLINE U32 blend(U32 x, U32 y, bool minus, bool half)
 
 static U16 direct(U32 c) { return turn((c << 7 & 0x6000) | (c << 4 & 0x380) | (c << 2 & 0x1C)); }
 
+/* Convert one 256-dot scanline. AT(V.pix[0]) is word aligned, the palette
+ * and destination are halfword aligned. Other colour modes stay separate. */
+INLINE void paletteLine(U16 *to, const U8 *a, const U16 *pal)
+{
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+	/* One big-endian word holds four indices. Each rotate selects a byte
+	 * and doubles it for lhzx, giving byte offsets 0..510. */
+	U32 v, p0, p1, p2, p3;
+	__asm__ volatile (
+		"mtctr %[groups]\n\t"
+		"1:\n\t"
+		".irp off,0,4,8,12\n\t"
+		"lwz %[v],\\off(%[src])\n\t"
+		"rlwinm %[p0],%[v],9,23,30\n\t"
+		"rlwinm %[p1],%[v],17,23,30\n\t"
+		"rlwinm %[p2],%[v],25,23,30\n\t"
+		"lhzx %[p0],%[table],%[p0]\n\t"
+		"rlwinm %[p3],%[v],1,23,30\n\t"
+		"lhzx %[p1],%[table],%[p1]\n\t"
+		"lhzx %[p2],%[table],%[p2]\n\t"
+		"lhzx %[p3],%[table],%[p3]\n\t"
+		"sth %[p0],2*\\off(%[dst])\n\t"
+		"sth %[p1],2*\\off+2(%[dst])\n\t"
+		"sth %[p2],2*\\off+4(%[dst])\n\t"
+		"sth %[p3],2*\\off+6(%[dst])\n\t"
+		".endr\n\t"
+		"addi %[src],%[src],16\n\t"
+		"addi %[dst],%[dst],32\n\t"
+		"bdnz 1b"
+		: [src] "+&b"(a), [dst] "+&b"(to), [v] "=&r"(v),
+		  [p0] "=&r"(p0), [p1] "=&r"(p1), [p2] "=&r"(p2), [p3] "=&r"(p3)
+		: [groups] "r"(16), [table] "b"(pal) : "ctr", "memory");
+#else
+	for (int n = 0; n < 256; n += 4)
+	{
+		to[n] = pal[a[n]];
+		to[n + 1] = pal[a[n + 1]];
+		to[n + 2] = pal[a[n + 2]];
+		to[n + 3] = pal[a[n + 3]];
+	}
+#endif
+}
+
 /* with colour math: main and sub screen, or main and one colour */
 INLINE void mathLine(U16 *to, U32 which, bool sub, bool minus, bool half)
 {
@@ -1062,20 +1105,9 @@ static void ppu_line(U32 line)
 				goto brightness;
 			}
 		}
-		if (!math || (which == 0))
-		{
-			const U8 *const a = AT(V.pix[0]);
-			const U16 *const pal = V.pal;
-			for (n = 0; n < 256; n += 4)
-			{
-				to[n] = pal[a[n]];
-				to[n + 1] = pal[a[n + 1]];
-				to[n + 2] = pal[a[n + 2]];
-				to[n + 3] = pal[a[n + 3]];
-			}
-		}
-		else if (!(sel & 2) && P.fixed == 0 && !(R(31) & 0x40))	/* nothing is added */
-			mathLine(to, 0, false, false, false);
+		/* With a zero fixed colour and no halving, mathLine(which=0) is a plain lookup. */
+		if (!math || (!(sel & 2) && P.fixed == 0 && !(R(31) & 0x40)))
+			paletteLine(to, AT(V.pix[0]), V.pal);
 		else switch ((sel & 2) >> 1 | (R(31) >> 5 & 6))	/* bit 0: sub, 1: half, 2: minus */
 		{
 		case 0: mathLine(to, REP(which), false, false, false); break;

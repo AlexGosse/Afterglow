@@ -1,0 +1,48 @@
+name: Wii assembly comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: ['assembly/**']
+permissions:
+  contents: read
+jobs:
+  differential:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run isolated big-endian PowerPC tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          source "$RUNNER_TEMP/venv/bin/activate"
+          pip install ziglang==0.13.0 unicorn==2.1.4 pyelftools==0.33
+          export ZIG="$(python -c 'import pathlib,ziglang; print(pathlib.Path(ziglang.__file__).parent / "zig")')"
+          python tools/assembly/check.py
+  compare:
+    needs: differential
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        portable: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build without publishing
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e AFTERGLOW_PORTABLE=${{ matrix.portable }} \
+            devkitpro/devkitppc@sha256:6e9c24976b1eab09ac349bf899c8a68a7dd154a30d5a3bace23ff9e846a18bab \
+            bash -ec 'bash nintendont/build-menu.sh && bash tools/assembly/listings.sh'
+          du -ab card
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wii-portable-${{ matrix.portable }}
+          path: |
+            out/assembly/
+            card/
+          if-no-files-found: error
+          retention-days: 7

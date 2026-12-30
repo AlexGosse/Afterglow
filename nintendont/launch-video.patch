@@ -282,12 +282,26 @@
  	memcpy(t->id, normalCFG.gameID, 4);
  	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
  	t->ms[6] = mine;
-@@ -72,13 +73,43 @@
+@@ -72,13 +73,52 @@
  	t->check = sum;
  }
  
 -/* The pictures that were on the TV while the game started: some games show their memory before they have drawn anything */
 -static void blacken(u8 *picture)
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++extern "C" void agFadePixels(u32 *dst, const u32 *src, u32 blocks, u32 k, u32 y, u32 c);
++#else
++static void agFadePixels(u32 *dst, const u32 *src, u32 blocks, u32 k, u32 y, u32 c)
++{
++	for (u32 i = 0; i < blocks * 8; i++)
++	{
++		const u32 v = src[i], mask = 0x00ff00ff;
++		dst[i] = (((((v >> 8) & mask) * k + y) >> 3 & mask) << 8) |
++			(((v & mask) * k + c) >> 3 & mask);
++	}
++}
++#endif
++
 +/* After all game reads, fade the last loading picture before switching modes.
 + * Alternate the two existing 640-wide buffers. Never use them once a title owns MEM2. */
 +static bool fadeLoading(u8 *picture, int lines)
@@ -302,12 +316,7 @@
 +	for (u32 k = 7; k >= 2; --k)
 +	{
 +		const u32 y = (8 - k) * 0x00100010, c = (8 - k) * 0x00800080;
-+		for (u32 i = 0; i < bytes / 4; i++)
-+		{
-+			const u32 v = src[i], mask = 0x00ff00ff;
-+			dst[i] = (((((v >> 8) & mask) * k + y) >> 3 & mask) << 8) |
-+				(((v & mask) * k + c) >> 3 & mask);
-+		}
++		agFadePixels(dst, src, bytes / 32, k, y, c);
 +		DCFlushRange(dst, bytes);
 +		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(dst));
 +		VIDEO_Flush();
@@ -330,7 +339,7 @@
  }
  
  int main()
-@@ -174,12 +205,23 @@
+@@ -174,12 +214,23 @@
  	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
  
  	/* Set an appropriate video mode */
@@ -398,3 +407,58 @@
  
  	/* Set video mode register */
  	*Video_Mode = rmode_reg;
+--- /dev/null
++++ b/source/agFade.S
+@@ -0,0 +1,52 @@
++/* Wii Broadway, big-endian Y0 Cb Y1 Cr. Caller supplies disjoint,
++ * 32-byte aligned framebuffers, a count of complete 32-byte blocks
++ * and k in [2,7]. r7/r8 hold the duplicated luma/chroma biases.
++ * The two 16-bit products per register never carry between lanes.
++ * Use only volatile registers; LR, stack and nonvolatile CRs stay intact. */
++	.text
++	.balign 32
++	.globl agFadePixels
++	.type agFadePixels, @function
++agFadePixels:
++	cmpwi 5,0
++	beqlr
++	mtctr 5
++	lis 9,0xff
++	ori 9,9,0xff
++.Lfade:
++#ifdef GEKKO
++	/* A full Broadway cache line will be overwritten. */
++	dcbz 0,3
++#endif
++	.irp off,0,8,16,24
++	lwz 10,\off(4)
++	lwz 11,\off+4(4)
++	srwi 12,10,8
++	and 10,10,9
++	and 12,12,9
++	mullw 10,10,6
++	srwi 0,11,8
++	and 11,11,9
++	mullw 12,12,6
++	and 0,0,9
++	add 10,10,8
++	mullw 11,11,6
++	add 12,12,7
++	srwi 10,10,3
++	mullw 0,0,6
++	/* Insert both luma bytes while discarding extra chroma bits. */
++	rlwimi 10,12,5,0,7
++	add 11,11,8
++	rlwimi 10,12,5,16,23
++	add 0,0,7
++	srwi 11,11,3
++	stw 10,\off(3)
++	rlwimi 11,0,5,0,7
++	rlwimi 11,0,5,16,23
++	stw 11,\off+4(3)
++	.endr
++	addi 4,4,32
++	addi 3,3,32
++	bdnz .Lfade
++	blr
++	.size agFadePixels,.-agFadePixels

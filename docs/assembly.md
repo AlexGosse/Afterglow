@@ -1,0 +1,56 @@
+# Wii assembly migration
+
+## First PowerPC routines
+
+This branch contains a partial migration. Update 36 is the reference release. The following synthetic tests run big-endian PowerPC instructions in Unicorn. The counts compare the C or C++ reference compiled with Zig 0.13.0 against the candidate. They do not predict Wii milliseconds or frames per second. Caches, memory stalls and device I/O can change results on hardware.
+
+| Routine and test input | Reference instructions | Candidate instructions |
+|---|---:|---:|
+| Pause blur, 68 × 36 pixels | 132,383 | 22,265 |
+| One 480-line fade step | 2,304,008 | 1,920,006 |
+| GX RGB565 upload, 256 × 4 | 1,241 | 987 |
+| GX RGB555 upload, 256 × 4 | 4,832 | 4,060 |
+| NES palette, 256 × 240 | 261,125 | 215,047 |
+| SNES plain palette line, 256 pixels | 1,093 | 883 |
+| GBA stereo swap, 533 pairs | 1,869 | 1,678 |
+| N64 word reversal, 1 KiB | 794 | 650 |
+| N64 adjacent byte swaps, 1 KiB | 1,950 | 1,286 |
+
+The blur includes a C algorithm change. It caches three rows of tile sums in 3,840 bytes of static memory. Assembly computes those sums once per tile. The fade grows from 92 to 424 bytes of code in the isolated test. Its display waits stay the same. The N64 routines only run on byte-swapped images.
+
+Run `python tools/assembly/check.py` with Zig 0.13.0 on PATH or set `ZIG` to its executable. Python needs `unicorn==2.1.4` and `pyelftools==0.33`. Inputs are synthetic. No games are required.
+
+The [comparison workflow](../.github/workflows/assembly.yml) builds two independent trees in the release container. Set `AFTERGLOW_PORTABLE=1` before running `bash nintendont/build-menu.sh` in a fresh checkout for the C paths. The default selects the new PowerPC paths. Run `bash tools/assembly/listings.sh` in the same container to collect disassembly, symbol and section reports under `out/assembly`. Generated listings are for inspection. The workflow has no release step. Keep each menu with its own four core files.
+
+## What ships
+
+Run `python tools/assembly/inventory.py 00a41c2 --list-asm` from the repository root to reproduce this update 36 baseline. Omit the revision for the latest commit. The script reads Git objects without changing the checkout. It requires Python 3 and Git.
+
+| Source in this repository | Physical lines | Runtime role |
+| --- | ---: | --- |
+| `nintendont/cores/nes` | 68,761 | FCEUX via FCE Ultra GX |
+| `nintendont/cores/snes` | 4,492 | Afterglow SNES engine, built through `snes.c` |
+| `nintendont/cores/gba` | 42,893 | VBA-M via VBA GX, including GB and GBC |
+| `nintendont/cores/n64` | 68,497 | Wii64 CPU, glN64 GX graphics and RSP audio |
+| `nintendont/cores/include` | 88 | Shared menu and engine interface |
+| `nintendont/start-menu.patch` | 54,401 added | Menu, controller, graphics, sound, storage, network and launcher changes |
+| `menu/afterglow-menu.patch`, `nintendont/game-transition.patch`, `nintendont/launch-video.patch` | 7,822 added | Games list, Wii launch and HOME menu changes |
+
+Counts cover C, C++, includes and standalone assembler. They include blanks, comments, tables and unused source. Patch counts include subsequent edits to earlier additions and omit unchanged upstream lines. Inline assembly counts under its containing language. Standalone assembler also includes data directives. These numbers describe source scope, not runtime cost or a percentage translated.
+
+The [build script](../nintendont/build-menu.sh) fetches Slippi Nintendont at `bea169e` and WiiFlow Lite at `69c0d4d`. A standalone checkout lacks the unmodified portions of those trees, WiiFlow's prebuilt archives, the devkitPro toolchains and libogc. Reproducing the release also needs the pinned assets and the [workflow container](../.github/workflows/menu.yml). The build copies the launch animation header from the patched menu into WiiFlow. Change it at the source.
+
+## Boundaries to preserve
+
+- The menu and four engines target 32-bit big-endian PowerPC. The Nintendont kernel also built upstream targets big-endian ARM926EJ-S. Its ARM code requires a separate assembler and ABI. Wii and GameCube titles run through loaders, outside the four emulator cores.
+- The update ships `boot.dol`, `games.dol`, `bins/ext_booter.bin` and four `.core` files. The menu and engines link together. Only one engine occupies the overlay at a time. Keep [core.h](../nintendont/cores/include/core.h), constructor handling, small data addressing and the [linker limits](../nintendont/cores/cores.py) intact. The overlay starts at `0x81280000` or `0x80900000` for N64 and ends by `0x817F0000`.
+- The GBA engine already contains a PowerPC JIT and [hand-written trampoline](../nintendont/cores/gba/vba/gba/JITTrampoline.S). N64 already generates PowerPC instructions in [its recompiler](../nintendont/cores/n64/r4300/ppc/). Preserve their private register contracts and test the interpreter independently. The standalone assembly listing cannot count generated instructions.
+- Other GameCube patches, power-on, tiles, standalone pages and the separate sound player have their own build paths. Track each separately. PC tools, tests and asset generators run on the host. Preserve [engine attribution](../nintendont/cores/LICENSES.md) when translating.
+
+## Order of work
+
+1. **Establish a baseline.** Build the original and candidate with the same toolchain and card contents. Record binary sizes, memory headroom, cold and warm launch times, frame times and audio underruns. Time storage, decompression, CPU work, graphics and display waits separately.
+2. **Translate bounded loops.** Start with framebuffer conversion, fades and sample mixing behind the existing C interfaces. Keep a selectable reference path. Compare output bytes, guard regions, alignment, short tails, saturation and callee-saved registers. Inspect the compiled PowerPC instructions before adding hand-written code.
+3. **Move one engine at a time.** Start with SNES rendering and NES palette conversion. Then profile GBA and N64 around existing JIT and graphics paths. Compare deterministic input replays, CPU state, framebuffer and audio output, saves and resets against the reference on homebrew tests. Check switch, pause and resume with all four overlays.
+4. **Extend to the rest of the menu and loaders.** Migrate remaining routines per target and maintain an inventory of translated symbols and external calls. Preserve existing library boundaries for OS services, networking and signature verification. Test boot, navigation, game selection, HOME, return, update and recovery before changing defaults.
+5. **Validate on a Wii.** Use Dolphin for functional checks. Compare repeated runs on the same console, video mode and storage device. Report sample count, median and 95th percentile for both builds. Record changes in cache pressure and binary size. Keep the reference implementation available when the assembly version regresses or lacks hardware evidence.

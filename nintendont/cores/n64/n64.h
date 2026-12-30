@@ -1,6 +1,6 @@
 /* Comes before everything else in this engine (engine.mk). Small pieces of memory go to main memory, which is faster, while
  * there is room: the recompiler looks at them all the time. GPLv2. */
-#ifndef ENGINE_N64_H
+#if !defined(ENGINE_N64_H) && !defined(__ASSEMBLER__)
 #define ENGINE_N64_H
 #include <stdlib.h>
 #include <malloc.h>

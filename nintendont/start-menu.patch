@@ -47910,13 +47910,14 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2111 @@
+@@ -0,0 +1,2152 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
 + * main thread reads the game and writes what is to be kept; they hand each other whole buffers. The sound goes through
 + * a ring to the menu's own mixer, a tiny bit faster or slower, so that it always fits the picture. GPLv2. */
 +#include <gccore.h>
++#include "../../cores/include/gx_tiles.h"
 +#include <malloc.h>
 +#include <math.h>
 +#include <stdarg.h>
@@ -48117,6 +48118,8 @@ index 0000000..7362e23
 +		int i;
 +		for (i = 0; i < 4; i++)
 +			row[i] = f->pixels + (y + i < h ? y + i : h - 1) * f->pitch;
++		if (Core_TileStrip(to, row, w, f->five))
++			continue;
 +		if (f->five)
 +			for (x = 0; x < w; x += 4, to += 8)
 +				for (i = 0; i < 4; i++)
@@ -48182,12 +48185,50 @@ index 0000000..7362e23
 + * once per pause, so that it costs one more picture and not many. */
 +static u16 *blurred = NULL;	/* TEX_W * TEX_H / 16 */
 +static int blurW = 0, blurH = 0;	/* 0: not made yet */
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++/* One pass over each source tile, even when the blur repeats a border.
++ * Each entry holds red and blue in one word, green in the other. */
++static void blurTiles(int w, int h)
++{
++	extern void ag_blur_strip(u32 (*)[2], const u16 *, int);
++	static u32 rows[3][160][2];
++	int x, y, dx, ready = 0;
++	for (y = 0; y < blurH; ++y)
++	{
++		while (ready < h && ready <= y + 1)
++		{
++			ag_blur_strip(rows[ready % 3], texture + ready * 4 * texW, w);
++			++ready;
++		}
++		const u32 (*a)[2] = rows[(y < 1 ? 0 : y > h ? h - 1 : y - 1) % 3];
++		const u32 (*b)[2] = rows[(y < h ? y : h - 1) % 3];
++		const u32 (*c)[2] = rows[(y + 1 < h ? y + 1 : h - 1) % 3];
++		for (x = 0; x < blurW; ++x)
++		{
++			u32 rb = 0, g = 0;
++			for (dx = -1; dx <= 1; ++dx)
++			{
++				const int i = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx;
++				rb += a[i][0] + b[i][0] + c[i][0];
++				g += a[i][1] + b[i][1] + c[i][1];
++			}
++			blurred[(y & ~3) * blurW + (x & ~3) * 4 + (y & 3) * 4 + (x & 3)] =
++				(rb >> 11) / 54 << 11 | (g >> 5) / 54 << 5 | (rb & 2047) / 54;
++		}
++	}
++}
++#endif
 +static void blur(void)
 +{
 +	const int w = texW / 4, h = texH / 4;
 +	int x, y, i, dx, dy;
 +	blurW = (w + 3) & ~3;
 +	blurH = (h + 3) & ~3;
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++	if (w > 0 && w <= 160 && h > 0)
++		blurTiles(w, h);
++	else
++#endif
 +	for (y = 0; y < blurH; y++)
 +		for (x = 0; x < blurW; x++)
 +		{

@@ -88,6 +88,11 @@ static int filled;
 
 static void straighten(u8 *p, u32 size)
 {
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+	extern void ag_rom_order(u8 *, u32, int);
+	if (order != STRAIGHT && size >= 4)
+		ag_rom_order(p, size >> 2, order == HALVES);
+#else
 	u32 *w = (u32*)p, *const end = (u32*)(p + (size & ~3));
 	if (order == HALVES)
 		for (; w < end; w++)
@@ -95,6 +100,7 @@ static void straighten(u8 *p, u32 size)
 	else if (order == WORDS)
 		for (; w < end; w++)
 			*w = __builtin_bswap32(*w);
+#endif
 }
 
 static u8 *pieceAt(u32 at)

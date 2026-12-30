@@ -21,6 +21,7 @@
 #include "state.h"
 #include "video.h"
 #include "emufile.h"
+#include "expand.h"
 
 #define RATE	32000
 #define WIDTH	256
@@ -167,7 +168,7 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 {
 	uint8 *gfx = NULL;
 	int32 *wave = NULL, n = 0;
-	int i, y;
+	int i;
 	static bool four = false;
 	const bool wantFour = pad[2] || pad[3];
 	if (wantFour && !four)	/* only once a third controller is used: some games mind the adapter */
@@ -195,14 +196,7 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
 	out->pixels = NULL;
 	if (draw && gfx != NULL)
 	{
-		u16 *to = picture;
-		for (y = 0; y < WIDTH * HEIGHT; y += 4, to += 4, gfx += 4)
-		{
-			to[0] = colors[gfx[0]];
-			to[1] = colors[gfx[1]];
-			to[2] = colors[gfx[2]];
-			to[3] = colors[gfx[3]];
-		}
+		NES_Expand(picture, gfx, colors, WIDTH * HEIGHT);
 		out->pixels = picture;
 	}
 	out->width = out->pitch = WIDTH;

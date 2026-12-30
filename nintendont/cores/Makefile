@@ -4,7 +4,7 @@
 include $(DEVKITPPC)/wii_rules
 ENGINES	:= nes $(patsubst %/engine.mk,%,$(wildcard snes/engine.mk gba/engine.mk n64/engine.mk))
 HERE	:= $(CURDIR)
-FLAGS	:= -O3 $(MACHDEP) -DGEKKO -DHW_RVL -fomit-frame-pointer -fno-strict-aliasing -fno-common -ffunction-sections \
+FLAGS	:= -O3 $(MACHDEP) $(AG_FLAGS) -DGEKKO -DHW_RVL -fomit-frame-pointer -fno-strict-aliasing -fno-common -ffunction-sections \
 	-fno-asynchronous-unwind-tables -fno-unwind-tables -I$(HERE)/include -I$(LIBOGC_INC) -I$(DEVKITPRO)/portlibs/ppc/include -w
 FLAGSXX	:= -fno-exceptions -fno-rtti -fno-threadsafe-statics
 

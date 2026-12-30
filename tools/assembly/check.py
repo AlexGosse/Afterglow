@@ -9,7 +9,8 @@ zig = os.getenv("ZIG", "zig")
 if not __debug__:
     raise SystemExit("Python assertions must be enabled")
 subprocess.run([zig, "version"], check=True)
-for script in ("ppc/check", "fade/check", "cores/gx_tiles", "cores/nes",
+for script in ("ppc/check", "ppc/audio", "ppc/menu", "ppc/games",
+               "fade/check", "cores/gx_tiles", "cores/nes",
                "cores/snes", "cores/gba"):
     print(f"Testing {script}", flush=True)
     args = ["--zig", zig] if script == "fade/check" else []

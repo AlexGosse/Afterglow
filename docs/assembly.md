@@ -15,6 +15,12 @@ This branch contains a partial migration. Update 36 is the reference release. Th
 | GBA stereo swap, 533 pairs | 1,869 | 1,678 |
 | N64 word reversal, 1 KiB | 794 | 650 |
 | N64 adjacent byte swaps, 1 KiB | 1,950 | 1,286 |
+| Menu cover, 112 × 156, including header | 333,872 | 82,600 |
+| WiiFlow RGBA8 conversion, 112 × 156, either direction | 316,699 | 77,718 |
+| WiiFlow RGB565 conversion, 112 × 156 | 281,759 | 86,458 |
+| PCM gain, clipping and channel order, 512 frames | 14,129 | 11,810 |
+
+The audio comparison covers steady gain and packing. Effects, decoding and device I/O run outside that benchmark. Additional checks cover controller masks and 112 × 84 save-state thumbnails. No performance estimate has been made for those two routines.
 
 The blur includes a C algorithm change. It caches three rows of tile sums in 3,840 bytes of static memory. Assembly computes those sums once per tile. The fade grows from 92 to 424 bytes of code in the isolated test. Its display waits stay the same. The N64 routines only run on byte-swapped images.
 

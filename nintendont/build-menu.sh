@@ -25,6 +25,11 @@ git init -q "$root/build-menu/flow"
   git apply --whitespace=nowarn "$root/menu/afterglow-menu.patch"
   sed -i 's/\r$//' source/menu/menu_game_boot.cpp source/gui/video.cpp
   git apply --whitespace=nowarn "$root/nintendont/game-transition.patch"
+  sed -i 's/\r$//' source/gui/texture.cpp
+  git apply --whitespace=nowarn "$root/nintendont/games-ppc.patch"
+  if [[ -n $ag_flags ]]; then
+    sed -i "/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += $ag_flags" Makefile.main
+  fi
   cp "$root"/menu/images/*.png data/images/
   mkdir -p data/effects out
   cp "$root"/menu/effects/* data/effects/
@@ -48,7 +53,7 @@ git init -q "$root/build-menu/flow"
   cp out/boot.dol "$root/card/apps/wiiflow/games.dol"
 )
 cp -r "$root/nintendont/cores" .
-cp "$root/nintendont/ppc/blur.S" loader/source/
+cp "$root"/nintendont/ppc/*.S loader/source/
 cp "$root"/nintendont/start-menu-data/* loader/data/
 asset() {
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Fledge68/WiiFlow_Lite/69c0d4d61984f4ed6fca51b4520320cadfac960d/data/$1" -o "loader/data/$2"

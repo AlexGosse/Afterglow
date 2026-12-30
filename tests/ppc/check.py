@@ -1,6 +1,7 @@
 """Compare real big-endian PPC machine code to update 36 behavior using synthetic data."""
 import os
 import random
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -50,12 +51,12 @@ void original(int w,int h) { texW=w;texH=h;blur(); }
 """
     (tmp / "test.c").write_text(c)
     files = [tmp / "test.c", ROOT / "nintendont/ppc/blur.S",
-             ROOT / "nintendont/cores/n64/rom_order.S"]
+             ROOT / "nintendont/cores/n64/rom_order.S", ROOT / "nintendont/ppc/play_pixels.S"]
     for i, path in enumerate(files):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-O3",
                         "-c", str(path), "-o", f"{i}.o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "optimized",
-                    "0.o", "1.o", "2.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "0.o", "1.o", "2.o", "3.o", "-o", "test.elf"], cwd=tmp, check=True)
     u = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     u.mem_map(0x10000, 0x500000)
     with (tmp / "test.elf").open("rb") as f:
@@ -99,6 +100,36 @@ def run(state, name, args, data, size, dest, count=False):
     return cpu.mem_read(dest, size), total
 
 
+def check_play(state, rng):
+    def tile(x, y, pitch):
+        return 2 * ((y & ~3)*pitch + (x & ~3)*4 + (y & 3)*4 + (x & 3))
+
+    for w, h in [(1, 1), (160, 144), (239, 157), (256, 224), (640, 480)]:
+        pitch = (w + 3) & ~3
+        data = rng.randbytes(pitch * ((h + 3) & ~3) * 2)
+        expected = bytearray(112 * 84 * 2)
+        for y in range(84):
+            for x in range(112):
+                p = tile(x*w//112, y*h//84, pitch)
+                q = tile(x, y, 112)
+                expected[q:q+2] = data[p:p+2]
+        out, _ = run(state, "ag_thumbnail", [DST, SRC, w, h, pitch], data, len(expected), DST)
+        assert out == expected
+
+    for length in (0, 1, 8, 17):
+        entries = [(1 << i, 1 << (i+4), 1 << (i+8), 1 << i) for i in range(length)]
+        data = b"".join(struct.pack(">4I", *row) for row in entries) + bytes(16)
+        for col in (0, 4, 8, 12):
+            for held in [0, 0xffffffff, *(rng.getrandbits(32) for _ in range(12))]:
+                result = 0
+                for row in entries:
+                    if held & (row[col//4] if col != 12 else row[1] | row[2]):
+                        result |= row[3]
+                run(state, "ag_buttons", [SRC, held, col], data, 0, DST)
+                assert state[0].reg_read(UC_PPC_REG_0 + 3) == result
+    print("PASS save thumbnails and controller masks")
+
+
 def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
@@ -122,6 +153,7 @@ def main():
                 assert old == new, (w,h)
                 if count:
                     print("Pause blur, 68x36, PPC instructions", before, "->", after)
+        check_play(state, rng)
     print("PASS ROM order, GX blur, padding and guards")
 
 

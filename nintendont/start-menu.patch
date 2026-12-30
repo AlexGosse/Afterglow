@@ -39052,7 +39052,7 @@ new file mode 100644
 index 0000000..1c6e7b1
 --- /dev/null
 +++ b/loader/source/agsound.c
-@@ -0,0 +1,405 @@
+@@ -0,0 +1,418 @@
 +#include <string.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -39216,18 +39216,28 @@ index 0000000..1c6e7b1
 +}
 +#endif
 +
-+void AgSound_Mix(short *out, int frames)
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++extern void ag_pcm_gain(int *sum, const short *in, int frames, int gain);
++extern void ag_pcm_pack(short *out, const int *sum, int frames, int rightFirst);
++#endif
++
++static void mix_(short *out, int frames, int rightFirst)
 +{
 +	static int sum[FRAMES * 2];
 +	int i, k, l = 0, r = 0;
 +	while (frames > 0)
 +	{
 +		const int n = frames < FRAMES ? frames : FRAMES;
-+		memset(sum, 0, n * 2 * sizeof(int));
-+		if (music && level | levelTarget && musicVolume)	// silent: the band waits where it is
++		const short *in = music && (level | levelTarget) && musicVolume ? band(n) : NULL;
++		if (!in)
++			memset(sum, 0, n * 2 * sizeof(int));
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++		else if (level == levelTarget)
++			ag_pcm_gain(sum, in, n, (level >> 12) * musicVolume / 100);
++#endif
++		else
 +		{
-+			const short *in = band(n);
-+			for (i = 0; in && i < n; i++)
++			for (i = 0; i < n; i++)
 +			{
 +				int g;
 +				if (level != levelTarget)
@@ -39258,10 +39268,20 @@ index 0000000..1c6e7b1
 +			}
 +		if (stream)
 +			stream(sum, n);
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++		ag_pcm_pack(out, sum, n, rightFirst);
++#else
 +		for (i = 0; i < n * 2; i++)
-+			*out++ = sum[i] > 32767 ? 32767 : sum[i] < -32768 ? -32768 : sum[i];
++			out[i ^ rightFirst] = sum[i] > 32767 ? 32767 : sum[i] < -32768 ? -32768 : sum[i];
++#endif
++		out += n * 2;
 +		frames -= n;
 +	}
++}
++
++void AgSound_Mix(short *out, int frames)
++{
++	mix_(out, frames, 0);
 +}
 +
 +static int limit(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
@@ -39396,17 +39416,10 @@ index 0000000..1c6e7b1
 +
 +static void more(void)	// the hardware has just begun with one buffer: fill the other and line it up
 +{
-+	int i;
 +	if (!running)
 +		return;
 +	turn ^= 1;
-+	AgSound_Mix(buffer[turn], FRAMES);
-+	for (i = 0; i < FRAMES; i++)	/* the sound chip wants the right one first */
-+	{
-+		const short l = buffer[turn][i * 2];
-+		buffer[turn][i * 2] = buffer[turn][i * 2 + 1];
-+		buffer[turn][i * 2 + 1] = l;
-+	}
++	mix_(buffer[turn], FRAMES, 1);   // DMA wants the right channel first
 +	DCFlushRange(buffer[turn], sizeof buffer[turn]);
 +	AUDIO_InitDMA((u32)buffer[turn], sizeof buffer[turn]);
 +}
@@ -39904,7 +39917,7 @@ new file mode 100644
 index 0000000..171ca32
 --- /dev/null
 +++ b/loader/source/coverpic.c
-@@ -0,0 +1,328 @@
+@@ -0,0 +1,340 @@
 +/* See coverpic.h. GPLv2 or later. */
 +#include <malloc.h>
 +#include <setjmp.h>
@@ -40169,16 +40182,27 @@ index 0000000..171ca32
 +	return true;
 +}
 +
++extern void ag_cover_strip(u8 *out, const u8 *rgb, u32 tiles);
++
 +/* tiles of 4 x 4, as the graphics chip wants them */
 +static bool makeThumb(const u8 *rgb, u32 fileSize, CoverPic *to)
 +{
 +	u8 *const out = memalign(32, 32 + COVER_SIZE);
-+	u32 x, y;
++	u32 y;
++#if !defined(__powerpc__) || (!defined(HW_RVL) && !defined(GEKKO)) || defined(AFTERGLOW_PORTABLE)
++	u32 x;
++#endif
 +	if (out == NULL)
 +		return false;
 +	memset(out, 0, 32);
 +	memcpy(out, "THM1", 4);
 +	out[4] = fileSize >> 24; out[5] = fileSize >> 16; out[6] = fileSize >> 8; out[7] = fileSize;
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++	/* scaleStart aligns the RGB buffer, each group of four lines and
++	 * each output tile. The THM1 header occupies its own cache line. */
++	for (y = 0; y < COVER_H; y += 4)
++		ag_cover_strip(out + 32 + y * COVER_W * 2, rgb + y * COVER_W * 3, COVER_W / 4);
++#else
 +	for (y = 0; y < COVER_H; y++)
 +		for (x = 0; x < COVER_W; x++)
 +		{
@@ -40188,6 +40212,7 @@ index 0000000..171ca32
 +			at[0] = c >> 8;
 +			at[1] = c;
 +		}
++#endif
 +	to->thumb = out;
 +	to->thumbSize = 32 + COVER_SIZE;
 +	return true;
@@ -47910,7 +47935,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2152 @@
+@@ -0,0 +1,2168 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -48514,6 +48539,10 @@ index 0000000..7362e23
 +/* DRAWING THREAD: from the game's texture, in the order the graphics chip wants */
 +static void makeThumb(u16 *to)
 +{
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && THUMB_W == 112 && THUMB_H == 84
++	extern void ag_thumbnail(u16 *, const u16 *, int, int, int);
++	ag_thumbnail(to, texture, picW, picH, texW);
++#else
 +	int x, y;
 +	for (y = 0; y < THUMB_H; y++)
 +		for (x = 0; x < THUMB_W; x++)
@@ -48522,6 +48551,7 @@ index 0000000..7362e23
 +			to[(y & ~3) * THUMB_W + (x & ~3) * 4 + (y & 3) * 4 + (x & 3)] =
 +				texture[(py & ~3) * texW + (px & ~3) * 4 + (py & 3) * 4 + (px & 3)];
 +		}
++#endif
 +}
 +
 +static bool saveState(int i)	/* DRAWING THREAD */
@@ -48673,9 +48703,11 @@ index 0000000..7362e23
 +#ifdef DOLPHIN_TEST
 +static u32 padsNow[4];
 +#endif
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++extern u32 ag_buttons(const Button *buttons, u32 heldMask, int column);
++#endif
 +static u32 readSticks(CorePad pad[4], bool *menu)
 +{
-+	const Button *b;
 +	float x[4] = { 0 }, y[4] = { 0 };
 +	u32 any = 0;
 +	int i;
@@ -48689,10 +48721,15 @@ index 0000000..7362e23
 +		const int kind = d != NULL && d->err == WPAD_ERR_NONE ? d->exp.type : -1;
 +		const bool classic = kind == WPAD_EXP_CLASSIC;
 +		float dx = 0, dy = 0;
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++		u32 r = kind < 0 && i >= 4 ? 0 : ag_buttons(systems[sysAt].buttons, h, i < 4 ? 0 : classic ? 8 : 4);
++#else
++		const Button *b;
 +		u32 r = 0;
 +		for (b = systems[sysAt].buttons; b->is != 0; b++)
 +			if (h & (i < 4 ? b->pad : kind < 0 ? 0 : classic ? b->classic : b->wii))
 +				r |= b->is;
++#endif
 +		if (i < 4)
 +		{
 +			dx = PAD_StickX(i) / 88.f;
@@ -48757,7 +48794,6 @@ index 0000000..7362e23
 +
 +static u32 readPads(u32 pad[4], bool *menu)
 +{
-+	const Button *b;
 +	u32 any = 0;
 +	int i;
 +	*menu = false;
@@ -48766,10 +48802,15 @@ index 0000000..7362e23
 +	{
 +		const int to = playerOf(i);
 +		const u32 h = deviceHeld(i);
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++		u32 r = ag_buttons(systems[sysAt].buttons, h, i < 4 ? 0 : 12);
++#else
++		const Button *b;
 +		u32 r = 0;
 +		for (b = systems[sysAt].buttons; b->is != 0; b++)
 +			if (h & (i < 4 ? b->pad : b->wii | b->classic))
 +				r |= b->is;
++#endif
 +		if (i < 4)
 +		{
 +			if (PAD_StickY(i) > 40) r |= CORE_UP;

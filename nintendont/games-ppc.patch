@@ -1,0 +1,174 @@
+--- a/source/gui/texture.cpp
++++ b/source/gui/texture.cpp
+@@ -19,68 +19,93 @@
+ 	u32 i = 8;
+ 	u32 maxWidth = 1090;
+ 	while (i < width && i < maxWidth)
+ 		i <<= 1;
+ 	return i;
+ }
+ 
+ u32 fixGX_GetTexBufferSize(u16 wd, u16 ht, u32 fmt, u8 mipmap, u8 maxlod)
+ {
+ 	if (mipmap) return GX_GetTexBufferSize(wd, ht, fmt, mipmap, maxlod + 1);
+ 	return GX_GetTexBufferSize(wd, ht, fmt, mipmap, maxlod);
+ }
+ 
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_TEXTURE_PPC
++extern "C" void ag_linear_rgba(u8 *, const u8 *, u32, u32);
++extern "C" void ag_gx_rgba8(u8 *, const u8 *, u32, u32);
++extern "C" void ag_gx_rgb565(u8 *, const u8 *, u32, u32);
++
++static inline bool agWholeTiles(u8 *dst, const u8 *src, u32 width, u32 height)
++{
++	// GX stores 4x4 tiles. Smaller mipmaps and unaligned buffers use the byte path.
++	return width && height && !(((unsigned long)src | (unsigned long)dst | width | height) & 3);
++}
++#endif
++
+ static inline u32 coordsRGBA8(u32 x, u32 y, u32 w)
+ {
+ 	return ((((y >> 2) * (w >> 2) + (x >> 2)) << 5) + ((y & 3) << 2) + (x & 3)) << 1;
+ }
+ 
+ static inline u32 coordsRGB565(u32 x, u32 y, u32 w)
+ {
+ 	return (((y >> 2) * (w >> 2) + (x >> 2)) << 4) + ((y & 3) << 2) + (x & 3);
+ }
+ 
+ static inline void _convertToRGBA(u8 *dst, const u8 *src, u32 width, u32 height)
+ {
++#ifdef AG_TEXTURE_PPC
++	if (agWholeTiles(dst, src, width, height))
++		return ag_linear_rgba(dst, src, width, height);
++#endif
+ 	u32 x,y,i,j;
+ 	for (y = 0; y < height; ++y)
+ 		for (x = 0; x < width; ++x)
+ 		{
+ 			i = (x + y * width) * 4;
+ 			j = coordsRGBA8(x, y, width);
+ 			dst[i] = src[j + 1];
+ 			dst[i + 1] = src[j + 32];
+ 			dst[i + 2] = src[j + 33];
+ 			dst[i + 3] = src[j];
+ 		}
+ }
+ 
+ static inline void _convertToRGBA8(u8 *dst, const u8 *src, u32 width, u32 height)
+ {
++#ifdef AG_TEXTURE_PPC
++	if (agWholeTiles(dst, src, width, height))
++		return ag_gx_rgba8(dst, src, width, height);
++#endif
+ 	u32 x,y,i,j;
+ 	for (y = 0; y < height; ++y)
+ 		for (x = 0; x < width; ++x)
+ 		{
+ 			i = (x + y * width) * 4;
+ 			j = coordsRGBA8(x, y, width);
+ 			dst[j + 1] = src[i];
+ 			dst[j + 32] = src[i + 1];
+ 			dst[j + 33] = src[i + 2];
+ 			dst[j] = src[i + 3];
+ 		}
+ }
+ 
+ static inline void _convertToRGB565(u8 *dst, const u8 *src, u32 width, u32 height)
+ {
++#ifdef AG_TEXTURE_PPC
++	if (agWholeTiles(dst, src, width, height))
++		return ag_gx_rgb565(dst, src, width, height);
++#endif
+ 	u16 *dst16 = (u16 *)dst;
+ 
+ 	for (u32 y = 0; y < height; ++y)
+ 		for (u32 x = 0; x < width; ++x)
+ 		{
+ 			u32 i = (x + y * width) * 4;
+ 			dst16[coordsRGB565(x, y, width)] = ((src[i] & 0xF8) << 8) | ((src[i + 1] & 0xFC) << 3) | (src[i + 2] >> 3);
+ 		}
+ }
+ 
+ static inline u16 rgb8ToRGB565(u8 *color)
+ {
+ 	return ((color[0] >> 3) << 11) | ((color[1] >> 2) << 5) | (color[2] >> 3);
+diff --git a/source/gui/ag_texture.S b/source/gui/ag_texture.S
+new file mode 100644
+--- /dev/null
++++ b/source/gui/ag_texture.S
+@@ -0,0 +1,73 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * Complete, word-aligned GX tiles. The caller provides distinct buffers.
++ * r3 dst, r4 src, r5 width, r6 height. Only volatile registers are used.
++ * Each pair consists of two four-byte RGBA pixels in big-endian order.
++ */
++	.text
++	.balign 4
++	.macro pair kind, x, offset
++	.if \kind == 0
++	/* Tile planes A0R0A1R1 and G0B0G1B1 -> two linear RGBA words. */
++	lwz 9,\offset(4)
++	lwz 10,32+\offset(4)
++	rotlwi 11,9,8
++	rotrwi 12,9,8
++	rlwimi 11,10,24,8,23
++	rlwimi 12,10,8,8,23
++	stw 11,\x(3)
++	stw 12,4+\x(3)
++	.else
++	lwz 9,\x(4)
++	lwz 10,4+\x(4)
++	.if \kind == 1
++	/* Two linear RGBA words -> split alpha/red and green/blue planes. */
++	rotrwi 11,9,8
++	rotlwi 12,9,8
++	rlwimi 11,10,8,16,31
++	rlwimi 12,10,24,16,31
++	stw 11,\offset(3)
++	stw 12,32+\offset(3)
++	.else
++	/* Keep the leading 5, 6 and 5 bits of each pixel's R, G and B. */
++	rlwinm 11,9,0,0,4
++	rlwimi 11,9,3,5,10
++	rlwimi 11,9,5,11,15
++	rlwimi 11,10,16,16,20
++	rlwimi 11,10,19,21,26
++	rlwimi 11,10,21,27,31
++	stw 11,\offset(3)
++	.endif
++	.endif
++	.endm
++
++	.macro convert name, kind, linear, tiled, bytes
++	.globl \name
++	.type \name,@function
++\name:
++	slwi 7,5,2               /* linear row stride */
++	srwi 5,5,2               /* horizontal tile count */
++	mulli 8,7,3              /* advance past three additional rows */
++1:
++	mtctr 5
++2:
++	.irp off,0,8,16,24
++	pair \kind,0,\off
++	pair \kind,8,\off+4
++	.if \off != 24
++	add \linear,\linear,7
++	.endif
++	.endr
++	addi \tiled,\tiled,\bytes
++	subf \linear,8,\linear
++	addi \linear,\linear,16
++	bdnz 2b
++	add \linear,\linear,8
++	addic. 6,6,-4
++	bne 1b
++	blr
++	.size \name,.-\name
++	.endm
++
++	convert ag_linear_rgba,0,3,4,64
++	convert ag_gx_rgba8,1,4,3,64
++	convert ag_gx_rgb565,2,4,3,32

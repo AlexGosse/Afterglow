@@ -16,16 +16,17 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_CR, UC_PPC_REG_PC, UC_PPC
 
 ROOT = Path(__file__).resolve().parents[2]
 ZIG = os.environ.get("ZIG", "zig")
-CODE, END, SRC, DST, STACK = 0x100000, 0x1FF000, 0x200040, 0x300040, 0x4FF000
+CODE, END, SRC, DST, STACK = 0x100000, 0x1FF000, 0x200040, 0x800040, 0x9FF000
 GUARD = b"\xa5" * 32
 FORMATS = ("RGBA", "RGBA8", "RGB565")
-ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S", "resize.S")
+ASSEMBLY = ("gx.S", "mipmap.S", "cmpr.S", "gui_pixels.S", "resize.S", "cover_thumb.S")
 
 
 def build(folder):
     patch = (ROOT / "nintendont/games-ppc.patch").read_text()
     body, assembly = patch.split("diff --git a/source/gui/ag_texture.S")
     texture, font = body.split("--- a/source/gui/FreeTypeGX.cpp")
+    font, menu = font.split("--- a/source/menu/menu_homescreen.cpp")
 
     def patched(diff):
         return "\n".join(line[1:] for line in diff.splitlines() if line.startswith((" ", "+")))
@@ -34,6 +35,7 @@ def build(folder):
     body = patched(conversions)
     alpha, mipmap = patched(filters).split("// For powers of two")
     glyph = patched(font)
+    cover = patched(menu)
     mipmap = mipmap[mipmap.index("void STexture::_resizeD2x2"):]
     body = body[body.index("#if defined(__powerpc__)"):] + "\n" + alpha[alpha.index("#ifdef AG_TEXTURE_PPC"):]
     code = "typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32;\n"
@@ -54,6 +56,15 @@ struct FT_Bitmap { u8 *buffer; u32 width, rows; };
     code += 'extern "C" void PREFGlyph(u8 *glyphData, u8 *s, u32 w, u32 h) {\n'
     code += "FT_Bitmap data = {s,w,h}, *bmp = &data;\n"
     code += glyph[glyph.index("    uint8_t *src"):glyph.index("    DCFlushRange")] + "}\n"
+    # Run just the decoded cover filter, with the same crop and output geometry.
+    code += cover[cover.index("#if defined(__powerpc__)"):cover.index("/* small RGB565")]
+    code += """
+namespace Home { const u32 THUMB_W = 112, THUMB_H = 156; }
+static inline u32 max(u32 a, u32 b) { return a > b ? a : b; }
+extern "C" void PREFCover(u8 *thumb, const u8 *raw, u32 w, u32 h, u32 fullCover) {
+    struct { u32 imgWidth, imgHeight; } p = {w,h};
+"""
+    code += cover[cover.index("#ifdef AG_COVER_PPC"):cover.index("\tif(ctx != NULL)")]
     code += """
 extern "C" void PREFResize(u8 *d, const u8 *s, u32 w, u32 h, u32 sw, u32 sh) {
     resize(d,w,h,s,sw,sh);
@@ -84,7 +95,7 @@ extern "C" void PREFIndices(u8 *d, const u8 *s, u32, u32) {
                     "old.cpp.o", "new.cpp.o", *(s + ".o" for s in ASSEMBLY), "-o", "games.elf"], check=True, cwd=folder)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
-    cpu.mem_map(CODE, 0x400000)
+    cpu.mem_map(CODE, 0x900000)
     with (folder / "games.elf").open("rb") as stream:
         elf = ELFFile(stream)
         for section in elf.iter_sections():
@@ -95,7 +106,7 @@ extern "C" void PREFIndices(u8 *d, const u8 *s, u32, u32) {
     return cpu, symbols
 
 
-def check(state, fmt, width, height, pixels, offset=0, measure=False, source=None):
+def check(state, fmt, width, height, pixels, offset=0, measure=False, source=None, full=False):
     cpu, symbols = state
     size = ((width + 3) // 4) * ((height + 3) // 4) * (32 if fmt == "RGB565" else 64)
     if fmt == "Mipmap":
@@ -108,6 +119,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False, source=Non
         size = max(1, (width + 7) // 8) * max(1, (height + 7) // 8) * 32
     elif fmt == "Resize":
         size = width * height * 4
+    elif fmt == "Cover":
+        size = 112 * 156 * 2
     preserved = {i: 0xA5000000 + i for i in (2, *range(13, 32))}
     preserved[1] = STACK
 
@@ -123,6 +136,8 @@ def check(state, fmt, width, height, pixels, offset=0, measure=False, source=Non
         args = {3: DST + offset, 4: SRC + offset, 5: width, 6: height}
         if source:
             args[7], args[8] = source
+        if fmt == "Cover":
+            args[7] = int(full)
         for i, value in {**preserved, **args}.items():
             cpu.reg_write(UC_PPC_REG_0 + i, value)
         total = 0
@@ -159,6 +174,12 @@ def main():
     rng = random.Random(37)
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        covers = random.Random(41)
+        for w, h, full in ((32, 32, True), (112, 156, False), (160, 224, False),
+                           (513, 339, True), (1024, 680, True), (1200, 1200, False)):
+            check(state, "Cover", w, h, covers.randbytes(w * h * 4), full=full,
+                  measure=w in (160, 1024))
+        assert check(state, "Cover", 1200, 1200, b"\xff" * (1200 * 1200 * 4)) == b"\xff" * (112 * 156 * 2)
         resize = random.Random(40)
         # Identity, extrapolated borders, fractional weights, both clamps and fallback.
         for sw, sh, w, h in ((2, 2, 2, 2), (2, 2, 4, 4), (3, 5, 8, 8),

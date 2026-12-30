@@ -2,6 +2,13 @@
 # Run in a fresh devkitPro PPC container from the Afterglow checkout.
 set -euo pipefail
 root=$PWD
+# Isolated compile check only. Apply the source changes from the local assembly branch.
+git apply --whitespace=nowarn nintendont/assembly-candidate.patch
+# Reference builds retain the original C paths for differential testing.
+ag_flags=
+if [[ ${AFTERGLOW_PORTABLE:-0} == 1 ]]; then
+  ag_flags=-DAFTERGLOW_PORTABLE
+fi
 version=$(awk '/^\+#define UPDATE_NUMBER/ {gsub(/"/,"",$3);print $3}' nintendont/start-menu.patch)
 [[ $version =~ ^[0-9]{1,4}$ ]]
 mkdir build-menu
@@ -27,6 +34,9 @@ git init -q "$root/build-menu/flow"
   cd resources/wiiflow_game_booter
   sed -i 's/\r$//' source/main.cpp source/disc.h source/disc.c source/apploader.c homemenu/payload.c
   git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
+  if [[ -n $ag_flags ]]; then
+    sed -i "/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += $ag_flags" Makefile
+  fi
   # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
   sed -i 's/gcc -Os /gcc -Oz -Wl,-Map=home.map /' homemenu/make.sh
   bash -e homemenu/make.sh || { grep -E '^\.all|_end =' homemenu/home.map || true; exit 1; }
@@ -40,6 +50,7 @@ git init -q "$root/build-menu/flow"
   cp out/boot.dol "$root/card/apps/wiiflow/games.dol"
 )
 cp -r "$root/nintendont/cores" .
+cp "$root/nintendont/ppc/blur.S" loader/source/
 cp "$root"/nintendont/start-menu-data/* loader/data/
 asset() {
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Fledge68/WiiFlow_Lite/69c0d4d61984f4ed6fca51b4520320cadfac960d/data/$1" -o "loader/data/$2"
@@ -53,8 +64,8 @@ asset images/player4_point.png pointer4.png 4d8d0d027efe3b2538512eed9fbb3367a0e5
 git add -Af
 git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
 git tag "v1.13.3-afterglow$version"
-make -C cores -j4
-make -j4
+make -C cores -j4 AG_FLAGS="$ag_flags"
+make -j4 EXTRA="${EXTRA:-} $ag_flags"
 mkdir -p "$root/card/apps/wiiflow/cores"
 cp loader/loader.dol "$root/card/apps/wiiflow/boot.dol"
 for core in nes snes n64 gba; do

@@ -1,0 +1,741 @@
+diff --git a/nintendont/cores/Makefile b/nintendont/cores/Makefile
+index 519172d..3cec0b4 100644
+--- a/nintendont/cores/Makefile
++++ b/nintendont/cores/Makefile
+@@ -4,7 +4,7 @@
+ include $(DEVKITPPC)/wii_rules
+ ENGINES	:= nes $(patsubst %/engine.mk,%,$(wildcard snes/engine.mk gba/engine.mk n64/engine.mk))
+ HERE	:= $(CURDIR)
+-FLAGS	:= -O3 $(MACHDEP) -DGEKKO -DHW_RVL -fomit-frame-pointer -fno-strict-aliasing -fno-common -ffunction-sections \
++FLAGS	:= -O3 $(MACHDEP) $(AG_FLAGS) -DGEKKO -DHW_RVL -fomit-frame-pointer -fno-strict-aliasing -fno-common -ffunction-sections \
+ 	-fno-asynchronous-unwind-tables -fno-unwind-tables -I$(HERE)/include -I$(LIBOGC_INC) -I$(DEVKITPRO)/portlibs/ppc/include -w
+ FLAGSXX	:= -fno-exceptions -fno-rtti -fno-threadsafe-statics
+ 
+diff --git a/nintendont/cores/gba/engine.mk b/nintendont/cores/gba/engine.mk
+index 8fcf46b..8ac289d 100644
+--- a/nintendont/cores/gba/engine.mk
++++ b/nintendont/cores/gba/engine.mk
+@@ -1,4 +1,4 @@
+-gba_SRC := gba.cpp $(patsubst gba/%,%,$(filter-out %/gbDis.cpp %/gbPrinter.cpp %/Patch.cpp %/memfile.cpp,$(wildcard gba/vba/*.cpp gba/vba/common/*.cpp \
++gba_SRC := gba.cpp stereo.S $(patsubst gba/%,%,$(filter-out %/gbDis.cpp %/gbPrinter.cpp %/Patch.cpp %/memfile.cpp,$(wildcard gba/vba/*.cpp gba/vba/common/*.cpp \
+ 	gba/vba/common/*.c gba/vba/apu/*.cpp gba/vba/gb/*.cpp gba/vba/gba/*.cpp gba/vba/gba/*.S)))
+ gba_FLAGS := -DVBAGX -D__ppc__ -DNO_PNG -DHAVE_ZUTIL_H -DBLARGG_NONPORTABLE -DBLARGG_BIG_ENDIAN -DBLARGG_CPU_POWERPC \
+ 	-fdata-sections -Igba -Igba/vba
+diff --git a/nintendont/cores/gba/gba.cpp b/nintendont/cores/gba/gba.cpp
+index 4e39acd..9031ac0 100644
+--- a/nintendont/cores/gba/gba.cpp
++++ b/nintendont/cores/gba/gba.cpp
+@@ -12,6 +12,7 @@
+ #include <time.h>
+ #include <zlib.h>
+ #include "core.h"
++#include "stereo.h"
+ #include "vbagx.h"
+ #include "gbaoverrides.h"
+ #include "drivers/EmulatorAudioDriver.h"
+@@ -105,8 +106,7 @@ class Collect : public EmulatorAudioDriver
+ 		void commitWrite() override	/* it has them the way the Wii's sound chip wants them, right first */
+ 		{
+ 			u32 *p = (u32*)(sound + pieces++ * PIECE * 2);
+-			for (int i = 0; i < PIECE; i++)
+-				p[i] = p[i] << 16 | p[i] >> 16;
++			ag_gba_stereo(p, PIECE);
+ 		}
+ };
+ static Collect collect;
+diff --git a/nintendont/cores/gba/stereo.S b/nintendont/cores/gba/stereo.S
+new file mode 100644
+index 0000000..2e7d3f6
+--- /dev/null
++++ b/nintendont/cores/gba/stereo.S
+@@ -0,0 +1,50 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later
++ * Broadway EABI. r3 = word-aligned buffer, r4 = number of stereo pairs.
++ * Rotate the two 16-bit channels without touching sample bits or byte order.
++ * Only volatile registers, CR0 and CTR change. */
++	.text
++	.balign 4
++	.globl ag_gba_stereo
++	.type ag_gba_stereo,@function
++ag_gba_stereo:
++	addi 3,3,-4
++	srwi. 5,4,3
++	beq .Lstereo_tail
++	mtctr 5
++.Lstereo_block:
++	lwz 5,4(3)
++	lwz 6,8(3)
++	lwz 7,12(3)
++	lwz 8,16(3)
++	rotlwi 5,5,16
++	rotlwi 6,6,16
++	rotlwi 7,7,16
++	rotlwi 8,8,16
++	lwz 9,20(3)
++	lwz 10,24(3)
++	lwz 11,28(3)
++	lwz 12,32(3)
++	stw 5,4(3)
++	stw 6,8(3)
++	stw 7,12(3)
++	stw 8,16(3)
++	rotlwi 9,9,16
++	rotlwi 10,10,16
++	rotlwi 11,11,16
++	rotlwi 12,12,16
++	stw 9,20(3)
++	stw 10,24(3)
++	stw 11,28(3)
++	stwu 12,32(3)
++	bdnz .Lstereo_block
++.Lstereo_tail:
++	andi. 4,4,7
++	beqlr
++	mtctr 4
++.Lstereo_pair:
++	lwz 5,4(3)
++	rotlwi 5,5,16
++	stwu 5,4(3)
++	bdnz .Lstereo_pair
++	blr
++	.size ag_gba_stereo,.-ag_gba_stereo
+diff --git a/nintendont/cores/gba/stereo.h b/nintendont/cores/gba/stereo.h
+new file mode 100644
+index 0000000..566009d
+--- /dev/null
++++ b/nintendont/cores/gba/stereo.h
+@@ -0,0 +1,14 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include <gctypes.h>
++
++/* VBA supplies right then left. Each word holds one complete sample pair. */
++#if defined(HW_RVL) && defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++extern "C" void ag_gba_stereo(u32 *p, unsigned pairs);
++#else
++static inline void ag_gba_stereo(u32 *p, unsigned pairs)
++{
++	for (unsigned i = 0; i < pairs; ++i)
++		p[i] = p[i] << 16 | p[i] >> 16;
++}
++#endif
+diff --git a/nintendont/cores/include/gx_tiles.h b/nintendont/cores/include/gx_tiles.h
+new file mode 100644
+index 0000000..1ab4368
+--- /dev/null
++++ b/nintendont/cores/include/gx_tiles.h
+@@ -0,0 +1,86 @@
++/* Afterglow, GPLv2. Upload four scanlines as 4x4 big-endian GX RGB565 tiles.
++ * The caller owns the entire cached, non-overlapping output and flushes it
++ * after the last strip. On Broadway a tile occupies exactly one cache line.
++ */
++#ifndef AFTERGLOW_GX_TILES_H
++#define AFTERGLOW_GX_TILES_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++static inline bool Core_TileStrip(uint32_t *to, const uint16_t *const row[4],
++                                 int width, bool five)
++{
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++	if (width <= 0 || (width & 3) || ((uintptr_t)to & 31) ||
++	    (((uintptr_t)row[0] | (uintptr_t)row[1] |
++	      (uintptr_t)row[2] | (uintptr_t)row[3]) & (five ? 3 : 7)))
++		return false;
++
++	const uint16_t *r0 = row[0], *r1 = row[1], *r2 = row[2], *r3 = row[3];
++	if (!five)
++	{
++		/* NES already supplies RGB565. Load and store four pixels at a time
++		 * through the FPRs as raw 64-bit words, without any FP arithmetic. */
++		double a, b, c, d;
++		__asm__ volatile (
++			"mtctr %[tiles]\n\t"
++			"1: dcbz 0,%[dst]\n\t"
++			"lfd %[a],0(%[r0])\n\t" "lfd %[b],0(%[r1])\n\t"
++			"lfd %[c],0(%[r2])\n\t" "lfd %[d],0(%[r3])\n\t"
++			"addi %[r0],%[r0],8\n\t" "stfd %[a],0(%[dst])\n\t"
++			"addi %[r1],%[r1],8\n\t" "stfd %[b],8(%[dst])\n\t"
++			"addi %[r2],%[r2],8\n\t" "stfd %[c],16(%[dst])\n\t"
++			"addi %[r3],%[r3],8\n\t" "stfd %[d],24(%[dst])\n\t"
++			"addi %[dst],%[dst],32\n\t"
++			"bdnz 1b"
++			: [dst] "+&b"(to), [r0] "+&b"(r0), [r1] "+&b"(r1),
++			  [r2] "+&b"(r2), [r3] "+&b"(r3), [a] "=&f"(a),
++			  [b] "=&f"(b), [c] "=&f"(c), [d] "=&f"(d)
++			: [tiles] "r"(width / 4) : "ctr", "memory");
++		return true;
++	}
++
++	/* Each pair of RGB555 pixels shifts left together. Replace blue and
++	 * green's low bit in each lane, including the bit crossing the boundary.
++	 * Interleave both words to avoid consecutive dependent rotates. */
++#define AG_PACK_555 \
++	"slwi %[p],%[a],1\n\t" "slwi %[q],%[b],1\n\t" \
++	"rlwimi %[p],%[a],0,11,15\n\t" "rlwimi %[q],%[b],0,11,15\n\t" \
++	"rlwimi %[p],%[a],0,27,31\n\t" "rlwimi %[q],%[b],0,27,31\n\t" \
++	"rlwimi %[p],%[a],28,10,10\n\t" "rlwimi %[q],%[b],28,10,10\n\t" \
++	"rlwimi %[p],%[a],28,26,26\n\t" "rlwimi %[q],%[b],28,26,26\n\t"
++
++#define AG_TILE_ROW(src, off0, off1) \
++	"lwz %[a],0(%[" #src "])\n\t" \
++	"lwz %[b],4(%[" #src "])\n\t" \
++	"addi %[" #src "],%[" #src "],8\n\t" \
++	AG_PACK_555 \
++	"stw %[p]," #off0 "(%[dst])\n\t" \
++	"stw %[q]," #off1 "(%[dst])\n\t"
++
++	/* Allocate each fully overwritten line without first fetching old
++	 * pixels. Early-clobber also protects repeated rows on the bottom tile. */
++	uint32_t a, b, p, q;
++	__asm__ volatile (
++		"mtctr %[tiles]\n\t"
++		"1: dcbz 0,%[dst]\n\t"
++		AG_TILE_ROW(r0,  0,  4)
++		AG_TILE_ROW(r1,  8, 12)
++		AG_TILE_ROW(r2, 16, 20)
++		AG_TILE_ROW(r3, 24, 28)
++		"addi %[dst],%[dst],32\n\t"
++		"bdnz 1b"
++		: [dst] "+&b"(to), [r0] "+&b"(r0), [r1] "+&b"(r1),
++		  [r2] "+&b"(r2), [r3] "+&b"(r3), [a] "=&r"(a),
++		  [b] "=&r"(b), [p] "=&r"(p), [q] "=&r"(q)
++		: [tiles] "r"(width / 4) : "ctr", "memory");
++#undef AG_TILE_ROW
++#undef AG_PACK_555
++	return true;
++#else
++	(void)to; (void)row; (void)width; (void)five;
++	return false;
++#endif
++}
++#endif
+diff --git a/nintendont/cores/n64/engine.mk b/nintendont/cores/n64/engine.mk
+index e21592a..724ff9c 100644
+--- a/nintendont/cores/n64/engine.mk
++++ b/nintendont/cores/n64/engine.mk
+@@ -1,4 +1,4 @@
+-n64_SRC := n64.c \
++n64_SRC := n64.c rom_order.S \
+ 	$(addprefix main/,gamehacks.c) \
+ 	$(addprefix r4300/,r4300.c exception.c Invalid_Code.c Recomp-Cache-Heap.c interupt.c recomp.c pure_interp.c tables.c) \
+ 	$(addprefix r4300/ppc/,MIPS-to-PPC.c Recompile.c Wrappers.c FuncTree.c Register-Cache.c) \
+diff --git a/nintendont/cores/n64/n64.c b/nintendont/cores/n64/n64.c
+index 2c63fd4..5c89244 100644
+--- a/nintendont/cores/n64/n64.c
++++ b/nintendont/cores/n64/n64.c
+@@ -88,6 +88,11 @@ static int filled;
+ 
+ static void straighten(u8 *p, u32 size)
+ {
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++	extern void ag_rom_order(u8 *, u32, int);
++	if (order != STRAIGHT && size >= 4)
++		ag_rom_order(p, size >> 2, order == HALVES);
++#else
+ 	u32 *w = (u32*)p, *const end = (u32*)(p + (size & ~3));
+ 	if (order == HALVES)
+ 		for (; w < end; w++)
+@@ -95,6 +100,7 @@ static void straighten(u8 *p, u32 size)
+ 	else if (order == WORDS)
+ 		for (; w < end; w++)
+ 			*w = __builtin_bswap32(*w);
++#endif
+ }
+ 
+ static u8 *pieceAt(u32 at)
+diff --git a/nintendont/cores/n64/n64.h b/nintendont/cores/n64/n64.h
+index c39834f..79c6e31 100644
+--- a/nintendont/cores/n64/n64.h
++++ b/nintendont/cores/n64/n64.h
+@@ -1,6 +1,6 @@
+ /* Comes before everything else in this engine (engine.mk). Small pieces of memory go to main memory, which is faster, while
+  * there is room: the recompiler looks at them all the time. GPLv2. */
+-#ifndef ENGINE_N64_H
++#if !defined(ENGINE_N64_H) && !defined(__ASSEMBLER__)
+ #define ENGINE_N64_H
+ #include <stdlib.h>
+ #include <malloc.h>
+diff --git a/nintendont/cores/n64/rom_order.S b/nintendont/cores/n64/rom_order.S
+new file mode 100644
+index 0000000..8f68eac
+--- /dev/null
++++ b/nintendont/cores/n64/rom_order.S
+@@ -0,0 +1,50 @@
++/* GPL-2.0-only. Broadway EABI. r3 = aligned ROM, r4 = whole words,
++ * r5 = swap adjacent bytes when nonzero, else reverse each word.
++ * No reads beyond the last complete word of a short cache fill. */
++	.text
++	.balign 4
++	.globl ag_rom_order
++	.type ag_rom_order,@function
++ag_rom_order:
++	cmpwi 5,0
++	bne .Lhalves
++	srwi. 6,4,2
++	beq .Ltail
++	mtctr 6
++	li 7,4
++	li 8,8
++	li 9,12
++.Lwords:
++	lwbrx 10,0,3
++	lwbrx 11,3,7
++	lwbrx 12,3,8
++	lwbrx 6,3,9
++	stw 10,0(3)
++	stw 11,4(3)
++	stw 12,8(3)
++	stw 6,12(3)
++	addi 3,3,16
++	bdnz .Lwords
++.Ltail:
++	andi. 4,4,3
++	beqlr
++	mtctr 4
++.Lword:
++	lwbrx 6,0,3
++	stw 6,0(3)
++	addi 3,3,4
++	bdnz .Lword
++	blr
++.Lhalves:
++	cmpwi 4,0
++	beqlr
++	mtctr 4
++.Lpair:
++	/* Byte-reversed load followed by a 16-bit rotate preserves half order. */
++	lwbrx 6,0,3
++	rotlwi 6,6,16
++	stw 6,0(3)
++	addi 3,3,4
++	bdnz .Lpair
++	blr
++	.size ag_rom_order,.-ag_rom_order
+diff --git a/nintendont/cores/nes/engine.mk b/nintendont/cores/nes/engine.mk
+index 834bab3..735d49e 100644
+--- a/nintendont/cores/nes/engine.mk
++++ b/nintendont/cores/nes/engine.mk
+@@ -2,3 +2,4 @@ F	:= fceultra
+ nes_SRC	:= nes.cpp $(patsubst nes/%,%,$(wildcard nes/$F/*.cpp nes/$F/boards/*.cpp nes/$F/boards/*.c nes/$F/input/*.cpp nes/$F/utils/*.cpp nes/$F/utils/*.c))
+ nes_FLAGS := -DFCEUGX -DFORMAT_PAL8 -DFRAMESKIP -DPSS_STYLE=1 -DPATH_MAX=1024 -DHAVE_ASPRINTF -Ines/fceultra
+ nes_FLAGSXX := -Wno-narrowing
++build/nes/nes.cpp.o: nes/expand.h
+diff --git a/nintendont/cores/nes/expand.h b/nintendont/cores/nes/expand.h
+new file mode 100644
+index 0000000..7d0492f
+--- /dev/null
++++ b/nintendont/cores/nes/expand.h
+@@ -0,0 +1,53 @@
++/* Afterglow NES palette expansion. GPL v2 or later. */
++#ifndef AFTERGLOW_NES_EXPAND_H
++#define AFTERGLOW_NES_EXPAND_H
++
++#include <stdint.h>
++
++/* The cached output picture is independent of the NES index and palette arrays. */
++static inline void NES_Expand(uint16_t *to, const uint8_t *gfx,
++                             const uint16_t *colors, unsigned pixels)
++{
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++	if (pixels && !(pixels & 15) && !((uintptr_t)gfx & 3) && !((uintptr_t)to & 31))
++	{
++		/* A word of big-endian pixel indices becomes four byte offsets
++		 * into the halfword palette. Pair colors before storing, allocating
++		 * one complete 32-byte Broadway cache line per iteration. */
++#define AG_NES_QUAD(input, left, right) \
++		"lwz %[v]," #input "(%[src])\n\t" \
++		"rlwinm %[a],%[v],9,23,30\n\t" \
++		"rlwinm %[b],%[v],17,23,30\n\t" \
++		"rlwinm %[c],%[v],25,23,30\n\t" \
++		"rlwinm %[d],%[v],1,23,30\n\t" \
++		"lhzx %[a],%[lut],%[a]\n\t" \
++		"lhzx %[b],%[lut],%[b]\n\t" \
++		"lhzx %[c],%[lut],%[c]\n\t" \
++		"lhzx %[d],%[lut],%[d]\n\t" \
++		"rlwimi %[b],%[a],16,0,15\n\t" \
++		"rlwimi %[d],%[c],16,0,15\n\t" \
++		"stw %[b]," #left "(%[dst])\n\t" \
++		"stw %[d]," #right "(%[dst])\n\t"
++		uint32_t v, a, b, c, d;
++		__asm__ volatile (
++			"mtctr %[lines]\n\t"
++			"1: dcbz 0,%[dst]\n\t"
++			AG_NES_QUAD(0,  0,  4)
++			AG_NES_QUAD(4,  8, 12)
++			AG_NES_QUAD(8, 16, 20)
++			AG_NES_QUAD(12,24, 28)
++			"addi %[src],%[src],16\n\t"
++			"addi %[dst],%[dst],32\n\t"
++			"bdnz 1b"
++			: [dst] "+&b"(to), [src] "+&b"(gfx), [v] "=&r"(v),
++			  [a] "=&r"(a), [b] "=&r"(b), [c] "=&r"(c), [d] "=&r"(d)
++			: [lut] "b"(colors), [lines] "r"(pixels / 16)
++			: "ctr", "memory");
++#undef AG_NES_QUAD
++		return;
++	}
++#endif
++	for (unsigned i = 0; i < pixels; ++i)
++		to[i] = colors[gfx[i]];
++}
++#endif
+diff --git a/nintendont/cores/nes/nes.cpp b/nintendont/cores/nes/nes.cpp
+index 8361302..212fd64 100644
+--- a/nintendont/cores/nes/nes.cpp
++++ b/nintendont/cores/nes/nes.cpp
+@@ -21,6 +21,7 @@
+ #include "state.h"
+ #include "video.h"
+ #include "emufile.h"
++#include "expand.h"
+ 
+ #define RATE	32000
+ #define WIDTH	256
+@@ -167,7 +168,7 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
+ {
+ 	uint8 *gfx = NULL;
+ 	int32 *wave = NULL, n = 0;
+-	int i, y;
++	int i;
+ 	static bool four = false;
+ 	const bool wantFour = pad[2] || pad[3];
+ 	if (wantFour && !four)	/* only once a third controller is used: some games mind the adapter */
+@@ -195,14 +196,7 @@ static void frame(const u32 pad[4], bool draw, CoreFrame *out)
+ 	out->pixels = NULL;
+ 	if (draw && gfx != NULL)
+ 	{
+-		u16 *to = picture;
+-		for (y = 0; y < WIDTH * HEIGHT; y += 4, to += 4, gfx += 4)
+-		{
+-			to[0] = colors[gfx[0]];
+-			to[1] = colors[gfx[1]];
+-			to[2] = colors[gfx[2]];
+-			to[3] = colors[gfx[3]];
+-		}
++		NES_Expand(picture, gfx, colors, WIDTH * HEIGHT);
+ 		out->pixels = picture;
+ 	}
+ 	out->width = out->pitch = WIDTH;
+diff --git a/nintendont/cores/snes/ppu.c b/nintendont/cores/snes/ppu.c
+index 42c99a3..cd22ef7 100644
+--- a/nintendont/cores/snes/ppu.c
++++ b/nintendont/cores/snes/ppu.c
+@@ -908,6 +908,49 @@ INLINE U32 blend(U32 x, U32 y, bool minus, bool half)
+ 
+ static U16 direct(U32 c) { return turn((c << 7 & 0x6000) | (c << 4 & 0x380) | (c << 2 & 0x1C)); }
+ 
++/* Convert one 256-dot scanline. AT(V.pix[0]) is word aligned, the palette
++ * and destination are halfword aligned. Other colour modes stay separate. */
++INLINE void paletteLine(U16 *to, const U8 *a, const U16 *pal)
++{
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
++	/* One big-endian word holds four indices. Each rotate selects a byte
++	 * and doubles it for lhzx, giving byte offsets 0..510. */
++	U32 v, p0, p1, p2, p3;
++	__asm__ volatile (
++		"mtctr %[groups]\n\t"
++		"1:\n\t"
++		".irp off,0,4,8,12\n\t"
++		"lwz %[v],\\off(%[src])\n\t"
++		"rlwinm %[p0],%[v],9,23,30\n\t"
++		"rlwinm %[p1],%[v],17,23,30\n\t"
++		"rlwinm %[p2],%[v],25,23,30\n\t"
++		"lhzx %[p0],%[table],%[p0]\n\t"
++		"rlwinm %[p3],%[v],1,23,30\n\t"
++		"lhzx %[p1],%[table],%[p1]\n\t"
++		"lhzx %[p2],%[table],%[p2]\n\t"
++		"lhzx %[p3],%[table],%[p3]\n\t"
++		"sth %[p0],2*\\off(%[dst])\n\t"
++		"sth %[p1],2*\\off+2(%[dst])\n\t"
++		"sth %[p2],2*\\off+4(%[dst])\n\t"
++		"sth %[p3],2*\\off+6(%[dst])\n\t"
++		".endr\n\t"
++		"addi %[src],%[src],16\n\t"
++		"addi %[dst],%[dst],32\n\t"
++		"bdnz 1b"
++		: [src] "+&b"(a), [dst] "+&b"(to), [v] "=&r"(v),
++		  [p0] "=&r"(p0), [p1] "=&r"(p1), [p2] "=&r"(p2), [p3] "=&r"(p3)
++		: [groups] "r"(16), [table] "b"(pal) : "ctr", "memory");
++#else
++	for (int n = 0; n < 256; n += 4)
++	{
++		to[n] = pal[a[n]];
++		to[n + 1] = pal[a[n + 1]];
++		to[n + 2] = pal[a[n + 2]];
++		to[n + 3] = pal[a[n + 3]];
++	}
++#endif
++}
++
+ /* with colour math: main and sub screen, or main and one colour */
+ INLINE void mathLine(U16 *to, U32 which, bool sub, bool minus, bool half)
+ {
+@@ -1062,20 +1105,9 @@ static void ppu_line(U32 line)
+ 				goto brightness;
+ 			}
+ 		}
+-		if (!math || (which == 0))
+-		{
+-			const U8 *const a = AT(V.pix[0]);
+-			const U16 *const pal = V.pal;
+-			for (n = 0; n < 256; n += 4)
+-			{
+-				to[n] = pal[a[n]];
+-				to[n + 1] = pal[a[n + 1]];
+-				to[n + 2] = pal[a[n + 2]];
+-				to[n + 3] = pal[a[n + 3]];
+-			}
+-		}
+-		else if (!(sel & 2) && P.fixed == 0 && !(R(31) & 0x40))	/* nothing is added */
+-			mathLine(to, 0, false, false, false);
++		/* With a zero fixed colour and no halving, mathLine(which=0) is a plain lookup. */
++		if (!math || (!(sel & 2) && P.fixed == 0 && !(R(31) & 0x40)))
++			paletteLine(to, AT(V.pix[0]), V.pal);
+ 		else switch ((sel & 2) >> 1 | (R(31) >> 5 & 6))	/* bit 0: sub, 1: half, 2: minus */
+ 		{
+ 		case 0: mathLine(to, REP(which), false, false, false); break;
+diff --git a/nintendont/launch-video.patch b/nintendont/launch-video.patch
+index 465b45a..09e8cc2 100644
+--- a/nintendont/launch-video.patch
++++ b/nintendont/launch-video.patch
+@@ -282,12 +282,26 @@
+  	memcpy(t->id, normalCFG.gameID, 4);
+  	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
+  	t->ms[6] = mine;
+-@@ -72,13 +73,43 @@
++@@ -72,13 +73,52 @@
+  	t->check = sum;
+  }
+  
+ -/* The pictures that were on the TV while the game started: some games show their memory before they have drawn anything */
+ -static void blacken(u8 *picture)
+++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+++extern "C" void agFadePixels(u32 *dst, const u32 *src, u32 blocks, u32 k, u32 y, u32 c);
+++#else
+++static void agFadePixels(u32 *dst, const u32 *src, u32 blocks, u32 k, u32 y, u32 c)
+++{
+++	for (u32 i = 0; i < blocks * 8; i++)
+++	{
+++		const u32 v = src[i], mask = 0x00ff00ff;
+++		dst[i] = (((((v >> 8) & mask) * k + y) >> 3 & mask) << 8) |
+++			(((v & mask) * k + c) >> 3 & mask);
+++	}
+++}
+++#endif
+++
+ +/* After all game reads, fade the last loading picture before switching modes.
+ + * Alternate the two existing 640-wide buffers. Never use them once a title owns MEM2. */
+ +static bool fadeLoading(u8 *picture, int lines)
+@@ -302,12 +316,7 @@
+ +	for (u32 k = 7; k >= 2; --k)
+ +	{
+ +		const u32 y = (8 - k) * 0x00100010, c = (8 - k) * 0x00800080;
+-+		for (u32 i = 0; i < bytes / 4; i++)
+-+		{
+-+			const u32 v = src[i], mask = 0x00ff00ff;
+-+			dst[i] = (((((v >> 8) & mask) * k + y) >> 3 & mask) << 8) |
+-+				(((v & mask) * k + c) >> 3 & mask);
+-+		}
+++		agFadePixels(dst, src, bytes / 32, k, y, c);
+ +		DCFlushRange(dst, bytes);
+ +		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(dst));
+ +		VIDEO_Flush();
+@@ -330,7 +339,7 @@
+  }
+  
+  int main()
+-@@ -174,12 +205,23 @@
++@@ -174,12 +214,23 @@
+  	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
+  
+  	/* Set an appropriate video mode */
+@@ -398,3 +407,58 @@
+  
+  	/* Set video mode register */
+  	*Video_Mode = rmode_reg;
++--- /dev/null
+++++ b/source/agFade.S
++@@ -0,0 +1,52 @@
+++/* Wii Broadway, big-endian Y0 Cb Y1 Cr. Caller supplies disjoint,
+++ * 32-byte aligned framebuffers, a count of complete 32-byte blocks
+++ * and k in [2,7]. r7/r8 hold the duplicated luma/chroma biases.
+++ * The two 16-bit products per register never carry between lanes.
+++ * Use only volatile registers; LR, stack and nonvolatile CRs stay intact. */
+++	.text
+++	.balign 32
+++	.globl agFadePixels
+++	.type agFadePixels, @function
+++agFadePixels:
+++	cmpwi 5,0
+++	beqlr
+++	mtctr 5
+++	lis 9,0xff
+++	ori 9,9,0xff
+++.Lfade:
+++#ifdef GEKKO
+++	/* A full Broadway cache line will be overwritten. */
+++	dcbz 0,3
+++#endif
+++	.irp off,0,8,16,24
+++	lwz 10,\off(4)
+++	lwz 11,\off+4(4)
+++	srwi 12,10,8
+++	and 10,10,9
+++	and 12,12,9
+++	mullw 10,10,6
+++	srwi 0,11,8
+++	and 11,11,9
+++	mullw 12,12,6
+++	and 0,0,9
+++	add 10,10,8
+++	mullw 11,11,6
+++	add 12,12,7
+++	srwi 10,10,3
+++	mullw 0,0,6
+++	/* Insert both luma bytes while discarding extra chroma bits. */
+++	rlwimi 10,12,5,0,7
+++	add 11,11,8
+++	rlwimi 10,12,5,16,23
+++	add 0,0,7
+++	srwi 11,11,3
+++	stw 10,\off(3)
+++	rlwimi 11,0,5,0,7
+++	rlwimi 11,0,5,16,23
+++	stw 11,\off+4(3)
+++	.endr
+++	addi 4,4,32
+++	addi 3,3,32
+++	bdnz .Lfade
+++	blr
+++	.size agFadePixels,.-agFadePixels
+diff --git a/nintendont/ppc/blur.S b/nintendont/ppc/blur.S
+new file mode 100644
+index 0000000..c3b7ac3
+--- /dev/null
++++ b/nintendont/ppc/blur.S
+@@ -0,0 +1,43 @@
++/* GPL-2.0-only. Broadway EABI. r3 = output pairs, r4 = GX RGB565
++ * tile row, r5 = number of 32-byte tiles. Match the original six
++ * sample offsets. The blue sum of nine tiles fits below bit 11.
++ * Subtract the green sum once to leave both other lanes packed. */
++	.text
++	.balign 4
++	.globl ag_blur_strip
++	.type ag_blur_strip,@function
++ag_blur_strip:
++	cmpwi 5,0
++	beqlr
++	mtctr 5
++.Ltile:
++	lhz 6,0(4)
++	lhz 7,6(4)
++	lhz 8,12(4)
++	lhz 9,18(4)
++	lhz 10,24(4)
++	lhz 11,30(4)
++	add 12,6,7
++	andi. 6,6,0x7e0
++	andi. 7,7,0x7e0
++	add 0,8,9
++	andi. 8,8,0x7e0
++	andi. 9,9,0x7e0
++	add 12,12,0
++	add 0,10,11
++	andi. 10,10,0x7e0
++	andi. 11,11,0x7e0
++	add 6,6,7
++	add 8,8,9
++	add 10,10,11
++	add 6,6,8
++	add 12,12,0
++	add 6,6,10
++	subf 12,6,12
++	stw 6,4(3)
++	stw 12,0(3)
++	addi 4,4,32
++	addi 3,3,8
++	bdnz .Ltile
++	blr
++	.size ag_blur_strip,.-ag_blur_strip
+diff --git a/nintendont/start-menu.patch b/nintendont/start-menu.patch
+index b29192d..fd87222 100644
+--- a/nintendont/start-menu.patch
++++ b/nintendont/start-menu.patch
+@@ -47910,13 +47910,14 @@ new file mode 100644
+ index 0000000..7362e23
+ --- /dev/null
+ +++ b/loader/source/play.c
+-@@ -0,0 +1,2111 @@
++@@ -0,0 +1,2152 @@
+ +/* See play.h.
+ + *
+ + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
+ + * main thread reads the game and writes what is to be kept; they hand each other whole buffers. The sound goes through
+ + * a ring to the menu's own mixer, a tiny bit faster or slower, so that it always fits the picture. GPLv2. */
+ +#include <gccore.h>
+++#include "../../cores/include/gx_tiles.h"
+ +#include <malloc.h>
+ +#include <math.h>
+ +#include <stdarg.h>
+@@ -48117,6 +48118,8 @@ index 0000000..7362e23
+ +		int i;
+ +		for (i = 0; i < 4; i++)
+ +			row[i] = f->pixels + (y + i < h ? y + i : h - 1) * f->pitch;
+++		if (Core_TileStrip(to, row, w, f->five))
+++			continue;
+ +		if (f->five)
+ +			for (x = 0; x < w; x += 4, to += 8)
+ +				for (i = 0; i < 4; i++)
+@@ -48182,12 +48185,50 @@ index 0000000..7362e23
+ + * once per pause, so that it costs one more picture and not many. */
+ +static u16 *blurred = NULL;	/* TEX_W * TEX_H / 16 */
+ +static int blurW = 0, blurH = 0;	/* 0: not made yet */
+++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+++/* One pass over each source tile, even when the blur repeats a border.
+++ * Each entry holds red and blue in one word, green in the other. */
+++static void blurTiles(int w, int h)
+++{
+++	extern void ag_blur_strip(u32 (*)[2], const u16 *, int);
+++	static u32 rows[3][160][2];
+++	int x, y, dx, ready = 0;
+++	for (y = 0; y < blurH; ++y)
+++	{
+++		while (ready < h && ready <= y + 1)
+++		{
+++			ag_blur_strip(rows[ready % 3], texture + ready * 4 * texW, w);
+++			++ready;
+++		}
+++		const u32 (*a)[2] = rows[(y < 1 ? 0 : y > h ? h - 1 : y - 1) % 3];
+++		const u32 (*b)[2] = rows[(y < h ? y : h - 1) % 3];
+++		const u32 (*c)[2] = rows[(y + 1 < h ? y + 1 : h - 1) % 3];
+++		for (x = 0; x < blurW; ++x)
+++		{
+++			u32 rb = 0, g = 0;
+++			for (dx = -1; dx <= 1; ++dx)
+++			{
+++				const int i = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx;
+++				rb += a[i][0] + b[i][0] + c[i][0];
+++				g += a[i][1] + b[i][1] + c[i][1];
+++			}
+++			blurred[(y & ~3) * blurW + (x & ~3) * 4 + (y & 3) * 4 + (x & 3)] =
+++				(rb >> 11) / 54 << 11 | (g >> 5) / 54 << 5 | (rb & 2047) / 54;
+++		}
+++	}
+++}
+++#endif
+ +static void blur(void)
+ +{
+ +	const int w = texW / 4, h = texH / 4;
+ +	int x, y, i, dx, dy;
+ +	blurW = (w + 3) & ~3;
+ +	blurH = (h + 3) & ~3;
+++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+++	if (w > 0 && w <= 160 && h > 0)
+++		blurTiles(w, h);
+++	else
+++#endif
+ +	for (y = 0; y < blurH; y++)
+ +		for (x = 0; x < blurW; x++)
+ +		{

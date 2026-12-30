@@ -394,3 +394,231 @@ ag_snes_offsets:
 	addi 1,1,32
 	blr
 	.size ag_snes_offsets,.-ag_snes_offsets
+
+/* Render a nonempty scanline in reverse OAM order. r3 OAM, r4/r5 list
+ * begin/end, r6 VRAM, r7 expansion table, r8/r9 padded colour/priority
+ * origins, r10 SpriteLine. Return priorities in bits 0..3, overflow in
+ * bit 7, clipped first and past-last dots at shifts 8 and 17. */
+	.globl ag_snes_sprites
+	.type ag_snes_sprites,@function
+ag_snes_sprites:
+	stwu 1,-96(1)
+	stmw 14,24(1)
+	stw 4,8(1)
+	mr 14,3
+	mr 15,5
+	mr 16,6
+	mr 17,7
+	mr 18,8
+	mr 19,9
+	mr 20,10
+	li 21,34
+	li 22,0
+	li 23,256
+	li 24,0
+	lis 31,0x7f7f
+	ori 31,31,0x7f7f
+
+.Lsprite:
+	lbzu 3,-1(15)
+	lwz 4,20(20)
+	lwz 5,24(20)
+	srwi 6,3,2
+	add 6,14,6
+	lbz 6,512(6)
+	rlwinm 7,3,1,29,30
+	slwi 3,3,2
+	add 3,14,3
+	srw 6,6,7
+	lbz 25,0(3)
+	rlwinm 7,6,31,31,31
+	rlwimi 25,6,8,23,23
+	lbzx 4,4,7
+	lbzx 5,5,7
+	slwi 25,25,23
+	srawi 25,25,23
+	cmpwi 25,-256
+	beq .LnextSprite
+
+	lwz 6,0(20)
+	lbz 7,1(3)
+	lwz 8,4(20)
+	lwz 9,8(20)
+	lbz 10,3(3)
+	subf 6,7,6
+	clrlwi 6,6,24
+	slw 6,6,8
+	add 6,6,9
+	andi. 0,10,128
+	beq .LyReady
+	/* Tall sprites flip each square independently. */
+	cmpw 4,5
+	beq .LflipY
+	cmplw 6,4
+	mr 5,4
+	blt .LflipY
+	add 5,4,4
+	add 5,5,4
+.LflipY:
+	addi 5,5,-1
+	subf 6,6,5
+.LyReady:
+	lwz 26,12(20)
+	andi. 0,10,1
+	lbz 7,2(3)
+	beq .LbankReady
+	lwz 8,16(20)
+	add 26,26,8
+.LbankReady:
+	/* Tile row wraps in the high nibble, column in the low nibble.
+	 * Base and bank are multiples of 4096 words. */
+	rlwinm 8,6,1,24,27
+	add 8,8,7
+	rlwimi 26,8,4,20,23
+	rlwimi 26,6,0,29,31
+	srwi 4,4,3
+	mtctr 4
+	andi. 0,10,64
+	mr 28,17
+	li 27,32
+	beq .Lforward
+	lwz 28,28(20)
+	li 27,-32
+	add 7,7,4
+	addi 7,7,-1
+.Lforward:
+	rlwimi 26,7,4,24,27
+	rlwinm 26,26,1,16,30
+	rlwinm 29,10,3,25,27
+	ori 29,29,128
+	rlwinm 30,10,28,30,31
+	rlwimi 29,29,8,16,23
+	rlwimi 30,30,8,16,23
+	rlwimi 29,29,16,0,15
+	rlwimi 30,30,16,0,15
+
+.LobjTile:
+	cmpwi 25,256
+	bge .LnextSprite
+	cmpwi 25,-8
+	ble .LadvanceObj
+	addic. 21,21,-1
+	blt .LobjOverflow
+	/* Low four word-address bits are 0..7, so the upper planes
+	 * are always in the same 64 KiB VRAM window. */
+	add 3,16,26
+	lhz 4,0(3)
+	lhz 5,16(3)
+	or. 0,4,5
+	beq .LadvanceObj
+	rlwinm 6,4,3,21,28
+	rlwinm 7,4,27,21,28
+	rlwinm 8,5,3,21,28
+	rlwinm 9,5,27,21,28
+	lwzux 3,6,28
+	lwzux 4,7,28
+	lwzux 5,8,28
+	lwzux 10,9,28
+	lwz 6,4(6)
+	lwz 7,4(7)
+	lwz 8,4(8)
+	lwz 9,4(9)
+	slwi 4,4,1
+	slwi 5,5,2
+	slwi 10,10,3
+	or 3,3,4
+	or 5,5,10
+	or 3,3,5
+	slwi 7,7,1
+	slwi 8,8,2
+	slwi 9,9,3
+	or 6,6,7
+	or 8,8,9
+	or 6,6,8
+
+	/* Each nonzero nibble sets its byte's high bit after adding 127.
+	 * Fully opaque tiles replace all eight dots without reading them. */
+	add 4,3,31
+	add 7,6,31
+	and 0,4,7
+	add 11,18,25
+	add 12,19,25
+	or 0,0,31
+	cmpwi 0,-1
+	bne .LobjBlend
+	or 3,3,29
+	or 6,6,29
+	stw 3,0(11)
+	stw 6,4(11)
+	stw 30,0(12)
+	stw 30,4(12)
+	b .LobjRange
+.LobjBlend:
+	andc 4,4,31
+	andc 7,7,31
+	srwi 5,4,7
+	srwi 8,7,7
+	mulli 5,5,255
+	mulli 8,8,255
+	lwz 4,0(11)
+	lwz 7,4(11)
+	lwz 9,0(12)
+	lwz 10,4(12)
+	andc 4,4,5
+	andc 7,7,8
+	and 0,29,5
+	or 3,3,4
+	or 3,3,0
+	and 0,29,8
+	or 6,6,7
+	or 6,6,0
+	stw 3,0(11)
+	stw 6,4(11)
+	andc 9,9,5
+	andc 10,10,8
+	and 5,30,5
+	and 8,30,8
+	or 9,9,5
+	or 10,10,8
+	stw 9,0(12)
+	stw 10,4(12)
+.LobjRange:
+	li 3,1
+	slw 3,3,30
+	or 22,22,3
+	cmpw 25,23
+	bge .LobjMin
+	mr 23,25
+.LobjMin:
+	addi 3,25,8
+	cmpw 3,24
+	ble .LadvanceObj
+	mr 24,3
+.LadvanceObj:
+	add 3,26,27
+	addi 25,25,8
+	rlwimi 26,3,0,23,26
+	bdnz .LobjTile
+.LnextSprite:
+	lwz 3,8(1)
+	cmpw 15,3
+	bne .Lsprite
+	b .LobjDone
+.LobjOverflow:
+	ori 22,22,128
+.LobjDone:
+	cmpwi 23,0
+	bge .LobjLeft
+	li 23,0
+.LobjLeft:
+	cmpwi 24,256
+	ble .LobjRight
+	li 24,256
+.LobjRight:
+	rlwimi 22,23,8,15,21
+	rlwimi 22,24,17,6,14
+	mr 3,22
+	lmw 14,24(1)
+	addi 1,1,96
+	blr
+	.size ag_snes_sprites,.-ag_snes_sprites

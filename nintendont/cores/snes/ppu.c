@@ -50,6 +50,14 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 #define SNES_COLOR_PPC 1
 extern void ag_snes_offsets(U16 *, const U16 *, U32, U32, U32, U32, U32);
 extern void ag_snes_find(const U8 *, U8 *, U8 (*)[32], U8 *, const U8 *, const U8 *, U32, U32);
+typedef struct {
+	U32 line, shift, field, base, next;
+	const U8 *width, *height;
+	const U32 (*flip)[2];
+} SpriteLine;
+extern U32 ag_snes_sprites(const U8 *, const U8 *, const U8 *, const U16 *, const U32 (*)[2],
+	U8 *, U8 *, const SpriteLine *);
+_Static_assert(sizeof(SpriteLine) == 32, "SNES sprite line requires eight 32-bit words");
 extern void ag_snes_flatten(U8 *, U8 *, const U32 *, const U8 *);
 extern void ag_snes_mosaic(U8 *, U8 *, U32, U32 *, U32 *);
 extern void ag_snes_tiles(U8 *, U8 *, const U32 *, const U32 *, const U8 *, const U8 *, U32, U32);
@@ -712,7 +720,7 @@ NOINLINE void sprites(U32 l)	/* l counts from 0 */
 {
 	const int size = R(01) >> 5;
 	const U32 base = (R(01) & 7) << 13, next = ((R(01) >> 3 & 3) + 1) << 12;
-	int n, tiles = 0;
+	int n;
 	if (V.sprites)
 		findSprites();
 	V.objHas = 0;
@@ -725,6 +733,17 @@ NOINLINE void sprites(U32 l)	/* l counts from 0 */
 		return;
 	memset(V.objC.w, 0, sizeof(LineB));
 	memset(V.objP.w, 0x40, sizeof(LineB));
+#if SNES_COLOR_PPC
+	const SpriteLine line = { l, !!(R(33) & 2), !!((R(33) & 2) && P.odd), base, next,
+		objW[size], objH[size], V.flip };
+	const U32 info = ag_snes_sprites(P.oam, V.list[l], V.list[l] + n, P.vram, V.bits,
+		AT(V.objC), AT(V.objP), &line);
+	V.objHas = info & 15;
+	P.over |= info & 0x80;
+	V.objFrom = (info >> 8) & 511;
+	V.objTo = info >> 17;
+#else
+	int tiles = 0;
 	while (n-- > 0)
 	{
 		const int i = V.list[l][n], large = objLarge(i), w = objW[size][large], h = objH[size][large];
@@ -772,6 +791,7 @@ NOINLINE void sprites(U32 l)	/* l counts from 0 */
 	if (V.objFrom < 0) V.objFrom = 0;
 	if (V.objTo > 256) V.objTo = 256;
 	V.objFrom &= ~3;
+#endif
 }
 
 /* ---------------------------------------------------------------- windows */

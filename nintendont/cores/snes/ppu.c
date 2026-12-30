@@ -48,6 +48,7 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+extern void ag_snes_dual_window(U8 *, U32, U32, U32, U32, U32, U32);
 typedef struct {
 	U32 column, big, mapRow, screenBit, y, tileBase, paletteBase;
 } BgLine;
@@ -873,17 +874,25 @@ NOINLINE void sprites(U32 l)	/* l counts from 0 */
 NOINLINE void makeWindows(void)
 {
 	const int l1 = R(26), r1 = R(27), l2 = R(28), r2 = R(29);
-	int i, x;
+	int i;
 	V.windows = false;
 	for (i = 0; i < 6; i++)
 	{
 		const U32 sel = P.reg[0x23 + (i >> 1)] >> (i & 1 ? 4 : 0) & 15;
 		const U32 logic = i < 4 ? R(2A) >> i * 2 & 3 : R(2B) >> (i - 4) * 2 & 3;
 		U8 *const w = AT(V.win[i]);
-		LineB two;
 		V.winAny[i] = (sel & 10) != 0;
 		if (!(sel & 10))
 			continue;
+#if SNES_COLOR_PPC
+		if ((sel & 10) == 10)
+		{
+			ag_snes_dual_window(w, sel, logic, l1, r1, l2, r2);
+			continue;
+		}
+#else
+		LineB two;
+#endif
 		if (sel & 2)
 		{
 			memset(w, sel & 1 ? 0xFF : 0, 256);
@@ -892,16 +901,22 @@ NOINLINE void makeWindows(void)
 		}
 		if (sel & 8)
 		{
+#if SNES_COLOR_PPC
+			U8 *const o = w;
+#else
 			U8 *const o = sel & 2 ? AT(two) : w;
+#endif
 			memset(o, sel & 4 ? 0xFF : 0, 256);
 			if (l2 <= r2)
 				memset(o + l2, sel & 4 ? 0 : 0xFF, r2 - l2 + 1);
+#if !SNES_COLOR_PPC
 			if (sel & 2)
 			{
 				U32 *const a = (U32*)w, *const b = (U32*)o;
-				for (x = 0; x < 64; x++)
+				for (int x = 0; x < 64; x++)
 					a[x] = logic == 0 ? a[x] | b[x] : logic == 1 ? a[x] & b[x] : logic == 2 ? a[x] ^ b[x] : ~(a[x] ^ b[x]);
 			}
+#endif
 		}
 	}
 }

@@ -1,5 +1,5 @@
 n64_SRC := n64.c rom_order.S cartridge.S io.S residuals.S mixer.S \
-	$(addprefix glN64_GX/,tmem.S depth.S display_list.S) \
+	$(addprefix glN64_GX/,tmem.S depth.S display_list.S rdp.S) \
 	$(addprefix main/,gamehacks.c) \
 	$(addprefix r4300/,r4300.c exception.c Invalid_Code.c Recomp-Cache-Heap.c interupt.c recomp.c pure_interp.c tables.c) \
 	$(addprefix r4300/ppc/,MIPS-to-PPC.c Recompile.c Wrappers.c FuncTree.c Register-Cache.c) \

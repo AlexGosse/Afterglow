@@ -23,6 +23,19 @@ extern "C" {
 #include "Types.h"
 #include "Debug.h"
 
+#ifdef AG_RDP_PPC
+typedef void RDPHandler(u32, u32);
+extern "C" {
+    extern RDPHandler RDP_Unknown, RDP_NoOp, RDP_SetCImg, RDP_SetZImg, RDP_SetTImg;
+    extern RDPHandler RDP_SetCombine, RDP_SetEnvColor, RDP_SetPrimColor, RDP_SetBlendColor;
+    extern RDPHandler RDP_SetFogColor, RDP_SetFillColor, RDP_FillRect, RDP_SetTile;
+    extern RDPHandler RDP_LoadTile, RDP_LoadBlock, RDP_SetTileSize, RDP_LoadTLUT;
+    extern RDPHandler RDP_SetOtherMode, RDP_SetPrimDepth, RDP_SetScissor, RDP_SetConvert;
+    extern RDPHandler RDP_SetKeyR, RDP_SetKeyGB, RDP_FullSync, RDP_TileSync, RDP_PipeSync, RDP_LoadSync;
+    void ag_rdp_rect(u32, u32, u32, u32);
+    void ag_rdp_flip(u32, u32, u32, u32);
+}
+#else
 void RDP_Unknown( u32 w0, u32 w1 )
 {
 #ifdef DEBUG
@@ -231,6 +244,8 @@ void RDP_LoadSync( u32 w0, u32 w1 )
 	gDPLoadSync();
 }
 
+#endif
+
 // The stripped S2DEX background code puts together texture rectangles rather than
 // reading them out of the DL, so it hands the parameters over directly.
 // GLideN64 does the same through RDP.w2/w3 under RSP.LLE
@@ -276,6 +291,9 @@ void RDP_TexRectFlip( u32 w0, u32 w1 )
 
 	_getTexRectParams( w2, w3 );
 
+#ifdef AG_RDP_PPC
+	ag_rdp_flip(w0, w1, w2, w3);
+#else
 	gDPTextureRectangleFlip( _FIXED2FLOAT( (u16)_SHIFTR( w1, 12, 12 ), 2 ),		// ulx
 							 _FIXED2FLOAT( (u16)_SHIFTR( w1,  0, 12 ), 2 ),		// uly
 							 _FIXED2FLOAT( (u16)_SHIFTR( w0, 12, 12 ), 2 ),		// lrx
@@ -285,6 +303,7 @@ void RDP_TexRectFlip( u32 w0, u32 w1 )
 							 _FIXED2FLOAT( (s16)_SHIFTR( w2,  0, 16 ), 5 ),		// t
 							 _FIXED2FLOAT( (s16)_SHIFTR( w3, 16, 16 ), 10 ),	// dsdx
 							 _FIXED2FLOAT( (s16)_SHIFTR( w3,  0, 16 ), 10 ) );	// dsdy
+#endif
 }
 
 void RDP_TexRect( u32 w0, u32 w1 )
@@ -319,6 +338,9 @@ void RDP_TexRect( u32 w0, u32 w1 )
 	}
 #endif
 
+#ifdef AG_RDP_PPC
+	ag_rdp_rect(w0, w1, w2, w3);
+#else
 	gDPTextureRectangle( _FIXED2FLOAT( (u16)_SHIFTR( w1, 12, 12 ), 2 ),		// ulx
 						 _FIXED2FLOAT( (u16)_SHIFTR( w1,  0, 12 ), 2 ),		// uly
 						 _FIXED2FLOAT( (u16)_SHIFTR( w0, 12, 12 ), 2 ),		// lrx
@@ -328,6 +350,7 @@ void RDP_TexRect( u32 w0, u32 w1 )
 						 _FIXED2FLOAT( (s16)_SHIFTR( w2,  0, 16 ), 5 ),		// t
 						 _FIXED2FLOAT( (s16)_SHIFTR( w3, 16, 16 ), 10 ),	// dsdx
 						 _FIXED2FLOAT( (s16)_SHIFTR( w3,  0, 16 ), 10 ) );	// dsdy
+#endif
 }
 
 void RDP_Init()

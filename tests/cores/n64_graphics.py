@@ -1,12 +1,14 @@
 """Run both glN64_GX TMEM paths as big-endian PowerPC with synthetic texture bytes."""
 from pathlib import Path
 import random
+import re
 import struct
 import subprocess
 import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
+from unicorn.ppc_const import UC_PPC_REG_MSR
 from nes_engine import BASE, STOP, SRC, DST, COEF, invoke
 from nes_filter import invoke as invoke_large
 from n64 import CORE, ZIG
@@ -317,6 +319,66 @@ def check_rsp(state, rng):
     print("PASS N64 RSP", count, "dispatch traces and 6 native boundary cases")
 
 
+def rdp_wrapper():
+    """Use the real gDP.h signatures and capture arguments, including float bits."""
+    src = (GFX / "RDP.cpp").read_text()
+    gdp = (GFX / "gDP.h").read_text()
+    gbi = (GFX / "GBI.h").read_text()
+    declarations = gdp[gdp.index("// rdp.S decodes"):gdp.rindex("#endif")]
+    handlers = src[src.index("#ifdef AG_RDP_PPC"):src.index("// The stripped S2DEX")]
+    calls = re.findall(r"^void (RDP_\w+)\(", handlers, re.M)
+    assert len(calls) == 27
+    code = """
+#undef _SHIFTR
+namespace RDP_NS {
+typedef float f32;
+typedef signed short s16;
+static volatile u32 *const results = (volatile u32 *)0x280020;
+""" + gbi[gbi.index("#define FIXED2FLOATRECIP1"):gbi.index("static inline f32 GXcastu8f32")]
+    code += gbi[gbi.index("#define _SHIFTL("):gbi.index("// BG flags")] + declarations
+    for index, (name, params) in enumerate(re.findall(r"void (gDP\w+)\((.*?)\);", declarations)):
+        params = params.replace(" = NULL", "")
+        code += f"__attribute__((noinline)) void {name}({params}) {{ results[0]={index+1};\n"
+        if params.strip():
+            for i, param in enumerate(params.split(","), 1):
+                var = param.split()[-1].strip("*")
+                if param.strip().startswith("f32"):
+                    code += f"((volatile f32*)results)[{i}] = {var};\n"
+                else:
+                    code += f"results[{i}] = (u32){var};\n"
+        code += "}\n"
+    code += handlers + """
+extern "C" void RDPTEST(u32 index, u32 w0, u32 w1, u32 w2, u32 w3) {
+    switch(index) {
+"""
+    for i, name in enumerate(calls):
+        code += f"case {i}: {name}(w0,w1); break;\n"
+    for i, name in enumerate(("ag_rdp_flip", "ag_rdp_rect"), len(calls)):
+        body = src[src.index("#ifdef AG_RDP_PPC\n\t"+name):]
+        code += f"case {i}:\n" + body[:body.index("#endif")+6] + "\nbreak;\n"
+    return code + "}\n}\n}\n"
+
+
+def check_rdp(state, rng):
+    assert DST == 0x280020
+    state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
+    cases = [(0,)*4, (0xffffffff,)*4, (0x80007fff,0x7fff8000,0x80007fff,0x7fff8000)]
+    cases += [tuple(rng.getrandbits(32) for _ in range(4)) for _ in range(32)]
+    totals = [0, 0]
+    for index in range(29):
+        for words in cases:
+            args = (index, *words)
+            measure = words == cases[-1]
+            a, b = [invoke(state, prefix+"_rdp", args, {DST: bytes(52)}, measure)
+                    for prefix in ("ref", "native")]
+            assert a[0] == b[0], (args, a[0][DST].hex(), b[0][DST].hex())
+            if measure:
+                totals[0] += a[1]
+                totals[1] += b[1]
+    print("RDP synthetic switch and callback capture C++ / PPC", *totals)
+    print("PASS N64", 29*len(cases), "RDP commands, integer and floating-point ABI")
+
+
 def build(tmp):
     gdp = (GFX / "gDP.cpp").read_text()
     convert = (GFX / "convert.h").read_text()
@@ -354,19 +416,20 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 """ + block[:block.index("gDP.textureMode")] + """
 }
 """
-    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper()+rsp_wrapper())
+    (tmp / "wrapper.cpp").write_text(code+gx_wrapper()+depth_wrapper()+rsp_wrapper()+rdp_wrapper())
     for name, flags in [("ref", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-strict-aliasing", "-fno-exceptions", *flags,
                         f"-DTILE={name}_tile", f"-DBLOCK={name}_block", f"-DGXTEST={name}_gx",
                         f"-DLUT={name}_lut", f"-DCONVERT={name}_convert", f"-DCLEAR={name}_clear",
                         f"-DRSP_NS={name}", f"-DDISPATCH={name}_dispatch",
+                        f"-DRDP_NS={name}_commands", f"-DRDPTEST={name}_rdp",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
-    for asm in ["tmem", "depth", "display_list"]:
+    for asm in ["tmem", "depth", "display_list", "rdp"]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                         GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
-                    "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o",
+                    "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o", "rdp.o",
                     "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
@@ -413,6 +476,7 @@ def main():
     check_gx(state, rng)
     check_depth(state, rng)
     check_rsp(state, rng)
+    check_rdp(state, rng)
 
 
 if __name__ == "__main__":

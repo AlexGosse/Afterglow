@@ -363,6 +363,11 @@ extern gDPInfo gDP;
 extern u32 DepthClearColor;
 void gDPSetDepthClearColor();
 
+// rdp.S decodes the same command ABI and tail-calls the C++ state setters.
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
+#define AG_RDP_PPC 1
+extern "C" {
+#endif
 void gDPSetOtherMode( u32 mode0, u32 mode1 );
 void gDPSetPrimDepth( u16 z, u16 dz );
 void gDPPipelineMode( u32 mode );
@@ -406,6 +411,9 @@ void gDPTileSync();
 void gDPPipeSync();
 void gDPLoadSync();
 void gDPNoOp();
+#ifdef AG_RDP_PPC
+}
+#endif
 
 #endif
 

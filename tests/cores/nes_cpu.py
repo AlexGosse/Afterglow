@@ -1,4 +1,4 @@
-"""Exhaustive binary 6502 ADC/SBC and combined RRA/ISB on big-endian PPC."""
+"""Compare 6502 arithmetic, flags, shifts and combined opcodes on big-endian PPC."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -33,16 +33,29 @@ extern "C" void {name}(const uint8 *in, uint8 *out, unsigned n) {{
         _A = *in++;
         _P = *in++;
         uint8 x = *in++;
+        {setup(name)}
         {op};
         *out++ = _A;
         *out++ = _P;
         *out++ = x;
+        {snapshot(name)}
     }}
 }}
 """ for name, op in OPS.items())
 
 
-OPS = {"adc": "ADC", "sbc": "SBC", "rra": "ROR;ADC", "isb": "INC;SBC"}
+OPS = {"adc": "ADC", "sbc": "SBC", "rra": "ROR;ADC", "isb": "INC;SBC",
+       "cmp": "CMP", "cpx": "CPX", "cpy": "CPY", "axs": "AXS", "dcp": "DEC;CMP",
+       "bit": "BIT", "asl": "ASL", "rol": "ROL", "lsr": "LSR", "ror": "ROR",
+       "asr": "AND;LSRA", "rla": "ROL;AND", "slo": "ASL;ORA", "sre": "LSR;EOR"}
+
+
+def setup(name):
+    return {"cpx": "_X = _A;", "cpy": "_Y = _A;", "axs": "_X = _P;"}.get(name, "")
+
+
+def snapshot(name):
+    return {"cpx": "*out++ = _X;", "cpy": "*out++ = _Y;", "axs": "*out++ = _X;"}.get(name, "")
 
 
 def build(folder, portable):
@@ -77,7 +90,8 @@ def main():
                  for v in (a, ((a ^ x) & 254) | c, x))
     for name in OPS:
         for start in range(0, len(data), 3 * n):
-            buffers = {SRC: data[start:start + 3*n], DST: bytes(3*n)}
+            width = 4 if snapshot(name) else 3
+            buffers = {SRC: data[start:start + 3*n], DST: bytes(width*n)}
             (ref, before), (got, after) = [
                 invoke(state, name, [SRC, DST, n], buffers, start == 0) for state in builds]
             assert got == ref, (name, start // 3)

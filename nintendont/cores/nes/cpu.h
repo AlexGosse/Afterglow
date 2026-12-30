@@ -48,5 +48,60 @@ static inline void nesSubCarry(uint8 &acc, uint8 &status, uint8 operand)
     __asm__("xori %0,%1,255" : "=r"(inverted) : "r"((unsigned)operand));
     nesAddCarry(acc, status, inverted);
 }
+
+/* Compare and shift instructions update N/Z/C but leave V unchanged. */
+static inline uint8 nesNZC(unsigned result, uint8 status)
+{
+    unsigned flags = nesSumFlags[result];
+    __asm__("rlwimi %0,%1,0,25,29" : "+r"(flags) : "r"((unsigned)status));
+    return (uint8)flags;
+}
+
+static inline uint8 nesCompare(uint8 lhs, uint8 rhs, uint8 &status)
+{
+    /* Bias differences [-255,255] so bit 8 means no borrow. */
+    int diff;
+    __asm__("subf %0,%2,%1" : "=r"(diff) : "r"((unsigned)lhs), "r"((unsigned)rhs));
+    status = nesNZC(256 + diff, status);
+    return (uint8)diff;
+}
+
+template<bool rotate>
+static inline void nesShiftLeft(uint8 &value, uint8 &status)
+{
+    unsigned result;
+    __asm__("slwi %0,%1,1" : "=r"(result) : "r"((unsigned)value));
+    if (rotate)
+        __asm__("rlwimi %0,%1,0,31,31" : "+r"(result) : "r"((unsigned)status));
+    status = nesNZC(result, status);
+    value = (uint8)result;
+}
+
+template<bool rotate>
+static inline void nesShiftRight(uint8 &value, uint8 &status)
+{
+    /* Pack the outgoing low bit above the result for the same flag lookup. */
+    unsigned result;
+    __asm__("rlwinm %0,%1,8,23,23\n\t"
+            "rlwimi %0,%1,31,25,31"
+            : "=&r"(result) : "r"((unsigned)value));
+    if (rotate)
+        __asm__("rlwimi %0,%1,7,24,24" : "+r"(result) : "r"((unsigned)status));
+    status = nesNZC(result, status);
+    value = (uint8)result;
+}
+
+static inline uint8 nesBit(uint8 acc, uint8 operand, unsigned status)
+{
+    /* cntlzw returns 32 only for zero. Insert its bit 5 into Z. */
+    unsigned zeros;
+    __asm__("and %0,%2,%3\n\t"
+            "cntlzw %0,%0\n\t"
+            "rlwimi %1,%3,0,24,25\n\t"
+            "rlwimi %1,%0,28,30,30"
+            : "=&r"(zeros), "+r"(status)
+            : "r"((unsigned)acc), "r"((unsigned)operand));
+    return (uint8)status;
+}
 #endif
 #endif

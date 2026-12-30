@@ -263,14 +263,17 @@ static uint8 ZNTable[256];
 
 /*  All of the freaky arithmetic operations. */
 #define AND  _A&=x;X_ZN(_A)
-#define BIT  _P&=~(Z_FLAG|V_FLAG|N_FLAG);_P|=ZNTable[x&_A]&Z_FLAG;_P|=x&(V_FLAG|N_FLAG)
 #define EOR  _A^=x;X_ZN(_A)
 #define ORA  _A|=x;X_ZN(_A)
 
 #ifdef NES_PPC_ALU
+#define BIT _P=nesBit(_A, x, _P)
 #define ADC nesAddCarry(_A, _P, x)
 #define SBC nesSubCarry(_A, _P, x)
+#define CMPL(a1,a2) nesCompare(a1, a2, _P)
+#define AXS _X=nesCompare(_A & _X, x, _P)
 #else
+#define BIT  _P&=~(Z_FLAG|V_FLAG|N_FLAG);_P|=ZNTable[x&_A]&Z_FLAG;_P|=x&(V_FLAG|N_FLAG)
 #define ADC  {  \
         uint32 l=_A+x+(_P&1);  \
         _P&=~(Z_FLAG|C_FLAG|N_FLAG|V_FLAG);  \
@@ -289,8 +292,6 @@ static uint8 ZNTable[256];
         X_ZNT(_A);  \
        }
 
-#endif
-
 #define CMPL(a1,a2) {  \
          uint32 t=a1-a2;  \
          X_ZN(t&0xFF);  \
@@ -307,6 +308,8 @@ static uint8 ZNTable[256];
          _X=t;  \
         }
 
+#endif
+
 #define CMP    CMPL(_A,x)
 #define CPX    CMPL(_X,x)
 #define CPY          CMPL(_Y,x)
@@ -315,11 +318,14 @@ static uint8 ZNTable[256];
 #define DEC         x--;X_ZN(x)
 #define INC    x++;X_ZN(x)
 
+#ifdef NES_PPC_ALU
+#define ASL  nesShiftLeft<false>(x, _P)
+#define ROL  nesShiftLeft<true>(x, _P)
+#define LSR  nesShiftRight<false>(x, _P)
+#define ROR  nesShiftRight<true>(x, _P)
+#else
 #define ASL  _P&=~C_FLAG;_P|=x>>7;x<<=1;X_ZN(x)
 #define LSR  _P&=~(C_FLAG|N_FLAG|Z_FLAG);_P|=x&1;x>>=1;X_ZNT(x)
-
-/* For undocumented instructions, maybe for other things later... */
-#define LSRA  _P&=~(C_FLAG|N_FLAG|Z_FLAG);_P|=_A&1;_A>>=1;X_ZNT(_A)
 
 #define ROL  {  \
      uint8 l=x>>7;  \
@@ -337,6 +343,11 @@ static uint8 ZNTable[256];
      _P|=l;  \
      X_ZNT(x);  \
 		}
+
+#endif
+
+/* Keep ASR's AND and accumulator shift visible to the optimizer together. */
+#define LSRA  _P&=~(C_FLAG|N_FLAG|Z_FLAG);_P|=_A&1;_A>>=1;X_ZNT(_A)
 
 /* Icky icky thing for some undocumented instructions.  Can easily be
    broken if names of local variables are changed.

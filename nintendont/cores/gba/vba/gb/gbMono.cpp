@@ -7,6 +7,7 @@
 #include "gb.h"
 #include "gbCheats.h"
 #include "gbGlobals.h"
+#include "broadway.h"
 #include "../../vbagx.h"
 #include "../../menu/menu.h"
 
@@ -31,6 +32,13 @@ static bool HadBgPal = false, HadObj0Pal = false, HadObj1Pal = false;
 
 
 const float BL[4] = {0.1f, 0.4f, 0.7f, 1.0f};
+#ifdef AG_VBA_PPC
+// Channel values followed by the sprite whitening denominator adjustment.
+static const float componentValues[] = {
+   0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+  16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,0.3f
+};
+#endif
 
 // Averages colour with white
 // factor is from 0 to 1. 0 = no extra whiteness, 1 = 100% whiteness
@@ -94,6 +102,14 @@ void gbSetBGPalette(u8 value, bool ColoursChanged=false) {
   static u8 Darkness[4] = {0, 1, 2, 3};
   static float BrightnessForBrightest=1, BrightnessForDarkest=0.1; // brightness of palette when indexes are right
   
+#ifdef AG_VBA_PPC
+  static const AgGbPalette state = {gbBgp, DarkestToBrightestIndex, Darkness, &HadBgPal,
+                              &BrightnessForBrightest, &BrightnessForDarkest, BL,
+                              systemMonoPalette, gbPalette, componentValues};
+  const bool same = value == oldBgp;
+  const bool skip = (same && !ColoursChanged) || gbCgbMode || gbSgbMode || !ColorizeGameboy;
+  ag_gb_palette(&state, value, (HadBgPal ? 2 : 0) | (skip ? 4 : 0) | (same ? 8 : 0));
+#else
   // darkness of each index (0 = white, 3 = black)
   gbBgp[0] = value & 0x03;
   gbBgp[1] = (value & 0x0c)>>2;
@@ -210,6 +226,7 @@ void gbSetBGPalette(u8 value, bool ColoursChanged=false) {
 		gbPalette[4+DarkestToBrightestIndex[colour]] = changeColourBrightness(colourRGB, indexBrightness/colourBrightness);
 	  }
   }
+#endif
 }
 
 u8 oldObp0 = 0xFF;
@@ -219,6 +236,15 @@ void gbSetObj0Palette(u8 value, bool ColoursChanged = false) {
   static u8 Darkness[3] = {1, 2, 3};
   static float BrightnessForBrightest, BrightnessForDarkest; // brightness of palette when indexes are right
   
+#ifdef AG_VBA_PPC
+  static const AgGbPalette state = {gbObp0, DarkestToBrightestIndex, Darkness, &HadObj0Pal,
+                              &BrightnessForBrightest, &BrightnessForDarkest, BL,
+                              systemMonoPalette + 8, gbPalette + 8, componentValues};
+  const bool same = value == oldObp0;
+  const bool skip = (same && !ColoursChanged) || gbCgbMode || gbSgbMode || !ColorizeGameboy;
+  // Preserve VBA's shared Obj1 history check for Obj0 fades.
+  ag_gb_palette(&state, value, 1 | (HadObj1Pal ? 2 : 0) | (skip ? 4 : 0) | (same ? 8 : 0));
+#else
   // darkness of each index (0 = white, 3 = black)
   gbObp0[0] = value & 0x03;
   gbObp0[1] = (value & 0x0c)>>2;
@@ -319,6 +345,7 @@ void gbSetObj0Palette(u8 value, bool ColoursChanged = false) {
 	  }
   }
   gbPalette[8] = 0; // always transparent
+#endif
 }
 
 u8 oldObp1 = 0xFF;
@@ -328,6 +355,14 @@ void gbSetObj1Palette(u8 value, bool ColoursChanged = false) {
   static u8 Darkness[3] = {1, 2, 3};
   static float BrightnessForBrightest, BrightnessForDarkest; // brightness of palette when indexes are right
   
+#ifdef AG_VBA_PPC
+  static const AgGbPalette state = {gbObp1, DarkestToBrightestIndex, Darkness, &HadObj1Pal,
+                              &BrightnessForBrightest, &BrightnessForDarkest, BL,
+                              systemMonoPalette + 11, gbPalette + 12, componentValues};
+  const bool same = value == oldObp1;
+  const bool skip = (same && !ColoursChanged) || gbCgbMode || gbSgbMode || !ColorizeGameboy;
+  ag_gb_palette(&state, value, 1 | (HadObj1Pal ? 2 : 0) | (skip ? 4 : 0) | (same ? 8 : 0));
+#else
   // darkness of each index (0 = white, 3 = black)
   gbObp1[0] = value & 0x03;
   gbObp1[1] = (value & 0x0c)>>2;
@@ -427,6 +462,7 @@ void gbSetObj1Palette(u8 value, bool ColoursChanged = false) {
 	  }
   }
   gbPalette[12] = 0; // always transparent
+#endif
 }
 
 bool StartColorizing() {

@@ -11,6 +11,16 @@ void ag_gba_blank(u32 *line);
 void ag_gba_window_x(bool *visible, u16 bounds);
 void ag_gba_window_y(bool *active0, bool *active1, u16 vcount, u16 bounds0, u16 bounds1);
 void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
+struct AgGbPalette {
+    u8 *levels, *order, *darkness;
+    bool *had;
+    float *bright, *dark;
+    const float *brightness;
+    const u16 *source;
+    u16 *dest;
+    const float *components;
+};
+void ag_gb_palette(const AgGbPalette *state, u8 value, unsigned flags);
 struct AgGbLine {
     u16 *line, *tags;
     const u16 *palette, *filter;

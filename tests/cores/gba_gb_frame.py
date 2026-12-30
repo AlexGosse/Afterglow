@@ -17,6 +17,13 @@ def build(folder):
     gb = (GBA / "vba/gb/GB.cpp").read_text()
     gfx = (GBA / "vba/gb/gbGfx.cpp").read_text()
     globals_cpp = (GBA / "vba/gb/gbGlobals.cpp").read_text()
+    loop = gb[gb.index("void gbEmulate(int"):]
+    modes = loop[loop.index("switch (gbLcdMode)"):loop.index("// No HDMA during HALT")]
+    # Sprite capture and window timing have dedicated guarded checks below.
+    modes = modes[:modes.index("case 2:")] + modes[modes.index("case 3:"):]
+    delay = loop[loop.index("// Used for the EI/DI"):loop.index("if (register_LCDCBusy)")]
+    schedule = loop[loop.rindex("#ifdef AG_VBA_PPC", 0, loop.index("if (IFF & 0xc9)")):
+                    loop.index("// Used to apply the interrupt")]
     code = """
 #include <stddef.h>
 #include "broadway.h"
@@ -93,6 +100,55 @@ __attribute__((noinline)) u8 gbReadMemory(u16 address) {
 #endif
 """ + gfx[gfx.index("u8 gbInvertTab"):] + """
 """ + gb[gb.index("int gbGetNextEvent(int"):gb.index("struct EmulatedSystem GBSystem")] + """
+extern "C" void PREF_timing() {
+    u32 *out = (u32*)0x300000;
+    gbMemory = (u8*)0x400000;
+    for (unsigned i = 0; i < 8192; ++i) {
+        unsigned edge = i & 3;
+        gbLcdMode = edge < 2 ? 0 : (edge == 2 ? 1 : 3);
+        register_LY = edge == 0 ? 144 : 42;
+        gbInt48Signal = (i >> 2) & 15;
+        register_STAT = (i >> 6 & 7) << 3;
+        gbHardware = 1 << (i >> 9 & 3);
+        IFF = (i >> 11 & 1) << 7;
+        gbInterruptWait = gbInterruptLaunched = i >> 12;
+        register_IF = 0x80;
+        gbLcdTicks = -int(i & 3);
+        gbSpritesTicks[299] = i % 51;
+""" + modes + """
+            break;
+        }
+    }
+        *out++ = gbLcdTicks;
+        *out++ = gbLcdMode;
+        *out++ = register_LY;
+        *out++ = gbInt48Signal;
+        *out++ = (register_IF << 16) | (gbInterruptLaunched << 8) | gbInterruptWait;
+    }
+    for (unsigned i = 0; i < 2048; ++i) {
+        IFF = i & 255;
+        clockTicks = i >> 8;
+""" + delay + """
+        *out++ = IFF;
+    }
+    const u8 requests[] = {0, 1, 2, 4, 8, 16, 23, 31};
+    for (unsigned i = 0; i < 8192; ++i) {
+        IFF = i & 255;
+        register_IE = 31;
+        register_IF = 0xe0 | requests[i >> 10];
+        gbInterruptWait = i >> 8 & 1;
+        gbIntBreak = (i >> 9 & 1) * 2;
+        gbDmaTicks = 0;
+        PC.W = 0x1734;
+        SP.W = 0xfffe;
+""" + schedule + """
+        *out++ = IFF;
+        *out++ = PC.W;
+        *out++ = SP.W;
+        *out++ = register_IF;
+        *out++ = gbDmaTicks | (gbIntBreak << 8);
+    }
+}
 extern "C" void PREF_edges() {
     gbMemory = (u8*)0x400000;
     u32 *out = (u32*)0x300000;
@@ -176,6 +232,19 @@ extern "C" void PREF_draw(u32 cgb, u32 draw, u32 timer, u32 irq) {
 
 
 def test_edges(cpu, symbols):
+    for variant in ("ref_timing", "ppc_timing"):
+        cpu.reg_write(UC_PPC_REG_0 + 1, STACK)
+        cpu.reg_write(UC_PPC_REG_LR, STOP)
+        cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+        assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+        result = cpu.mem_read(OUT, (8192 * 10 + 2048) * 4)
+        if variant == "ref_timing":
+            expected = result
+            cpu.mem_write(OUT, bytes(len(result)))
+        else:
+            assert expected == result, next(i for i, pair in enumerate(zip(expected, result))
+                                            if pair[0] != pair[1])
+    print("PASS 8192 LCD edges, 2048 EI/DI delays, 8192 interrupt schedules")
     writes = []
 
     def stack_write(cpu, access, addr, size, value, data):
@@ -250,6 +319,7 @@ def main():
     programs = {
         "memory": "7e 80 22 05 20 fa 21 00 c0 06 40 c3 00 01",
         "stack": "c5 cb 11 80 89 34 35 c1 cd 00 02 c3 00 01",
+        "ime": "fb 00 7e 80 22 05 20 fa 21 00 c0 06 40 c3 02 01",
         "raster": "3c e0 43 e0 42 e0 47 e0 48 e0 49 c3 00 01",
         "halt": "76 c3 00 01",
         "irq": "fb 00 76 18 fd",
@@ -277,6 +347,8 @@ def main():
                 assert state[-2] == 1, state
                 if label == "irq":
                     assert state[21] > 2, state
+                if label == "ime":
+                    assert state[6] & 1, state
                 history = [cpu.mem_read(symbols[f"_ZN3{variant[:3]}{len(n)}{n}E"], 300)
                            for n in histories]
                 result = state, cpu.mem_read(INPUT, 65536), cpu.mem_read(OUT, 0x30100), history

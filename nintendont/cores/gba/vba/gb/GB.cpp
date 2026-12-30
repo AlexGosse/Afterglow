@@ -2086,6 +2086,8 @@ static void __attribute__((noinline)) gbServiceInterruptPpc(unsigned pending)
 	gbWriteMemory(--SP.W, PC.B.B0);
 	PC.W = vector;
 }
+
+#include "gbLcdPpc.h"
 #endif
 
 void gbSpeedSwitch() {
@@ -4159,6 +4161,9 @@ void gbEmulate(int ticksToStop) {
 
 		// Used for the EI/DI instruction's delay.
 		if (IFF & 0x38) {
+#ifdef AG_VBA_PPC
+			gbDelayImePpc(clockTicks);
+#else
 			int tempIFF = (IFF >> 4) & 3;
 
 			if (tempIFF <= clockTicks) {
@@ -4170,6 +4175,7 @@ void gbEmulate(int ticksToStop) {
 
 			if (IFF & 0x08)
 				IFF &= 0x82;
+#endif
 		}
 
 		if (register_LCDCBusy) {
@@ -4259,6 +4265,17 @@ void gbEmulate(int ticksToStop) {
 					gbLCDChangeHappened = true;
 
 					switch (gbLcdMode) {
+#ifdef AG_VBA_PPC
+					case 0:
+						if (register_LY == 144)
+							gbLcdEdgePpc<0, 1>(GBLCD_MODE_1_CLOCK_TICKS);
+						else
+							gbLcdEdgePpc<0, 2>(GBLCD_MODE_2_CLOCK_TICKS);
+						break;
+					case 1:
+						gbLcdEdgePpc<1, 2>(GBLCD_MODE_2_CLOCK_TICKS);
+						break;
+#else
 					case 0: {
 						// H-Blank
 						// check if we reached the V-Blank period
@@ -4326,6 +4343,7 @@ void gbEmulate(int ticksToStop) {
 
 					}
 						break;
+#endif
 					case 2: {
 
 						// OAM being accessed mode
@@ -4380,14 +4398,21 @@ void gbEmulate(int ticksToStop) {
 
 						gbInt48Signal &= ~7;
 
+#ifdef AG_VBA_PPC
+						gbPixelPhasePpc<true>(gbLcdTicks, gbLcdMode);
+#else
 						gbLcdTicks += GBLCD_MODE_3_CLOCK_TICKS + gbSpritesTicks[299];
 						gbLcdMode = 3;
+#endif
 					}
 						break;
 					case 3: {
 						// OAM and VRAM in use
 						// next mode is H-Blank
 
+#ifdef AG_VBA_PPC
+						gbLcdEdgePpc<3, 0>(GBLCD_MODE_0_CLOCK_TICKS - gbSpritesTicks[299]);
+#else
 						gbInt48Signal &= ~7;
 						if (register_STAT & 0x08) {
 							// send LCD interrupt only if no interrupt 48h signal...
@@ -4403,6 +4428,7 @@ void gbEmulate(int ticksToStop) {
 
 						gbLcdMode = 0;
 
+#endif
 						// No HDMA during HALT !
 						if (gbHdmaOn && (!(IFF & 0x80) || (register_IE & register_IF & 0x1f))) {
 							gbDoHdma();
@@ -4523,8 +4549,12 @@ void gbEmulate(int ticksToStop) {
 					case 2: {
 						// OAM being accessed mode
 						// next mode is OAM and VRAM in use
+#ifdef AG_VBA_PPC
+						gbPixelPhasePpc<true>(gbLcdTicksDelayed, gbLcdModeDelayed);
+#else
 						gbLcdTicksDelayed += GBLCD_MODE_3_CLOCK_TICKS + gbSpritesTicks[299];
 						gbLcdModeDelayed = 3;
+#endif
 					}
 						break;
 					case 3: {
@@ -4551,8 +4581,12 @@ void gbEmulate(int ticksToStop) {
 								}
 							}
 						}
+#ifdef AG_VBA_PPC
+						gbPixelPhasePpc<false>(gbLcdTicksDelayed, gbLcdModeDelayed);
+#else
 						gbLcdTicksDelayed += GBLCD_MODE_0_CLOCK_TICKS - gbSpritesTicks[299];
 						gbLcdModeDelayed = 0;
+#endif
 					}
 						break;
 					}
@@ -4589,7 +4623,15 @@ void gbEmulate(int ticksToStop) {
 				}
 			}
 			gbMemory[0xff0f] = register_IF;
+#ifdef AG_VBA_PPC
+			// Mode occupies only STAT bits 0-1. The common store after the
+			// LCD-off branch mirrors STAT to FF41 for both paths.
+			unsigned stat = register_STAT;
+			__asm__("rlwimi %0,%1,0,30,31" : "+r"(stat) : "r"(gbLcdModeDelayed));
+			register_STAT = stat;
+#else
 			gbMemory[0xff41] = register_STAT = (register_STAT & 0xfc) | gbLcdModeDelayed;
+#endif
 		} else {
 
 			// Used to update the screen with white lines when it's off.
@@ -4821,6 +4863,10 @@ void gbEmulate(int ticksToStop) {
 			goto gbRedoLoop;
 		}
 
+#ifdef AG_VBA_PPC
+		if (IFF & 0xc9)
+			gbScheduleInterruptPpc();
+#else
 		// Remove the 'if an IE is pending' flag if IE has finished being executed.
 		if ((IFF & 0x40) && !(IFF & 0x30))
 			IFF &= 0x81;
@@ -4836,9 +4882,6 @@ void gbEmulate(int ticksToStop) {
 					gbIntBreak = 0;
 				}
 
-#ifdef AG_VBA_PPC
-				gbServiceInterruptPpc(register_IF & register_IE & 0x1f);
-#else
 				if (register_IF & register_IE & 1)
 					gbVblank_interrupt();
 				else if (register_IF & register_IE & 2)
@@ -4849,7 +4892,6 @@ void gbEmulate(int ticksToStop) {
 					gbSerial_interrupt();
 				else if (register_IF & register_IE & 16)
 					gbJoypad_interrupt();
-#endif
 			}
 
 			IFF &= ~0x81;
@@ -4858,6 +4900,7 @@ void gbEmulate(int ticksToStop) {
 		if (IFF & 0x08)
 			IFF &= ~0x79;
 
+#endif
 		// Used to apply the interrupt's execution time.
 		if (gbDmaTicks) {
 			clockTicks = gbGetNextEvent(gbDmaTicks);

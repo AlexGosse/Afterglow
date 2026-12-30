@@ -213,6 +213,15 @@ void Stereo_Mixer::read_pairs( blip_sample_t* out, int count )
 		mix_mono( out, count );
 }
 
+#if defined(HW_RVL) && defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#define AG_BLIP_PPC
+static_assert( sizeof(blip_long) == 4 && sizeof(blip_sample_t) == 2 && blip_sample_bits == 30,
+               "Broadway mixer requires Q14 accumulators and signed 16-bit output" );
+extern "C" blip_long ag_blip_mono( blip_sample_t*, int, int, const blip_long*, blip_long );
+extern "C" void ag_blip_stereo( blip_sample_t*, int, int, const blip_long*,
+                               const blip_long*, const blip_long*, blip_long* );
+#endif
+
 void Stereo_Mixer::mix_mono( blip_sample_t* out_, int count )
 {
 	int const bass = BLIP_READER_BASS( *bufs [2] );
@@ -221,6 +230,9 @@ void Stereo_Mixer::mix_mono( blip_sample_t* out_, int count )
 	// samples_read already includes count, so we backtrack to the chunk's start
 	BLIP_READER_ADJ_( center, samples_read - count );
 
+#ifdef AG_BLIP_PPC
+	center_reader_accum = ag_blip_mono( out_, count, bass, center_reader_buf, center_reader_accum );
+#else
 	blip_sample_t* BLIP_RESTRICT out = out_;
 
 	for ( int i = 0; i < count; ++i )
@@ -235,12 +247,23 @@ void Stereo_Mixer::mix_mono( blip_sample_t* out_, int count )
 		*out++ = (blip_sample_t) s; // Left channel
 		*out++ = (blip_sample_t) s; // Right channel
 	}
+#endif
 
 	BLIP_READER_END( center, *bufs [2] );
 }
 
 void Stereo_Mixer::mix_stereo( blip_sample_t* out_, int count )
 {
+#ifdef AG_BLIP_PPC
+	// Both channels sample the same center accumulator before it advances.
+	// Compute it only once, retaining the full precision until the final sum.
+	int const start = samples_read - count;
+	blip_long state[] = { bufs[0]->reader_accum_, bufs[1]->reader_accum_, bufs[2]->reader_accum_ };
+	ag_blip_stereo( out_, count, BLIP_READER_BASS( *bufs[2] ),
+	                bufs[0]->buffer_ + start, bufs[1]->buffer_ + start, bufs[2]->buffer_ + start, state );
+	for ( int ch = 0; ch < 3; ++ch )
+		bufs[ch]->reader_accum_ = state[ch];
+#else
 	// Process channels explicitly (0 = Left, 1 = Right) to keep register usage low
 	for ( int ch = 0; ch < 2; ++ch )
 	{
@@ -278,4 +301,5 @@ void Stereo_Mixer::mix_stereo( blip_sample_t* out_, int count )
 			BLIP_READER_END( center, *bufs [2] );
 		}
 	}
+#endif
 }

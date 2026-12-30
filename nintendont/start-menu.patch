@@ -54078,7 +54078,7 @@ new file mode 100644
 index 0000000..2305cbd
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1165 @@
+@@ -0,0 +1,1176 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -54240,6 +54240,16 @@ index 0000000..2305cbd
 +
 +static bool addGame(List *l, const char *line)
 +{
++#ifdef AG_SHELF_NAV
++	/* readList has already isolated and terminated this record. Only
++	 * shelf fields are needed here; the full favorite is parsed on launch. */
++	_Static_assert(__builtin_offsetof(List, items) == 4 && __builtin_offsetof(List, count) == 8 &&
++		__builtin_offsetof(Item, title) == 12 && NO_PICTURE == 2 && sizeof(((Favorite *)0)->id) == 8 &&
++		sizeof(((Favorite *)0)->title) == 64 && sizeof(((Favorite *)0)->path) == 256 &&
++		sizeof(((Favorite *)0)->picture) == 128, "shelf_parse.S requires original record layout");
++	extern bool ag_shelf_add(List *l, const char *line, const char *const *systems, u32 total);
++	return strlen(line) < 2048 && ag_shelf_add(l, line, code, SYSTEMS);
++#else
 +	static char copy[2048];
 +	static Favorite f;
 +	Item *t = &l->items[l->count];
@@ -54260,6 +54270,7 @@ index 0000000..2305cbd
 +	strcpy(t->title, f.title);
 +	l->count++;
 +	return true;
++#endif
 +}
 +
 +/* Melee's settings are in Afterglow (X on Melee). The program with Slippi Nintendont's own screen, which its panel can still

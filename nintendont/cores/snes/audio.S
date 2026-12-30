@@ -81,3 +81,196 @@ ag_snes_brr:
 .Lraw:
 	group 0,0,0
 	.size ag_snes_brr,.-ag_snes_brr
+
+/* Stereo echo and final mix for a run of unchanged DSP registers.
+ * r3 RAM, r4 &echoAt, r5 mix, r6 echo, r7 stereo output, r8 room,
+ * r9 run length, r10 DSP. Keep all eight FIR coefficients in registers.
+ * CR1: taps 1..7 zero, CR5: all taps zero, CR6: mute clear,
+ * CR7: echo writes enabled. */
+	.macro coeff reg,offset
+	lbz \reg,\offset(10)
+	extsb \reg,\reg
+	.endm
+	.macro saturate reg,tmp
+	extsh \tmp,\reg
+	cmpw \tmp,\reg
+	beq 1f
+	srawi \reg,\reg,31
+	xori \reg,\reg,0x7fff
+1:
+	.endm
+	.macro tap pos,coef
+	lha 10,\pos+4(9)
+	lha 0,\pos+36(9)
+	mullw 10,10,\coef
+	mullw 0,0,\coef
+	srawi 10,10,6
+	srawi 0,0,6
+	add 11,11,10
+	add 12,12,0
+	.endm
+	.globl ag_snes_echo
+	.type ag_snes_echo,@function
+ag_snes_echo:
+	cmpwi 9,0
+	beqlr
+	stwu 1,-80(1)
+	stmw 14,8(1)
+	mtctr 9
+	lbz 9,0x6c(10)
+	andi. 0,9,64
+	cmpwi 6,0,0
+	andi. 0,9,32
+	cmpwi 7,0,0
+	coeff 14,15
+	coeff 15,31
+	coeff 16,47
+	coeff 17,63
+	coeff 18,79
+	coeff 19,95
+	coeff 20,111
+	coeff 21,127
+	or 11,16,17
+	or 12,18,19
+	or 0,20,21
+	or 9,15,11
+	or 12,12,0
+	or 9,9,12
+	cmpwi 1,9,0
+	or 9,9,14
+	cmpwi 5,9,0
+	coeff 22,12
+	coeff 23,28
+	coeff 24,44
+	coeff 25,60
+	coeff 26,13
+	lbz 27,68(4)
+	lhz 28,0(4)
+	lhz 29,2(4)
+	lbz 30,0x6d(10)
+	lbz 31,0x7d(10)
+	slwi 30,30,8
+	rlwinm 31,31,11,17,20
+	slwi 27,27,1
+.LechoFrame:
+	add 9,30,28
+	addi 27,27,2
+	clrlwi 9,9,16
+	clrlwi 27,27,28
+	lhbrx 11,3,9
+	addi 9,9,2
+	clrlwi 9,9,16
+	lhbrx 12,3,9
+	add 9,4,27
+	extsh 11,11
+	extsh 12,12
+	srawi 11,11,1
+	srawi 12,12,1
+	sth 11,4(9)
+	sth 12,36(9)
+	sth 11,20(9)
+	sth 12,52(9)
+	beq 5,.LsilentFir
+	lha 11,6(9)
+	lha 12,38(9)
+	mullw 11,11,14
+	mullw 12,12,14
+	srawi 11,11,6
+	srawi 12,12,6
+	beq 1,.LsingleTap
+	tap 4,15
+	tap 6,16
+	tap 8,17
+	tap 10,18
+	tap 12,19
+	tap 14,20
+	/* The S-DSP wraps the sum of seven taps before adding the last. */
+	extsh 11,11
+	extsh 12,12
+	tap 16,21
+	saturate 11,0
+	saturate 12,0
+.LroundEcho:
+	clrrwi 11,11,1
+	clrrwi 12,12,1
+.Lfeedback:
+	bne 7,.Loutput
+	mullw 9,11,26
+	lwz 0,0(6)
+	mullw 10,12,26
+	srawi 9,9,7
+	extsh 9,9
+	add 9,9,0
+	lwz 0,128(6)
+	srawi 10,10,7
+	extsh 10,10
+	add 10,10,0
+	saturate 9,0
+	saturate 10,0
+	add 0,30,28
+	clrrwi 9,9,1
+	clrrwi 10,10,1
+	clrlwi 0,0,16
+	sthbrx 9,3,0
+	add 9,30,28
+	addi 9,9,2
+	clrlwi 9,9,16
+	sthbrx 10,3,9
+.Loutput:
+	cmpwi 8,0
+	beq .LnextEcho
+	bne 6,.Lmuted
+	lwz 9,0(5)
+	lwz 10,128(5)
+	mullw 11,11,24
+	mullw 12,12,25
+	mullw 9,9,22
+	mullw 10,10,23
+	srawi 11,11,7
+	srawi 12,12,7
+	srawi 9,9,7
+	srawi 10,10,7
+	add 11,11,9
+	add 12,12,10
+	saturate 11,0
+	saturate 12,0
+	sth 11,0(7)
+	sth 12,2(7)
+	b .LadvanceOutput
+.Lmuted:
+	li 0,0
+	sth 0,0(7)
+	sth 0,2(7)
+.LadvanceOutput:
+	addi 7,7,4
+	addi 8,8,-1
+.LnextEcho:
+	cmpwi 28,0
+	bne .LholdLength
+	mr 29,31
+.LholdLength:
+	addi 28,28,4
+	clrlwi 28,28,16
+	cmplw 28,29
+	blt .LholdOffset
+	li 28,0
+.LholdOffset:
+	addi 5,5,4
+	addi 6,6,4
+	bdnz .LechoFrame
+	srwi 27,27,1
+	sth 28,0(4)
+	sth 29,2(4)
+	stb 27,68(4)
+	lmw 14,8(1)
+	addi 1,1,80
+	blr
+.LsilentFir:
+	li 11,0
+	li 12,0
+	b .Lfeedback
+.LsingleTap:
+	extsh 11,11
+	extsh 12,12
+	b .LroundEcho
+	.size ag_snes_echo,.-ag_snes_echo

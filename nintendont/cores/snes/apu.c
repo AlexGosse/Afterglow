@@ -52,8 +52,9 @@ INLINE I32 clamp(I32 v) { return UNLIKELY(v != (I16)v) ? v < 0 ? -0x8000 : 0x7FF
 INLINE U32 dueIn(U32 counter, U32 rate) { return rate == 0 ? ~0u : (counter + rateOff[rate]) % rates[rate]; }
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
-#define AG_PPC_BRR
+#define AG_PPC_DSP
 extern void ag_snes_brr(I16 *, U32, U32);
+extern void ag_snes_echo(U8 *, U16 *, const I32 (*)[32], const I32 (*)[32], I16 (*)[2], U32, U32, const U8 *);
 #endif
 
 INLINE void decode(Voice *v)
@@ -61,7 +62,7 @@ INLINE void decode(Voice *v)
 	const U32 h = v->header;
 	const U32 bytes = A.ram[(U16)(v->block + v->at)] << 8 | A.ram[(U16)(v->block + v->at + 1)];
 	I16 *const b = v->buf + v->bufAt;
-#ifdef AG_PPC_BRR
+#ifdef AG_PPC_DSP
 	ag_snes_brr(b, bytes, h);
 #else
 	const U32 shift = h >> 4;
@@ -270,6 +271,13 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 
 static void echoRun(U32 count)
 {
+#ifdef AG_PPC_DSP
+	const U32 room = SOUND_MAX - madeN;
+	_Static_assert(RUN == 32 && __builtin_offsetof(Apu, fir) == __builtin_offsetof(Apu, echoAt) + 4 &&
+		__builtin_offsetof(Apu, firAt) == __builtin_offsetof(Apu, echoAt) + 68, "echo buffer layout");
+	ag_snes_echo(A.ram, &A.echoAt, mix, echo, made + madeN, room, count, A.dsp);
+	madeN += count < room ? count : room;
+#else
 	const I32 ml = (I8)A.dsp[0x0C], mr = (I8)A.dsp[0x1C], el = (I8)A.dsp[0x2C], er = (I8)A.dsp[0x3C], fb = (I8)A.dsp[0x0D];
 	const bool mute = A.dsp[0x6C] & 0x40, write = !(A.dsp[0x6C] & 0x20);
 	I32 c[8];
@@ -305,6 +313,7 @@ static void echoRun(U32 count)
 		if (A.echoAt >= A.echoLen)
 			A.echoAt = 0;
 	}
+#endif
 }
 
 static void dspRun(U32 count)

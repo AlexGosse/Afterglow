@@ -19,6 +19,8 @@ def build(tmp):
     folder = src[src.index("static int oneFolder("):]
     prepare = folder[folder.index("const char *const place"):folder.index("if (strcasecmp(place")]
     lookup = folder[folder.index("#ifdef AG_FIX_PPC\n\t\tif (ok && folderIndex)"):folder.index("if (!ok || known)")]
+    collect = folder[folder.index("#ifdef AG_FIX_PPC\n\tu32 flags"):folder.index("// its codes came or went")]
+    offline = folder[folder.index("#ifdef AG_FIX_PPC\n\t\tif (devices[DEV_USB]"):].split("#endif")[0] + "#endif\n"
     c = """
 #define HW_RVL
 #define true 1
@@ -40,6 +42,10 @@ static int strncmp(const char *a,const char *b,unsigned n) {
     return n ? *a - *b : 0;
 }
 static int strcmp(const char *a, const char *b) { return strncmp(a,b,~0u); }
+static const char *strstr(const char *a, const char *b) {
+    for (; *a; ++a) if (!strncmp(a,b,strlen(b))) return a;
+    return NULL;
+}
 static const char *strchr(const char *s,int c) {
     while (*s && *s != c) ++s;
     return *s ? s : NULL;
@@ -64,21 +70,36 @@ void *memset(void *p, int v, unsigned n) {
 }
 #endif
 """ + table + fields + index + """
-void entry(const char **had, int hadCount, int names, u8 *out, void *buffer) {
-    u8 *seen = out + 4;
-    const char *folder = had[hadCount];
+enum { FIX_DONE, FIX_CANT, FIX_ONCE, DEV_USB=0 };
+void entry(const char **had, int hadCount, int names, u8 *out, void *buffer, int folders) {
+    const char **line=had, **folder=had+hadCount, **all=(const char **)(out+20);
+    u8 *seen = (u8 *)(all+hadCount);
+    int result=FIX_DONE, n=0, i, k, lines=hadCount, brawl=0, projectM=0;
+    void *devices[1] = {NULL};
 #ifdef AG_FIX_PPC
     folderIndex = buffer;
 #endif
     for (int j=0; j<hadCount; j++) seen[j] = 0;
+    for (int f=0; f<folders; ++f) {
+    const char *folder=had[hadCount+f];
 """ + prepare + """
     *(int *)out = like;
     for (int j=0; j<names; j++) {
-        const char *name = had[hadCount+1+j];
+        const char *name = had[hadCount+folders+j];
         bool known = false;
 """ + lookup + """
         seen[hadCount+j] = known;
     }
+    }
+""" + collect + """
+    if (result == FIX_DONE) {
+""" + offline + """
+    }
+    for (i=0; i<lines; ++i) seen[i] = seen[i] == 1;
+    ((int*)out)[1] = result;
+    ((int*)out)[2] = result == FIX_CANT ? -1 : n;
+    ((int*)out)[3] = brawl;
+    ((int*)out)[4] = projectM;
 }
 """
     return compile_test(tmp, c, ("shelf_fix.S", "shelf_path.S", "shelf_index.S"))
@@ -90,19 +111,20 @@ def main():
         state = build(Path(tmp))
 
         def check(records, folder, names, measure=False):
-            strings = [*records, folder, *names]
+            folders = [folder] if isinstance(folder, str) else folder
+            strings = [*records, *folders, *names]
             data = bytearray(4*len(strings))
             for i, s in enumerate(strings):
                 struct.pack_into(">I", data, 4*i, SRC + len(data))
                 data.extend(s.encode() + b"\0")
             args = (SRC, len(records), len(names), DST)
-            size = 4 + len(records) + len(names)
-            ref, before = run(state, "portable", (*args, 0), bytes(data), size, DST, measure)
+            size = 20 + 5*len(records) + len(names)
+            ref, before = run(state, "portable", (*args, 0, len(folders)), bytes(data), size, DST, measure)
             scratch = 0x400020
             limit = scratch + 1024 + len(records)*8
             state[0].mem_write(scratch-32, b"\xda" * (limit-scratch+64))
             for buffer in (scratch, 0):
-                out, after = run(state, "native", (*args, buffer), bytes(data), size, DST, measure)
+                out, after = run(state, "native", (*args, buffer, len(folders)), bytes(data), size, DST, measure)
                 assert ref == out, (folder, names, ref, out)
                 if measure and buffer:
                     indexed = after
@@ -140,7 +162,16 @@ def main():
             entries = ["\t\t\t" + "".join(rng.choices("sd:/a\t\n", k=rng.randrange(36)))
                        for _ in range(16)]
             check(entries, rng.choice(["", "sd:", "/", "usb:/a", "sd:/a"]), ["a", "sd", "", "s"])
-        print("PASS 116 folder scans including duplicate names, drive aliases and allocation fallback")
+        brawl = "WII\tRSBE01\tBrawl\tsd:/wbfs/Brawl/game.wbfs\t"
+        pm = "WII\tMOD\tProject M\tusb1:/wbfs/Mod/game.wbfs\tplayp\tplaypm=1"
+        for folders in (["sd:/wbfs", "usb:/wbfs"], ["usb:/wbfs", "sd:/wbfs", "sd:/wbfs"],
+                        ["sd:/wbfs"], [], ["usb1:/wbfs"]):
+            for names in (["Mod"], ["Brawl"], ["Brawl", "Mod"], []):
+                check([brawl, pm], folders, names)
+                check([pm, brawl, brawl.replace("RSBE01", "RSBE00")], folders, names)
+        for i in range(8):
+            check([brawl + "playpm="[:i]], "sd:/wbfs", ["Brawl"])
+        print("PASS 164 scans including missing drives, overlapping folders, Brawl and Project M")
 
 
 if __name__ == "__main__":

@@ -76,7 +76,9 @@ ag_fix_prepare:
 	stwu 1,-64(1)
 	mflr 0
 	stw 0,68(1)
+	stw 19,12(1)
 	stmw 20,16(1)
+	mr 19,8
 	mr 20,3
 	mr 21,4
 	mr 22,5
@@ -162,6 +164,25 @@ ag_fix_prepare:
 	b .Ladvance
 .Lsame:
 	mr 26,27
+	/* seen[i] is 0 for unmatched, 1 for present, 2 for a covered
+	 * path and 6 for a covered usb* path. Keep earlier matches. */
+	lbzx 8,19,27
+	cmpwi 8,0
+	bne .Lbucket
+	li 8,2
+	lbz 9,0(28)
+	cmpwi 9,117
+	bne .Lcovered
+	lbz 9,1(28)
+	cmpwi 9,115
+	bne .Lcovered
+	lbz 9,2(28)
+	cmpwi 9,98
+	bne .Lcovered
+	li 8,6
+.Lcovered:
+	stbx 8,19,27
+.Lbucket:
 	cmpwi 20,0
 	beq .Ladvance
 	add 31,29,25
@@ -187,9 +208,93 @@ ag_fix_prepare:
 	blt .Lrecord
 .Lreturn:
 	mr 3,26
+	lwz 19,12(1)
 	lmw 20,16(1)
 	lwz 0,68(1)
 	mtlr 0
 	addi 1,1,64
 	blr
 	.size ag_fix_prepare,.-ag_fix_prepare
+
+	/* r3 line, r4 count, r5 seen, r6 selected lines, r7 status bits.
+	 * Return -1 when any path is outside the scanned folders. Check
+	 * Brawl and Project M only on retained records, before insertions. */
+	.globl ag_fix_collect
+	.type ag_fix_collect,@function
+ag_fix_collect:
+	li 8,0
+	li 9,0
+	cmpwi 4,0
+	ble .Lcollected
+	mtctr 4
+.Litem:
+	lbz 10,0(5)
+	cmpwi 10,0
+	beq .Linvalid
+	cmpwi 10,1
+	beq .Lretain
+	andi. 10,10,4
+	or 9,9,10
+	b .Lmore
+.Lretain:
+	lwz 10,0(3)
+	stw 10,0(6)
+	addi 6,6,4
+	addi 8,8,1
+	andi. 0,9,1
+	bne .LcheckPM
+	/* "WII\tRSBE01\t" */
+	.macro expect offset,byte
+	lbz 11,\offset(10)
+	cmpwi 11,\byte
+	bne .LcheckPM
+	.endm
+	expect 0,87
+	expect 1,73
+	expect 2,73
+	expect 3,9
+	expect 4,82
+	expect 5,83
+	expect 6,66
+	expect 7,69
+	expect 8,48
+	expect 9,49
+	expect 10,9
+	ori 9,9,1
+.LcheckPM:
+	andi. 0,9,2
+	bne .Lmore
+	addi 10,10,-1
+.Lbyte:
+	lbzu 11,1(10)
+	cmpwi 11,0
+	beq .Lmore
+	cmpwi 11,9
+	bne .Lbyte
+	/* "\tplaypm="; advance from the tab on mismatch so that a
+	 * second tab in a partial match is still considered. */
+	.macro match_pm offset,byte
+	lbz 11,\offset(10)
+	cmpwi 11,\byte
+	bne .Lbyte
+	.endm
+	match_pm 1,112
+	match_pm 2,108
+	match_pm 3,97
+	match_pm 4,121
+	match_pm 5,112
+	match_pm 6,109
+	match_pm 7,61
+	ori 9,9,2
+.Lmore:
+	addi 3,3,4
+	addi 5,5,1
+	bdnz .Litem
+.Lcollected:
+	stw 9,0(7)
+	mr 3,8
+	blr
+.Linvalid:
+	li 3,-1
+	blr
+	.size ag_fix_collect,.-ag_fix_collect

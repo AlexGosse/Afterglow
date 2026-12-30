@@ -55362,7 +55362,7 @@ new file mode 100644
 index 0000000..b21513c
 --- /dev/null
 +++ b/loader/source/shelffix.c
-@@ -0,0 +1,958 @@
+@@ -0,0 +1,976 @@
 +/* See shelffix.h. The lines are those that the games list program writes (menu_homescreen.cpp, _writeShelf()), and it may
 + * replace them with its own at any time. Whatever isn't clear is left to it: then nothing is changed here. GPLv2. */
 +#include <gccore.h>
@@ -56120,7 +56120,8 @@ index 0000000..b21513c
 +_Static_assert(sizeof(FolderIndex) == 1024 && sizeof(((FolderIndex *)0)->record[0]) == 8,
 +	"shelf_index.S requires 32-bit pointers and indices");
 +static FolderIndex *folderIndex;
-+extern int ag_fix_prepare(FolderIndex *, const char *const *, int, const char *, const char *);
++extern int ag_fix_prepare(FolderIndex *, const char *const *, int, const char *, const char *, u8 *);
++extern int ag_fix_collect(const char *const *, int, const u8 *, const char **, u32 *);
 +extern bool ag_fix_known(const FolderIndex *, const char *, u32, u8 *);
 +#endif
 +static int oneFolder(const char *folder)
@@ -56132,7 +56133,7 @@ index 0000000..b21513c
 +	bool ok = true;
 +	DIR dir;
 +#ifdef AG_FIX_PPC
-+	like = ag_fix_prepare(folderIndex, had, hadCount, folder, place);
++	like = ag_fix_prepare(folderIndex, had, hadCount, folder, place, seen);
 +#else
 +
 +	for (i = 0; i < hadCount; i++)
@@ -56196,7 +56197,7 @@ index 0000000..b21513c
 +				{
 +					char path[300];
 +					field(had[i], 3, path, sizeof(path));
-+					known = systemOf(had[i]) == sys && strncmp(path, "sd:", 3) == 0 && seen[i] && strncmp(folder, "usb", 3) == 0 &&
++					known = systemOf(had[i]) == sys && strncmp(path, "sd:", 3) == 0 && seen[i] == 1 && strncmp(folder, "usb", 3) == 0 &&
 +						strcasecmp(strrchr(path, '/') != NULL ? strrchr(path, '/') + 1 : path, name) == 0;
 +				}
 +				if (!known)
@@ -56255,6 +56256,17 @@ index 0000000..b21513c
 +		all = malloc((lines + addedCount + 1) * sizeof(*all));
 +	if (result == FIX_DONE && all == NULL)
 +		result = FIX_CANT;
++#ifdef AG_FIX_PPC
++	u32 flags = 0;
++	if (result == FIX_DONE)
++	{
++		n = ag_fix_collect(line, lines, seen, all, &flags);
++		if (n < 0)
++			result = FIX_CANT;
++		brawl = flags & 1;
++		projectM = (flags >> 1) & 1;
++	}
++#else
 +	for (i = 0; result == FIX_DONE && i < lines; i++)
 +	{
 +		char path[300];
@@ -56273,6 +56285,7 @@ index 0000000..b21513c
 +		brawl |= strncmp(all[i], "WII\tRSBE01\t", 11) == 0;
 +		projectM |= strstr(all[i], "\tplaypm=") != NULL;
 +	}
++#endif
 +	// its codes came or went
 +	if (result == FIX_DONE && brawl && projectM != (Page_FileExists("sd:/wiiflow/codes/gct/RSBE01.gct") == 1))
 +		result = FIX_CANT;
@@ -56306,6 +56319,10 @@ index 0000000..b21513c
 +			at += sprintf(*out + at, "#folder\t%s\n", folder[i]);
 +		for (i = 0; i < n; i++)
 +			at += sprintf(*out + at, "%.*s\n", (int)strcspn(all[i], "\n"), all[i]);
++#ifdef AG_FIX_PPC
++		if (devices[DEV_USB] == NULL && (flags & 4))
++			result = FIX_ONCE;
++#else
 +		if (devices[DEV_USB] == NULL)
 +			for (i = 0; i < lines; i++)
 +			{
@@ -56314,6 +56331,7 @@ index 0000000..b21513c
 +				if (!seen[i] && strncmp(path, "usb", 3) == 0)
 +					result = FIX_ONCE;
 +			}
++#endif
 +	}
 +	for (i = 0; i < addedCount; i++)
 +		free(added[i]);

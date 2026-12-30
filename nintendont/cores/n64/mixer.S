@@ -953,4 +953,150 @@
 	addi 1,1,112
 	blr
 	endfn alist_filter
+
+	/* Pole filter. Preserve the eight unscaled coefficients, then
+	 * snapshot each entire input group before any output is written. */
+	entry alist_polef
+	addi 7,7,15
+	rlwinm. 7,7,28,20,31
+	beqlr
+	mtctr 7
+	stwu 1,-80(1)
+	.irp r,25,26,27,28,29,30,31
+	stw \r,4*\r-48(1)
+	.endr
+	lwz 11,0(3)
+	clrlwi 10,10,8
+	add 10,11,10
+	addi 3,3,96
+	add 5,5,3
+	cmpwi 4,0
+	li 25,0
+	li 26,0
+	bne .LpoleScale
+	lha 25,4(10)
+	lha 26,6(10)
+.LpoleScale:
+	.irp d,0,2,4,6,8,10,12,14
+	lha 11,16+\d(9)
+	mullw 12,11,8
+	sth 11,16+\d(1)
+	srawi 12,12,14
+	sth 12,16+\d(9)
+	.endr
+.LpoleBlock:
+	.irp d,0,2,4,6,8,10,12,14
+	addi 11,6,\d
+	clrlwi 11,11,20
+	lhzx 12,3,11
+	sth 12,32+\d(1)
+	.endr
+	addi 6,6,16
+	.macro pole i
+	lha 27,32+2*\i(1)
+	lha 28,2*\i(9)
+	lha 29,16+2*\i(1)
+	mullw 27,27,8
+	mullw 28,28,25
+	mullw 29,29,26
+	add 27,27,28
+	add 27,27,29
+	.set tap,0
+	.rept \i
+	lha 30,16+2*tap(9)
+	lha 31,32+2*(\i-1-tap)(1)
+	mullw 30,30,31
+	add 27,27,30
+	.set tap,tap+1
+	.endr
+	srawi 27,27,14
+	clamp 27,28
+	sth 27,2*\i(5)
+	.endm
+	.irp i,0,1,2,3,4,5,6,7
+	pole \i
+	.endr
+	lha 25,12(5)
+	mr 26,27
+	addi 5,5,16
+	bdnz .LpoleBlock
+	lhz 11,-8(5)
+	lhz 12,-6(5)
+	sth 11,0(10)
+	sth 12,2(10)
+	sth 25,4(10)
+	sth 26,6(10)
+	.irp r,25,26,27,28,29,30,31
+	lwz \r,4*\r-48(1)
+	.endr
+	addi 1,1,80
+	blr
+	endfn alist_polef
+
+	/* IIR recurrence. Every output uses two preceding inputs and two
+	 * preceding outputs. Products round independently before summing. */
+	entry alist_iirf
+	addi 7,7,15
+	rlwinm. 7,7,31,17,28
+	beqlr
+	mtctr 7
+	stwu 1,-64(1)
+	.irp r,22,23,24,25,26,27,28,29,30,31
+	stw \r,4*\r-64(1)
+	.endr
+	lwz 10,0(3)
+	clrlwi 9,9,8
+	add 9,9,10
+	addi 3,3,96
+	add 5,3,5
+	addi 5,5,-2
+	cmpwi 4,0
+	li 22,0
+	li 23,0
+	li 24,0
+	li 25,0
+	bne .LiirCoeffs
+	lha 22,4(9)
+	lha 23,6(9)
+	lha 24,8(9)
+	lha 25,10(9)
+.LiirCoeffs:
+	lha 26,0(8)
+	lha 27,2(8)
+	lha 28,16(8)
+	lha 29,18(8)
+.LiirStep:
+	clrlwi 6,6,20
+	lhax 30,3,6
+	mullw 10,29,22
+	mullw 11,28,23
+	mullw 12,26,24
+	mullw 7,27,25
+	mullw 8,26,30
+	.irp r,10,11,12,7,8
+	addi \r,\r,0x4000
+	srawi \r,\r,15
+	.endr
+	add 10,10,11
+	add 12,12,7
+	add 10,10,10
+	add 12,12,8
+	mr 22,23
+	add 23,10,12
+	mr 24,25
+	mr 25,30
+	extsh 23,23
+	sthu 23,2(5)
+	addi 6,6,2
+	bdnz .LiirStep
+	sth 22,4(9)
+	sth 23,6(9)
+	sth 24,8(9)
+	sth 25,10(9)
+	.irp r,22,23,24,25,26,27,28,29,30,31
+	lwz \r,4*\r-64(1)
+	.endr
+	addi 1,1,64
+	blr
+	endfn alist_iirf
 #endif

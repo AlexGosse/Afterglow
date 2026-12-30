@@ -32,6 +32,7 @@ def build(tmp, portable):
                     "--undefined=dispatch", "--undefined=alist_overload",
                     "--undefined=alist_repeat64", "--undefined=alist_copy_blocks", "--undefined=env",
                     "--undefined=alist_filter",
+                    "--undefined=alist_polef", "--undefined=alist_iirf",
                     *objects, "-o", "test.elf"],
                    cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
@@ -197,6 +198,25 @@ def check_filter(machines, rng):
     print("PASS 192 filter blocks, partial writes, coefficient overlap, history and ABI")
 
 
+def check_recursive(machines, rng):
+    for i in range(128):
+        for op in ("alist_polef", "alist_iirf"):
+            buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
+                       DELTA: rng.randbytes(4096)}
+            src = (256, 258, 1024, 4090)[i % 4]
+            for init in (1, 0):
+                params = (DST, init, 256, src, (1, 15, 16, 32, 128, 192)[i % 6])
+                if op == "alist_polef":
+                    params += (rng.randrange(65536),)
+                params += (DELTA+512, 0xff000080)
+                a, b = [invoke(m, op, params, buffers, i == 10 and init) for m in machines]
+                assert a[0] == b[0], (op, i, params)
+                if a[1]:
+                    print(op, "C / PPC", a[1], b[1])
+                buffers = {key: bytes(value) for key, value in a[0].items()}
+    print("PASS 512 pole and IIR blocks, startup, resume, input wrap and in-place paths")
+
+
 def main():
     with tempfile.TemporaryDirectory() as path:
         tmp = Path(path)
@@ -279,6 +299,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
     check_blocks(machines, rng)
     check_envelope(machines, rng)
     check_filter(machines, rng)
+    check_recursive(machines, rng)
 
 
 if __name__ == "__main__":

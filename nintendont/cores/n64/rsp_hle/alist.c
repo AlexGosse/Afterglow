@@ -919,7 +919,6 @@ void alist_filter(
     memcpy(hle->alist_buffer + dmem, outbuff, count);
 }
 
-#endif /* portable mixer, resamplers, ADPCM and eight-tap filter */
 void alist_polef(
         struct hle_t* hle,
         bool init,
@@ -1037,7 +1036,6 @@ void alist_iirf(
 }
 
 /* Perform a clamped gain, then attenuate it back by an amount */
-#ifndef AG_RSP_MIXER
 void alist_overload(struct hle_t* hle, uint16_t dmem, int16_t count, int16_t gain, uint16_t attenuation)
 {
     int16_t accu;

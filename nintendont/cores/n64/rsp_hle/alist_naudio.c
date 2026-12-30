@@ -43,6 +43,22 @@ enum {
 };
 
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#define NAUDIO_FIELD(field, offset) \
+    _Static_assert(__builtin_offsetof(struct hle_t, alist_naudio.field) == (offset), #field)
+NAUDIO_FIELD(dry, 4548);
+NAUDIO_FIELD(wet, 4550);
+NAUDIO_FIELD(vol, 4552);
+NAUDIO_FIELD(target, 4556);
+NAUDIO_FIELD(rate, 4560);
+NAUDIO_FIELD(loop, 4568);
+NAUDIO_FIELD(table, 4572);
+_Static_assert(NAUDIO_MAIN == 0x4f0 && NAUDIO_MAIN2 == 0x660 && NAUDIO_COUNT == 0x170 &&
+               NAUDIO_DRY_LEFT == 0x9d0 && NAUDIO_DRY_RIGHT == 0xb40 &&
+               NAUDIO_WET_LEFT == 0xcb0 && NAUDIO_WET_RIGHT == 0xe20 &&
+               A_INIT == 1 && A_LOOP == 2 && A_LEFT == 2 && A_VOL == 4 &&
+               SP_STATUS_TASKDONE == 0x200, "Broadway naudio constants");
+#else
 /* audio commands definition */
 static void UNKNOWN(struct hle_t* hle, uint32_t w1, uint32_t w2)
 {
@@ -351,3 +367,4 @@ void alist_process_naudio_cbfd(struct hle_t* hle)
     alist_process(hle, ABI, 0x10);
 	rsp_break(hle, SP_STATUS_TASKDONE);
 }
+#endif

@@ -5,6 +5,19 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_PPC_ALU 1
 
+/* Same-page CartBR pair. Keep two byte loads for odd operand addresses. */
+static inline unsigned nesOperandWord(const uint8 *src, uint8 &bus)
+{
+    unsigned word, high;
+    __asm__("lbz %0,0(%2)\n\t"
+            "lbz %1,1(%2)\n\t"
+            "rlwimi %0,%1,8,16,23"
+            : "=&r"(word), "=r"(high)
+            : "b"(src), "m"(src[0]), "m"(src[1]));
+    bus = (uint8)high;
+    return word;
+}
+
 /* Index by the nine-bit sum. V is carry into bit 7 XOR carry out.
    Carry into bit 7 = bit 7 of (sum XOR accumulator XOR operand).
    Precompute the sum terms here and fold in the operand signs below. */

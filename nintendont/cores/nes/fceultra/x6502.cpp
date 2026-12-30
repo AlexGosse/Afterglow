@@ -28,6 +28,9 @@
 #endif
 
 #include "../cpu.h"
+#ifdef NES_PPC_ALU
+#include "cart.h"
+#endif
 #include "x6502abbrev.h"
 
 #include <cstring>
@@ -354,6 +357,30 @@ static uint8 ZNTable[256];
 */
 
 /* Absolute */
+#ifdef NES_PPC_ALU
+/* Only CartBR is a pure page lookup. A cheat, mapper, read hook, or page
+   boundary must still see each individual read and intermediate PC/DB. */
+static __attribute__((noinline)) unsigned nesHookedAbsolute()
+{
+ unsigned word = RdMem(_PC);
+ _PC++;
+ word |= RdMem(_PC) << 8;
+ _PC++;
+ return word;
+}
+static INLINE unsigned nesAbsolute()
+{
+ const unsigned pc = _PC;
+ if (!readMemHook && (pc & 2047) != 2047 &&
+     ARead[pc] == CartBR && ARead[pc + 1] == CartBR) {
+  unsigned word = nesOperandWord(Page[pc >> 11] + pc, _DB);
+  _PC = pc + 2;
+  return word;
+ }
+ return nesHookedAbsolute();
+}
+#define GetAB(target) target = nesAbsolute()
+#else
 #define GetAB(target)   \
 {  \
  target=RdMem(_PC);  \
@@ -361,6 +388,7 @@ static uint8 ZNTable[256];
  target|=RdMem(_PC)<<8;  \
  _PC++;  \
 }
+#endif
 
 /* Absolute Indexed(for reads) */
 #define GetABIRD(target, i)  \

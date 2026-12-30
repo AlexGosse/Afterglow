@@ -19,6 +19,7 @@
  */
 
 #include "mapinc.h"
+#include "../../kernels.h"
 
 static uint16 IRQCount;
 static uint8 IRQa;
@@ -255,6 +256,10 @@ static void SyncHQ(int32 ts) {
 	...?
 */
 
+#if NES_BROADWAY
+extern "C" uint64_t nes_n163(int32 *wave, int32 cycles, const uint8 *ram,
+                            const uint32 *params, uint32 phase, int32 timer);
+#else
 static INLINE uint32 FetchDuff(uint32 P, uint32 envelope) {
 	uint32 duff;
 	duff = IRAM[((IRAM[0x46 + (P << 3)] + (PlayIndex[P] >> TOINDEX)) & 0xFF) >> 1];
@@ -264,13 +269,25 @@ static INLINE uint32 FetchDuff(uint32 P, uint32 envelope) {
 	duff = (duff * envelope) >> 16;
 	return(duff);
 }
+#endif
 
 static void DoNamcoSoundHQ(void) {
-	int32 P, V;
+	int32 P;
 	int32 cyclesuck = (((IRAM[0x7F] >> 4) & 7) + 1) * 15;
 
 	for (P = 7; P >= (7 - ((IRAM[0x7F] >> 4) & 7)); P--) {
 		if ((IRAM[0x44 + (P << 3)] & 0xE0) && (IRAM[0x47 + (P << 3)] & 0xF)) {
+#if NES_BROADWAY
+			if (CVBC < (int32)SOUNDTS) {
+				const uint32 params[] = { FreqCache[P], LengthCache[P] << TOINDEX,
+					EnvCache[P], IRAM[0x46 + (P << 3)], (uint32)cyclesuck };
+				const uint64_t state = nes_n163(WaveHi + CVBC, SOUNDTS - CVBC, IRAM,
+				                                params, PlayIndex[P], vcount[P]);
+				PlayIndex[P] = (uint32)(state >> 32);
+				vcount[P] = (int32)state;
+			}
+#else
+			int32 V;
 			uint32 freq;
 			int32 vco;
 			uint32 duff2, lengo, envelope;
@@ -292,6 +309,7 @@ static void DoNamcoSoundHQ(void) {
 				vco--;
 			}
 			vcount[P] = vco;
+#endif
 		}
 	}
 	CVBC = SOUNDTS;

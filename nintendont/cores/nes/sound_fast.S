@@ -205,4 +205,89 @@ nes_mix_apu:
 	oscillator nes_pulse,0
 	oscillator nes_noise,1
 	oscillator nes_triangle,0,1
+
+/* Namco 163, FCE Ultra boards/n106.cpp. Each output cycle sums two
+ * successive half-cycles. The timer changes phase AFTER the half-cycle
+ * that sees zero, so an even timer splits an output between two samples.
+ * r3 wave, r4 cycles, r5 IRAM, r6 controls, r7 phase, r8 timer.
+ * Return phase:timer in r3:r4. The controls are frequency, phase limit,
+ * volume, starting nibble and timer period, in that order. */
+	.macro n163_sample dest
+	lwz 11,12(6)
+	srwi 12,7,17
+	lwz 0,8(6)
+	add 11,11,12
+	rlwinm 12,11,31,25,31
+	rlwinm 11,11,2,29,29
+	lbzx 12,5,12
+	srw 12,12,11
+	clrlwi 12,12,28
+	mullw 12,12,0
+	srwi \dest,12,16
+	.endm
+
+	.section .text.nes_n163,"ax",@progbits
+	.balign 4
+	.globl nes_n163
+	.type nes_n163,@function
+nes_n163:
+	addi 3,3,-4
+	n163_sample 9
+.Ln163_span:
+	slwi 11,4,1
+	cmplw 1,8,11
+	mr 10,4
+	bge 1,.Ln163_mix
+	addi 10,8,1
+	srwi 10,10,1
+.Ln163_mix:
+	slwi 11,10,1
+	cmpwi 10,0
+	subf 4,10,4
+	subf 8,11,8
+	beq .Ln163_clock
+	slwi. 0,9,1
+	mtctr 10
+	beq .Ln163_skip
+.Ln163_add:
+	lwz 11,4(3)
+	add 11,11,0
+	stwu 11,4(3)
+	bdnz .Ln163_add
+	b .Ln163_clock
+.Ln163_skip:
+	slwi 11,10,2
+	add 3,3,11
+.Ln163_clock:
+	bge 1,.Ln163_done
+	lwz 11,0(6)
+	lwz 12,4(6)
+	cmpwi 5,8,0
+	add 7,7,11
+	/* A shorter waveform can leave a phase several lengths too high. */
+.Ln163_wrap:
+	cmplw 7,12
+	blt .Ln163_fetch
+	subf 7,12,7
+	b .Ln163_wrap
+.Ln163_fetch:
+	lwz 8,16(6)
+	mr 10,9
+	n163_sample 9
+	addi 8,8,-1
+	bne 5,.Ln163_next
+	lwz 11,4(3)
+	add 10,10,9
+	addi 4,4,-1
+	add 11,11,10
+	addi 8,8,-1
+	stwu 11,4(3)
+.Ln163_next:
+	cmpwi 4,0
+	bne .Ln163_span
+.Ln163_done:
+	mr 3,7
+	mr 4,8
+	blr
+	.size nes_n163,.-nes_n163
 #endif

@@ -197,6 +197,10 @@ static INLINE void WrMem(unsigned int A, uint8 V)
 
 static INLINE uint8 RdRAM(unsigned int A)
 {
+#ifdef NES_PPC_ALU
+  if (ARead[A] == nesReadLowRAM) _DB = RAM[A];
+  else
+#endif
   _DB=ARead[A](A);
   if (readMemHook)
   {
@@ -444,6 +448,38 @@ static INLINE unsigned nesAbsolute()
 }
 
 /* Indexed Indirect */
+#ifdef NES_PPC_ALU
+/* A read hook or a substituted byte can change the next handler or Y.
+   Resolve those reads in order before calculating the final address. */
+static __attribute__((noinline)) unsigned nesHookedPointer(uint8 lo)
+{
+ unsigned word = RdRAM(lo);
+ return word | (RdRAM((uint8)(lo + 1)) << 8);
+}
+template<bool indexedX> static INLINE unsigned nesIndirect()
+{
+ uint8 lo = RdCode(_PC);
+ _PC++;
+ if (indexedX) lo += _X;
+ const uint8 hi = lo + 1;
+ if (!readMemHook && ARead[lo] == nesReadLowRAM && ARead[hi] == nesReadLowRAM)
+  return nesPointerWord(RAM, lo, hi, _DB);
+ return nesHookedPointer(lo);
+}
+#define GetIX(target) target = nesIndirect<true>()
+#define GetIYRD(target) \
+{ \
+ const unsigned base = nesIndirect<false>(); \
+ target = (base + _Y) & 0xffff; \
+ if ((target ^ base) & 0x100) { RdMem(target ^ 0x100); ADDCYC(1); } \
+}
+#define GetIYWR(target) \
+{ \
+ const unsigned base = nesIndirect<false>(); \
+ target = (base + _Y) & 0xffff; \
+ RdMem((target & 0xff) | (base & 0xff00)); \
+}
+#else
 #define GetIX(target)  \
 {  \
  uint8 tmp;  \
@@ -490,6 +526,8 @@ static INLINE unsigned nesAbsolute()
  target&=0xFFFF; \
  RdMem((target&0x00FF)|(rt&0xFF00));  \
 }
+
+#endif
 
 /* Now come the macros to wrap up all of the above stuff addressing mode functions
    and operation macros.  Note that operation macros will always operate(redundant

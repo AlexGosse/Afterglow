@@ -47,6 +47,7 @@ extern "C" void {name}(const uint8 *in, uint8 *out, unsigned n) {{
 
 def fetch_source(cpu):
     cart = (NES / "fceultra/cart.cpp").read_text()
+    fceu = (NES / "fceultra/fceu.cpp").read_text()
     return """
 #define DECLFR(x) __attribute__((noinline)) uint8 x(uint32 A)
 #define INLINE inline
@@ -54,6 +55,8 @@ uint8 *Page[32];
 uint8 (*ARead[65536])(uint32);
 void (*BWrite[65536])(uint32, uint8);
 bool overclocking;
+uint8 *RAM;
+""" + fceu[fceu.index("DECLFR(nesReadLowRAM)"):fceu.index("static DECLFR(ARAMH)")] + """
 """ + cart[cart.index("DECLFR(CartBR)"):cart.index("DECLFW(CartBW)")] + """
 """ + cpu[cpu.index("uint32 timestamp;"):cpu.index("static X6502_MemHook")] + """
 static uint32 *trace;
@@ -65,7 +68,12 @@ static uint8 redirect(uint32 addr) {
     event(0x10000000, addr, _X);
     _PC += 3;
     _X ^= 0x80;
+    _Y ^= 0x81;
     return addr ^ 0x5a;
+}
+static uint8 remap(uint32 addr) {
+    ARead[(uint8)(addr+1)] = redirect;
+    return redirect(addr);
 }
 static void writeByte(uint32 addr, uint8 value) {
     event(0x20000000, addr, value);
@@ -83,8 +91,9 @@ Hook *readMemHook, *writeMemHook;
 """ + cpu[cpu.index("//normal memory read"):cpu.index("static INLINE void WrRAM")] + """
 """ + cpu[cpu.index("/* Absolute */"):cpu.index("static uint8 CycTable")] + """
 extern "C" void mapPages(uint8 *data) {
+    RAM = data;
     for (unsigned i = 0; i < 65536; ++i) {
-        ARead[i] = CartBR;
+        ARead[i] = i < 2048 ? nesReadLowRAM : CartBR;
         BWrite[i] = writeByte;
     }
     for (int i = 0; i < 32; ++i) Page[i] = data + ((7*i % 32)-i)*2048;
@@ -126,7 +135,45 @@ extern "C" void fetch(uint32 *out, uint32 n, uint32 start, uint32 mode) {
         *trace++ = (_A << 8) | _P;
         out += 32;
     }
-    ARead[start] = ARead[(start+1)&65535] = CartBR;
+    ARead[start] = start < 2048 ? nesReadLowRAM : CartBR;
+    unsigned next = (start+1)&65535;
+    ARead[next] = next < 2048 ? nesReadLowRAM : CartBR;
+}
+extern "C" void indirect(uint32 *out, uint8 *ram, uint32 mode, unsigned base, unsigned op) {
+    memset(&X, 0, sizeof(X));
+    RAM = ram;
+    readMemHook = mode & 4 ? &readHook : nullptr;
+    writeMemHook = mode & 8 ? &writeHook : nullptr;
+    overclocking = mode & 16;
+    for (unsigned i=0; i<256; ++i) {
+        trace = out;
+        _PC = 0x8000;
+        _DB = 0xab;
+        _X = 0xf3;
+        _Y = i;
+        _A = 0x34;
+        _P = 1;
+        _tcount = timestamp = soundtimestamp = 0;
+        _count = 1000;
+        uint8 hi = i+1;
+        Page[16][_PC] = ((i - (op == 0 ? _X : 0)) & 255) ^ (readMemHook ? 0xa5 : 0);
+        ram[i] = base;
+        ram[hi] = base >> 8;
+        if (mode & 1) ARead[i] = redirect;
+        if (mode & 2) ARead[hi] = redirect;
+        if (mode & 32) ARead[i] = remap;
+        switch (op) {
+            case 0: LD_IX(LDA);
+            case 1: LD_IY(LDA);
+            case 2: ST_IY(_DB);
+            case 3: RMW_IY(INC);
+        }
+        *trace++ = timestamp;
+        *trace++ = soundtimestamp;
+        __builtin_memcpy(trace, &X, sizeof(X));
+        ARead[i] = ARead[hi] = nesReadLowRAM;
+        out += 64;
+    }
 }
 """ + dispatch_source(cpu)
 
@@ -136,7 +183,6 @@ def dispatch_source(cpu):
     return """
 #define FCEU_MAYBE_UNUSED
 #define DEBUG(x)
-uint8 *RAM;
 bool PAL;
 int test;
 Hook *execMemHook;
@@ -243,6 +289,17 @@ def check_fetch(builds):
         assert got == ref, (pc, mode)
         if mode == 0:
             print(f"all 256 opcode dispatches with snapshots: {before:,} -> {after:,}")
+    for op, name in enumerate(("LDA (zp,X)", "LDA (zp),Y", "STA (zp),Y", "RMW (zp),Y")):
+        for mode in (0, 1, 2, 3, 4, 7, 8, 15, 16, 31, 32, 36):
+            for base in (0, 0x7f, 0x7fff, 0xff01, 0xffff):
+                measure = mode == 0 and base == 0xff01
+                buffers = {DST: bytes(256 * 256), DELTA: data}
+                args = [DST, DELTA, mode, base, op]
+                (ref, before), (got, after) = [
+                    invoke(state, "indirect", args, buffers, measure) for state in builds]
+                assert got == ref, (op, mode, base)
+                if measure:
+                    print(f"{name}, snapshot + 256 pointers: {before:,} -> {after:,}")
 
 
 def main():

@@ -392,7 +392,7 @@ static DECLFW(BRAMH) {
 	RAM[A & 0x7FF] = V;
 }
 
-static DECLFR(ARAML) {
+DECLFR(nesReadLowRAM) {
 	return RAM[A];
 }
 
@@ -1037,7 +1037,7 @@ void PowerNES(void) {
 	SetReadHandler(0x0000, 0xFFFF, ANull);
 	SetWriteHandler(0x0000, 0xFFFF, BNull);
 
-	SetReadHandler(0, 0x7FF, ARAML);
+	SetReadHandler(0, 0x7FF, nesReadLowRAM);
 	SetWriteHandler(0, 0x7FF, BRAML);
 
 	SetReadHandler(0x800, 0x1FFF, ARAMH);	// Part of a little

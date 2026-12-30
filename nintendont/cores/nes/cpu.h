@@ -29,6 +29,20 @@ static inline unsigned nesOperandWord(const uint8 *src, uint8 &bus)
     return word;
 }
 
+/* The pointer's high byte wraps within zero page, including $ff -> $00.
+   Read the two bytes independently so odd addresses never trap. */
+static inline unsigned nesPointerWord(const uint8 *ram, unsigned lo, unsigned hi, uint8 &bus)
+{
+    unsigned word, high;
+    __asm__("lbzx %0,%2,%3\n\t"
+            "lbzx %1,%2,%4\n\t"
+            "rlwimi %0,%1,8,16,23"
+            : "=&r"(word), "=r"(high)
+            : "b"(ram), "r"(lo), "r"(hi), "m"(ram[lo]), "m"(ram[hi]));
+    bus = (uint8)high;
+    return word;
+}
+
 /* Index by the nine-bit sum. V is carry into bit 7 XOR carry out.
    Carry into bit 7 = bit 7 of (sum XOR accumulator XOR operand).
    Precompute the sum terms here and fold in the operand signs below. */

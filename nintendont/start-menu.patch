@@ -41727,7 +41727,7 @@ new file mode 100644
 index 0000000..c3fbe50
 --- /dev/null
 +++ b/loader/source/gameopts.c
-@@ -0,0 +1,517 @@
+@@ -0,0 +1,529 @@
 +/* See gameopts.h. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -42132,6 +42132,17 @@ index 0000000..c3fbe50
 +
 +/* ------------------------------------------------------------ for the start of a GameCube game
 + * The same as _gcOptions() of the games list program makes of them, also of values that this menu doesn't offer. */
++#ifdef AG_OPTION_PPC
++_Static_assert(OPT_GC_WIDE == 0 && OPT_GC_PROG == 1 && OPT_GC_WIDTH == 2 &&
++    OPT_GC_CARD == 3 && OPT_GC_PORTS == 4 && OPT_GC_RUMBLE == 5,
++    "gc_options.S option indices");
++extern void ag_gc_options(const char *, bool, u8 *, const OptionAccess *, int);
++void Options_GameCube(const char *id, bool cable, u8 *c)
++{
++    readFiles();
++    ag_gc_options(id, cable, c, &accessors, state == KNOWN);
++}
++#else
 +static void textOf(const char *id, int o, char *out, u32 size)
 +{
 +	const int i = find(id, o);
@@ -42245,6 +42256,7 @@ index 0000000..c3fbe50
 +	put32(c + 8, config);
 +	put32(c + 12, video);
 +}
++#endif
 diff --git a/loader/source/global.c b/loader/source/global.c
 index 2365ac0..50cb285 100644
 --- a/loader/source/global.c

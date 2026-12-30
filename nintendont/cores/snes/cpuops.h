@@ -174,8 +174,29 @@
 	OP(ab) ABS(); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT; \
 	OP(dx) DPI(x); RDAZ(v, ea); IDLE; F(v); RMWWZ(ea, v); NEXT; \
 	OP(ax) ABI(x, 1); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT;
+#ifdef PPC_INDEX_LOOP
+#define INDEX_LOOP(n) do { \
+	if (0x##n == 0xD0 && _o == -3 && left > 0) { \
+		const U32 _op = *p; \
+		if (_op == 0xCA || _op == 0x88 || _op == 0xE8 || _op == 0xC8) { \
+			const bool _x = _op == 0xCA || _op == 0xE8, _dec = _op == 0xCA || _op == 0x88; \
+			const U32 _v = _x ? x : y, _limit = (((_dec ? _v : -_v) - 1) & XMASK) + 1; \
+			const I32 _branch = fs * 2 + 6 + (EMU && ((PC & 255) >= 253) ? 6 : 0); \
+			const U32 _loops = indexLoops(_limit, &left, fs + 6 + _branch); \
+			const U32 _result = (_v + (_dec ? -_loops : _loops)) & XMASK; \
+			if (_x) x = _result; else y = _result; NZX(_result); \
+			if (left <= -_branch) { left += _branch; p++; } \
+			else if (!_result) { left += _branch - fs * 2; p += 3; } \
+			NEXT; \
+		} \
+	} \
+} while (0)
+#else
+#define INDEX_LOOP(n) ((void)0)
+#endif
 #define BRANCH(n, yes) OP(n) COUNT(fs * 2); if (yes) { const I32 _o = (I8)*p++; const U8 *const _e = p; IDLE; \
 	if (EMU && (((PC + _o) ^ PC) & 0xFF00)) IDLE; p += _o; \
+	INDEX_LOOP(n); \
 	if (_o < 0 && _o >= -14 && idleFirst(*p)) { U32 _n; OUT(); _n = idleLoop(c, p, _e, d, db, fs, M8, X8); SKIP(_n); } } else p++; NEXT;
 #define SKIP(n) do { const U32 _c = (n) & 0xFFFF; if (_c != 0 && left > 0) { I32 _l = left; if ((n) >> 31) _l -= c->at - 1096; if (_l > 0) left -= ((U32)(_l + _c - 1) / _c) * _c; } } while (0)
 

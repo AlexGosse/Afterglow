@@ -63,7 +63,22 @@ INLINE bool idleFirst(U8 op)
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define PPC_BLOCK_MOVE
+#define PPC_INDEX_LOOP
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
+
+/* A taken BNE -3 can repeat one register-only instruction until either
+ * zero or the next event. Charge whole taken pairs here, then undo the
+ * final branch when the event precedes it or the branch falls through. */
+INLINE U32 indexLoops(U32 limit, I32 *left, U32 clocks)
+{
+	U32 remaining;
+	__asm__("mtctr %2\n"
+	        "1: subf. %0,%3,%0\n\t"
+	        "bdnzt 1,1b\n\t"
+	        "mfctr %1"
+	        : "+&r"(*left), "=r"(remaining) : "r"(limit), "r"(clocks) : "ctr", "cr0");
+	return limit - remaining;
+}
 #endif
 
 #define NAME cpu_E

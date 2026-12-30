@@ -41,6 +41,15 @@
 long src; // the current recompiled instruction
 
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+_Static_assert(__builtin_offsetof(R4300, gpr) == 8 &&
+               __builtin_offsetof(R4300, reg_cop0) == 296 &&
+               __builtin_offsetof(precomp_instr, f.i.immediate) == 8 &&
+               __builtin_offsetof(precomp_instr, f.r.sa) == 12 &&
+               __builtin_offsetof(precomp_instr, f.r.nrd) == 13 &&
+               __builtin_offsetof(precomp_instr, f.lf.offset) == 2,
+               "Broadway opcode decode layout");
+#else
 #define RSV recompile_nothing
 
 static void recompile_standard_i_type()
@@ -746,3 +755,4 @@ void prefetch_opcode(unsigned long instr)
    //printf("Interpreting %08x\n",op);
    recomp_ops[((src >> 26) & 0x3F)]();
 }
+#endif

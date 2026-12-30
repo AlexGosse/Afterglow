@@ -163,6 +163,16 @@ void dynarec(unsigned int address){
 	r4300.pc = address;
 }
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+_Static_assert(__builtin_offsetof(R4300, pc) == 0 &&
+               __builtin_offsetof(R4300, last_pc) == 4 &&
+               __builtin_offsetof(R4300, reg_cop0) == 296 &&
+               __builtin_offsetof(R4300, next_interrupt) == 944 &&
+               __builtin_offsetof(R4300, delay_slot) == 952 &&
+               __builtin_offsetof(R4300, noCheckInterrupt) == 2772 &&
+               __builtin_offsetof(PowerPC_block, funcs) == 8 &&
+               INTR_UNSAFE_R4300 == 1, "Broadway dynarec state layout");
+#else
 unsigned int dyna_cop0_status(unsigned int pc, unsigned int oldStatus,
                               unsigned int newStatus, int isDelaySlot) {
 	r4300.pc = pc;
@@ -251,6 +261,8 @@ void invalidate_func_range(unsigned int addr, unsigned int bytes){
 	unsigned int i;
 	for(i = 0; i < bytes; i += 4) invalidate_func(addr + i);
 }
+
+#endif
 
 unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
                       memType type, unsigned int pc, int isDelaySlot,

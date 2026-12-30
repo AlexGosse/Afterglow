@@ -48,6 +48,9 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
+extern void ag_snes_mode7(U8 *, const U8 *, I32, I32, I32, I32, U32);
+extern void ag_snes_ext(const U8 *, U8 *, U8 *);
+extern void ag_snes_split(const U8 *, const U8 *, U8 *, U8 *, U8 *, U8 *);
 extern void ag_snes_offsets(U16 *, const U16 *, U32, U32, U32, U32, U32);
 extern void ag_snes_find(const U8 *, U8 *, U8 (*)[32], U8 *, const U8 *, const U8 *, U32, U32);
 typedef struct {
@@ -578,6 +581,9 @@ static void bgWide(int n, U32 line, int bpp, bool offs)
 	{
 		U8 *const m = AT(V.flatC[0][n]), *const mp = AT(V.flatP[0][n]), *const s = AT(V.flatC[1][n]), *const sp = AT(V.flatP[1][n]);
 		const U8 *const from = c[0] + fine * 2, *const fp = q[0] + fine * 2;
+#if SNES_COLOR_PPC
+		ag_snes_split(from, fp, m, mp, s, sp);
+#else
 		for (i = 0; i < 256; i++)
 		{
 			s[i] = from[i * 2];
@@ -585,6 +591,7 @@ static void bgWide(int n, U32 line, int bpp, bool offs)
 			m[i] = from[i * 2 + 1];
 			mp[i] = fp[i * 2 + 1];
 		}
+#endif
 	}
 	V.kind[n] = 3;
 }
@@ -631,7 +638,9 @@ NOINLINE void bgMode7(U32 line)
 	const U8 *const vram = (const U8*)P.vram;
 	U8 *const to = AT(V.flatC[0][0]);
 	I32 x0, y0, dx = a, dy = c;
+#if !SNES_COLOR_PPC
 	int i;
+#endif
 	h = h & 0x2000 ? h | ~1023 : h & 1023;
 	v = v & 0x2000 ? v | ~1023 : v & 1023;
 	x0 = ((a * h) & ~63) + ((b * v) & ~63) + ((b * y) & ~63) + (cx << 8);
@@ -643,6 +652,9 @@ NOINLINE void bgMode7(U32 line)
 		dx = -dx;
 		dy = -dy;
 	}
+#if SNES_COLOR_PPC
+	ag_snes_mode7(to, vram, x0, y0, dx, dy, sel);
+#else
 	if (!(sel & 0x80))
 		for (i = 0; i < 256; i++, x0 += dx, y0 += dy)
 		{
@@ -656,16 +668,21 @@ NOINLINE void bgMode7(U32 line)
 			const U32 t = out ? 0 : vram[((y0 >> 11 & 127) * 128 + (x0 >> 11 & 127)) * 2 + BIG];
 			to[i] = out && !(sel & 0x40) ? 0 : vram[(t * 64 + (y0 >> 8 & 7) * 8 + (x0 >> 8 & 7)) * 2 + !BIG];
 		}
+#endif
 	memset(V.flatP[0][0].w, 0, sizeof(LineB));
 	V.kind[0] = 2;
 	if (R(33) & 0x40)
 	{
 		U8 *const e = AT(V.flatC[0][1]), *const p = AT(V.flatP[0][1]);
+#if SNES_COLOR_PPC
+		ag_snes_ext(to, e, p);
+#else
 		for (i = 0; i < 256; i++)
 		{
 			e[i] = to[i] & 0x7F;
 			p[i] = to[i] >> 7;
 		}
+#endif
 		V.kind[1] = 2;
 	}
 }

@@ -1152,6 +1152,14 @@ static_assert(sizeof(GLVertex) == 68 && __builtin_offsetof(GLVertex, color) == 1
 extern "C" void ag_emit_triangle(GLVertex *, const SPVertex *, const SPVertex *, const SPVertex *,
                                  const float *, const gDPTile *, const float *, const gDPTile *,
                                  float, float);
+static_assert(PRIMITIVE == 3 && ENVIRONMENT == 5 && PRIMITIVE_ALPHA == 11 &&
+              ENV_ALPHA == 13 && PRIM_LOD_FRAC == 15 && ONE == 19 && ZERO == 20 &&
+              __builtin_offsetof(GLVertex, secondaryColor) == 32 &&
+              __builtin_offsetof(gDPInfo, primColor) == 11104 &&
+              __builtin_offsetof(gDPInfo, envColor) == 11060, "Broadway color selectors");
+extern "C" void ag_triangle_colors(GLVertex *, const gDPInfo *, u32, u32, u32, u32);
+extern "C" void ag_triangle_wrapped(GLVertex *, const SPVertex *, const SPVertex *, const SPVertex *,
+                                    const float *, u32, float, float, double, double);
 #endif
 
 void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
@@ -1208,21 +1216,32 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 
 
 #ifdef AG_MODES_PPC
-	// The GX TEV combiner selects vertex shading for ordinary triangles.
-	// Only fetch texture state after OGL_UpdateStates has installed it.
-	if (!OGL.EXT_secondary_color && combiner.vertex.color == SHADE &&
-	    combiner.vertex.alpha == SHADE_ALPHA &&
-	    (!(combiner.usesT0 || combiner.usesT1) || !cache.current[0]->frameBufferTexture))
+	// Resolve texture state after the combiner update. Only masked
+	// framebuffer coordinates need the original double-precision fmod.
+	GLVertex *out = &OGL.vertices[OGL.numVertices];
+	const f32 halfScale = (GBI_IsTexturePersp() && gDP.otherMode.texturePersp == 0) ? 0.5f : 1.0f;
+	const f32 scaleS = gSP.texture.scales * halfScale;
+	const f32 scaleT = gSP.texture.scalet * halfScale;
+	const gDPTile *tile = gSP.textureTile[0];
+	const float *tex0 = combiner.usesT0 ? &cache.current[0]->offsetS : nullptr;
+	const u32 wrap = tex0 && cache.current[0]->frameBufferTexture
+	               ? (tile->masks ? 1u : 0u) | (tile->maskt ? 2u : 0u) : 0u;
+	ag_emit_triangle(out, &vertices[v0], &vertices[v1], &vertices[v2],
+	                 wrap ? nullptr : tex0, tile,
+	                 combiner.usesT1 ? &cache.current[1]->offsetS : nullptr, gSP.textureTile[1],
+	                 scaleS, scaleT);
+	if (wrap)
 	{
-		const f32 halfScale = (GBI_IsTexturePersp() && gDP.otherMode.texturePersp == 0) ? 0.5f : 1.0f;
-		ag_emit_triangle(&OGL.vertices[OGL.numVertices], &vertices[v0], &vertices[v1], &vertices[v2],
-		                 combiner.usesT0 ? &cache.current[0]->offsetS : nullptr, gSP.textureTile[0],
-		                 combiner.usesT1 ? &cache.current[1]->offsetS : nullptr, gSP.textureTile[1],
-		                 gSP.texture.scales * halfScale, gSP.texture.scalet * halfScale);
-		OGL.numVertices += 3;
+		const double s = (wrap & 1) ? fmod(tile->fuls, 1 << tile->masks) : tile->fuls;
+		const double t = (wrap & 2) ? fmod(tile->fult, 1 << tile->maskt) : tile->fult;
+		ag_triangle_wrapped(out, &vertices[v0], &vertices[v1], &vertices[v2],
+		                    tex0, wrap, scaleS, scaleT, s, t);
 	}
-	else
-#endif
+	if (OGL.EXT_secondary_color || combiner.vertex.color != SHADE || combiner.vertex.alpha != SHADE_ALPHA)
+		ag_triangle_colors(out, &gDP, combiner.vertex.color, combiner.vertex.alpha,
+		                   combiner.vertex.secondaryColor, OGL.EXT_secondary_color);
+	OGL.numVertices += 3;
+#else
 	for (int i = 0; i < 3; i++)
 	{
 		OGL.vertices[OGL.numVertices].x = vertices[v[i]].x;
@@ -1319,6 +1338,7 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 		}
 		OGL.numVertices++;
 	}
+#endif
 	OGL.numTriangles++;
 
 	if (OGL.numVertices >= 255)

@@ -88,4 +88,142 @@ ag_emit_triangle:
 	texture 9,10,56
 	blr
 	.size ag_emit_triangle,.-ag_emit_triangle
+
+	/* Evaluate the combiner's per-triangle constant selectors only once.
+	 * Primary defaults are the vertex colors copied above. Secondary
+	 * defaults are opaque black. r3 output, r4 gDP, r5..8 selectors. */
+	.macro scalar index,missing
+	cmpwi \index,11
+	beq .Lprim_a\@
+	cmpwi \index,13
+	beq .Lenv_a\@
+	cmpwi \index,15
+	beq .Llod\@
+	cmpwi \index,19
+	beq .Lone\@
+	cmpwi \index,20
+	bne \missing
+	li 9,0
+	b .Lgot\@
+.Lprim_a\@:
+	lwz 9,11124(4)
+	b .Lgot\@
+.Lenv_a\@:
+	lwz 9,11072(4)
+	b .Lgot\@
+.Llod\@:
+	lwz 9,11108(4)
+	b .Lgot\@
+.Lone\@:
+	lis 9,0x3f80
+.Lgot\@:
+	.endm
+	.macro rgb index,off,secondary
+	cmpwi \index,3
+	beq .Lprim\@
+	cmpwi \index,5
+	beq .Lenv\@
+	scalar \index,.Ldefault\@
+	b .Lsplat\@
+.Ldefault\@:
+	.if \secondary
+	li 9,0
+	.else
+	b .Lend\@
+	.endif
+.Lsplat\@:
+	mr 10,9
+	mr 11,9
+	b .Lstore\@
+.Lprim\@:
+	lwz 9,11112(4)
+	lwz 10,11116(4)
+	lwz 11,11120(4)
+	b .Lstore\@
+.Lenv\@:
+	lwz 9,11060(4)
+	lwz 10,11064(4)
+	lwz 11,11068(4)
+.Lstore\@:
+	.irp vertex,0,68,136
+	stw 9,\off+\vertex(3)
+	stw 10,\off+\vertex+4(3)
+	stw 11,\off+\vertex+8(3)
+	.endr
+.Lend\@:
+	.endm
+	.globl ag_triangle_colors
+	.type ag_triangle_colors,@function
+ag_triangle_colors:
+	cmpwi 5,4
+	beq .Lalpha
+	rgb 5,16,0
+.Lalpha:
+	cmpwi 6,12
+	beq .Lsecondary
+	scalar 6,.Lsecondary
+	stw 9,28(3)
+	stw 9,96(3)
+	stw 9,164(3)
+.Lsecondary:
+	cmpwi 8,0
+	beqlr
+	rgb 7,32,1
+	lis 9,0x3f80
+	stw 9,44(3)
+	stw 9,112(3)
+	stw 9,180(3)
+	blr
+	.size ag_triangle_colors,.-ag_triangle_colors
+
+	/* The contracted masked multiply-subtract uses a double origin
+	 * and retains double precision up to the final store.
+	 * An unmasked axis follows the regular GX single-precision path. */
+	.macro axis off,mask,persp,origin
+	lfs 5,84+\off(7)
+	lfs 6,\off(7)
+	lfs 7,76+\off(7)
+	lfs 8,44+\off(4)
+	lfs 9,44+\off(5)
+	lfs 10,44+\off(6)
+	andi. 0,8,\mask
+	fmuls 8,8,5
+	fmuls 9,9,5
+	fmuls 10,10,5
+	beq .Lplain\@
+	fmsub 8,8,\persp,\origin
+	fmsub 9,9,\persp,\origin
+	fmsub 10,10,\persp,\origin
+	fadd 8,6,8
+	fadd 9,6,9
+	fadd 10,6,10
+	fmul 8,8,7
+	fmul 9,9,7
+	fmul 10,10,7
+	frsp 8,8
+	frsp 9,9
+	frsp 10,10
+	b .Lsave\@
+.Lplain\@:
+	fmsubs 8,8,\persp,\origin
+	fmsubs 9,9,\persp,\origin
+	fmsubs 10,10,\persp,\origin
+	fadds 8,6,8
+	fadds 9,6,9
+	fadds 10,6,10
+	fmuls 8,8,7
+	fmuls 9,9,7
+	fmuls 10,10,7
+.Lsave\@:
+	stfs 8,48+\off(3)
+	stfs 9,116+\off(3)
+	stfs 10,184+\off(3)
+	.endm
+	.globl ag_triangle_wrapped
+	.type ag_triangle_wrapped,@function
+ag_triangle_wrapped:
+	axis 0,1,1,3
+	axis 4,2,2,4
+	blr
+	.size ag_triangle_wrapped,.-ag_triangle_wrapped
 #endif

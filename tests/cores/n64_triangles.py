@@ -94,6 +94,8 @@ extern "C" void PREFIXreplay(SPVertex *vertices,const u32 *commands,unsigned n,u
     combiner.vertex.color=SHADE;
     combiner.vertex.alpha=SHADE_ALPHA;
     combiner.vertex.secondaryColor=ENVIRONMENT;
+    gDP.envColor={0.8125f,0.03125f,0.75f,0.5f};
+    gDP.primColor={0,0.6875f,0.625f,0.25f,0.125f,0.375f};
     combiner.usesT0=config&1;
     combiner.usesT1=config&2;
     for(unsigned i=0;i<2;i++){
@@ -105,7 +107,8 @@ extern "C" void PREFIXreplay(SPVertex *vertices,const u32 *commands,unsigned n,u
         tex->scaleS=params[4+i*8]; tex->scaleT=params[5+i*8];
         tex->shiftScaleS=params[6+i*8]; tex->shiftScaleT=params[7+i*8];
         tile->fuls=params[8+i*8]; tile->fult=params[9+i*8];
-        tile->masks=3; tile->maskt=2;
+        tile->masks=(config&256) ? 0 : 3;
+        tile->maskt=(config&512) ? 0 : 2;
     }
     for(unsigned i=0;i<n;i++){
         unsigned cmd=commands[i];
@@ -115,6 +118,15 @@ extern "C" void PREFIXreplay(SPVertex *vertices,const u32 *commands,unsigned n,u
             combiner.vertex.color=(cmd>>26)&1 ? PRIMITIVE : SHADE;
             combiner.vertex.alpha=(cmd>>27)&1 ? ONE : SHADE_ALPHA;
             pipe->flags=cmd>>28;
+            gDP.changed=1;
+        }
+        if(config&1024){
+            OGL.EXT_secondary_color=(cmd>>16)&1;
+            combiner.vertex.color=cmd&31;
+            combiner.vertex.alpha=(cmd>>8)&31;
+            combiner.vertex.secondaryColor=(cmd>>18)&31;
+            pipe->textures[0].frameBufferTexture=1;
+            pipe->flags=3;
             gDP.changed=1;
         }
         PREFIXOGL_AddTriangle(vertices,cmd&31,(cmd>>8)&31,(cmd>>16)&31);
@@ -151,10 +163,10 @@ def main():
         state=build(Path(folder))
     rng=random.Random(3104)
     count=0
-    for trial in range(256):
-        measure=trial<4 or trial in (128,129)
+    for trial in range(320):
+        measure=trial<4 or trial in (128,129,256,272,288,304)
         n=128 if measure else rng.randrange(1,160)
-        config=trial
+        config=trial if trial<256 else 1024+((trial-256)//16)*256+(trial%16)*4
         vertices=b""
         for _ in range(32):
             fields=[rng.uniform(-1000,1000) for _ in range(13)]
@@ -167,13 +179,19 @@ def main():
         for _ in range(2):
             params += [rng.uniform(-1,1),rng.uniform(-1,1),1/64,1/32,
                        2.**rng.randrange(-10,5),2.**rng.randrange(-10,5),
-                       rng.randrange(4096)/4,rng.randrange(4096)/4]
+                       rng.randrange(-4096,4096)/4,rng.randrange(-4096,4096)/4]
         commands=rng.randbytes(n*4)
         if trial==129:
             # Change texture units frequently, request special blending or
             # framebuffer sampling on only one in eight submissions.
             commands=bytes((byte&0xf0 if i%4==0 and i%32 else byte)
                            for i,byte in enumerate(commands))
+        if trial>=256:
+            # Exercise all selector values, both primary and secondary,
+            # and all combinations of masked framebuffer coordinates.
+            commands=b"".join(struct.pack(">I", (i&31)|(((i+trial)&31)<<8)|
+                                          (((i//32)&1)<<16)|(((3*i+trial)&31)<<18))
+                              for i in range(n))
         inputs={SRC:vertices,COEF:commands+struct.pack(">18f",*params),DST:bytes(0x38000)}
         args=(SRC,COEF,n,config,COEF+n*4)
         out=[invoke(state,p+"replay",args,inputs,measure) for p in ("ref_","")]
@@ -182,7 +200,9 @@ def main():
             off=next(i for i,(x,y) in enumerate(zip(a,b)) if x!=y)
             raise AssertionError((trial,off,a[off:off+12],b[off:off+12]))
         if measure:
-            label={128:"fallback stress",129:"mixed state"}.get(trial,"texture mask "+str(trial))
+            label={128:"special colors and wrapping",129:"mixed state"}.get(trial,"texture mask "+str(trial))
+            if trial>=256:
+                label="framebuffer disabled axes "+str((trial-256)//16)
             print(label,"128 triangles C++ / PPC",out[0][1],out[1][1])
         count+=n
     print("PASS",count,"triangle submissions with state changes, clipping and draw callbacks")

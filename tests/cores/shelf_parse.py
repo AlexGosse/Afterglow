@@ -7,13 +7,13 @@ import tempfile
 from quick_input import ROOT, SRC, compile_test, run
 
 
-def build(tmp, whole=False):
+def build(tmp, whole=False, launch=False):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     patch = "\n".join(line[1:] for line in patch.splitlines())
     end = patch.index("} Favorite;") + len("} Favorite;")
     favorite = patch[patch.rindex("typedef struct", 0, end):end]
-    start = patch.index("static bool take(char *to, u32 size, const char *from)")
-    parse = patch[start:patch.index("static void put32(", start)]
+    start = patch.index("++ b/loader/source/favorite.c")
+    parse = patch[patch.index("#if defined(__powerpc__)", start):patch.index("static void put32(", start)]
     scope = patch[patch.index("enum { GAMECUBE, WII, SNES, NES, N64, GBA, EXTRAS, SYSTEMS };"):]
     item = scope[:scope.index("static char *text")]
     list_decl = scope[scope.index("typedef struct { char *text; Item *items;"):scope.index("static List fresh;")]
@@ -57,7 +57,9 @@ void *memset(void *dst, int v, u32 n) {
 #else
 #define AG_SHELF_NAV
 #endif
-""" + favorite + "\n#ifdef AFTERGLOW_PORTABLE\n" + parse + "\n#endif\n" + item + list_decl + add + """
+""" + favorite
+    prelude = c
+    c += "\n#ifdef AFTERGLOW_PORTABLE\n" + parse + "\n#endif\n" + item + list_decl + add + """
 void entry(char *line, int n, Item *out, u32 *results) {
     List l = {line, out, 0, -1};
     for (int i=0; i<n; ++i) {
@@ -67,6 +69,18 @@ void entry(char *line, int n, Item *out, u32 *results) {
     results[n] = l.count;
 }
 """
+    if launch:
+        c = prelude + "\n#define HW_RVL\n" + parse.replace("bool Favorite_Parse(", "static bool Favorite_Parse(") + """
+void entry(char *data, int count, u32 *out) {
+    for (int i=0; i<count; i++) {
+        u32 len = strlen(data);
+        *out = Favorite_Parse(data, (Favorite *)(out+1));
+        data += len+1;
+        out += 406;
+    }
+}
+"""
+        return compile_test(tmp, c, "favorite.S")
     if whole:
         start = scope.index("#ifdef AG_SHELF_NAV\n\textern bool ag_shelf_read")
         loop = scope[start:scope.index("hideOwn(l);", start)]

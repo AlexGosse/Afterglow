@@ -41530,13 +41530,26 @@ new file mode 100644
 index 0000000..1390243
 --- /dev/null
 +++ b/loader/source/favorite.c
-@@ -0,0 +1,126 @@
+@@ -0,0 +1,141 @@
 +/* Reads the favorite that the main menu saved. See favorite.h. GPLv2. */
 +#include <stdio.h>
 +#include <stdlib.h>
 +#include <string.h>
 +#include "favorite.h"
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++_Static_assert(sizeof(Favorite) == 1620 && __builtin_offsetof(Favorite, sys) == 0 &&
++	__builtin_offsetof(Favorite, id) == 8 && __builtin_offsetof(Favorite, title) == 16 &&
++	__builtin_offsetof(Favorite, path) == 80 && __builtin_offsetof(Favorite, picture) == 336 &&
++	__builtin_offsetof(Favorite, program) == 464 && __builtin_offsetof(Favorite, args) == 592 &&
++	__builtin_offsetof(Favorite, argsSize) == 1616, "favorite.S requires the original record layout");
++extern bool ag_favorite_parse(char *, Favorite *, const char *const *, u32);
++bool Favorite_Parse(char *text, Favorite *out)
++{
++	static const char *const known[] = { "GC", "WII", "NES", "SNES", "N64", "GBA", "APP" };
++	return ag_favorite_parse(text, out, known, sizeof(known) / sizeof(known[0]));
++}
++#else
 +static bool take(char *to, u32 size, const char *from)
 +{
 +	const u32 n = strlen(from);
@@ -41616,6 +41629,8 @@ index 0000000..1390243
 +	}
 +	return false;
 +}
++
++#endif
 +
 +static void put32(u8 *to, u32 v)
 +{

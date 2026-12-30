@@ -456,6 +456,25 @@ static void dmaByte(U32 at, U32 b, bool back)
 
 static bool ppu_block(U32 b, U32 mode, const U8 *from, U32 n);
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define PPC_DMA
+extern void ag_dma_fill(U8 *ram, U32 byte, U32 n);
+
+/* Visit the lowest numbered enabled channel first, including sparse masks.
+ * DMA cannot write HDMAEN or the channel registers via the A bus. */
+INLINE U32 hdmaNext(U32 *pending)
+{
+	U32 bit, index;
+	__asm__("neg %0,%3\n\t"
+	        "and %0,%0,%3\n\t"
+	        "cntlzw %1,%0\n\t"
+	        "xor %2,%3,%0\n\t"
+	        "xori %1,%1,31"
+	        : "=&r"(bit), "=&r"(index), "=r"(*pending) : "r"(*pending));
+	return index;
+}
+#endif
+
 static void dma_start(U32 on)
 {
 	const U32 before = C.nmi | C.irq;
@@ -490,6 +509,20 @@ static void dma_start(U32 on)
 				const U32 off = d->aaddr & 0x1FFF;
 				if (step > 0 && n > 0x2000 - off)
 					n = 0x2000 - off;
+#ifdef PPC_DMA
+				/* Fixed source: even an aliased write to the source leaves
+				 * that byte unchanged. Split at the 17-bit WRAM port wrap. */
+				if (!step && d->b == 0x80 && !(d->mode & 5))
+				{
+					const U32 room = 0x20000 - S.wramAt, fill = page[off];
+					ag_dma_fill(S.wram + S.wramAt, fill, n < room ? n : room);
+					if (n > room)
+						ag_dma_fill(S.wram, fill, n - room);
+					S.wramAt = (S.wramAt + n) & 0x1FFFF;
+					at += n;
+				}
+				else
+#endif
 				if (step > 0 && at == 0 && d->b == 0x80 && S.wramAt + n <= 0x20000 && (d->mode & 7) == 0 && page != C.rd[(0x7E0000 | S.wramAt) >> 13])
 				{
 					memcpy(S.wram + S.wramAt, page + off, n);
@@ -557,11 +590,22 @@ static void hdma_begin(void)
 static void hdma_run(void)
 {
 	int i, last = -1;
+#ifdef PPC_DMA
+	U32 pending = S.hdmaOn, active = 0;
+	while (pending)
+	{
+		i = hdmaNext(&pending);
+		Dma *const d = &S.dma[i];
+		if (d->done)
+			continue;
+		active |= 1u << i;
+#else
 	for (i = 0; i < 8; i++)
 	{
 		Dma *const d = &S.dma[i];
 		if (!(S.hdmaOn >> i & 1) || d->done)
 			continue;
+#endif
 		last = i;
 		if (d->transfer)
 		{
@@ -585,11 +629,18 @@ static void hdma_run(void)
 	if (last < 0)
 		return;
 	C.left -= 18;
+#ifdef PPC_DMA
+	while (active)
+	{
+		i = hdmaNext(&active);
+		Dma *const d = &S.dma[i];
+#else
 	for (i = 0; i < 8; i++)
 	{
 		Dma *const d = &S.dma[i];
 		if (!(S.hdmaOn >> i & 1) || d->done)
 			continue;
+#endif
 		d->lines--;
 		d->transfer = d->lines >> 7;
 		C.left -= 8;

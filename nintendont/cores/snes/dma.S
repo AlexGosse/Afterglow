@@ -1,0 +1,120 @@
+/* GPL-2.0-or-later. SNES DMA on mapped memory within one event slice. */
+	.text
+	.balign 4
+
+/* r3 destination, r4 fixed byte, r5 positive byte count. */
+	.globl ag_dma_fill
+	.type ag_dma_fill,@function
+ag_dma_fill:
+	mtctr 5
+.LalignFill:
+	andi. 6,3,3
+	beq .LfillWords
+	stb 4,0(3)
+	addi 3,3,1
+	bdnz .LalignFill
+	blr
+.LfillWords:
+	mfctr 5
+	srwi. 6,5,2
+	beq .LfillTail
+	rlwimi 4,4,8,16,23
+	rlwimi 4,4,16,0,15
+	mtctr 6
+.LfillLoop:
+	stw 4,0(3)
+	addi 3,3,4
+	bdnz .LfillLoop
+	andi. 5,5,3
+	beqlr
+	mtctr 5
+.LfillTail:
+	stb 4,0(3)
+	addi 3,3,1
+	bdnz .LfillTail
+	blr
+	.size ag_dma_fill,.-ag_dma_fill
+
+/* r3 VRAM, r4 aligned source, r5 bytes (positive multiple of four),
+ * r6 word address, r7 increment. Address wraps every 32768 words. */
+	.globl ag_dma_vram
+	.type ag_dma_vram,@function
+ag_dma_vram:
+	srwi 5,5,2
+	mtctr 5
+	cmpwi 7,1
+	bne .LstridedVideo
+	rlwinm 6,6,1,16,30
+	or 8,6,4
+	or 8,8,3
+	andi. 8,8,3
+	bne .LunalignedVideo
+	/* Consecutive address pairs never straddle the VRAM wrap. */
+.LvideoPairs:
+	lwbrx 9,0,4
+	addi 4,4,4
+	rotlwi 9,9,16
+	stwx 9,3,6
+	addi 6,6,4
+	clrlwi 6,6,16
+	bdnz .LvideoPairs
+	blr
+.LunalignedVideo:
+	srwi 6,6,1
+.LstridedVideo:
+	li 8,2
+.LvideoWords:
+	lhbrx 9,0,4
+	rlwinm 11,6,1,16,30
+	lhbrx 10,4,8
+	add 6,6,7
+	sthx 9,3,11
+	rlwinm 12,6,1,16,30
+	addi 4,4,4
+	add 6,6,7
+	sthx 10,3,12
+	bdnz .LvideoWords
+	blr
+	.size ag_dma_vram,.-ag_dma_vram
+
+/* r3 CGRAM, r4 cached RGB555 palette, r5 aligned source, r6 bytes,
+ * r7 color index. Clear the unused high bit before caching both orders. */
+	.globl ag_dma_colors
+	.type ag_dma_colors,@function
+ag_dma_colors:
+	srwi 6,6,1
+	mtctr 6
+.LcolorWord:
+	lhbrx 8,0,5
+	rlwinm 9,7,1,23,30
+	addi 5,5,2
+	clrlwi 8,8,17
+	rlwinm 10,8,10,17,21
+	sthx 8,3,9
+	rlwimi 10,8,0,22,26
+	addi 7,7,1
+	rlwimi 10,8,22,27,31
+	sthx 10,4,9
+	bdnz .LcolorWord
+	blr
+	.size ag_dma_colors,.-ag_dma_colors
+
+/* r3 and r4 word aligned, r5 bytes. A nonzero result marks changed sprites. */
+	.globl ag_dma_oam
+	.type ag_dma_oam,@function
+ag_dma_oam:
+	srwi 5,5,2
+	li 6,0
+	mtctr 5
+.LoamWord:
+	lwz 7,0(4)
+	lwz 8,0(3)
+	addi 4,4,4
+	stw 7,0(3)
+	xor 8,7,8
+	addi 3,3,4
+	or 6,6,8
+	bdnz .LoamWord
+	mr 3,6
+	blr
+	.size ag_dma_oam,.-ag_dma_oam

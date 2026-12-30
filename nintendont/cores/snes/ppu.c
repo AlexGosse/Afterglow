@@ -290,13 +290,38 @@ static void ppu_write(U32 b, U32 v)
 }
 
 /* a piece of DMA at once, n a multiple of 4. False: byte by byte. */
+#ifdef PPC_DMA
+extern void ag_dma_vram(U16 *vram, const U8 *from, U32 n, U32 addr, U32 step);
+extern void ag_dma_colors(U16 *cgram, U16 *pal, const U8 *from, U32 n, U32 addr);
+extern U32 ag_dma_oam(U8 *to, const U8 *from, U32 n);
+#endif
 static bool ppu_block(U32 b, U32 mode, const U8 *from, U32 n)
 {
 	U32 i;
+#ifdef PPC_DMA
+	/* Even pairs leave the latch phase unchanged. An outstanding low
+	 * byte must be consumed by the ordinary port path first. */
+	if (b == 0x22 && !(mode & 5) && !P.cgSecond && !((uintptr_t)from & 1))
+	{
+		ag_dma_colors(P.cgram, V.pal, from, n, P.cgAt);
+		P.cgAt += n >> 1;
+		P.cgLow = from[n - 2];
+		return true;
+	}
+#endif
 	if (b == 0x18 && mode == 1 && (R(15) & 0x8C) == 0x80)
 	{
 		U32 a = P.vaddr;
 		const U32 step = P.vstep;
+#ifdef PPC_DMA
+		if (!((uintptr_t)from & 1))
+		{
+			if (vramFree())
+				ag_dma_vram(P.vram, from, n, a, step);
+			P.vaddr = a + (n >> 1) * step;
+			return true;
+		}
+#endif
 		if (vramFree())
 			for (i = 0; i < n; i += 2, a += step)
 				P.vram[a & 0x7FFF] = LE16(from + i);
@@ -307,6 +332,18 @@ static bool ppu_block(U32 b, U32 mode, const U8 *from, U32 n)
 	}
 	if (b == 0x04 && (mode & 5) == 0)
 	{
+#ifdef PPC_DMA
+		/* Low OAM commits pairs. Keep the mirrored high table and
+		 * incomplete pairs on oamWrite, including any wrap to zero. */
+		if (P.oamAt + n <= 512 && !(((uintptr_t)from | (uintptr_t)P.oam | P.oamAt) & 3))
+		{
+			if (ag_dma_oam(P.oam + P.oamAt, from, n))
+				V.sprites = true;
+			P.oamLow = from[n - 2];
+			P.oamAt += n;
+			return true;
+		}
+#endif
 		for (i = 0; i < n; i++)
 			oamWrite(from[i]);
 		return true;

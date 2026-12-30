@@ -17,5 +17,13 @@ void ag_gba_mix(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
                 u32 blendControl, int alphaA, int alphaB, int brightness);
 void ag_gba_mix_fx(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
                    u32 blendControl, int alphaA, int alphaB, int brightness);
+struct AgGbaWindows {
+    const bool *win0, *win1;
+    const u32 *obj;
+    u32 active0, active1, mask0, mask1, outside, objMask;
+    int brightness;
+};
+void ag_gba_mix_windows(u32 *dest, const u32 *bg, const u32 *sprites, u32 background,
+                        u32 blendControl, int alphaA, int alphaB, const AgGbaWindows *windows);
 }
 #endif

@@ -173,6 +173,12 @@ static inline void mode4RenderLineAll_Impl() {
   u8 inWin1Mask = WININ >> 8;
   u8 outMask = WINOUT & 0xFF;
 
+#ifdef AG_VBA_PPC
+  const AgGbaWindows windows = {gfxInWin0, gfxInWin1, lineOBJWin, inWindow0, inWindow1,
+                                 inWin0Mask, inWin1Mask, outMask, (u32)WINOUT >> 8, coeff[COLY & 31]};
+  ag_gba_mix_windows(lineMix, line2, lineOBJ, backdrop, BLDMOD,
+                     coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], &windows);
+#else
   u32* l2 = line2; u32* lO = lineOBJ; u32* lOW = lineOBJWin; u32* lM = lineMix;
   const bool* w0 = gfxInWin0; const bool* w1 = gfxInWin1;
 
@@ -224,6 +230,7 @@ static inline void mode4RenderLineAll_Impl() {
     }
     *lM++ = color;
   }
+#endif
   gfxBG2Changed = 0;
   gfxLastVCOUNT = VCOUNT;
 }

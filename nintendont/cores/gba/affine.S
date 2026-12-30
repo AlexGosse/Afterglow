@@ -184,16 +184,36 @@ ag_gba_affine:
 	blr
 	.size ag_gba_affine,.-ag_gba_affine
 
-/* Modes 3-5, standard and NoWindow scanlines. r3 dest, r4 BG2, r5 object pixels,
- * r6 backdrop, r7 BLDMOD, r8/r9 alpha coefficients, r10 brightness.
+/* Modes 3-5, standard, NoWindow and windowed scanlines. r3 dest, r4 BG2, r5 object pixels,
+ * r6 backdrop, r7 BLDMOD, r8/r9 alpha coefficients, r10 brightness
+ * (or pointer to AgGbaWindows if fx == 2).
  * Preserve the original high-word priority on unblended pixels.
  */
 	.macro mix name, fx
 	.globl \name
 	.type \name,@function
 \name:
+	.if \fx == 2
+	stwu 1,-96(1)
+	stmw 14,16(1)
+	/* r14 pixel index, r15/r16 horizontal window flags, r17 OBJ mask,
+	 * r18/r19 vertical enables, r20-23 layer masks. */
+	li 14,0
+	lwz 15,0(10)
+	lwz 16,4(10)
+	lwz 17,8(10)
+	addi 17,17,-4
+	lwz 18,12(10)
+	lwz 19,16(10)
+	lwz 20,20(10)
+	lwz 21,24(10)
+	lwz 22,28(10)
+	lwz 23,32(10)
+	lwz 10,36(10)
+	.else
 	stwu 1,-48(1)
 	stmw 24,16(1)
+	.endif
 	lis 24,0x0400
 	ori 24,24,0x8020
 	lis 25,0x03e0
@@ -212,6 +232,36 @@ ag_gba_affine:
 .Lmix\@:
 	lwzu 11,4(4)
 	lwzu 12,4(5)
+	.if \fx == 2
+	/* WIN0 takes priority over WIN1, then OBJ, then outside. */
+	lwzu 29,4(17)
+	lbzx 30,15,14
+	lbzx 31,16,14
+	addi 14,14,1
+	and. 30,30,18
+	bne .Lwin0\@
+	and. 31,31,19
+	bne .Lwin1\@
+	cmpwi 29,0
+	mr 31,22
+	blt .Lwindow\@
+	mr 31,23
+	b .Lwindow\@
+.Lwin0\@:
+	mr 31,20
+	b .Lwindow\@
+.Lwin1\@:
+	mr 31,21
+.Lwindow\@:
+	andi. 30,31,4
+	bne 1f
+	mr 11,6
+1:
+	andi. 30,31,16
+	bne 1f
+	lis 12,0x8000
+1:
+	.endif
 	cmplw 11,6
 	li 29,0x0400            /* BG2 as second target */
 	blt 1f
@@ -224,6 +274,10 @@ ag_gba_affine:
 	blt .Lsprite\@
 	/* Background or backdrop wins. Only the sprite can sit
 	 * between BG2 and the backdrop, regardless of its alpha bit. */
+	.if \fx == 2
+	andi. 30,31,32
+	beq .Lstore_mix\@
+	.endif
 	and. 30,29,0
 	beq .Lstore_mix\@
 	cmpwi 27,0x40
@@ -250,6 +304,10 @@ ag_gba_affine:
 .Lsprite\@:
 	andis. 30,12,1
 	bne .Lsemi\@
+	.if \fx == 2
+	andi. 30,31,32
+	beq .Lopaque\@
+	.endif
 	cmpwi 28,0
 	beq .Lopaque\@
 	cmpwi 27,0x40
@@ -309,10 +367,16 @@ ag_gba_affine:
 .Lstore_mix\@:
 	stwu 11,4(3)
 	bdnz .Lmix\@
+	.if \fx == 2
+	lmw 14,16(1)
+	addi 1,1,96
+	.else
 	lmw 24,16(1)
 	addi 1,1,48
+	.endif
 	blr
 	.size \name,.-\name
 	.endm
 	mix ag_gba_mix,0
 	mix ag_gba_mix_fx,1
+	mix ag_gba_mix_windows,2

@@ -40,13 +40,28 @@ namespace PREF {
         code += f'extern "C" void PREF_rot{mode}(u32 *dst,u16 *r,int *pos,int changed) {{\n'
         code += f"  PREF::{name}(r[0],r[1],r[2],r[3],r[4],r[5],r[6],r[7],r[8],pos[0],pos[1],changed,dst);\n}}\n"
     code += gfx[gfx.index("int coeff[32]"):gfx.index("u32 line0[240]")]
+    # Compile the complete production entry points as well as the isolated
+    # differential wrappers. Only the gzFile typedef is needed from zlib.
+    (folder / "zlib.h").write_text("typedef void *gzFile;\n")
     for mode in range(3, 6):
+        subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-DHW_RVL", "-DVBAGX",
+                        "-D__ppc__", "-I", str(GBA), "-I", str(GBA / "vba"), "-I", str(folder),
+                        "-c", str(source / f"Mode{mode}.cpp"), "-o", f"mode{mode}.o"], cwd=folder, check=True)
         mix = (source / f"Mode{mode}.cpp").read_text()
-        for suffix in ("mix", "fx"):
-            start = mix.index("#ifdef AG_VBA_PPC", 0 if suffix == "mix" else mix.index("RenderLineNoWindow_Impl()"))
+        for suffix, marker in (("mix", "RenderLine_Impl()"), ("fx", "RenderLineNoWindow_Impl()"),
+                               ("win", "RenderLineAll_Impl()")):
+            start = mix.index("#ifdef AG_VBA_PPC", mix.index(marker))
             end = mix.index("  gfxBG2Changed = 0;", start)
             code += f'extern "C" void PREF_{suffix}{mode}(u32 *lineMix,u32 *line2,u32 *lineOBJ,u32 background,\n'
-            code += '    int BLDMOD,int COLEV,int COLY) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
+            code += '    int BLDMOD,int COLEV,int COLY,u16 *state) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
+            if suffix == "win":
+                code += """
+    const bool *gfxInWin0=(bool*)(state+4), *gfxInWin1=gfxInWin0+240;
+    u32 *lineOBJWin=(u32*)(gfxInWin1+240);
+    bool inWindow0=state[0], inWindow1=state[1];
+    u16 WININ=state[2], WINOUT=state[3];
+    u8 inWin0Mask=WININ & 255, inWin1Mask=WININ >> 8, outMask=WINOUT & 255;
+"""
             code += mix[start:end] + "}\n"
     code += "}\n"
     for variant in ("ref", "ppc", "affine"):
@@ -155,11 +170,16 @@ def main():
                 if i & (1 << bit):
                     control |= flag
             alpha = rng.randrange(65536)
-            args = [DST, RAM, PALETTE, 0x30001234, control, alpha, i % 32]
+            windows = (struct.pack(">4H", (i >> 3) & 1, (i >> 2) & 1, rng.randrange(65536), rng.randrange(65536))
+                       + bytes(rng.randrange(2) for _ in range(480)) + rng.randbytes(960))
+            cpu.mem_write(REGS, windows)
+            args = [DST, RAM, PALETTE, 0x30001234, control, alpha, rng.randrange(32), REGS]
             compare(f"mix{mode}", args, measure=i == 253)
             compare(f"fx{mode}", args, measure=i == 253)
+            compare(f"win{mode}", args, measure=i == 253)
+            assert cpu.mem_read(REGS, len(windows)) == windows
             assert cpu.mem_read(RAM, 960) == bg and cpu.mem_read(PALETTE, 960) == objects
-    print("PASS 1024 affine lines, 1536 mixed lines, coordinates, guards and ABI")
+    print("PASS 1024 affine lines, 2304 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

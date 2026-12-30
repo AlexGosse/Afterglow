@@ -15,7 +15,35 @@ static I32 spcOwed;	/* clocks it may still run; below 0: it ran too long */
 #define NOW	(end - left)
 #define RD(at)	({ const U32 _a = (at); UNLIKELY((_a & 0xFFF0) == 0xF0) ? ioRead(_a, NOW) : ram[_a]; })
 #define WR(at, v) do { const U32 _a = (at), _v = (v) & 0xFF; if (UNLIKELY((_a & 0xFFF0) == 0xF0 || _a >= 0xFFC0)) ioWrite(_a, _v, NOW); else ram[_a] = _v; } while (0)
-#define RDW(at)	({ const U32 _w = (at); const U32 _l = RD(_w); _l | RD((_w & 0xFF00) | ((_w + 1) & 0xFF)) << 8; })	/* in the direct page */
+#define RDW_BYTES(at)	({ const U32 _w = (at); const U32 _l = RD(_w); _l | RD((_w & 0xFF00) | ((_w + 1) & 0xFF)) << 8; })
+#define WRW_BYTES(at, lo, hi) do { WR(at, lo); WR(((at) & 0xFF00) | (((at) + 1) & 0xFF), hi); } while (0)
+#ifdef AG_PPC_DSP
+/* A direct-page word wraps within its page. Keep the ordered byte
+ * accesses for unaligned pointers and the SPC700 I/O registers. */
+INLINE bool spcPlainWord(U32 at)
+{
+	return !(at & 1) && (at & 0x1F0) != 0xF0;
+}
+
+INLINE U32 spcReadWord(U32 at)
+{
+	U32 result;
+	__asm__("lhbrx %0,%1,%2" : "=r"(result) : "b"(A.ram), "r"(at), "m"(A.ram));
+	return result;
+}
+INLINE void spcWriteWord(U32 at, U32 value)
+{
+	__asm__ volatile("sthbrx %0,%1,%2" :: "r"(value), "b"(A.ram), "r"(at) : "memory");
+}
+#define RDW(at) ({ const U32 _ptr = (at); LIKELY(spcPlainWord(_ptr)) ? spcReadWord(_ptr) : RDW_BYTES(_ptr); })
+#define WRW(at, lo, hi) do { \
+	if (LIKELY(spcPlainWord(at))) spcWriteWord((at), ((lo) & 0xFF) | (hi) << 8); \
+	else WRW_BYTES(at, lo, hi); \
+} while (0)
+#else
+#define RDW RDW_BYTES
+#define WRW WRW_BYTES
+#endif
 #define F8	ram[pc++ & 0xFFFF]
 #define NZ_(v)	(nz = (v) & 0xFF)		/* bit 8 and up: N was set by itself */
 #define NOF()	((nz | nz >> 1) & 0x80)
@@ -201,8 +229,8 @@ timer:		{
 		case 0xDC: oDEC(y); N;
 
 		case 0xBA: { const U32 w = RDW(mDP); a = w & 0xFF; y = w >> 8; nz = (w >> 7 & 0x100) | (w != 0); } N;
-		case 0xDA: at = mDP; WR(at, a); WR((at & 0xFF00) | ((at + 1) & 0xFF), y); N;
-		case 0x3A: case 0x1A: { U32 w; at = mDP; w = (RDW(at) + (op == 0x3A ? 1 : 0xFFFF)) & 0xFFFF; WR(at, w); WR((at & 0xFF00) | ((at + 1) & 0xFF), w >> 8); nz = (w >> 7 & 0x100) | (w != 0); } N;
+		case 0xDA: at = mDP; WRW(at, a, y); N;
+		case 0x3A: case 0x1A: { U32 w; at = mDP; w = (RDW(at) + (op == 0x3A ? 1 : 0xFFFF)) & 0xFFFF; WRW(at, w, w >> 8); nz = (w >> 7 & 0x100) | (w != 0); } N;
 		case 0x7A: { const U32 w = RDW(mDP), ya = y << 8 | a, r = ya + w; v_ = (~(ya ^ w) & (ya ^ r)) >> 15 & 1; h_ = (ya ^ w ^ r) >> 12 & 1; cy = r >> 16; a = r & 0xFF; y = r >> 8 & 0xFF; nz = (r >> 7 & 0x100) | ((r & 0xFFFF) != 0); } N;
 		case 0x9A: { const U32 w = RDW(mDP) ^ 0xFFFF, ya = y << 8 | a, r = ya + w + 1; v_ = (~(ya ^ w) & (ya ^ r)) >> 15 & 1; h_ = (ya ^ w ^ r) >> 12 & 1; cy = r >> 16; a = r & 0xFF; y = r >> 8 & 0xFF; nz = (r >> 7 & 0x100) | ((r & 0xFFFF) != 0); } N;
 		case 0x5A: { const U32 r = (y << 8 | a) - RDW(mDP); cy = r >> 31 ^ 1; nz = (r >> 7 & 0x100) | ((r & 0xFFFF) != 0); } N;

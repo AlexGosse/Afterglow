@@ -1,4 +1,4 @@
-"""Compare SPC700 countdown loops with the interpreter at clock boundaries."""
+"""Compare SPC700 delay loops and direct-page words at clock boundaries."""
 from itertools import product
 from pathlib import Path
 from random import Random
@@ -78,6 +78,33 @@ def main():
     compare(b"\x00\xfe\xfd", 0x200, 9, 35, 0)
     compare(b"\x00\xd0\xfd", 0x200, 9, 35, 0)
     print(f"PASS {cases} SPC700 delay runs, clock debt, I/O, self-modification, wraparound and ABI")
+    check_words(kernels)
+
+
+def check_words(kernels):
+    rng = Random(51)
+    cases = 0
+    words = (0xba, 0xda, 0x3a, 0x1a, 0x7a, 0x9a, 0x5a)
+    indirect = tuple(base + op for base in (0, 32, 64, 96, 128, 160, 192, 224) for op in (7, 23))
+    for psw, op, addr in product((0, 0xff), words + indirect,
+                                 (0, 1, 0x42, 0x43, 0xee, 0xef, 0xf4, 0xfc, 0xfd, 0xfe, 0xff)):
+        ram = bytearray(65552)
+        dp = (psw & 32) << 3
+        ram[dp + addr] = rng.randrange(256)
+        ram[dp + ((addr + 1) & 255)] = 0x80
+        measure = addr == 0x42 and not psw and op in (*words, 0x97, 0xe7)
+        value = 0 if op in indirect else rng.randrange(256)
+        repeats = 64 if measure else 1
+        code = bytes([op, addr]) * repeats + b"\xff"
+        ram[512:512 + len(code)] = code
+        args = 512, 1024, value, psw, 0
+        ref, asm = [run(k, "countdown", args, bytes(40), (bytes(ram),), measure, mutable=(0,))
+                    for k in kernels]
+        assert ref[0] == asm[0], (op, psw, addr, ref[0][:40], asm[0][:40])
+        if measure:
+            print(f"SPC700 {op:02x} x64: C {ref[1]}, PPC {asm[1]} instructions")
+        cases += 1
+    print(f"PASS {cases} SPC700 word and indirect operations, both pages, I/O and wrapping")
 
 
 if __name__ == "__main__":

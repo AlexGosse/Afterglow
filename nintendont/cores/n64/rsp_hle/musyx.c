@@ -129,6 +129,26 @@ typedef struct {
     int16_t subframe_740_last4[4];
 } musyx_t;
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+#define AG_MUSYX_PPC
+_Static_assert(SUBFRAME_SIZE == 192 && offsetof(musyx_t, left) == 0 &&
+               offsetof(musyx_t, right) == 384 && offsetof(musyx_t, cc0) == 768 &&
+               offsetof(musyx_t, e50) == 1152 && offsetof(musyx_t, base_vol) == 1536,
+               "Broadway MusyX layout");
+extern void ag_musyx_voice(musyx_t *, const int16_t *, const int16_t *, const int16_t *,
+                           uint32_t, uint32_t, const int32_t *, const int32_t *, int16_t *);
+extern void ag_musyx_init1(musyx_t *);
+extern void ag_musyx_init2(musyx_t *);
+extern void ag_musyx_main1(musyx_t *, const int16_t *, const uint16_t *);
+extern void ag_musyx_main2(musyx_t *, const int16_t *, const uint16_t *);
+extern void ag_musyx_tap(int16_t *, const int16_t *, int16_t);
+extern void ag_musyx_fir(int16_t *, const int16_t *, int16_t, const int16_t *);
+extern void ag_musyx_route(musyx_t *, int16_t *, const int16_t *);
+extern void ag_musyx_bus(musyx_t *, int16_t *, const int16_t *, int16_t);
+extern void ag_musyx_pack(uint32_t *, const musyx_t *);
+extern void ag_musyx_stereo(uint32_t *, const musyx_t *, int16_t, int16_t);
+#endif
+
 typedef void (*mix_sfx_with_main_subframes_t)(musyx_t *musyx, const int16_t *subframe,
                                               const uint16_t* gains);
 
@@ -187,6 +207,7 @@ static void interleave_stage_v2(struct hle_t* hle, musyx_t *musyx,
                                 uint16_t mask_16, uint32_t ptr_18,
                                 uint32_t ptr_1c, uint32_t output_ptr);
 
+#ifndef AG_MUSYX_PPC
 static int32_t dot4(const int16_t *x, const int16_t *y)
 {
     size_t i;
@@ -197,6 +218,7 @@ static int32_t dot4(const int16_t *x, const int16_t *y)
 
     return accu;
 }
+#endif
 
 /**************************************************************************
  * MusyX v1 audio ucode
@@ -415,6 +437,9 @@ static void update_base_vol(struct hle_t* hle, int32_t *base_vol,
 
 static void init_subframes_v1(musyx_t *musyx)
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_init1(musyx);
+#else
     unsigned i;
 
     int16_t base_cc0 = clamp_s16(musyx->base_vol[2]);
@@ -431,10 +456,14 @@ static void init_subframes_v1(musyx_t *musyx)
         *(right++)  = clamp_s16(-*cc0 - base_cc0);
         *(cc0++)    = 0;
     }
+#endif
 }
 
 static void init_subframes_v2(musyx_t *musyx)
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_init2(musyx);
+#else
     unsigned i,k;
     int16_t values[4];
     int16_t* subframes[4];
@@ -452,6 +481,7 @@ static void init_subframes_v2(musyx_t *musyx)
         for(k = 0; k < 4; ++k)
             *(subframes[k]++) = values[k];
     }
+#endif
 }
 
 /* Process voices, and returns interleaved subframe destination address */
@@ -670,8 +700,6 @@ static void mix_voice_samples(struct hle_t* hle, musyx_t *musyx,
                               uint32_t voice_ptr, const int16_t *samples,
                               unsigned segbase, unsigned offset, uint32_t last_sample_ptr)
 {
-    int i, k;
-
     /* parse VOICE structure */
     const uint16_t pitch_q16   = *dram_u16(hle, voice_ptr + VOICE_PITCH_Q16);
     const uint16_t pitch_shift = *dram_u16(hle, voice_ptr + VOICE_PITCH_SHIFT); /* Q4.12 */
@@ -693,16 +721,10 @@ static void mix_voice_samples(struct hle_t* hle, musyx_t *musyx,
 
     int32_t  v4_env[4];
     int32_t  v4_env_step[4];
-    int16_t *v4_dst[4];
     int16_t  v4[4];
 
     dram_load_u32(hle, (uint32_t *)v4_env,      voice_ptr + VOICE_ENV_BEGIN, 4);
     dram_load_u32(hle, (uint32_t *)v4_env_step, voice_ptr + VOICE_ENV_STEP,  4);
-
-    v4_dst[0] = musyx->left;
-    v4_dst[1] = musyx->right;
-    v4_dst[2] = musyx->cc0;
-    v4_dst[3] = musyx->e50;
 
     HleVerboseMessage(hle->user_defined,
                       "Voice debug: segbase=%d"
@@ -717,6 +739,17 @@ static void mix_voice_samples(struct hle_t* hle, musyx_t *musyx,
                       end_point, restart_point,
                       v4_env[0],      v4_env[1],      v4_env[2],      v4_env[3],
                       v4_env_step[0], v4_env_step[1], v4_env_step[2], v4_env_step[3]);
+
+#ifdef AG_MUSYX_PPC
+    ag_musyx_voice(musyx, sample, sample_end, sample_restart, pitch_accu, pitch_step,
+                   v4_env, v4_env_step, v4);
+#else
+    int i, k;
+    int16_t *v4_dst[4];
+    v4_dst[0] = musyx->left;
+    v4_dst[1] = musyx->right;
+    v4_dst[2] = musyx->cc0;
+    v4_dst[3] = musyx->e50;
 
     for (i = 0; i < SUBFRAME_SIZE; ++i) {
         /* update sample and lut pointers and then pitch_accu */
@@ -748,6 +781,7 @@ static void mix_voice_samples(struct hle_t* hle, musyx_t *musyx,
         }
     }
 
+#endif
     /* save last resampled sample */
     dram_store_u16(hle, (uint16_t *)v4, last_sample_ptr, 4);
 
@@ -853,6 +887,9 @@ static void sfx_stage(struct hle_t* hle, mix_sfx_with_main_subframes_t mix_sfx_w
 static void mix_sfx_with_main_subframes_v1(musyx_t *musyx, const int16_t *subframe,
                                            const uint16_t* UNUSED(gains))
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_main1(musyx, subframe, NULL);
+#else
     unsigned i;
 
     for (i = 0; i < SUBFRAME_SIZE; ++i) {
@@ -860,11 +897,15 @@ static void mix_sfx_with_main_subframes_v1(musyx_t *musyx, const int16_t *subfra
         musyx->left[i]  = clamp_s16(musyx->left[i]  + v);
         musyx->right[i] = clamp_s16(musyx->right[i] + v);
     }
+#endif
 }
 
 static void mix_sfx_with_main_subframes_v2(musyx_t *musyx, const int16_t *subframe,
                                            const uint16_t* gains)
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_main2(musyx, subframe, gains);
+#else
     unsigned i;
 
     for (i = 0; i < SUBFRAME_SIZE; ++i) {
@@ -876,6 +917,7 @@ static void mix_sfx_with_main_subframes_v2(musyx_t *musyx, const int16_t *subfra
         musyx->right[i] = clamp_s16(musyx->right[i] + v1);
         musyx->cc0[i]   = clamp_s16(musyx->cc0[i]   + v2);
     }
+#endif
 }
 
 static void mix_samples(int16_t *y, int16_t x, int16_t hgain)
@@ -885,14 +927,21 @@ static void mix_samples(int16_t *y, int16_t x, int16_t hgain)
 
 static void mix_subframes(int16_t *y, const int16_t *x, int16_t hgain)
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_tap(y, x, hgain);
+#else
     unsigned int i;
 
     for (i = 0; i < SUBFRAME_SIZE; ++i)
         mix_samples(&y[i], x[i], hgain);
+#endif
 }
 
 static void mix_fir4(int16_t *y, const int16_t *x, int16_t hgain, const int16_t *hcoeffs)
 {
+#ifdef AG_MUSYX_PPC
+    ag_musyx_fir(y, x, hgain, hcoeffs);
+#else
     unsigned int i;
     int32_t h[4];
 
@@ -905,17 +954,14 @@ static void mix_fir4(int16_t *y, const int16_t *x, int16_t hgain, const int16_t 
         int32_t v = (h[0] * x[i] + h[1] * x[i + 1] + h[2] * x[i + 2] + h[3] * x[i + 3]) >> 15;
         y[i] = clamp_s16(y[i] + v);
     }
+#endif
 }
 
 static void interleave_stage_v1(struct hle_t* hle, musyx_t *musyx, uint32_t output_ptr)
 {
-    size_t i;
-
     int16_t base_left;
     int16_t base_right;
 
-    int16_t *left;
-    int16_t *right;
     uint32_t *dst;
 
     HleVerboseMessage(hle->user_defined, "interleave: %08x", output_ptr);
@@ -923,16 +969,21 @@ static void interleave_stage_v1(struct hle_t* hle, musyx_t *musyx, uint32_t outp
     base_left  = clamp_s16(musyx->base_vol[0]);
     base_right = clamp_s16(musyx->base_vol[1]);
 
-    left  = musyx->left;
-    right = musyx->right;
     dst  = dram_u32(hle, output_ptr);
 
+#ifdef AG_MUSYX_PPC
+    ag_musyx_stereo(dst, musyx, base_left, base_right);
+#else
+    size_t i;
+    int16_t *left = musyx->left;
+    int16_t *right = musyx->right;
     for (i = 0; i < SUBFRAME_SIZE; ++i) {
         uint16_t l = clamp_s16(*(left++)  + base_left);
         uint16_t r = clamp_s16(*(right++) + base_right);
 
         *(dst++) = (l << 16) | r;
     }
+#endif
 }
 
 static void interleave_stage_v2(struct hle_t* hle, musyx_t *musyx,
@@ -949,12 +1000,20 @@ static void interleave_stage_v2(struct hle_t* hle, musyx_t *musyx,
                       mask_16, ptr_18, ptr_1c, output_ptr);
 
     /* compute L_total, R_total and update subframe @ptr_1c */
-    memset(subframe, 0, SUBFRAME_SIZE*sizeof(subframe[0]));
+#ifdef AG_MUSYX_PPC
+    /* dram_u16 wraps each address separately at the 24-bit boundary. */
+    if ((ptr_1c & 0xffffff) <= 0x1000000 - 2*SUBFRAME_SIZE)
+        ag_musyx_route(musyx, subframe, (int16_t*)dram_u16(hle, ptr_1c));
+    else
+#endif
+    {
+        memset(subframe, 0, SUBFRAME_SIZE*sizeof(subframe[0]));
 
-    for(i = 0; i < SUBFRAME_SIZE; ++i) {
-        int16_t v = *dram_u16(hle, ptr_1c + i*2);
-        musyx->left[i] = v;
-        musyx->right[i] = clamp_s16(-v);
+        for(i = 0; i < SUBFRAME_SIZE; ++i) {
+            int16_t v = *dram_u16(hle, ptr_1c + i*2);
+            musyx->left[i] = v;
+            musyx->right[i] = clamp_s16(-v);
+        }
     }
 
     for (k = 0, mask = 1; k < 8; ++k, mask <<= 1, ptr_18 += 8) {
@@ -967,6 +1026,12 @@ static void interleave_stage_v2(struct hle_t* hle, musyx_t *musyx,
         address = *dram_u32(hle, ptr_18);
         hgain   = *dram_u16(hle, ptr_18 + 4);
 
+#ifdef AG_MUSYX_PPC
+        if ((address & 0xffffff) <= 0x1000000 - 6*SUBFRAME_SIZE) {
+            ag_musyx_bus(musyx, subframe, (int16_t*)dram_u16(hle, address), hgain);
+            continue;
+        }
+#endif
         for(i = 0; i < SUBFRAME_SIZE; ++i, address += 2) {
             mix_samples(&musyx->left[i],  *dram_u16(hle, address), hgain);
             mix_samples(&musyx->right[i], *dram_u16(hle, address + 2*SUBFRAME_SIZE), hgain);
@@ -976,11 +1041,15 @@ static void interleave_stage_v2(struct hle_t* hle, musyx_t *musyx,
 
     /* interleave L_total and R_total */
     dst = dram_u32(hle, output_ptr);
+#ifdef AG_MUSYX_PPC
+    ag_musyx_pack(dst, musyx);
+#else
     for(i = 0; i < SUBFRAME_SIZE; ++i) {
         uint16_t l = musyx->left[i];
         uint16_t r = musyx->right[i];
         *(dst++) = (l << 16) | r;
     }
+#endif
 
     /* writeback subframe @ptr_1c */
     dram_store_u16(hle, (uint16_t*)subframe, ptr_1c, SUBFRAME_SIZE);

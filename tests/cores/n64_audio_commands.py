@@ -30,24 +30,29 @@ CALLS.update(load_u16=4, alist_envmix_lin=14, alist_overload=5, alist_iirf=7, mp
              alist_envmix_nead=11)
 
 
-def build(tmp, portable, commands_only=False):
+def build(tmp, portable, commands_only=False, musyx=False):
     sources = [CORE / "rsp_hle" / name for name in (
         "alist_audio.c", "alist_naudio.c", "alist_nead.c", "alist.c", "audio.c", "memory.c", "mp3.c")]
     sources.extend([CORE / "mixer.S", CORE / "residuals.S", CORE / "audio_commands.S",
                     CORE / "naudio_commands.S", CORE / "nead_commands.S", CORE / "mp3_window.S",
                     CORE / "mp3_transform.S", tmp / "support.c"])
+    entries = ENTRIES + NAUDIO + NEAD + FORWARD
+    if musyx:
+        sources = [CORE/"rsp_hle"/name for name in ("musyx.c", "audio.c", "memory.c")]
+        sources.extend([CORE/"mixer.S", CORE/"residuals.S", CORE/"musyx_mix.S", tmp/"support.c"])
+        entries = ["musyx_v1_task", "musyx_v2_task"]
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
         reference = portable and (not commands_only or path.name in (
             "alist_audio.c", "alist_naudio.c", "alist_nead.c", "audio_commands.S",
-            "naudio_commands.S", "nead_commands.S"))
+            "naudio_commands.S", "nead_commands.S", "musyx.c", "musyx_mix.S"))
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-ffunction-sections", "-O3", "-I.", "-I", CORE / "rsp_hle", "-D_BIG_ENDIAN=1",
                         *(["-DAFTERGLOW_PORTABLE"] if reference else []),
                         "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
-    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", ENTRIES[0],
-                    "--gc-sections", *["--undefined=" + name for name in ENTRIES + NAUDIO + NEAD + FORWARD],
+    subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", entries[0],
+                    "--gc-sections", *["--undefined=" + name for name in entries],
                     *objects, "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | (1 << 13))
@@ -181,18 +186,16 @@ def check_mp3(machines):
     print("PASS", len(gains)*16, "MP3 tasks, C/PPC instructions for eight tasks", totals)
 
 
-def main():
-    with tempfile.TemporaryDirectory() as path:
-        tmp = Path(path)
-        (tmp / "sys").mkdir()
-        (tmp / "sys/types.h").write_text("#include <stddef.h>\n")
-        (tmp / "assert.h").write_text("#define assert(c) ((void)0)\n")
-        (tmp / "string.h").write_text("""
+def support(tmp):
+    (tmp / "sys").mkdir()
+    (tmp / "sys/types.h").write_text("#include <stddef.h>\n")
+    (tmp / "assert.h").write_text("#define assert(c) ((void)0)\n")
+    (tmp / "string.h").write_text("""
 #include <stddef.h>
 void *memcpy(void*, const void*, size_t);
 void *memset(void*, int, size_t);
 """)
-        (tmp / "support.c").write_text("""
+    (tmp / "support.c").write_text("""
 #include "hle_internal.h"
 void *memset(void *d, int value, unsigned n) {
     for(unsigned i=0;i<n;i++) ((unsigned char*)d)[i]=value;
@@ -207,6 +210,7 @@ int HleForwardTask(void *user) {
     p[0]+=100;
     return (int)p[3];
 }
+void HleVerboseMessage(void *user, const char *message, ...) {}
 void HleWarnMessage(void *user, const char *message, ...) {
     ((unsigned *)user)[0]++;
 }
@@ -216,6 +220,12 @@ void rsp_break(struct hle_t *h, unsigned bits) {
     p[2] |= bits;
 }
 """)
+
+
+def main():
+    with tempfile.TemporaryDirectory() as path:
+        tmp = Path(path)
+        support(tmp)
         machines = [build(tmp, True), build(tmp, False)]
         # A C decoder with the PPC mixer isolates the command conversion.
         mixed = build(tmp, True, commands_only=True)

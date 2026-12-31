@@ -50414,7 +50414,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3045 @@
+@@ -0,0 +1,3058 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50886,6 +50886,11 @@ index 0000000..8f66b97
 +	nine(image == DRAW_GLOW ? glow : image == DRAW_SHADOW ? shadow : pill, x, y, w, h, b, color);
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_TILE_PPC
++extern void ag_tile_grid(volatile void *, u32, u32, const float *, const float *, const float *, float, float);
++#endif
++
 +void Draw_Tile(float x, float y, float w, float h, float r, u32 from, u32 to)
 +{
 +	const float p[4] = { 0, r, w - r, w }, q[4] = { 0, r, h - r, h }, u[4] = { 0, .5f, .5f, 1 };
@@ -50894,15 +50899,23 @@ index 0000000..8f66b97
 +		return;
 +	beginQuads(pill->data, pill->w, pill->h, GX_TF_RGBA8);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, 36);
-+	for (i = 0; i < 3; i++)
-+		for (j = 0; j < 3; j++)
-+			for (k = 0; k < 4; k++)
-+			{
-+				const int a = i + (k == 1 || k == 2), b = j + (k >= 2);
-+				GX_Position3f32(x + p[a], y + q[b], 0);
-+				GX_Color1u32(mix(from, to, (p[a] / w + q[b] / h) / 2));
-+				GX_TexCoord2f32(u[a], u[b]);
-+			}
++#ifdef AG_TILE_PPC
++	/* Packed color interpolation needs weights in [0,256]. */
++	if (r >= 0 && r <= w && r <= h)
++		ag_tile_grid(wgPipe, from, to, p, q, u, x, y);
++	else
++#endif
++	{
++		for (i = 0; i < 3; i++)
++			for (j = 0; j < 3; j++)
++				for (k = 0; k < 4; k++)
++				{
++					const int a = i + (k == 1 || k == 2), b = j + (k >= 2);
++					GX_Position3f32(x + p[a], y + q[b], 0);
++					GX_Color1u32(mix(from, to, (p[a] / w + q[b] / h) / 2));
++					GX_TexCoord2f32(u[a], u[b]);
++				}
++	}
 +	GX_End();
 +	endQuads();
 +}

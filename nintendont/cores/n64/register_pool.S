@@ -174,4 +174,184 @@ ag_reset_registers:
 	addi 1,1,32
 	blr
 	.size ag_reset_registers,.-ag_reset_registers
+
+	/* RegCacheState is a metadata snapshot, not hardware register values.
+	 * Move aligned GPR records as raw doublewords. FPR records begin at
+	 * 1124 in the snapshot, so use word loads there and for the flags. */
+	.macro move32 src,dst
+	lwz 0,0(\src)
+	lwz 8,4(\src)
+	lwz 9,8(\src)
+	lwz 10,12(\src)
+	stw 0,0(\dst)
+	stw 8,4(\dst)
+	stw 9,8(\dst)
+	stw 10,12(\dst)
+	lwz 0,16(\src)
+	lwz 8,20(\src)
+	lwz 9,24(\src)
+	lwz 10,28(\src)
+	stw 0,16(\dst)
+	stw 8,20(\dst)
+	stw 9,24(\dst)
+	stw 10,28(\dst)
+	.endm
+	.macro snapshot name,from,to,reverse
+	.globl \name
+	.type \name,@function
+\name:
+	li 8,17
+	mtctr 8
+1:	.irp i,0,1,2,3,4,5,6,7
+	lfd \i,(\i*8)(\from)
+	.endr
+	.irp i,0,1,2,3,4,5,6,7
+	stfd \i,(\i*8)(\to)
+	.endr
+	addi 3,3,64
+	addi 4,4,64
+	bdnz 1b
+	addi 3,3,4
+	.if \reverse
+	move32 3,6
+	.else
+	move32 6,3
+	.endif
+	addi 3,3,32
+	li 8,16
+	mtctr 8
+2:	.if \reverse
+	move32 3,5
+	.else
+	move32 5,3
+	.endif
+	addi 3,3,32
+	addi 5,5,32
+	bdnz 2b
+	addi 3,3,4
+	.if \reverse
+	move32 3,7
+	.else
+	move32 7,3
+	.endif
+	blr
+	.size \name,.-\name
+	.endm
+	snapshot ag_save_reg_state,4,3,0
+	snapshot ag_restore_reg_state,3,4,1
+
+	/* Emit ordinary PPC instruction words for a slow-path helper call.
+	 * r3 snapshot cursor, r4 next output word, r5 base opcode+displacement.
+	 * Never modify the saved mappings, even after emitting a store. */
+	.macro gpr_slot n,store
+	lwz 6,(\n*32+4)(3)
+	cmpwi 6,0
+	blt 3f
+	.if \store
+	lwz 7,(\n*32+12)(3)
+	cmpwi 7,0
+	beq 3f
+	.endif
+	lwz 7,(\n*32)(3)
+	addi 8,5,(\n*8+4)
+	rlwimi 8,6,21,6,10
+	cmpwi 7,0
+	stw 8,0(4)
+	addi 4,4,4
+	.if \store
+	bge 2f
+	lwz 9,(\n*32+8)(3)
+	li 7,31
+	cmpwi 9,0
+	beq 2f
+	/* SRAWI r0,lo,31 and use r0 for the high word. */
+	lis 8,0x7c00
+	ori 8,8,0xfe70
+	rlwimi 8,6,21,6,10
+	li 7,0
+	stw 8,0(4)
+	addi 4,4,4
+	.else
+	blt 3f
+	.endif
+2:	addi 8,5,(\n*8)
+	rlwimi 8,7,21,6,10
+	stw 8,0(4)
+	addi 4,4,4
+3:
+	.endm
+
+	.macro fp_slot n,store
+	lwz 6,(\n*16)(3)
+	cmpwi 6,0
+	blt 3f
+	.if \store
+	lwz 7,(\n*16+8)(3)
+	cmpwi 7,0
+	beq 3f
+	.endif
+	lwz 7,(\n*16+4)(3)
+	cmpwi 7,0
+	.if (\n & 1)
+	addi 8,10,((\n-1)*8)
+	beq 2f
+	/* Odd doubles always follow the runtime fpr_double pointer. */
+	addi 8,11,((\n-1)*4)
+	stw 8,0(4)
+	addi 4,4,4
+	mr 8,12
+	.else
+	addi 8,5,(\n*8+4)
+	beq 2f
+	addi 8,9,(\n*8)
+	.endif
+2:	rlwimi 8,6,21,6,10
+	stw 8,0(4)
+	addi 4,4,4
+3:
+	.endm
+
+	.macro emit name,store
+	.globl \name
+	.type \name,@function
+\name:
+	li 8,11
+	mtctr 8
+	lis 5,(0x801c+\store*0x1000)
+	ori 5,5,8
+1:	gpr_slot 1,\store
+	gpr_slot 2,\store
+	gpr_slot 3,\store
+	addi 3,3,96
+	addi 5,5,24
+	bdnz 1b
+	addi 3,3,68
+	li 8,8
+	mtctr 8
+	/* Even single/double use r28+fpr_data. Odd singles use r27. */
+	lis 5,(0xc01c+\store*0x1000)
+	ori 5,5,424
+	addis 9,5,0x0800
+	lis 10,(0xc01b+\store*0x1000)
+	ori 10,10,12
+	lis 11,0x801c
+	ori 11,11,684
+	lis 12,0x7c00
+	ori 12,12,(0x04ae+\store*0x100)
+1:	fp_slot 0,\store
+	fp_slot 1,\store
+	fp_slot 2,\store
+	fp_slot 3,\store
+	addi 3,3,64
+	addi 5,5,32
+	addi 9,9,32
+	addi 10,10,32
+	addi 11,11,16
+	bdnz 1b
+	mr 3,4
+	blr
+	.size \name,.-\name
+	.endm
+	emit ag_reg_flush,1
+	emit ag_reg_reload,0
 #endif

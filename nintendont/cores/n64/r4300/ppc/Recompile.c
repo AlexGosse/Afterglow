@@ -92,6 +92,22 @@ int has_next_src(void){ return (src_last-src) > 0; }
 // Returns the MIPS PC
 unsigned int get_src_pc(void){ return addr_first + ((src-1-src_first)<<2); }
 void set_next_dst(PowerPC_instr i){ *(ppc_dst++) = i; ++code_length; }
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+// Like set_next_dst, but account for each batch once. Keep the code cursor
+// private to this module so the pass-two jump offsets stay in sync.
+extern PowerPC_instr *ag_reg_flush(const RegCacheState *, PowerPC_instr *);
+extern PowerPC_instr *ag_reg_reload(const RegCacheState *, PowerPC_instr *);
+void emitFlushOf(const RegCacheState *s){
+	PowerPC_instr *end = ag_reg_flush(s, ppc_dst);
+	code_length += end - ppc_dst;
+	ppc_dst = end;
+}
+void emitReloadOf(const RegCacheState *s){
+	PowerPC_instr *end = ag_reg_reload(s, ppc_dst);
+	code_length += end - ppc_dst;
+	ppc_dst = end;
+}
+#endif
 // Adjusts the code_addr for the current instruction to account for flushes.
 // The trampoline can enter here, so no constants known at compile time can be assumed.
 void reset_code_addr(void){ if(src<=src_last) code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); }

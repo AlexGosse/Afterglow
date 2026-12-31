@@ -586,6 +586,31 @@ void unmapFPRTemp(int fpr){
 // Register-cache snapshots let a conditionally-taken helper call keep its hot path flushRegisters free
 // like in dyna_mem stuff.
 
+#ifdef AG_REGISTER_POOL
+_Static_assert(offsetof(RegCacheState, availableRegs) == 1092 &&
+               offsetof(RegCacheState, fprMap) == 1124 &&
+               offsetof(RegCacheState, availableFPRs) == 1640 &&
+               __alignof__(RegCacheState) >= 8 && __alignof__(RegState) >= 8,
+               "Broadway snapshot layout");
+_Static_assert(offsetof(R4300, gpr) == 8 && offsetof(R4300, fpr_data) == 424 &&
+               offsetof(R4300, fpr_double) == 680 && DYNAREG_R4300 == 28 &&
+               DYNAREG_FPRODD == 27 && DYNAREG_ZERO == 31 && R0 == 0,
+               "Broadway register spill offsets");
+
+extern void ag_save_reg_state(RegCacheState *, const RegState *, const FPRState *, const char *, const char *);
+extern void ag_restore_reg_state(const RegCacheState *, RegState *, FPRState *, char *, char *);
+void snapshotRegisters(RegCacheState* s){
+	ag_save_reg_state(s, regMap, fprMap, availableRegs, availableFPRs);
+	s->nextLRUVal = nextLRUVal;
+	s->nextLRUValFPR = nextLRUValFPR;
+}
+
+void restoreRegisters(const RegCacheState* s){
+	ag_restore_reg_state(s, regMap, fprMap, availableRegs, availableFPRs);
+	nextLRUVal = s->nextLRUVal;
+	nextLRUValFPR = s->nextLRUValFPR;
+}
+#else
 void snapshotRegisters(RegCacheState* s){
 	memcpy(s->regMap,        regMap,        sizeof(regMap));
 	s->nextLRUVal    = nextLRUVal;
@@ -652,4 +677,4 @@ void emitReloadOf(const RegCacheState* s){
 		genFprLoad(f->map, i, f->dbl);
 	}
 }
-
+#endif

@@ -7,11 +7,13 @@ import struct
 import tempfile
 from n64_dynacache import build, PPC, CPU
 from nes_engine import invoke, SRC, DST, DELTA
+from unicorn.ppc_const import UC_PPC_REG_MSR
 
 
 def setup(tmp):
     c=(PPC/"Register-Cache.c").read_text()
     w=(PPC/"Wrappers.h").read_text()
+    compiler=(PPC/"Recompile.c").read_text()
     h=(CPU/"r4300.h").read_text()
     (tmp/"routines.c").write_text("""
 #include <stddef.h>
@@ -28,14 +30,30 @@ void *memcpy(void *to,const void *from,unsigned n) {
     for (unsigned i=0;i<n;i+=4) *(volatile unsigned*)((char*)to+i)=*(const unsigned*)((const char*)from+i);
     return to;
 }
-static unsigned *instructions;
-void set_next_dst(unsigned word) {
-    *instructions++=word;
-}
+#define _BIG_ENDIAN 1
+typedef unsigned PowerPC_instr;
+static unsigned *ppc_dst, code_length;
+""" + compiler[compiler.index("void set_next_dst("):compiler.index("// Adjusts the code_addr for the current instruction")] + """
 void replay(const unsigned *ops, unsigned n){
     RegCacheState *states=(RegCacheState*)0x2c0020;
     unsigned *out=(unsigned*)0x280020;
-    instructions=out+4096;
+    ppc_dst=out+4096;
+    code_length=0;
+    if (ops[0]==21){
+        // Isolate code generation from the synthetic memcpy in this harness.
+        for(unsigned i=0;i<n;++i){
+            emitFlushOf(states);
+            emitReloadOf(states+1);
+        }
+        *out++=(unsigned)ppc_dst;
+        *out=code_length;
+        return;
+    }
+    if (ops[0]==22){
+        restoreRegisters(states);
+        snapshotRegisters(states+2);
+        return;
+    }
     restoreRegisters(states);
     invalidateRegisters();
     for (unsigned i=0;i<n;++i){
@@ -88,7 +106,8 @@ void replay(const unsigned *ops, unsigned n){
         }
     }
     snapshotRegisters(states+2);
-    *out=(unsigned)instructions;
+    *out++=(unsigned)ppc_dst;
+    *out=code_length;
 }
 """)
 
@@ -128,11 +147,48 @@ def workload(rng,group):
     return ops
 
 
+def spill_tests(machines):
+    rng=random.Random(2742)
+    for workload in ("empty","fastmem","full"):
+        tally=[0,0]
+        for trial in range(72):
+            states=bytearray(rng.randbytes(5200))
+            for base in (0,1672):
+                gprs=set(rng.sample(range(1,34),{"empty":0,"fastmem":7,"full":33}[workload]))
+                fprs=set(rng.sample(range(32),{"empty":0,"fastmem":5,"full":32}[workload]))
+                for i in range(34):
+                    lo=rng.randrange(32) if i in gprs else -1
+                    hi=rng.randrange(32) if lo>=0 and trial%3==0 else -1
+                    struct.pack_into(">iiii",states,base+32*i,hi,lo,trial%2,int((trial+i)%4!=0))
+                for i in range(32):
+                    reg=rng.randrange(32) if i in fprs else -1
+                    struct.pack_into(">iii",states,base+1124+16*i,reg,trial%2,int((trial+i)%3!=0))
+            data={SRC:struct.pack(">I",21),DST:bytes(65536),DELTA:bytes(states)}
+            for k,m in enumerate(machines):
+                y,steps=invoke(m,"replay",(SRC,16),data,trial<12)
+                tally[k]+=steps
+                if not k:
+                    reference=y
+                else:
+                    assert reference==y,(workload,trial)
+                end,count=struct.unpack_from(">II",y[DST])
+                assert end==DST+16384+4*count and y[DELTA]==data[DELTA]
+            data[SRC]=struct.pack(">I",22)
+            for m in machines:
+                out,_=invoke(m,"replay",(SRC,1),data,False)
+                assert out[DELTA][3344:5016]==states[:1672]
+        print("PASS",workload,"72 snapshot and code pairs, 12 measured x16 C / PPC",tally)
+        assert tally[1]<tally[0],tally
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         tmp=Path(folder)
         setup(tmp)
         machines=[build(tmp,p,assembly="register_pool.S") for p in (True,False)]
+    for cpu,_ in machines:
+        cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
+    spill_tests(machines)
     for pos in range(33):
         for value in (1,0x80,0xff,0x80000001):
             data={SRC:struct.pack(">III",20,pos,value),DST:bytes(65536),DELTA:bytes(5200)}

@@ -825,6 +825,12 @@ static int BGTZ(MIPS_instr mips){
 	return branch(MIPS_GET_IMMED(mips), GT, 0, 0);
 }
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+#define AG_ALU_PPC 1
+_Static_assert(CONVERT_SUCCESS == 0, "Broadway conversion status");
+extern int ADDIU(MIPS_instr) __asm__("ag_convert_ADDIU");
+extern int ADDI(MIPS_instr) __asm__("ag_convert_ADDIU");
+#else
 static int ADDIU(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
@@ -840,6 +846,7 @@ static int ADDIU(MIPS_instr mips){
 static int ADDI(MIPS_instr mips){
 	return ADDIU(mips);
 }
+#endif
 
 static int SLTI(MIPS_instr mips){
 #ifdef INTERPRET_SLTI
@@ -883,6 +890,12 @@ static int SLTIU(MIPS_instr mips){
 #endif
 }
 
+#ifdef AG_ALU_PPC
+extern int ANDI(MIPS_instr) __asm__("ag_convert_ANDI");
+extern int ORI(MIPS_instr) __asm__("ag_convert_ORI");
+extern int XORI(MIPS_instr) __asm__("ag_convert_XORI");
+extern int LUI(MIPS_instr) __asm__("ag_convert_LUI");
+#else
 static int ANDI(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	unsigned short immed = MIPS_GET_IMMED(mips);
@@ -931,6 +944,7 @@ static int LUI(MIPS_instr mips){
 	GEN_LIS(rt, immed);
 	return CONVERT_SUCCESS;
 }
+#endif
 
 static int BEQL(MIPS_instr mips){
 
@@ -2028,6 +2042,14 @@ static int SC(MIPS_instr mips){
 
 // -- Special Functions --
 
+#ifdef AG_ALU_PPC
+extern int SLL(MIPS_instr) __asm__("ag_convert_SLL");
+extern int SRL(MIPS_instr) __asm__("ag_convert_SRL");
+extern int SRA(MIPS_instr) __asm__("ag_convert_SRA");
+extern int SLLV(MIPS_instr) __asm__("ag_convert_SLLV");
+extern int SRLV(MIPS_instr) __asm__("ag_convert_SRLV");
+extern int SRAV(MIPS_instr) __asm__("ag_convert_SRAV");
+#else
 static int SLL(MIPS_instr mips){
 	int _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 	int sa = MIPS_GET_SA(mips);
@@ -2102,6 +2124,7 @@ static int SRAV(MIPS_instr mips){
 	GEN_SRAW(rd, rt, R0);
 	return CONVERT_SUCCESS;
 }
+#endif
 
 static int JR(MIPS_instr mips){
 	if(CANT_COMPILE_DELAY()){
@@ -2790,6 +2813,12 @@ static int DSRA32(MIPS_instr mips){
 #endif
 }
 
+#ifdef AG_ALU_PPC
+extern int ADDU(MIPS_instr) __asm__("ag_convert_ADDU");
+extern int ADD(MIPS_instr) __asm__("ag_convert_ADDU");
+extern int SUBU(MIPS_instr) __asm__("ag_convert_SUBU");
+extern int SUB(MIPS_instr) __asm__("ag_convert_SUBU");
+#else
 static int ADDU(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2821,6 +2850,7 @@ static int SUBU(MIPS_instr mips){
 static int SUB(MIPS_instr mips){
 	return SUBU(mips);
 }
+#endif
 
 static int AND(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);

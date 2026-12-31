@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,445 @@
+@@ -0,0 +1,464 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33290,6 +33290,8 @@ index 0000000..ad1d1e3
 +void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
 +void ag_sky_dot(SkyCorner *, float, float, float, float);
 +void ag_sky_parameters(float *);
++void ag_sky_cloud(SkyCorner *, unsigned, const float *, float, float, float, float, float, float, float, float);
++void ag_sky_wave(SkyCorner *, unsigned, const float *, float, float, float, float, float, float, float, float);
 +void ag_sky_curtain(SkyCorner *, const float *, const float *, const float *, const float *, int, unsigned, unsigned, float);
 +void ag_sky_row(SkyCorner *, const SkyColor *, const float *, int, float, float, float, float, float, float, float);
 +#ifdef __cplusplus
@@ -33470,6 +33472,15 @@ index 0000000..ad1d1e3
 +	return .5f * Sky_Sin(x * .011f + n * 2.1f) + .3f * Sky_Sin(x * .027f + n * 4.7f) + .2f * Sky_Sin(x * .071f + n) + .1f * Sky_Sin(x * .163f);
 +}
 +
++#ifdef AG_SKY_GEOMETRY_PPC
++static inline unsigned Sky_RGB(SkyColor c)
++{
++	return (unsigned)Sky_Byte(c.r * sky_light) << 24 |
++		(unsigned)Sky_Byte(c.g * sky_light) << 16 |
++		(unsigned)Sky_Byte(c.b * sky_light) << 8;
++}
++#endif
++
 +static inline void Sky_Horizon(double time)
 +{
 +	static const float rows[6] = { -8, 80, 165, 235, 290, 345 };
@@ -33479,7 +33490,12 @@ index 0000000..ad1d1e3
 +	static const SkyColor sunTop = { 255, 186, 104 }, sunLow = { 236, 70, 112 }, warm = { 255, 120, 90 }, pink = { 255, 84, 140 };
 +	static const SkyColor sea = { 34, 14, 56 }, deep = { 12, 7, 32 };
 +	const float sunX = 320 + 150 * Sky_Sin(Sky_Turn(time, 170)), sunY = 236 + 14 * Sky_Sin(Sky_Turn(time, 53));
-+	int i, k, n;
++	int i, n;
++#ifdef AG_SKY_GEOMETRY_PPC
++	const float cloudPhase = Sky_Turn(time, 9), wavePhase = Sky_Turn(time, 3);
++#else
++	int k;
++#endif
 +
 +	Sky_Back(rows, sky, 6, time, 9);
 +	Sky_Stars(time, 34, 210);
@@ -33491,6 +33507,11 @@ index 0000000..ad1d1e3
 +		const float far = Sky_Any(n + 40), length = 150 + 190 * Sky_Any(n + 50), thick = 5 + 9 * far;
 +		const float x = Sky_Part(Sky_Any(n + 60) + time * (.012f + .022f * far)) * (680 + 2 * length) - 20 - length, y = 62 + 200 * Sky_Part(n * .618f);
 +		const SkyColor c = Sky_Mix(pink, warm, y / 260);
++#ifdef AG_SKY_GEOMETRY_PPC
++		ag_sky_cloud(sky_c, Sky_RGB(c), sky_sine, x, y, length, -thick, thick * 2.2f, cloudPhase, SKY_SINES / 6.2831853f, (float)n);
++		sky_out(sky_c, 26, true);
++		sky_out(sky_c + 26, 26, true);
++#else
 +		for (k = 0; k < 2; k++)
 +		{
 +			for (i = 0; i <= 12; i++)
@@ -33502,6 +33523,7 @@ index 0000000..ad1d1e3
 +			}
 +			Sky_End(true);
 +		}
++#endif
 +	}
 +	// hills on three distances, each passing by faster than the one behind
 +	for (n = 0; n < 3; n++)
@@ -33542,12 +33564,18 @@ index 0000000..ad1d1e3
 +		const float p = Sky_Part(n / 16. + time * .055), y = 385 + 105 * p * p, wide = 24 + 190 * p;
 +		const float x = sunX + (320 - sunX) * p * .4f + (30 + 120 * p) * Sky_Sin(n * 2.4f + Sky_Turn(time, 5 + n % 3));
 +		const float show = p < .15f ? p / .15f : p > .8f ? (1 - p) / .2f : 1;
++#ifdef AG_SKY_GEOMETRY_PPC
++		ag_sky_wave(sky_c, Sky_RGB(n & 1 ? pink : warm), sky_sine, x, y, wide, .6f + 1.8f * p, .26f * show,
++			wavePhase, SKY_SINES / 6.2831853f, (float)n);
++		sky_n = 18;
++#else
 +		for (i = 0; i <= 8; i++)
 +		{
 +			const float u = i / 4.f - 1, body = 1 - u * u, bend = 2 * Sky_Sin(u * 4 + Sky_Turn(time, 3) + n);
 +			Sky_At(x + u * wide, y + bend - (.6f + 1.8f * p) * body, n & 1 ? pink : warm, .26f * show * body);
 +			Sky_At(x + u * wide, y + bend + (.6f + 1.8f * p) * body, n & 1 ? pink : warm, .26f * show * body);
 +		}
++#endif
 +		Sky_End(true);
 +	}
 +	// sparks that rise and sway
@@ -33560,15 +33588,6 @@ index 0000000..ad1d1e3
 +}
 +
 +/* ------------------------------------------------------- 2: northern lights in the colors of the sunset */
-+#ifdef AG_SKY_GEOMETRY_PPC
-+static inline unsigned Sky_CurtainRGB(SkyColor c)
-+{
-+	return (unsigned)Sky_Byte(c.r * sky_light) << 24 |
-+		(unsigned)Sky_Byte(c.g * sky_light) << 16 |
-+		(unsigned)Sky_Byte(c.b * sky_light) << 8;
-+}
-+#endif
-+
 +static inline void Sky_Aurora(double time)
 +{
 +	static const float rows[5] = { -8, 120, 250, 380, 490 };
@@ -33599,7 +33618,7 @@ index 0000000..ad1d1e3
 +		}
 +#ifdef AG_SKY_GEOMETRY_PPC
 +		const float tilt = 26 * Sky_Sin(a + n);
-+		const unsigned low = Sky_CurtainRGB(curtain[n].low), high = Sky_CurtainRGB(curtain[n].high);
++		const unsigned low = Sky_RGB(curtain[n].low), high = Sky_RGB(curtain[n].high);
 +		for (k = 0; k < 3; k++)
 +		{
 +			ag_sky_curtain(sky_c, x, y, h, s, k, low, high, tilt);

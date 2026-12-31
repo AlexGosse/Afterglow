@@ -209,3 +209,127 @@ ag_sky_curtain:
     bdnz .Lupper
     blr
 .size ag_sky_curtain,.-ag_sky_curtain
+
+/* Sunset reflections and clouds. Both have one RGB color per strip,
+ * symmetric profiles, and a sine perturbation. r3 output, r4 RGB0,
+ * r5 sine table; f1..3 center and half-width, f6 phase, f7 scale, f8 index. */
+.section .rodata
+.balign 4
+.Lwave:
+    .float 0.0,-1.0,0.25,1.0,4.0,255.0,0.5
+.Lcloud:
+    .float 0.0,0.0,6.0,1.0,5.0,255.0,0.5,3.0,0.30,-300.0,940.0
+.text
+.balign 4
+.macro profile_start data,count
+    stwu 1,-128(1)
+    .irp n,14,15,16,17,18,19,20,21,22,23,24
+    stfd \n,32+8*(\n-14)(1)
+    .endr
+    stfd 26,120(1)
+    lis 7,\data@ha
+    addi 7,7,\data@l
+    .irp n,14,15,16,17,18,19,20
+    lfs \n,4*(\n-14)(7)
+    .endr
+    lis 8,0x4330
+    lis 9,0x8000
+    stw 8,8(1)
+    stw 9,12(1)
+    lfd 26,8(1)
+    li 0,\count
+    mtctr 0
+.endm
+.macro profile_end
+    .irp n,14,15,16,17,18,19,20,21,22,23,24
+    lfd \n,32+8*(\n-14)(1)
+    .endr
+    lfd 26,120(1)
+    addi 1,1,128
+    blr
+.endm
+.macro alpha source
+    fmuls 12,\source,19
+    fadds 12,12,20
+    fctiwz 12,12
+    stfd 12,24(1)
+    lwz 11,28(1)
+    or 11,11,4
+.endm
+
+/* f4 half-height, f5 peak alpha. Reflections never cross the clip limits. */
+.globl ag_sky_wave
+.type ag_sky_wave,@function
+ag_sky_wave:
+    profile_start .Lwave,9
+.Lreflection:
+    fmadds 0,15,18,6
+    fadds 0,0,8
+    interpolate
+    fnmsubs 9,15,15,17
+    fmadds 10,15,3,1
+    fadds 0,0,0
+    fadds 0,2,0
+    fmuls 11,5,9
+    stfs 10,0(3)
+    stfs 10,12(3)
+    fnmsubs 13,4,9,0
+    fmadds 10,4,9,0
+    alpha 11
+    stfs 13,4(3)
+    stfs 10,16(3)
+    fadds 15,15,16
+    stw 11,8(3)
+    stw 11,20(3)
+    addi 3,3,24
+    bdnz .Lreflection
+    profile_end
+.size ag_sky_wave,.-ag_sky_wave
+
+/* f4 and f5 are the signed offsets of the two outer edges. Put both
+ * strips in sky_c so the middle ridge and its alpha are calculated once. */
+.globl ag_sky_cloud
+.type ag_sky_cloud,@function
+ag_sky_cloud:
+    profile_start .Lcloud,13
+    lfs 21,28(7)
+    lfs 22,32(7)
+    lfs 23,36(7)
+    lfs 24,40(7)
+.Lridge:
+    fdivs 13,15,16
+    fsubs 13,13,17
+    fmadds 0,13,18,6
+    fadds 0,0,8
+    interpolate
+    fmadds 10,13,3,1
+    fnmsubs 9,13,13,17
+    fmuls 0,0,21
+    fcmpu 0,10,23
+    fadds 0,2,0
+    fmuls 11,22,9
+    bge 1f
+    fmr 10,23
+1:  fcmpu 0,10,24
+    ble 2f
+    fmr 10,24
+2:  stfs 10,0(3)
+    stfs 10,12(3)
+    stfs 10,312(3)
+    stfs 10,324(3)
+    fmadds 13,4,9,0
+    fmadds 10,5,9,0
+    alpha 11
+    stfs 0,4(3)
+    stfs 0,316(3)
+    stfs 13,16(3)
+    stfs 10,328(3)
+    stw 11,8(3)
+    stw 11,320(3)
+    stw 4,20(3)
+    stw 4,332(3)
+    fadds 15,15,17
+    addi 3,3,24
+    bdnz .Lridge
+    profile_end
+.size ag_sky_cloud,.-ag_sky_cloud

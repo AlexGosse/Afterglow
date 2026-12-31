@@ -49,6 +49,10 @@ extern "C" void entry(const float *src,int scene,int wide,int t) {
         }
         Sky_Dot(-82,480,2.9f,c,.5f);
         Sky_Dot(662,0,2.9f,c,.5f);
+        if(scene==2) {
+            // t encodes the motion of reflection zero in thousandths of a cycle.
+            Sky_Draw((t/1000.)/.055,src[513],strip);
+        }
         Sky_Glow(-410,900,1200,.87f,c,.73f);
         Sky_Glow(993,-401,972,.1f,c,.01f);
     }
@@ -114,6 +118,8 @@ def check(launcher):
                     times.extend((t,light,1) for t,light in (
                         (1,0),(495,.75),(496,.5),(497,1),(687,.999),(688,.25),(689,.01),
                         (17917,.9),(90001,1.01),(265711,.45)))
+                if scene==2:
+                    times.extend((t,1,1) for t in (149,150,151,799,800,801,999,1000,1001))
                 if launcher:
                     start=1200+scene*180+wide*60
                     times=[(start+i,.5+i/30,1) for i in range(16)]
@@ -136,7 +142,7 @@ def check(launcher):
                         print("Launcher sky" if launcher else "Games sky",scene,"initial" if t==0 else "steady","reference/PPC with math stubs",before,after)
                         assert after<before
         print("PASS 64 launcher frames including cached redraws" if launcher else
-              "PASS 64 sky frames including clipped glows and GX blend changes")
+              "PASS 82 sky cases including reflection transitions, clipped glows and blend changes")
 
 
 if __name__=="__main__":

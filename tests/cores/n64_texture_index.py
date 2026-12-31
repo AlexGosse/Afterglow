@@ -95,8 +95,10 @@ extern "C" void check_index(u32 *out) {
     return code
 
 
-def build(folder):
-    (folder/"trace.cpp").write_text(harness())
+def build(folder,prior=False,capacity=320):
+    flags = "#define AFTERGLOW_INDEX_REFERENCE 1\n" if prior else ""
+    code = harness().replace("#define GX_MAX_TEXTURES 320",f"#define GX_MAX_TEXTURES {capacity}")
+    (folder/"trace.cpp").write_text(flags+code)
     for path in (folder/"trace.cpp", GFX/"texture_index.S"):
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-exceptions", "-fno-strict-aliasing", "-c", path,
@@ -115,9 +117,27 @@ def build(folder):
     return cpu, symbols
 
 
+def full_cache():
+    count = (400*1024)//176
+    with tempfile.TemporaryDirectory() as tmp:
+        state = build(Path(tmp),capacity=count)
+    # Force unique keys to fill the slot pool, then recycle its tail.
+    n = count+64
+    inputs = {SRC:b"".join(struct.pack(">III",4,i,0) for i in range(n)),
+              DST:bytes(4*(n+1+2*count))}
+    out,_=invoke(state,"native_trace",(SRC,n,count,DST),inputs,False)
+    forward=list(range(n,n-count,-1))
+    expected=[0]*n+[count]+forward+forward[::-1]
+    assert out[DST]==struct.pack(f">{len(expected)}I",*expected)
+    verified,_=invoke(state, "check_index", (DST,), {DST:bytes(4)}, False)
+    assert verified[DST] == struct.pack(">I",1)
+    print("PASS",count,"Wii slots and 64 replacements")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+        prior = build(Path(tmp),prior=True)
     rng = random.Random(407)
     keys = [(rng.getrandbits(32), rng.getrandbits(32)) for _ in range(600)]
     traces = {
@@ -143,6 +163,8 @@ def main():
         inputs = {SRC:b"".join(struct.pack(">III",*op) for op in ops), DST:bytes(4*(len(ops)+1+2*cap))}
         a,b = [invoke(state, prefix+"_trace", (SRC,len(ops),cap,DST), inputs, True)
                for prefix in ("ref","native")]
+        old=invoke(prior, "native_trace", (SRC,len(ops),cap,DST), inputs, True)
+        assert old[0]==b[0],label
         verified,_=invoke(state, "check_index", (DST,), {DST:bytes(4)}, False)
         assert verified[DST] == struct.pack(">I",1)
         if a[0]!=b[0]:
@@ -155,10 +177,12 @@ def main():
             assert b[1]-setup[1] < a[1]-setup[0]
         if label in ("mixed","128 textures","stream","hot"):
             assert b[1]<a[1]
-        print(label,"LRU / indexed instructions",a[1],b[1])
+        assert b[1]<=old[1],(label,old[1],b[1])
+        print(label,"LRU / prior indexed / PPC slots",a[1],old[1],b[1])
         total += len(ops)
     print("PASS",total,"texture lookups and final forward/reverse eviction order")
 
 
 if __name__ == "__main__":
     main()
+    full_cache()

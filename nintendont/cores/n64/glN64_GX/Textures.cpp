@@ -556,12 +556,27 @@ static_assert(sizeof(CachedTexture) == 176 && GX_MAX_TEXTURES <= 65535 &&
 	__builtin_offsetof(gDPTile, cms) == 20 && __builtin_offsetof(gDPTile, maskt) == 32,
 	"Broadway texture lookup layout");
 static u16 textureHeads[1024];
+#ifndef AFTERGLOW_INDEX_REFERENCE
+#define AG_SLOT_PPC 1
+static_assert(__builtin_offsetof(CachedTexture, bucketPrev) == 50 &&
+	__builtin_offsetof(CachedTexture, lower) == 160 &&
+	__builtin_offsetof(CachedTexture, higher) == 164 &&
+	__builtin_offsetof(TextureCache, bottom) == 0 &&
+	__builtin_offsetof(TextureCache, top) == 4 &&
+	__builtin_offsetof(TextureCache, numCached) == 24 &&
+	sizeof(textureHeads) == 2048, "Broadway texture slot layout");
+extern "C" CachedTexture *ag_texture_init(CachedTexture *, u16 *, u32);
+extern "C" CachedTexture *ag_texture_add(CachedTexture *, u16 *, TextureCache *, CachedTexture **);
+extern "C" void ag_texture_rekey(CachedTexture *, u16 *, CachedTexture *, u32);
+extern "C" void ag_texture_promote(CachedTexture *, u16 *, CachedTexture *, TextureCache *);
+#endif
 
 static inline u16 &TextureCache_Head(u32 crc)
 {
 	return textureHeads[(crc ^ (crc >> 10)) & 1023];
 }
 
+#ifndef AG_SLOT_PPC
 static inline void TextureCache_Link(CachedTexture *slot)
 {
 	u16 &head = TextureCache_Head(slot->crc);
@@ -572,6 +587,7 @@ static inline void TextureCache_Link(CachedTexture *slot)
 	head = index;
 }
 
+#endif
 static inline void TextureCache_Unlink(CachedTexture *slot)
 {
 	u16 prev = slot->bucketPrev, next = slot->bucketNext;
@@ -606,9 +622,13 @@ static inline void TextureCache_SetCRC(CachedTexture *slot, u32 crc)
 {
 #ifdef AG_TEXTURE_INDEX
 	if (slot->crc == crc) return;
+#ifdef AG_SLOT_PPC
+	ag_texture_rekey(textureSlots, textureHeads, slot, crc);
+#else
 	TextureCache_Unlink(slot);
 	slot->crc = crc;
 	TextureCache_Link(slot);
+#endif
 #else
 	slot->crc = crc;
 #endif
@@ -616,6 +636,9 @@ static inline void TextureCache_SetCRC(CachedTexture *slot, u32 crc)
 
 static void TextureCache_InitSlots()
 {
+#ifdef AG_SLOT_PPC
+	freeTextureSlots = ag_texture_init(textureSlots, textureHeads, GX_MAX_TEXTURES);
+#else
 #ifdef AG_TEXTURE_INDEX
 	memset(textureHeads, 0, sizeof(textureHeads));
 #endif
@@ -625,8 +648,10 @@ static void TextureCache_InitSlots()
 		textureSlots[i].lower = freeTextureSlots;
 		freeTextureSlots = &textureSlots[i];
 	}
+#endif
 }
 
+#ifndef AG_SLOT_PPC
 static CachedTexture *TextureCache_AllocSlot()
 {
 	CachedTexture *slot = freeTextureSlots;
@@ -635,6 +660,7 @@ static CachedTexture *TextureCache_AllocSlot()
 	return slot;
 }
 
+#endif
 static void TextureCache_FreeSlot( CachedTexture *slot )
 {
 #ifdef AG_TEXTURE_INDEX
@@ -1058,6 +1084,12 @@ CachedTexture *TextureCache_AddTop()
 	}
 #endif //__GX__
 
+#ifdef AG_SLOT_PPC
+	while (freeTextureSlots == NULL)
+		if (!TextureCache_FreeOneTexture())
+			return NULL;
+	return ag_texture_add(textureSlots, textureHeads, &cache, &freeTextureSlots);
+#else
 #ifdef __GX__
 	CachedTexture *newtop = TextureCache_AllocSlot();
 #else // !__GX__
@@ -1110,11 +1142,39 @@ CachedTexture *TextureCache_AddTop()
 	cache.numCached++;
 
 	return newtop;
+#endif
 }
 
 void TextureCache_MoveToTop( CachedTexture *newtop )
 {
 	if (newtop == cache.top) return;
+#ifdef AG_SLOT_PPC
+	// No bucket changes for the usual hit. Reuse the already-loaded top
+	// and the zero previous index, without crossing the function ABI.
+	u32 prev = newtop->bucketPrev;
+	if (prev)
+	{
+		ag_texture_promote(textureSlots, textureHeads, newtop, &cache);
+		return;
+	}
+	CachedTexture *higher, *lower;
+	asm volatile(
+		"lwz %0,164(%2)\n\t"
+		"lwz %1,160(%2)\n\t"
+		"cmpwi %1,0\n\t"
+		"stw %1,160(%0)\n\t"
+		"beq 1f\n\t"
+		"stw %0,164(%1)\n\t"
+		"b 2f\n"
+		"1: stw %0,0(%3)\n"
+		"2: stw %5,164(%2)\n\t"
+		"stw %4,160(%2)\n\t"
+		"stw %2,164(%4)\n\t"
+		"stw %2,4(%3)"
+		: "=&b"(higher), "=&b"(lower)
+		: "b"(newtop), "b"(&cache), "b"(cache.top), "r"(prev)
+		: "cr0", "memory");
+#else
 #ifdef AG_TEXTURE_INDEX
 	if (newtop->bucketPrev)
 	{
@@ -1138,6 +1198,7 @@ void TextureCache_MoveToTop( CachedTexture *newtop )
 	newtop->lower = cache.top;
 	cache.top->higher = newtop;
 	cache.top = newtop;
+#endif
 }
 
 void TextureCache_Destroy()

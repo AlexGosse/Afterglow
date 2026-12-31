@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1734 @@
+@@ -0,0 +1,1776 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4863,8 +4863,41 @@ index 00000000..cc8449fa
 +	favDirty = true;
 +}
 +
++#ifdef AG_GAME_INPUT_PPC
++static_assert(TILES == 7 && OK == 16 && FAV == 1024, "game_tiles.S tile layout");
++struct HitRects { float edge[TILES][4]; };
++static constexpr HitRects hits = [] {
++	HitRects rects = {};
++	for(int i = 0; i < TILES; ++i)
++	{
++		const auto &r = tileRect[i];
++		rects.edge[i][0] = r[0] + 9;
++		rects.edge[i][1] = r[0] + r[2] - 9;
++		rects.edge[i][2] = r[1] + 9;
++		rects.edge[i][3] = r[1] + r[3] - 9;
++		for(int j = 0; j < i; ++j)
++			if(rects.edge[j][0] < rects.edge[i][1] && rects.edge[i][0] < rects.edge[j][1] &&
++			   rects.edge[j][2] < rects.edge[i][3] && rects.edge[i][2] < rects.edge[j][3])
++				return HitRects{};
++	}
++	return rects;
++}();
++static_assert(hits.edge[0][1] > hits.edge[0][0], "game_tiles.S expects non-overlapping rectangles");
++extern "C" u32 ag_game_tile(u32, int, int, float *, int, const HitRects *, float, float);
++extern "C" u32 ag_game_highlights(float *, int, u32 *);
++#endif
 +static void think(u32 p)
 +{
++#ifdef AG_GAME_INPUT_PPC
++	static float previous[2];
++	const u32 result = hand || (!shelf && (p & (UP | DOWN | LEFT | RIGHT | OK | FAV)))
++		? ag_game_tile(p, tile, hand, previous, shelf, &hits, handX, handY) : (u32)tile;
++	const bool moved = result & 0x200;
++	if(!shelf)
++	{
++		tile = result & 255;
++		if(result & 0x100)
++#else
 +	static float hx = 0, hy = 0;
 +	const bool moved = hand && (fabsf(handX - hx) > 2.f || fabsf(handY - hy) > 2.f);
 +	bool over = false;
@@ -4884,6 +4917,7 @@ index 00000000..cc8449fa
 +		if(p & RIGHT) tile = (tile + 1) % TILES;
 +		if(p & LEFT) tile = (tile + TILES - 1) % TILES;
 +		if(p & (OK | FAV) && (!hand || over || !moved))
++#endif
 +		{
 +			wantShelf = wantFav = false;
 +			switch(tile)
@@ -5041,10 +5075,18 @@ index 00000000..cc8449fa
 +	drawSignal(590, 44);
 +	if(WifiSignal::level() >= 0)
 +		text(0, WifiSignal::level() == 0 ? "Wi-Fi out of range" : "Wi-Fi", 558, 27, SOFT, 1.f);
++#ifdef AG_GAME_INPUT_PPC
++	static u32 active = 1; // onAlpha starts with the Games tile lit
++	const u32 visible = ag_game_highlights(onAlpha, tile, &active);
++	for(int i = 0; i < TILES; ++i)
++	{
++		if(visible & (1u << i))
++#else
 +	for(int i = 0; i < TILES; ++i)
 +	{
 +		onAlpha[i] = ease(onAlpha[i], i == tile ? 1.f : 0.f, .28f);
 +		if(onAlpha[i] > .01f)
++#endif
 +			image(onTex[i], tileRect[i][0], tileRect[i][1], tileRect[i][2], tileRect[i][3], onAlpha[i]);
 +	}
 +	drawFavorite();
@@ -5783,7 +5825,7 @@ index 00000000..ff463477
 +{{1,154,8,377},{11,154,11,567},{24,154,17,905},{43,154,23,1313},{68,154,21,1196},{91,154,24,1359},{117,154,24,1371},{143,154,10,496},{155,154,12,615},{169,154,12,615},{183,154,18,972},{203,154,20,1117},{225,154,11,561},{238,154,17,917},{257,154,12,595},{271,154,14,762},{287,154,23,1321},{312,154,14,750},{328,154,20,1119},{350,154,20,1109},{372,154,21,1208},{395,154,20,1111},{417,154,20,1137},{439,154,19,1046},{460,154,20,1115},{482,154,20,1137},{1,196,11,575},{14,196,11,556},{27,196,20,1117},{49,196,20,1117},{71,196,20,1117},{93,196,18,990},{113,196,26,1500},{141,196,25,1446},{168,196,22,1272},{192,196,24,1367},{218,196,26,1496},{246,196,22,1220},{270,196,21,1171},{293,196,27,1557},{322,196,25,1448},{349,196,12,581},{363,196,19,1055},{384,196,24,1399},{410,196,20,1113},{432,196,29,1702},{463,196,25,1464},{1,238,27,1599},{30,238,22,1246},{54,238,28,1625},{84,238,23,1294},{109,238,21,1157},{132,238,22,1268},{156,238,24,1393},{182,238,25,1415},{209,238,34,1988},{245,238,25,1419},{272,238,24,1363},{298,238,21,1206},{321,238,13,692},{336,238,14,762},{352,238,13,692},{367,238,17,925},{386,238,18,1002},{406,238,13,641},{421,238,21,1180},{444,238,21,1180},{467,238,18,984},{487,238,21,1180},{1,280,19,1087},{22,280,16,865},{40,280,21,1159},{63,280,20,1135},{85,280,11,518},{98,280,11,542},{111,280,19,1083},{132,280,11,518},{145,280,30,1732},{177,280,20,1135},{199,280,20,1143},{221,280,21,1180},{244,280,21,1180},{267,280,16,881},{285,280,17,909},{304,280,15,792},{321,280,19,1069},{342,280,19,1065},{363,280,27,1557},{392,280,19,1063},{413,280,19,1059},{434,280,17,954},{453,280,13,679},{468,280,12,595},{482,280,13,679},{1,322,20,1117},{23,322,19,1087},{44,322,8,361}},
 +};
 +#define TILES 7
-+static const short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,112,124},{152,264,112,124},{264,264,112,124},{376,264,112,124},{488,264,112,124}};
++static constexpr short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,112,124},{152,264,112,124},{264,264,112,124},{376,264,112,124},{488,264,112,124}};
 diff --git a/source/menu/menu.cpp b/source/menu/menu.cpp
 index 980f5bc4..069b9402 100644
 --- a/source/menu/menu.cpp

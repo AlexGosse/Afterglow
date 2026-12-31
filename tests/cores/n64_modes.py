@@ -41,7 +41,8 @@ gDPInfo gDP;
     for unit in [d, s]:
         i = unit.index("#ifdef AG_MODES_PPC")
         code += unit[unit.index("static_assert", i):unit.index("#else", i)]
-    impl = s[s.index("static u32 _gSPDetailBaseTile"):s.index("\n#endif\n\n#ifndef AG_FLOW_PPC")]
+    start = s.index("static u32 _gSPDetailBaseTile")
+    impl = s[start:s.index("\n#endif\n\n#ifndef AG_FLOW_PPC", start)]
     impl += d[d.index("void gDPSetOtherMode("):d.index("\n#endif\n\n#if !defined(AG_MODES_PPC)")]
     impl += d[d.index("void gDPPipelineMode("):d.index("\n#endif\n\n/*void RSP_UpdateColorImage")]
     for name in ["F3D", "F3DEX2"]:

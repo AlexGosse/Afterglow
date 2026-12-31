@@ -155,7 +155,7 @@ __attribute__((noinline)) void submit(s32 a,s32 b,s32 c) {
     OGL_AddTriangle(gSP.vertices,a,b,c);
 }
 """
-    batch=sp[sp.index("#if defined(AG_MODES_PPC)"):sp.index("void gSP1Quadrangle(")]
+    batch=sp[sp.index("#if defined(AG_MODES_PPC)\nstatic_assert(sizeof(DKRTriangle)"):sp.index("void gSP1Quadrangle(")]
     for prefix in ("ref_", ""):
         code+="\n#undef AG_MODES_PPC\n" if prefix else "\n#define AG_MODES_PPC 1\n"
         code+=batch.replace("gSPTriangle","submit").replace("gSPDMATriangles",prefix+"batch")

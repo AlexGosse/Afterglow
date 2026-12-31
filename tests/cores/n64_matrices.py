@@ -94,7 +94,7 @@ static void MultMatrix(float a[4][4],float b[4][4]) {
 }
 """ + g[g.index("f32 identityMatrix"):g.index("void gSPLoadUcodeEx(")] + (
         g[g.index("#if defined(__powerpc__) && defined(__GX__)"):g.index("// Shared by gSPProcessVertex")]) + (
-        g[g.index("void gSPMatrix("):g.index("void gSPViewport(")]) + """
+        g[g.index("void gSPMatrix("):g.index("#if !defined(AG_MODES_PPC)\nvoid gSPViewport(")]) + """
 extern "C" void replay(const u32 *ops,u32 count,u32 depth,u32 modern) {
     G_MTX_PROJECTION=modern ? 4 : 1;
     G_MTX_PUSH=modern ? 1 : 4;

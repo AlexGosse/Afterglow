@@ -521,6 +521,7 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 #endif
 }
 
+#if !defined(AG_MODES_PPC)
 void gSPViewport( u32 v )
 {
 	u32 address = RSP_SegmentToPhysical( v );
@@ -571,6 +572,7 @@ void gSPViewport( u32 v )
 	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPViewport( 0x%08X );\n", v );
 #endif
 }
+#endif
 
 void gSPForceMatrix( u32 mptr )
 {
@@ -603,6 +605,29 @@ void gSPForceMatrix( u32 mptr )
 #endif
 }
 
+#if defined(AG_MODES_PPC)
+static_assert(__builtin_offsetof(gSPInfo, segment) == 0 &&
+              __builtin_offsetof(gSPInfo, matrix.modelViewi) == 64 &&
+              __builtin_offsetof(gSPInfo, vertices) == 2284 && sizeof(SPVertex) == 56 &&
+              __builtin_offsetof(SPVertex, r) == 28 && __builtin_offsetof(SPVertex, s) == 44 &&
+              __builtin_offsetof(gSPInfo, lights) == 16628 &&
+              __builtin_offsetof(gSPInfo, lights[0].qa) == 16672 &&
+              __builtin_offsetof(gSPInfo, lookat) == 17012 &&
+              __builtin_offsetof(gSPInfo, texture) == 17044 &&
+              __builtin_offsetof(gSPInfo, viewport) == 17072 &&
+              __builtin_offsetof(gSPInfo, numLights) == 17180 &&
+              __builtin_offsetof(gSPInfo, changed) == 17184 &&
+              __builtin_offsetof(GBIInfo, current) == 1032 &&
+              __builtin_offsetof(MicrocodeInfo, negativeY) == 20 &&
+              sizeof(Light) == 12 && __builtin_offsetof(Light, x) == 8 &&
+              G_MWO_POINT_RGBA == 16 && G_MWO_POINT_ST == 20 &&
+              CHANGED_VIEWPORT == 1 && CHANGED_MATRIX == 2, "Broadway geometry state");
+
+extern "C" void ag_geometry_normalize(f32 *xyz)
+{
+	guVecNormalize((guVector*)xyz);
+}
+#else
 void gSPLight( u32 l, s32 n )
 {
 	n--;
@@ -726,6 +751,7 @@ void gSPLookAt( u32 l, u32 n )
 	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLookAt( 0x%08X, LOOKAT_%i );\n", l, n );
 #endif
 }
+#endif
 
 #if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
 #define AG_GX_VERTICES 1
@@ -1599,6 +1625,7 @@ void gSP1Quadrangle( s32 v0, s32 v1, s32 v2, s32 v3 )
 #endif
 }
 
+#if !defined(AG_MODES_PPC)
 void gSPPopMatrixN( u32 param, u32 num )
 {
 	if (gSP.matrix.modelViewi > num - 1)
@@ -1635,6 +1662,7 @@ void gSPPopMatrix( u32 param )
 	    (param == G_MTX_PROJECTION) ? "G_MTX_PROJECTION" : "G_MTX_INVALID" );
 #endif
 }
+#endif
 
 #ifndef AG_FLOW_PPC
 void gSPSegment( s32 seg, s32 base )
@@ -1726,6 +1754,7 @@ void gSPInsertMatrix( u32 where, u32 num )
 #endif
 }
 
+#if !defined(AG_MODES_PPC)
 void gSPModifyVertex( u32 vtx, u32 where, u32 val )
 {
 	switch (where)
@@ -1793,6 +1822,7 @@ void gSPLightColor( u32 lightNum, u32 packedColor )
 		lightNum, packedColor );
 #endif
 }
+#endif
 
 void gSPFogFactor( s16 fm, s16 fo )
 {

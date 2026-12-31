@@ -59,6 +59,36 @@ void CPUSwitchMode(int,bool) { ++modeSwitches; }
 """ + header[header.index("#define R13_USR"):header.index("\n", header.index("#define R12_FIQ"))] + "\n"
     source += guest[guest.index("static int clockTicks;"):]
     source += arm_test or """
+extern "C" void PREF_branch(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    // Distinct mapped pages and masks expose both local and region wrap.
+    for (unsigned i=0; i<256; ++i)
+        map[i]={workRAM + ((i*2048)&0x3ffff), (i&1) ? 0x7ffu : 0x3ffu};
+    for (unsigned op=0x4440; op<0x10000; ++op) {
+        if (op>=0x4500 && op<0x4600) continue;
+        if (op>=0x4780 && op<0xd000) continue;
+        if (op>=0xde00 && op<0xe000) continue;
+        if (op>=0xe800 && op<0xf000) continue;
+        for (u32 r=0; r<16; ++r)
+            reg[r].I=op*0x76d483u+seed*0x11931u+r*0x93dea5bu;
+        reg[15].I=(seed<<24)-2;
+        if (seed<4 && op>=0x4700 && op<0x4780)
+            reg[(op>>3)&15].I=0x08fffffcu+seed;
+        armState=false;
+        armNextPC=reg[15].I-2;
+        busPrefetchCount=seed<8 ? seed : (seed&3)|0x100;
+        cpuPrefetch[0]=0xabcdef; cpuPrefetch[1]=0x123456;
+        gbaFlags.N=seed>>3; gbaFlags.Z=(seed>>2)&1;
+        gbaFlags.C=(seed>>1)&1; gbaFlags.V=seed&1;
+        clockTicks=0;
+        thumbInsnTable[op>>6](op);
+        for (int r=0;r<16;++r) *p++=reg[r].I;
+        *p++=armNextPC; *p++=busPrefetchCount; *p++=clockTicks; *p++=armState;
+        *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1];
+        *p++=(gbaFlags.N<<3)|(gbaFlags.Z<<2)|(gbaFlags.C<<1)|gbaFlags.V;
+    }
+}
+
 extern "C" void PREF_memory(u32 seed) {
     u32 *p=(u32*)0x300000;
     ioMem=(u8*)0x3e0000;
@@ -182,6 +212,27 @@ def run_interpreter(cases, programs, arm_test=None):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,
                          0x4000 | (i*13 % 240), 512 + (i*4 % 480), 0)
     cpu.mem_write(0x600000, rng.randbytes(0x20000))
+    if not arm_test:
+        size = 10304 * 23 * 4
+        for seed in range(16):
+            cpu.mem_write(INPUT, bytes(memory))
+            for variant in ("ref_branch", "ppc_branch"):
+                cpu.mem_write(CODE, image)
+                cpu.mem_write(OUT, bytes(size) + GUARD)
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, size)
+                assert cpu.mem_read(OUT + size, 32) == GUARD
+                if variant == "ref_branch":
+                    expected = result
+                elif result != expected:
+                    i = next(i for i, pair in enumerate(zip(result, expected))
+                             if pair[0] != pair[1]) // 4
+                    raise AssertionError((seed, i//23, i%23))
+        print("PASS 164864 Thumb branches, modes, high registers and pipeline refills")
     trace_size = 0x21000 if arm_test else 0x6900 * 32
     for seed in range(12 if arm_test else 16):
         for variant in ("ref_memory", "ppc_memory"):
@@ -252,7 +303,11 @@ if __name__ == "__main__":
     bits = [0x00e9, 0x0b5b, 0x17fc, 0x406f, 0x430d, 0x439f, 0x43e4, 0x4229, 0x402b, 0x436c]
     # Immediate word/byte/halfword stores and loads, SP and PC address adds.
     mem = [0x6154, 0x6953, 0x7355, 0x7b54, 0x8294, 0x8a95, 0x9301, 0x9b01, 0xa90f, 0xa605]
-    programs = (("memory", mem, (1,0,0,0)), ("bits", bits, (0,0,0,0)),
+    # Move through r8, branch on compares, BL into a BX LR subroutine.
+    # The unconditional branch skips the subroutine on return.
+    branch = [0x4698, 0x4643, 0x3301, 0x2b00, 0xd000, 0x3401,
+              0xf000, 0xf801, 0xe001, 0x3501, 0x4770]
+    programs = (("branch", branch, (0,0,0,0)), ("memory", mem, (1,0,0,0)), ("bits", bits, (0,0,0,0)),
                 ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
     run_interpreter(0x4500, programs)

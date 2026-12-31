@@ -777,6 +777,68 @@ static INSN_REGPARM void thumb43_3(u32 opcode) {
 #endif
 // High-register instructions and BX //////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Read each pipeline slot through its own mapping. Both a memory mirror
+// and the end of a 16 MiB page may intervene between two instructions.
+template<bool wide>
+static inline void thumbRefillPpc(u32 pc)
+{
+	const u32 following = pc + (wide ? 4 : 2);
+	const memoryMap &first = map[pc >> 24];
+	const memoryMap &second = map[following >> 24];
+	armNextPC = pc;
+	reg[15].I = following;
+	const u32 a = pc & first.mask, b = following & second.mask;
+	u32 op0, op1;
+	if (wide)
+		__asm__("lwbrx %0,%2,%3\n\t"
+		        "lwbrx %1,%4,%5"
+		        : "=&r"(op0), "=r"(op1)
+		        : "b"(first.address), "r"(a), "b"(second.address), "r"(b) : "memory");
+	else
+		__asm__("lhbrx %0,%2,%3\n\t"
+		        "lhbrx %1,%4,%5"
+		        : "=&r"(op0), "=r"(op1)
+		        : "b"(first.address), "r"(a), "b"(second.address), "r"(b) : "memory");
+	cpuPrefetch[0] = op0;
+	cpuPrefetch[1] = op1;
+	__builtin_prefetch(first.address + ((pc + 32) & first.mask), 0, 0);
+}
+
+// Taken B, BL and BX flush the queue. High-register writes to PC
+// instead charge the reference's sequential and nonsequential fetches.
+template<bool wide>
+static inline void thumbJumpPpc(u32 pc)
+{
+	thumbRefillPpc<wide>(pc);
+	busPrefetchCount = 0;
+	const unsigned region = (pc >> 24) & 15;
+	clockTicks = 3 + 2 * (wide ? memoryWaitSeq32 : memoryWaitSeq)[region]
+	               + (wide ? memoryWait32 : memoryWait)[region];
+}
+
+template<bool move, bool high>
+static inline void thumbHighPpc(u32 opcode)
+{
+	const unsigned dest = (opcode & 7) + (high ? 8 : 0);
+	u32 result, index;
+	__asm__("rlwinm %0,%2,31,26,29\n\t"
+	        "lwzx %1,%3,%0"
+	        : "=&r"(index), "=r"(result)
+	        : "r"(opcode), "b"(reg), "m"(reg));
+	if (!move) result += reg[dest].I;
+	if (dest == 15) {
+		thumbRefillPpc<false>(result & ~1u);
+		clockTicks = codeTicksAccessSeq16(armNextPC) * 2 + codeTicksAccess16(armNextPC) + 3;
+	} else {
+		reg[dest].I = result;
+		if (move && !high) clockTicks = codeTicksAccessSeq16(armNextPC) + 1;
+	}
+}
+static INSN_REGPARM void thumb44_1(u32 opcode) { thumbHighPpc<false, false>(opcode); }
+static INSN_REGPARM void thumb44_2(u32 opcode) { thumbHighPpc<false, true>(opcode); }
+static INSN_REGPARM void thumb44_3(u32 opcode) { thumbHighPpc<false, true>(opcode); }
+#else
 // ADD Rd, Hs
 static INSN_REGPARM void thumb44_1(u32 opcode) {
 	reg[opcode & 7].I += reg[((opcode >> 3) & 7) + 8].I;
@@ -806,6 +868,8 @@ static INSN_REGPARM void thumb44_3(u32 opcode) {
 	}
 }
 
+#endif
+
 // CMP Rd, Rs (Low, Low fallback)
 static INSN_REGPARM void thumb45_0(u32 opcode) {
 	int dest = ((opcode >> 3) & 7);
@@ -834,6 +898,20 @@ static INSN_REGPARM void thumb45_3(u32 opcode) {
 	CMP_RD_RS;
 }
 
+#ifdef AG_VBA_PPC
+static INSN_REGPARM void thumb46_0(u32 opcode) { thumbHighPpc<true, false>(opcode); }
+static INSN_REGPARM void thumb46_1(u32 opcode) { thumbHighPpc<true, false>(opcode); }
+static INSN_REGPARM void thumb46_2(u32 opcode) { thumbHighPpc<true, true>(opcode); }
+static INSN_REGPARM void thumb46_3(u32 opcode) { thumbHighPpc<true, true>(opcode); }
+
+static INSN_REGPARM void thumb47(u32 opcode)
+{
+	const u32 target = reg[(opcode >> 3) & 15].I;
+	armState = !(target & 1);
+	if (armState) thumbJumpPpc<true>(target & ~3u);
+	else thumbJumpPpc<false>(target & ~1u);
+}
+#else
 // MOV Rd, Rs
 static INSN_REGPARM void thumb46_0(u32 opcode) {
 	reg[opcode & 7].I = reg[((opcode >> 3) & 7)].I;
@@ -891,6 +969,8 @@ static INSN_REGPARM void thumb47(u32 opcode) {
 		clockTicks = codeTicksAccessSeq32(armNextPC) * 2 + codeTicksAccess32(armNextPC) + 3;
 	}
 }
+
+#endif
 
 // Load/store instructions ////////////////////////////////////////////////
 
@@ -1383,6 +1463,25 @@ static INSN_REGPARM void thumbC8(u32 opcode) {
 
 // Conditional branches ///////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+static inline void thumbBranchPpc(u32 opcode, bool taken)
+{
+	int ticks = codeTicksAccessSeq16(armNextPC) + 1;
+	if (taken) {
+		u32 pc;
+		__asm__("extsb %0,%1\n\t"
+		        "slwi %0,%0,1\n\t"
+		        "add %0,%2,%0"
+		        : "=&r"(pc) : "r"(opcode), "r"(reg[15].I));
+		thumbRefillPpc<false>(pc);
+		busPrefetchCount = 0;
+		const unsigned region = (pc >> 24) & 15;
+		ticks += memoryWaitSeq[region] + memoryWait[region] + 2;
+	}
+	clockTicks = ticks;
+}
+#define THUMB_BRANCH_EXEC(cond) thumbBranchPpc(opcode, cond)
+#else
 // Broadway Optimization: Shared macro prevents I-Cache bloat from duplicated branch logic.
 // It strictly restores the original clockTicks timing model which is critical for GBA sync.
 #define THUMB_BRANCH_EXEC(cond) \
@@ -1395,6 +1494,8 @@ static INSN_REGPARM void thumbC8(u32 opcode) {
     busPrefetchCount = 0; \
     clockTicks += codeTicksAccessSeq16(armNextPC) + codeTicksAccess16(armNextPC) + 2; \
   }
+
+#endif
 
 // BEQ offset
 static INSN_REGPARM void thumbD0(u32 opcode) {
@@ -1460,6 +1561,41 @@ static INSN_REGPARM void thumbDF(u32 opcode) {
 	CPUSoftwareInterrupt(opcode & 0xFF);
 }
 
+#ifdef AG_VBA_PPC
+static INSN_REGPARM void thumbE0(u32 opcode)
+{
+	u32 pc;
+	__asm__("slwi %0,%1,21\n\t"
+	        "srawi %0,%0,20\n\t"
+	        "add %0,%2,%0"
+	        : "=&r"(pc) : "r"(opcode), "r"(reg[15].I) : "xer");
+	thumbJumpPpc<false>(pc);
+}
+
+// The first BL half sign-extends the displacement and leaves it in LR.
+static INSN_REGPARM void thumbF0(u32 opcode)
+{
+	u32 link;
+	__asm__("slwi %0,%1,21\n\t"
+	        "srawi %0,%0,9\n\t"
+	        "add %0,%2,%0"
+	        : "=&r"(link) : "r"(opcode), "r"(reg[15].I) : "xer");
+	reg[14].I = link;
+	clockTicks = codeTicksAccessSeq16(armNextPC) + 1;
+}
+static INSN_REGPARM void thumbF4(u32 opcode) { thumbF0(opcode); }
+
+static INSN_REGPARM void thumbF8(u32 opcode)
+{
+	u32 pc;
+	__asm__("rlwinm %0,%1,1,20,30\n\t"
+	        "add %0,%2,%0\n\t"
+	        "clrrwi %0,%0,1"
+	        : "=&r"(pc) : "r"(opcode), "r"(reg[14].I));
+	reg[14].I = (reg[15].I - 2) | 1;
+	thumbJumpPpc<false>(pc);
+}
+#else
 // B offset
 static INSN_REGPARM void thumbE0(u32 opcode) {
 	// Broadway Optimization: Branchless sign extension via arithmetic shift.
@@ -1501,6 +1637,8 @@ static INSN_REGPARM void thumbF8(u32 opcode) {
 	busPrefetchCount = 0;
 	clockTicks = codeTicksAccessSeq16(armNextPC) * 2 + codeTicksAccess16(armNextPC) + 3;
 }
+
+#endif
 
 // Instruction table //////////////////////////////////////////////////////
 

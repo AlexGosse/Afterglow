@@ -105,6 +105,14 @@ void ag_emit_triple(PowerPC_instr first, PowerPC_instr second, PowerPC_instr thi
 	set_next_dst(second);
 	set_next_dst(third);
 }
+// Variable doubleword shifts emit a fixed 11-word branch sequence.
+// Reserve it in one operation before the PPC handler fills it in.
+PowerPC_instr *ag_reserve_dshift(void){
+	PowerPC_instr *start = ppc_dst;
+	ppc_dst += 11;
+	code_length += 11;
+	return start;
+}
 extern PowerPC_instr *ag_reg_flush(const RegCacheState *, PowerPC_instr *);
 extern PowerPC_instr *ag_reg_reload(const RegCacheState *, PowerPC_instr *);
 void emitFlushOf(const RegCacheState *s){

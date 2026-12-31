@@ -2477,6 +2477,9 @@ static int DIVU(MIPS_instr mips){
 }
 #endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSLLV)
+extern int DSLLV(MIPS_instr) __asm__("ag_convert_DSLLV");
+#else
 static int DSLLV(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSLLV)
 	genCallInterp(mips);
@@ -2507,7 +2510,11 @@ static int DSLLV(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRLV)
+extern int DSRLV(MIPS_instr) __asm__("ag_convert_DSRLV");
+#else
 static int DSRLV(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRLV)
 	genCallInterp(mips);
@@ -2538,7 +2545,11 @@ static int DSRLV(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRAV)
+extern int DSRAV(MIPS_instr) __asm__("ag_convert_DSRAV");
+#else
 static int DSRAV(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRAV)
 	genCallInterp(mips);
@@ -2569,6 +2580,7 @@ static int DSRAV(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 static int DMULT(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DMULT)

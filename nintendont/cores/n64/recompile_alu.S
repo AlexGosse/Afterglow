@@ -693,4 +693,119 @@ ag_convert_\op:
 	acc_math MULTU,0,1
 	acc_math DIV,1,0
 	acc_math DIVU,1,1
+
+	/* Variable 64-bit shifts generate both paths (0..31 and 32..63).
+	 * The immediate branches below target words 6 and 11 respectively. */
+	.macro variable64 op,right,arithmetic
+	entry \op
+	source 21,29,30,28
+	bl mapRegisterTemp
+	mr 26,3
+	input64 16,23,24,27,11
+	both_known 11
+	dest64 11
+	value64 27,6,7
+	mr 31,3
+	mr 27,4
+	clrlwi 30,30,26
+	subfic 8,30,32
+	addi 9,30,-32
+	.if \right
+	slw 10,6,8
+	srw 7,7,30
+	or 7,7,10
+	.if \arithmetic
+	cmpwi 30,32
+	blt 3f
+	sraw 7,6,9
+3:	sraw 6,6,30
+	.else
+	srw 10,6,9
+	srw 6,6,30
+	or 7,7,10
+	.endif
+	.else
+	srw 10,7,8
+	slw 6,6,30
+	or 6,6,10
+	slw 10,7,9
+	slw 7,7,30
+	or 6,6,10
+	.endif
+	stw 6,24(12)
+	stw 7,28(12)
+	bl ag_reserve_dshift
+	/* CLRLWI temp,rs,26 ; ADDIC. r0,temp,-32 ; BLT +16 */
+	lis 4,0x5400
+	ori 4,4,0x6be
+	rlwimi 4,29,21,6,10
+	rlwimi 4,26,16,11,15
+	lis 5,0x3400
+	ori 5,5,0xffe0
+	rlwimi 5,26,16,11,15
+	lis 6,0x4180
+	ori 6,6,16
+	stw 4,0(3)
+	stw 5,4(3)
+	stw 6,8(3)
+	/* Assign r28,r29 to the first and second destination halves.
+	 * r30,r31 hold source halves in the same order. */
+	.if \right
+	mr 28,27
+	mr 29,31
+	mr 30,24
+	mr 31,23
+	.else
+	mr 28,31
+	mr 29,27
+	mr 30,23
+	mr 31,24
+	.endif
+	lis 4,0x7c00
+	ori 4,4,(0x030+0x400*\right+0x200*\arithmetic)
+	rlwimi 4,31,21,6,10
+	rlwimi 4,28,16,11,15
+	.if \arithmetic
+	lis 5,0x7c00
+	ori 5,5,0xfe70
+	rlwimi 5,31,21,6,10
+	rlwimi 5,29,16,11,15
+	.else
+	lis 5,0x3800
+	rlwimi 5,29,21,6,10
+	.endif
+	lis 6,0x4800
+	ori 6,6,24
+	stw 4,12(3)
+	stw 5,16(3)
+	stw 6,20(3)
+	lis 5,0x2000
+	ori 5,5,32
+	rlwimi 5,26,16,11,15
+	lis 6,0x7c00
+	ori 6,6,(0x030+0x400*\right)
+	rlwimi 6,30,21,6,10
+	rlwimi 6,28,16,11,15
+	rlwimi 6,26,11,16,20
+	lis 7,0x7c00
+	ori 7,7,(0x430-0x400*\right)
+	rlwimi 7,31,21,6,10
+	rlwimi 4,29,16,11,15
+	rlwimi 4,26,11,16,20
+	lis 8,0x7c00
+	ori 8,8,0x378
+	rlwimi 8,28,21,6,10
+	rlwimi 8,28,16,11,15
+	stw 5,24(3)
+	stw 6,28(3)
+	stw 7,32(3)
+	stw 4,36(3)
+	stw 8,40(3)
+	mr 3,26
+	bl unmapRegisterTemp
+	finish \op
+	.endm
+	variable64 DSLLV,0,0
+	variable64 DSRLV,1,0
+	variable64 DSRAV,1,1
 #endif

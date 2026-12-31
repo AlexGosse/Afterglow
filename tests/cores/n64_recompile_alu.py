@@ -8,7 +8,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 from n64_register_pool import setup, CORE, PPC, build
 
 
-OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU SLT SLTU SLTI SLTIU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 MFHI MTHI MFLO MTLO MULT MULTU DIV DIVU".split()
+OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU SLT SLTU SLTI SLTIU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32 MFHI MTHI MFLO MTLO MULT MULTU DIV DIVU DSLLV DSRLV DSRAV".split()
 
 
 def compile_handlers(tmp,portable,prior):
@@ -21,7 +21,7 @@ def compile_handlers(tmp,portable,prior):
             ("SLT","SLT"),("SLTU","SLTU"),("SLTI","SLTI"),("SLTIU","SLTIU")]
     groups.extend((name,name) for name in OPS[30:36])
     groups.append(("MFHI","MTLO"))
-    groups.extend((name,name) for name in OPS[40:44])
+    groups.extend((name,name) for name in OPS[40:47])
     for name,end in groups:
         begin=compiler.index("static int "+name+"(")
         last=compiler.index("static int "+end+"(",begin)
@@ -44,6 +44,11 @@ void replay(const unsigned *ops,unsigned n){
     for(unsigned i=0;i<n;i++){
         unsigned opcode=*ops++, word=*ops++;
         *out++=handlers[opcode](word);
+        if(n>256 && i%3==2){
+            unsigned long long value=getRegisterConstant64(3);
+            *out++=value>>32;
+            *out++=(unsigned)value;
+        }
         if(i%47==46) flushRegisters();
     }
     *out++=(unsigned)ppc_dst;
@@ -68,6 +73,7 @@ def main():
                           ("compare",range(26,30)),
                           ("shift64",range(30,33)),("shift64+32",range(33,36)),
                           ("hilo",range(36,40)),("muldiv",range(40,44)),
+                          ("variable64",range(44,47)),
                           ("mixed",range(len(OPS))),("reuse",range(len(OPS)))]:
         tally=[0]*3
         for i in range(32):
@@ -81,6 +87,13 @@ def main():
                     rs=0
                 imm=rng.choice([0,0xffff,0x8000,0x7fff,rng.randrange(65536)])
                 word=rs<<21|rt<<16|(imm if op<6 or op in (20,21,28,29) else rd<<11|(j%32)<<6)
+                if label=="variable64" and i>=5:
+                    # Seed both operands so all 64 counts and negative values
+                    # are checked in addition to the raw conversion workload.
+                    rs,rt,rd=1,2,3
+                    ops.append(struct.pack(">II",0,rs<<16|(j%64)))
+                    ops.append(struct.pack(">II",0,rt<<16|imm))
+                    word=rs<<21|rt<<16|rd<<11
                 ops.append(struct.pack(">II",op,word))
             data={SRC:b"".join(ops),DST:bytes(65536),DELTA:bytes(3344)}
             for k,m in enumerate(machines):
@@ -95,7 +108,7 @@ def main():
                         pos=next(i for i,v in enumerate(x) if v!=y[i])
                         raise AssertionError((label,i,k,hex(a),pos,x[pos:pos+8].hex(),y[pos:pos+8].hex()))
         assert tally[2]<min(tally[:2]),(label,tally)
-        print("PASS",label,"8192 conversions, 1280 measured C / prior PPC / new PPC",tally)
+        print("PASS",label,8192+(27*512 if label=="variable64" else 0),"conversions, 1280 measured C / prior PPC / new PPC",tally)
 
 
 if __name__=="__main__":

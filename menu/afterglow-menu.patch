@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1854 @@
+@@ -0,0 +1,1965 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4106,8 +4106,22 @@ index 00000000..cc8449fa
 +static void shift(float x, float y, float size = 1.f)
 +{
 +	Mtx m;
++#ifdef AG_GAME_GRID_PPC
++	// Publish the complete 3x4 matrix to GX in one pass. Keep the
++	// original center subtraction and translation rounding order.
++	float tx, ty;
++	asm("fnmsubs %0,%4,%5,%5\n\tfnmsubs %1,%4,%6,%6\n\t"
++	    "stfs %4,0(%3)\n\tstfs %9,4(%3)\n\tstfs %9,8(%3)\n\t"
++	    "fmadds %0,%7,%4,%0\n\tfmadds %1,%8,%4,%1\n\t"
++	    "stfs %9,16(%3)\n\tstfs %4,20(%3)\n\tstfs %9,24(%3)\n\t"
++	    "stfs %0,12(%3)\n\tstfs %1,28(%3)\n\tstfs %9,32(%3)\n\t"
++	    "stfs %9,36(%3)\n\tstfs %10,40(%3)\n\tstfs %9,44(%3)"
++	    : "=&f"(tx), "=&f"(ty), "=m"(m)
++	    : "b"(m), "f"(size), "f"(320.f), "f"(240.f), "f"(x), "f"(y), "f"(0.f), "f"(1.f));
++#else
 +	guMtxScale(m, size, size, 1);
 +	guMtxTransApply(m, m, 320 - 320 * size + x * size, 240 - 240 * size + y * size, 0);
++#endif
 +	GX_LoadPosMtxImm(m, GX_PNMTX0);
 +}
 +#ifdef AG_SKY_GEOMETRY_PPC
@@ -5314,6 +5328,50 @@ index 00000000..cc8449fa
 +	m_vid.setup2DProjection();
 +	begin2D();
 +	const bool covered = calm.dark >= 1.f && !isBusy && !straight; // by the screen saver
++#ifdef AG_GAME_GRID_PPC
++	const float target = shelf && shelfReady ? 1.f : 0.f;
++	if(shelfT != target)
++	{
++		float delta, distance, next = target;
++		asm("fsubs %1,%0,%3\n\tfabs %2,%1\n\tfcmpu 0,%2,%4\n\t"
++		    "blt 0,1f\n\tfmadds %0,%1,%5,%3\n1:"
++		    : "+f"(next), "=&f"(delta), "=&f"(distance)
++		    : "f"(shelfT), "f"(.002f), "f"(.25f) : "cr0");
++		shelfT = next;
++	}
++	ga = 1.f;
++	shift(calm.dx, calm.dy);
++	if(!covered)
++		sky(1.f - .34f * shelfT);
++	shift(calm.dx, calm.dy, zoom());
++	if(!covered)
++	{
++		if(shelfT == 1.f)
++		{
++			if(!shelfReady)
++			{
++				ga = 0.f;
++				drawHome();
++				ga = 1.f;
++			}
++			if(shelfReady)
++				drawShelf();
++		}
++		else if(shelfT == 0.f)
++			drawHome();
++		else
++		{
++			ga = 1.f - shelfT;
++			drawHome();
++			if(shelfReady)
++			{
++				ga = shelfT;
++				drawShelf();
++			}
++			ga = 1.f;
++		}
++	}
++#else
 +	shelfT = ease(shelfT, shelf && shelfReady ? 1.f : 0.f, .25f);
 +	ga = 1.f;
 +	shift(calm.dx, calm.dy);
@@ -5327,10 +5385,30 @@ index 00000000..cc8449fa
 +	if(!covered && shelfT > 0.f && shelfReady)
 +		drawShelf();
 +	ga = 1.f;
++#endif
 +	if(isBusy)
 +	{
++#ifdef AG_GAME_GRID_PPC
++		// Only draw() writes busyT. Publish it before drawing the panel.
++		u8 opacity;
++		if(busyT > .97f)
++		{
++			busyT = 1.f;
++			opacity = 232;
++		}
++		else
++		{
++			float base = busyT, diff = busyT;
++			asm("fsubs %1,%2,%1\n\tfmadds %0,%1,%3,%0"
++			    : "+f"(base), "+&f"(diff) : "f"(1.f), "f"(.35f));
++			busyT = base;
++			opacity = (u8)(232 * base);
++		}
++		nine(pillTex, -160, -80, 960, 640, 24, (Color){ 18, 10, 34, opacity });
++#else
 +		busyT = busyT > .97f ? 1.f : busyT + (1.f - busyT) * .35f;
 +		nine(pillTex, -160, -80, 960, 640, 24, (Color){ 18, 10, 34, (u8)(232 * busyT) });
++#endif
 +		ga = busyT;
 +		if(picked == LAUNCH && !items.empty())
 +		{
@@ -5357,8 +5435,18 @@ index 00000000..cc8449fa
 +	if(straight)
 +	{
 +		fadeIn = 1.f;
++#ifdef AG_GAME_GRID_PPC
++		// Divisibility by six via inverse of three modulo 2^32,
++		// then rotate the parity bit to the top. Includes frame wrap.
++		u32 tick;
++		asm("mullw %0,%1,%2\n\trotrwi %0,%0,1"
++		    : "=r"(tick) : "r"(frame), "r"(0xaaaaaaabu));
++		if(tick <= 0x2aaaaaaau)
++			++spinStep;
++#else
 +		if(frame % 6 == 0)
 +			++spinStep;
++#endif
 +		if(ready && shelfReady && !wantShelf && !wantDisc && !wantPlay)
 +		{
 +			straight = false;
@@ -5367,10 +5455,33 @@ index 00000000..cc8449fa
 +	}
 +	if(fadeIn > 0.f)
 +	{
++#ifdef AG_GAME_GRID_PPC
++		// At full black the dot offset is zero. Skip both float-to-int
++		// conversions and their stack transfers while waiting on storage.
++		if(fadeIn == 1.f)
++		{
++			nine(pillTex, -160, -80, 960, 640, 24, (Color){ 0, 0, 0, 255 });
++			circle(spinStep, 1.f);
++		}
++		else
++		{
++			float alpha, offset;
++			asm("fsubs %0,%3,%2\n\tfmuls %1,%2,%4\n\tfmuls %0,%0,%5"
++			    : "=&f"(offset), "=&f"(alpha) : "f"(fadeIn), "f"(1.f), "f"(255.f), "f"(4.f));
++			nine(pillTex, -160, -80, 960, 640, 24, (Color){ 0, 0, 0, (u8)alpha });
++			circle(spinStep + (int)offset, fadeIn);
++		}
++#else
 +		nine(pillTex, -160, -80, 960, 640, 24, (Color){ 0, 0, 0, (u8)(255 * fadeIn) });
 +		circle(spinStep + (int)((1.f - fadeIn) * 4), fadeIn);
++#endif
 +		loadingName(fadeIn);
++#ifdef AG_GAME_GRID_PPC
++		asm("fsubs %0,%0,%1\n\tfsel %0,%0,%0,%2"
++		    : "+&f"(fadeIn) : "f"(.06f), "f"(0.f));
++#else
 +		fadeIn = fadeIn < .06f ? 0.f : fadeIn - .06f;
++#endif
 +	}
 +	m_vid.render();
 +	++frame;

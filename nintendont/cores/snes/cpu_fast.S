@@ -20,6 +20,97 @@ ag_snes_move:
 	blr
 	.size ag_snes_move,.-ag_snes_move
 
+/* One load followed by a taken back branch. r3 Cpu, r4 load opcode,
+ * r5 end, r6 D, r7 shifted DB, r8 fetch clocks, r9 M8, r10 X8.
+ * idleFirst has validated the leading LDA, LDX or LDY. Preserve the
+ * arguments until we know that only the branch follows the load. */
+	.section .text.ag_snes_poll,"ax",@progbits
+	.balign 4
+	.globl ag_snes_poll
+	.type ag_snes_poll,@function
+ag_snes_poll:
+	lbz 0,0(4)
+	subf 11,4,5
+	rlwinm 12,0,29,31,31
+	cmpwi 0,0xaf
+	addi 12,12,4
+	bne 1f
+	li 12,6
+1:	cmpw 11,12
+	beq 2f
+	b ag_snes_complex_poll
+2:	andi. 0,0,1
+	mr 5,11
+	bne 3f
+	mr 9,10
+3:	subfic 9,9,2
+	lbz 11,1(4)
+	mullw 8,8,5
+	cmpwi 5,4
+	addi 8,8,6
+	beq .LpollDirect
+	lbz 12,2(4)
+	cmpwi 5,5
+	rlwimi 11,12,8,16,23
+	beq .LpollAbsolute
+	lbz 7,3(4)
+	rlwimi 11,7,16,8,15
+	b .LpollStatus
+.LpollAbsolute:
+	add 11,11,7
+	b .LpollStatus
+.LpollDirect:
+	add 11,11,6
+	andi. 0,6,255
+	clrlwi 11,11,16
+	beq .LpollStatus
+	addi 8,8,6
+.LpollStatus:
+	/* $4212 mirrors in banks 00..3f and 80..bf. Keep HBlank's
+	 * earlier cutoff when the scheduled event is beyond clock 1096. */
+	clrlwi 12,11,16
+	rlwimi 12,11,0,9,9
+	cmpwi 12,0x4212
+	bne .LpollMap
+	cmpwi 9,1
+	bne .LpollMap
+	lis 10,ag_snes_primary@ha
+	lwz 10,ag_snes_primary@l(10)
+	cmpw 3,10
+	bne .LpollMap
+	lwz 12,4(3)
+	lwz 11,0(3)
+	addi 3,8,6
+	cmplwi 12,1096
+	blelr
+	subf 11,11,12
+	cmplwi 11,1096
+	bgelr
+	oris 3,3,0x8000
+	blr
+.LpollMap:
+	/* Slow pages and accesses at the edge of an 8 KiB block must
+	 * still go through the interpreter on each iteration. */
+	srwi 12,11,13
+	slwi 4,12,2
+	addi 4,4,8
+	lwzx 4,3,4
+	clrlwi 11,11,19
+	cmpwi 4,0
+	beq .LpollReject
+	cmpwi 11,8191
+	beq .LpollReject
+	add 12,3,12
+	lbz 12,16392(12)
+	mullw 9,9,12
+	add 3,8,9
+	blr
+.LpollReject:
+	li 3,0
+	blr
+	.size ag_snes_poll,.-ag_snes_poll
+	.text
+
 /* 65C816 decimal ADC/SBC. r3 accumulator, r4 operand (already complemented
  * for SBC), r5 carry plus bit 8 for SBC and bit 1 for byte width. Return the result
  * with C and V in bits 16 and 22. Preserve even non-BCD digit behavior.

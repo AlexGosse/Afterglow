@@ -1,9 +1,22 @@
 /* The 65C816. The same code (cpuops.h) is made five times, once for each width of the registers, so that no instruction
  * has to ask. Time counts down in "left"; everything else happens in events() once it is used up. */
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define PPC_IDLE_POLL
+_Static_assert(__builtin_offsetof(Cpu, left) == 0 && __builtin_offsetof(Cpu, at) == 4 &&
+	__builtin_offsetof(Cpu, rd) == 8 && __builtin_offsetof(Cpu, cost) == 16392,
+	"Broadway polling requires the CPU page map and clock layout");
+const Cpu *const ag_snes_primary = &C;
+extern U32 ag_snes_poll(Cpu *, const U8 *, const U8 *, U32, U32, U32, bool, bool);
+#define idleLoop ag_snes_poll
+#define IDLE_IMPL __attribute__((noinline)) U32 ag_snes_complex_poll
+#else
+#define IDLE_IMPL NOINLINE U32 idleLoop
+#endif
+
 /* a loop that only waits for memory to change: nobody changes it before the next event, so go there at once.
  * from: the first instruction, to: just behind the branch. Gives how many clocks one round takes, 0: not such a loop. */
-NOINLINE U32 idleLoop(Cpu *c, const U8 *from, const U8 *to, U32 d, U32 db, U32 fs, bool m8, bool x8)
+IDLE_IMPL(Cpu *c, const U8 *from, const U8 *to, U32 d, U32 db, U32 fs, bool m8, bool x8)
 {
 	const U8 *p = from;
 	U32 clocks = 0;
@@ -54,6 +67,7 @@ NOINLINE U32 idleLoop(Cpu *c, const U8 *from, const U8 *to, U32 d, U32 db, U32 f
 		return clocks | 0x80000000u;
 	return clocks;
 }
+#undef IDLE_IMPL
 /* where such a loop may begin */
 INLINE bool idleFirst(U8 op)
 {

@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3097 @@
+@@ -0,0 +1,3106 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50738,14 +50738,18 @@ index 0000000..8f66b97
 +	GX_Position3f32(x, y + h, 0); GX_Color1u32(color); GX_TexCoord2f32(u0, v1);
 +}
 +
-+/* centered; only ASCII and the e at 127 are used here */
-+static void textAt(int f, const char *s, float cx, float y, u32 color)
++/* Reuse the run width for alignment and centering. */
++static void alignedText(int f, const char *s, float cx, float y, u32 color, float align)
 +{
 +#ifdef AG_TEXT_PPC
 +	int n;
 +	const float xWidth = ag_text_measure(glyphs[f], s, &n) / 64.f;
++	if (align != .5f)
++		cx += xWidth * (.5f - align);
 +	float x = floorf(cx + .5f - xWidth / 2);
 +#else
++	if (align != .5f)
++		cx += textWidth(f, s) * (.5f - align);
 +	float x = floorf(cx + .5f - textWidth(f, s) / 2);
 +	const char *c;
 +	int n = 0;
@@ -50779,6 +50783,11 @@ index 0000000..8f66b97
 +	endQuads();
 +}
 +
++static void textAt(int f, const char *s, float cx, float y, u32 color)
++{
++	alignedText(f, s, cx, y, color, .5f);
++}
++
 +static void text(int f, const char *s, float y, u32 color)
 +{
 +	textAt(f, s, 320, y, color);
@@ -50791,7 +50800,7 @@ index 0000000..8f66b97
 +
 +void Draw_Text(int f, const char *s, float x, float y, u32 color, float align)
 +{
-+	textAt(f, s, x + textWidth(f, s) * (.5f - align), y, color);
++	alignedText(f, s, x, y, color, align);
 +}
 +
 +const char *Draw_Fit(int f, const char *s, float width)

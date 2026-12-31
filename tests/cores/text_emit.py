@@ -17,7 +17,8 @@ def build(tmp):
     start=patch.index("static inline unsigned menuGlyph(")
     measure=patch[start:patch.index("static void beginQuads(",start)]
     start=patch.index("static inline void corners(",start)
-    emit=patch[start:patch.index("static void text(",start)]
+    emit=patch[start:patch.index("const char *Draw_Fit(",start)]
+    emit=emit.replace("float Draw_Width", "static float Draw_Width").replace("void Draw_Text", "static void Draw_Text")
     c="""
 #define HW_RVL
 #define NULL ((void*)0)
@@ -44,7 +45,16 @@ void entry(Row *p,int n) {
     while(n--) {
         Texture atlas={p->w,p->h};
         font=p->w ? &atlas : NULL;
-        textAt(p->f,p->s,p->x,p->y,p->color);
+        float align=(n%5)*.25f;
+        if (align==.5f)
+            textAt(p->f,p->s,p->x,p->y,p->color);
+        else {
+#ifdef AFTERGLOW_PORTABLE
+            textAt(p->f,p->s,p->x+textWidth(p->f,p->s)*(.5f-align),p->y,p->color);
+#else
+            Draw_Text(p->f,p->s,p->x,p->y,p->color,align);
+#endif
+        }
         p++;
     }
 }

@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,424 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33290,6 +33290,7 @@ index 0000000..ad1d1e3
 +void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
 +void ag_sky_dot(SkyCorner *, float, float, float, float);
 +void ag_sky_parameters(float *);
++void ag_sky_row(SkyCorner *, const SkyColor *, const float *, int, float, float, float, float, float, float, float);
 +#ifdef __cplusplus
 +}
 +#endif
@@ -33342,6 +33343,23 @@ index 0000000..ad1d1e3
 +{
 +	const float a = Sky_Turn(time, 31), b = Sky_Turn(time, 43);
 +	int i, k, row;
++#ifdef AG_SKY_GEOMETRY_PPC
++	/* Both palettes and their swells stay inside the color and position limits. */
++	if (sky_light >= 0 && sky_light <= 1 && sky_n == 0)
++	{
++		for (row = 0; row < rows; row++)
++		{
++			ag_sky_row(sky_c, &c[row], sky_sine, row, a, b, (float)row, y[row],
++				row && row + 1 < rows ? swell : 0, sky_light, SKY_SINES / 6.2831853f);
++			if (row)
++			{
++				sky_n = 34;
++				Sky_End(false);
++			}
++		}
++		return;
++	}
++#endif
 +	for (row = 0; row + 1 < rows; row++)
 +	{
 +		for (i = 0; i <= 16; i++)

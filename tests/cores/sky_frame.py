@@ -54,7 +54,7 @@ extern "C" void entry(const float *src,int scene,int wide,int t) {
     }
 }
 """
-    state=compile_test(tmp,code,"sky_strip.S",cpp=True)
+    state=compile_test(tmp,code,("sky_strip.S","sky_row.S"),cpp=True)
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
@@ -70,7 +70,13 @@ def main():
         table=b"".join(struct.pack(">f",math.sin(i*math.pi/256)) for i in range(513))
         for scene in range(4):
             for wide in (0,1):
-                for t,light,sun in [(0,1,1),(711,.66,.4),(59210,.55,0)]:
+                times=[(0,1,1),(711,.66,.4),(59210,.55,0)]
+                if scene<2:
+                    # Exercise the boundaries where either gradient phase wraps.
+                    times.extend((t,light,1) for t,light in (
+                        (1,0),(495,.75),(496,.5),(497,1),(687,.999),(688,.25),(689,.01),
+                        (17917,.9),(90001,1.01),(265711,.45)))
+                for t,light,sun in times:
                     data=table+struct.pack(">ff",light,sun)
                     results=[]
                     measure=(t==711 and scene<2 and wide) or (t==0 and scene==0 and not wide)
@@ -86,7 +92,7 @@ def main():
                     if measure:
                         print("Games sky",scene,"initial" if t==0 else "steady","C++/PPC with math stubs",before,after)
                         assert after<before
-        print("PASS 24 sky frames including clipped glows and GX blend changes")
+        print("PASS 64 sky frames including clipped glows and GX blend changes")
 
 
 if __name__=="__main__":

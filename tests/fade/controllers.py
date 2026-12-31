@@ -1,4 +1,4 @@
-"""Exercise Update 39's production input gate, remote disconnects and sizing on PPC."""
+"""Exercise Afterglow's production input gate, remote disconnects and sizing on PPC."""
 from gamecube import PATCH, END, build
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC, UC_PPC_REG_MSR
 
@@ -32,7 +32,7 @@ static u32 held[8],padsThere;
 #define WPAD_Data(i) (&w[i])
 #define WPAD_ButtonsHeld(i) held[(i)+4]
 #define PAD_ButtonsHeld(i) held[i]
-static struct {int gameInset,gameSize,gameSmooth;} settings;
+static struct {int consoleSize,inset[6],gameSize,gameSmooth;} settings;
 #define NARROW .75f
 static int wideTV,row,own,rumble;
 enum { ROW_SCALE, ROW_PICTURE, ROW_EDGES };
@@ -43,7 +43,8 @@ RUN = """
 int run(int wide,int full,int inset,int direction,float *out) {
     wideTV=wide;
     row=ROW_SCALE;
-    settings.gameInset=inset;
+    settings.consoleSize=wide+2*full;
+    settings.inset[settings.consoleSize]=inset;
     change(direction);
     Draw_Shape(4/3.f,1,full,out,out+1);
     disconnected=enabled=0;

@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"39"
++#define UPDATE_NUMBER	"40"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -33072,7 +33072,7 @@ new file mode 100644
 index 0000000..7cc4439
 --- /dev/null
 +++ b/loader/include/settings.h
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,110 @@
 +/* What the Settings page changes, and where it is kept. GPLv2. */
 +#ifndef __SETTINGS_H__
 +#define __SETTINGS_H__
@@ -33085,6 +33085,8 @@ index 0000000..7cc4439
 +enum { SAVER_BOTH, SAVER_LOGO, SAVER_PIPES };
 +enum { SKY_COAST, SKY_LIGHTS };
 +enum { GAME_TRUE, GAME_FULL };
++enum { SIZE_NES, SIZE_SNES, SIZE_N64, SIZE_GB, SIZE_GBC, SIZE_GBA, SIZE_COUNT };
++void Settings_SelectSize(const char *sys, const char *path);
 +#define EDGE_MOST	10
 +typedef struct
 +{
@@ -33098,7 +33100,8 @@ index 0000000..7cc4439
 +	int gameSmooth;	/* 1: soft edges between their pixels */
 +	int covers;	/* 1: missing covers are loaded over Wi-Fi */
 +	int autoWifi;	/* connect on menu startup, independent of on-demand access */
-+	int gameInset; // percent removed from the full dimensions, shared by built-in cores
++	int consoleSize; /* active size profile, selected once per load */
++	int inset[SIZE_COUNT];
 +} Settings;
 +#define GAME_INSET_MAX 50
 +
@@ -48688,7 +48691,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2243 @@
+@@ -0,0 +1,2244 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -50170,7 +50173,7 @@ index 0000000..7362e23
 +	if (r == ROW_SCALE)
 +	{
 +		static char percent[12];
-+		snprintf(percent, sizeof(percent), "%d%%", 100 - settings.gameInset);
++		snprintf(percent, sizeof(percent), "%d%%", 100 - settings.inset[settings.consoleSize]);
 +		return percent;
 +	}
 +	if (r == ROW_EDGES && own)
@@ -50243,7 +50246,7 @@ index 0000000..7362e23
 +		Draw_Tile(cx - w/2, cy - h/2, w, h, 3, fade(WARM, a), fade(ROSE, a));
 +		Draw_Text(0, valueOf(ROW_SCALE), cx, cy - 11, fade(INK, a), .5f);
 +		Draw_Text(0, row == ROW_SCALE ? "Left / Right to resize" : "Left / Right to change", cx, CARD_Y + 192, fade(CREAM, a), .5f);
-+		Draw_Text(0, row == ROW_SCALE ? "A resets to 100%" : "Fill stretches the game", cx, CARD_Y + 216, fade(SOFT, a), .5f);
++		Draw_Text(0, row == ROW_SCALE ? "A resets this console to 100%" : "Fill stretches the game", cx, CARD_Y + 216, fade(SOFT, a), .5f);
 +		Draw_Text(0, "B to continue", cx, CARD_Y + 240, fade(SOFT, a), .5f);
 +	}
 +	else if (withCards)
@@ -50274,11 +50277,11 @@ index 0000000..7362e23
 +		settings.gameSize = !settings.gameSize;
 +	else if (row == ROW_SCALE)
 +	{
-+		int next = by ? settings.gameInset - by * 2 : 0;
++		int next = by ? settings.inset[settings.consoleSize] - by * 2 : 0;
 +		next = next < 0 ? 0 : next > GAME_INSET_MAX ? GAME_INSET_MAX : next;
-+		if (next == settings.gameInset)
++		if (next == settings.inset[settings.consoleSize])
 +			return;
-+		settings.gameInset = next;
++		settings.inset[settings.consoleSize] = next;
 +	}
 +	else if (row == ROW_EDGES && own)
 +		rumble = !rumble;
@@ -50790,6 +50793,7 @@ index 0000000..7362e23
 +#ifdef TEST_STUCK
 +	while (1) usleep(1000);
 +#endif
++	Settings_SelectSize(game.sys, game.path);
 +	core = Engine_Load(game.sys);
 +	TRACE("engine %p, arena %p %p\n", core, SYS_GetArena1Lo(), SYS_GetArena1Hi());
 +	if (core == NULL)
@@ -51837,7 +51841,7 @@ index 0000000..8f66b97
 +			x = 640;
 +		}
 +	}
-+	const float scale = (100 - settings.gameInset) / 100.f;
++	const float scale = (100 - settings.inset[settings.consoleSize]) / 100.f;
 +	*w = x * scale;
 +	*h = y * scale;
 +}
@@ -54625,7 +54629,7 @@ new file mode 100644
 index 0000000..94e3bb0
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,446 @@
+@@ -0,0 +1,471 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -54644,6 +54648,7 @@ index 0000000..94e3bb0
 +
 +extern FATFS *devices[2];
 +
++static int legacyInset;
 +Settings settings = { .shape = SHAPE_AUTO, .edge = 0, .saver = SAVER_BOTH, .minutes = 3, .opening = 1, .sky = SKY_COAST, .gameSize = GAME_TRUE, .gameSmooth = 1, .covers = 1 };
 +
 +/* value: the words in the file; without them it is a number up to most */
@@ -54655,7 +54660,13 @@ index 0000000..94e3bb0
 +	{ "opening", &settings.opening, 1, { "off", "on" } },
 +	{ "background", &settings.sky, 1, { "coast", "lights" } },
 +	{ "game_size", &settings.gameSize, 1, { "true", "full" } },
-+	{ "game_inset", &settings.gameInset, GAME_INSET_MAX, { NULL } },
++	{ "game_inset", &legacyInset, GAME_INSET_MAX, { NULL } },
++	{ "inset_nes", &settings.inset[SIZE_NES], GAME_INSET_MAX, { NULL } },
++	{ "inset_snes", &settings.inset[SIZE_SNES], GAME_INSET_MAX, { NULL } },
++	{ "inset_n64", &settings.inset[SIZE_N64], GAME_INSET_MAX, { NULL } },
++	{ "inset_gb", &settings.inset[SIZE_GB], GAME_INSET_MAX, { NULL } },
++	{ "inset_gbc", &settings.inset[SIZE_GBC], GAME_INSET_MAX, { NULL } },
++	{ "inset_gba", &settings.inset[SIZE_GBA], GAME_INSET_MAX, { NULL } },
 +	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } },
 +	{ "covers", &settings.covers, 1, { "off", "on" } },
 +	{ "wifi_auto", &settings.autoWifi, 1, { "off", "on" } } };
@@ -54712,7 +54723,7 @@ index 0000000..94e3bb0
 +
 +static bool writeText(void)
 +{
-+	static char out[TEXT_MAX + 256];
++	static char out[TEXT_MAX + 512];
 +	const char *line, *next, *value;
 +	u32 n = 0, i;
 +	for (line = kept; *line != 0; line = next)
@@ -54730,7 +54741,7 @@ index 0000000..94e3bb0
 +		else
 +			n += snprintf(out + n, sizeof(out) - n, "%s=%d\n", entry[i].name, v);
 +	}
-+	return Page_WriteFile(SETTINGS_FILE, out, n);
++	return n < TEXT_MAX && Page_WriteFile(SETTINGS_FILE, out, n);
 +}
 +
 +/* ------------------------------------------------------------ Melee's codes
@@ -55002,11 +55013,26 @@ index 0000000..94e3bb0
 +	return failed;
 +}
 +
++void Settings_SelectSize(const char *sys, const char *path)
++{
++	const char *ext = strrchr(path, '.');
++	if (!strcmp(sys, "NES")) settings.consoleSize = SIZE_NES;
++	else if (!strcmp(sys, "SNES")) settings.consoleSize = SIZE_SNES;
++	else if (!strcmp(sys, "N64")) settings.consoleSize = SIZE_N64;
++	else if (ext && !strcasecmp(ext, ".gbc")) settings.consoleSize = SIZE_GBC;
++	else if (ext && (!strcasecmp(ext, ".gb") || !strcasecmp(ext, ".sgb"))) settings.consoleSize = SIZE_GB;
++	else settings.consoleSize = SIZE_GBA;
++}
++
 +void Settings_Read(void)
 +{
++	int profile;
 +	u32 size;
 +	char *text = (char*)Page_ReadFile(SETTINGS_FILE, &size);
 +	const char *line, *value;
++	/* Missing profiles inherit Update 39's size, regardless of file order. */
++	for (profile = 0; profile < SIZE_COUNT; profile++)
++		settings.inset[profile] = -1;
 +	if (text != NULL && size < TEXT_MAX && strlen(text) == size)
 +	{
 +		strcpy(kept, text);
@@ -55019,6 +55045,9 @@ index 0000000..94e3bb0
 +				take(i, value);
 +		}
 +	}
++	for (profile = 0; profile < SIZE_COUNT; profile++)
++		if (settings.inset[profile] < 0)
++			settings.inset[profile] = legacyInset;
 +	free(text);
 +	readCodes();
 +}

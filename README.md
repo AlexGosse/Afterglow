@@ -4,11 +4,11 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**Update 39** includes experimental PowerPC routines. It still needs physical Wii testing.
+**Update 40** includes experimental PowerPC routines. It still needs physical Wii testing.
 
-## Using Update 39
+## Using Update 40
 
-- To resize an emulator picture, pause and select **Size**. Left and right change it by 2% from 50% through 100%. A restores 100%. Use **Shape** to choose original proportions or fill the screen. These preferences are shared by the built-in emulators.
+- To resize an emulator picture, pause and select **Size**. Left and right change it by 2% from 50% through 100%. A restores 100%. Use **Shape** to choose original proportions or fill the screen. Size is saved separately for NES, SNES, N64, Game Boy, Game Boy Color and Game Boy Advance. Each starts with your previous size. Shape and smoothing remain shared.
 - Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. Powering off a remote in Afterglow leaves the console on. Wii titles and separate programs handle their own input.
 - **Settings → Startup → Open Afterglow** controls the SD-card startup program on supported BootMii installations. Press A to review, then A to confirm or B to cancel. Installing this update leaves startup alone. See the [startup guide](power-on/README.md) before switching.
 

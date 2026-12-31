@@ -31745,7 +31745,7 @@ new file mode 100644
 index 0000000..7583d2a
 --- /dev/null
 +++ b/loader/include/calm.h
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,167 @@
 +/* Keeps a TV from burning in: the layout drifts slowly while the menu is in use, and
 + * after three minutes without input the logo bounces around a black screen, like on old
 + * DVD players: straight lines, and another color each time it hits an edge. After five minutes of that the
@@ -31827,6 +31827,24 @@ index 0000000..7583d2a
 +
 +/* Once per frame, with the seconds since the last one. True if this frame's input only
 + * woke the screen, so that the menu must not act on it. */
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#ifdef __cplusplus
++extern "C" {
++#define AG_CALM_ASSERT static_assert
++#else
++#define AG_CALM_ASSERT _Static_assert
++#endif
++AG_CALM_ASSERT(__builtin_offsetof(Calm,idle)==8 && __builtin_offsetof(Calm,pipes)==28 &&
++    __builtin_offsetof(Calm,show)==32 && __builtin_offsetof(Calm,x)==36 &&
++    __builtin_offsetof(Calm,color)==60 && __builtin_offsetof(Calm,which)==72 &&
++    sizeof(bool)==1, "calm_step.S layout");
++#undef AG_CALM_ASSERT
++extern bool ag_calm_step(Calm *, float, bool);
++#ifdef __cplusplus
++}
++#endif
++#define Calm_Step ag_calm_step
++#else
 +static inline bool Calm_Step(Calm *c, float dt, bool input)
 +{
 +	const float right = 640 - CALM_EDGE - c->w, bottom = 480 - CALM_EDGE - c->h;
@@ -31892,6 +31910,7 @@ index 0000000..7583d2a
 +	}
 +	return input && resting;
 +}
++#endif
 +
 +#endif
 diff --git a/loader/include/covername.h b/loader/include/covername.h

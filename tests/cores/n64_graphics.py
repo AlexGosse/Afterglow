@@ -393,7 +393,11 @@ def vertex_wrapper():
 #define G_LIGHTING 0x20000
 #undef RSP_SegmentToPhysical
 #define RSP_SegmentToPhysical(v) (v)
+#define G_ZBUFFER 1
+#define CHANGED_MATRIX 2
 namespace VTX_NS {
+struct VertexStats { u32 GXnumVtxMP; };
+#define OGL (*(VertexStats*)(0x280020+256*56+4))
 typedef float f32;
 typedef short s16;
 typedef signed char s8;
@@ -401,7 +405,8 @@ typedef signed char s8;
 struct gSPInfo {
     SPVertex *vertices;
     u32 textureCoordScale[2], textureCoordScaleOrg;
-    u32 geometryMode, vertexColorBase;
+    u32 geometryMode, vertexColorBase, changed;
+    struct { u32 billboard; f32 combined[4][4]; } matrix;
     struct { u32 vtx; } DMAOffsets;
 };
 static gSPInfo gSP;
@@ -409,7 +414,27 @@ static u8 *RDRAM;
 static u32 RDRAMSize;
 static u32 *trace;
 static f32 GXcastu8f32(u8 v) { return (f32)v / 256.0f; }
+static inline float madd(float a, float b, float c) {
+    float v;
+    asm("fmadds %0,%1,%2,%3" : "=f"(v) : "f"(a),"f"(b),"f"(c));
+    return v;
+}
 static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
+    // Mirror TransformVertex's f32 operation order, independently per axis.
+    if ((gSP.geometryMode & 0x10000000) && !gSP.matrix.billboard && !(gSP.changed & CHANGED_MATRIX)) {
+        SPVertex &v=gSP.vertices[i];
+        float out[4];
+        for (int j=0; j<4; ++j) {
+            auto m=gSP.matrix.combined;
+            float sum=m[0][j]*v.x;
+            sum=madd(m[1][j],v.y,sum);
+            sum=madd(m[2][j],v.z,sum);
+            out[j]=m[3][j]+sum;
+        }
+        v.x=out[0]; v.y=out[1]; v.z=(gSP.geometryMode&1)?out[2]:-out[3]; v.w=out[3];
+        OGL.GXnumVtxMP++;
+        return;
+    }
     *trace = (*trace * 257) + i + 1;
     // The NI path multiplies this result by the original vertex color.
     if (gSP.geometryMode & G_LIGHTING) {
@@ -425,6 +450,10 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
     RDRAM = (u8*)0x200020;
     RDRAMSize = 8192;
     gSP.geometryMode = lighting;
+    gSP.changed = lighting & 0x10000000 ? lighting & CHANGED_MATRIX : CHANGED_MATRIX;
+    gSP.matrix.billboard = lighting & 4;
+    if (lighting & 0x10000000)
+        memcpy(gSP.matrix.combined, params+3, 64);
     gSP.vertexColorBase = 4096;
     gSP.DMAOffsets.vtx = 10;
     gSP.textureCoordScale[0]=params[0];
@@ -436,6 +465,7 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
     case 2: gSPNIVertex(addr,count,start); break;
     case 3: gSPCIVertex(addr,count,start); break;
     case 4: gSPDMAVertex(addr,count,start); break;
+#undef OGL
     }
 }
 }
@@ -443,7 +473,7 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
 
 
 def model_paired_transfers(state, kernels=None):
-    """Unicorn lacks Broadway PSQ. Decode the actual load/store words, replacing
+    """Unicorn lacks Broadway PSQ. Decode paired loads, stores and math, replacing
     just those instructions with hooks. Scalar math, loops, callbacks and ABI
     execute on the normal PPC emulator. GQR scales follow n64.c frame().
     This does not validate physical GQR setup, unaligned timing or PSQ hardware.
@@ -460,7 +490,7 @@ def model_paired_transfers(state, kernels=None):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
             if word == 0x4e800020:  # blr
                 break
-            if word >> 26 in (56, 60):
+            if word >> 26 in (4, 56, 60):
                 ops[pc] = word
                 cpu.mem_write(pc, bytes.fromhex("60000000"))
         else:
@@ -472,11 +502,33 @@ def model_paired_transfers(state, kernels=None):
             return
         insn = ops[pc]
         reg = UC_PPC_REG_FPR0 + ((insn >> 21) & 31)
+        if insn >> 26 == 4:
+            def pair(shift):
+                r = UC_PPC_REG_FPR0 + ((insn >> shift) & 31)
+                return struct.unpack(">d", cpu.reg_read(r).to_bytes(8, "big"))[0], lane[r]
+
+            op, xo = (insn >> 1) & 31, (insn >> 1) & 1023
+            if op == 12:  # ps_muls0
+                vals = [x * pair(6)[0] for x in pair(16)]
+            elif op in (14, 15):  # ps_madds0/1
+                k = pair(6)[op-14]
+                vals = [x*k + y for x, y in zip(pair(16), pair(11))]
+            elif op == 21:
+                vals = [x+y for x, y in zip(pair(16), pair(11))]
+            elif xo == 40:
+                vals = [-x for x in pair(11)]
+            elif xo == 624:
+                vals = [pair(16)[1], pair(11)[1]]
+            else:
+                raise AssertionError(hex(insn))
+            first, lane[reg] = struct.unpack(">ff", struct.pack(">ff", *vals))
+            cpu.reg_write(reg, int.from_bytes(struct.pack(">d", first), "big"))
+            return
         addr = cpu.reg_read(UC_PPC_REG_0 + ((insn >> 16) & 31)) + (insn & 4095)
         quant = (insn >> 12) & 7
         single = insn & 0x8000
         if insn >> 26 == 56:
-            fmt, scale = {2: ("B", 1/256), 3: ("H", 1/65536), 4: ("B", 1), 5: ("H", 1), 6: ("b", 1), 7: ("h", 1)}[quant]
+            fmt, scale = {0: ("f", 1), 2: ("B", 1/256), 3: ("H", 1/65536), 4: ("B", 1), 5: ("H", 1), 6: ("b", 1), 7: ("h", 1)}[quant]
             fmt = ">" + fmt * (1 if single else 2)
             values = struct.unpack(fmt, cpu.mem_read(addr, struct.calcsize(fmt)))
             bits = struct.pack(">d", values[0] * scale)
@@ -499,7 +551,7 @@ def check_vertices(state, rng):
     model_paired_transfers(state)
     count = 0
     for mode in range(5):
-        for lighting in (0, 0x20000):
+        for lighting in (0, 0x20000, 0x10000000, 0x10000001, 0x10000002, 0x10000004):
             for case in range(18):
                 addr, n, start = [(0, 0, 0), (0, 1, 254), (16, 8, 248), (8176, 1, 0),
                                   (8190, 5, 0), (8, 32, 0), (2, 255, 0)][case] if case < 7 else (
@@ -507,15 +559,32 @@ def check_vertices(state, rng):
                 data = rng.randbytes(8192)
                 if case in (1, 5):
                     data = bytes.fromhex("80007fffffff000180007fff80817fff") * 512
-                buffers = {SRC: data, DST: b"\x55"*(256*56+4), COEF: rng.randbytes(12)}
+                buffers = {SRC: data, DST: b"\x55"*(256*56+8), COEF: rng.randbytes(12)}
+                if lighting & 0x10000000:
+                    matrix = [rng.uniform(-4,4) for _ in range(16)]
+                    if case == 5:
+                        matrix = [float(j%5 == 0) for j in range(16)]
+                    buffers[COEF] += struct.pack(">16f", *matrix)
                 args = (mode, addr, n, start, lighting, COEF)
-                a, b = [invoke(state, prefix+"_vtx", args, buffers, False)
+                measure = lighting in (0x10000000,0x10000001) and n == 32 and case == 5
+                a, b = [invoke(state, prefix+"_vtx", args, buffers, measure)
                         for prefix in ("ref", "native")]
                 if a[0] != b[0]:
                     pos = next(i for i, (x,y) in enumerate(zip(a[0][DST], b[0][DST])) if x != y)
                     raise AssertionError((args, pos//56, pos%56, a[0][DST][pos:pos+8], b[0][DST][pos:pos+8]))
+                if measure:
+                    # Replay the callback loader with only bookkeeping. Add the
+                    # 21 instructions in GEKKO TransformVertex per vertex.
+                    # This models the old projection cost, excluding checks
+                    # for lighting, billboard offsets and forced depth.
+                    slow = (mode, addr, n, start, lighting|2, COEF)
+                    _, base = invoke(state, "native_vtx", slow, buffers, True)
+                    estimate = base + 21*n
+                    print("32 vertices, mode", mode, "depth", lighting&1,
+                          "scalar / estimated paired callback / batched", a[1], estimate, b[1])
+                    assert b[1] < estimate < a[1]
                 count += 1
-    print("PASS N64", count, "vertex batches (modeled PSQ transfers), callback order and ABI")
+    print("PASS N64", count, "vertex batches (modeled PSQ and projection), callback order and ABI")
 
 
 def build(tmp):

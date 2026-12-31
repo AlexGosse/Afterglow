@@ -27,30 +27,7 @@
 	sth 10,\slot(1)
 	.endm
 
-	/* r25 source, r26 destination, r27 remaining, r28 index, r29 lighting,
-	 * r30 gSPProcessVertex, r31 optional color table or texture transform. */
-	.macro batch name,step,kind
-	.globl \name
-	.type \name,@function
-\name:
-	cmpwi 5,0
-	beqlr
-	mflr 0
-	stwu 1,-80(1)
-	stw 0,84(1)
-	stmw 25,52(1)
-	mr 25,3
-	mr 26,4
-	mr 27,5
-	mr 28,6
-	mr 29,7
-	mr 30,8
-	mr 31,9
-	.ifnc \kind,dma
-	lis 10,0x3d00            /* 1/32 */
-	stw 10,8(1)
-	.endif
-.Lvtx_loop\@:
+	.macro read_vertex kind
 	qload 1,0,25,0,7
 	qload 2,4,25,1,7
 	.ifnc \kind,dma
@@ -79,14 +56,107 @@
 	stfs 3,44(26)
 	stfs 4,48(26)
 	.endif
-	qstore 1,0,26
-	qstore 2,8,26,1
+	.endm
+	.macro color_ptr kind,step
 	.ifc \kind,ci
 	lbz 10,7(25)
 	add 10,31,10
 	.else
 	addi 10,25,\step-4
 	.endif
+	.endm
+
+	/* r25 source, r26 destination, r27 remaining, r28 index, r29 lighting,
+	 * r30 gSPProcessVertex, r31 optional color table or texture transform. */
+	.macro batch name,step,kind
+	.globl \name
+	.type \name,@function
+\name:
+	cmpwi 5,0
+	beqlr
+	mflr 0
+	stwu 1,-80(1)
+	stw 0,84(1)
+	stmw 25,52(1)
+	mr 25,3
+	mr 26,4
+	mr 27,5
+	mr 28,6
+	rlwinm 29,7,0,14,14  /* G_LIGHTING */
+	mr 30,8
+	mr 31,9
+	.ifnc \kind,dma
+	lis 11,0x3d00            /* 1/32 */
+	stw 11,8(1)
+	.endif
+	/* A non-null eighth argument supplies the stable projection matrix.
+	 * Keep its first three rows in the six volatile pairs f8..f13. */
+	cmpwi 10,0
+	beq .Lvtx_loop\@
+	mr 30,10
+	andi. 29,7,1
+	qload 8,0,30,0,0
+	qload 9,8,30,0,0
+	qload 10,16,30,0,0
+	qload 11,24,30,0,0
+	qload 12,32,30,0,0
+	qload 13,40,30,0,0
+.Lproject\@:
+	read_vertex \kind
+	/* Match 3DMath.h's single-rounding order. The original paired XY
+	 * input provides both scalars without reloading the Y component. */
+#ifdef __clang__
+	/* LLVM lacks the Broadway mnemonics. A-form: d,a,b,c,xo. */
+	.long (4<<26)|(5<<21)|(8<<16)|(1<<6)|(12<<1)
+	.long (4<<26)|(6<<21)|(9<<16)|(1<<6)|(12<<1)
+	.long (4<<26)|(5<<21)|(10<<16)|(5<<11)|(1<<6)|(15<<1)
+	.long (4<<26)|(6<<21)|(11<<16)|(6<<11)|(1<<6)|(15<<1)
+	.long (4<<26)|(5<<21)|(12<<16)|(5<<11)|(2<<6)|(14<<1)
+	.long (4<<26)|(6<<21)|(13<<16)|(6<<11)|(2<<6)|(14<<1)
+#else
+	ps_muls0 5,8,1
+	ps_muls0 6,9,1
+	ps_madds1 5,10,1,5
+	ps_madds1 6,11,1,6
+	ps_madds0 5,12,2,5
+	ps_madds0 6,13,2,6
+#endif
+	qload 3,48,30,0,0
+	qload 4,56,30,0,0
+	color_ptr \kind,\step
+	cmpwi 29,0
+	qload 1,0,10,0,2
+	qload 2,2,10,0,2
+#ifdef __clang__
+	.long (4<<26)|(5<<21)|(3<<16)|(5<<11)|(21<<1)
+	.long (4<<26)|(6<<21)|(4<<16)|(6<<11)|(21<<1)
+#else
+	ps_add 5,3,5
+	ps_add 6,4,6
+#endif
+	qstore 1,28,26
+	qstore 2,36,26
+	bne .Ldepth\@
+#ifdef __clang__
+	.long (4<<26)|(3<<21)|(6<<11)|(40<<1)
+	.long (4<<26)|(6<<21)|(3<<16)|(6<<11)|(624<<1)
+#else
+	ps_neg 3,6
+	ps_merge11 6,3,6
+#endif
+.Ldepth\@:
+	qstore 5,0,26
+	qstore 6,8,26
+	addi 25,25,\step
+	addi 26,26,56
+	addic. 27,27,-1
+	bne .Lproject\@
+	b .Lreturn\@
+.Lvtx_loop\@:
+	read_vertex \kind
+	qstore 1,0,26
+	qstore 2,8,26,1
+	color_ptr \kind,\step
 	cmpwi 29,0
 	beq .Lvertex_color\@
 	.ifc \kind,ni
@@ -134,6 +204,7 @@
 	addi 28,28,1
 	addic. 27,27,-1
 	bne .Lvtx_loop\@
+.Lreturn\@:
 	lmw 25,52(1)
 	lwz 0,84(1)
 	addi 1,1,80

@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3124 @@
+@@ -0,0 +1,3134 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51381,7 +51381,13 @@ index 0000000..8f66b97
 +static void drawPipes(float dt)
 +{
 +	const PipeCorner *c;
-+	int i, k;
++	int i;
++#ifdef AG_SKY_PPC
++	_Static_assert(PIPES_CORNERS == 26 && sizeof(PipeCorner) == 16 && __builtin_offsetof(PipeCorner, r) == 12, "pipe_emit.S layout");
++	extern void ag_pipe_emit(const PipeCorner *, volatile void *, int, float, float, float, float);
++#else
++	int k;
++#endif
 +	Mtx m;
 +	if (!pipes.on)
 +		Pipes_Start(&pipes, (u32)gettime());
@@ -51403,11 +51409,15 @@ index 0000000..8f66b97
 +	{
 +		c = i < pipes.keptCount ? pipes.kept[i] : pipes.growing[i - pipes.keptCount];
 +		GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, PIPES_CORNERS);
++#ifdef AG_SKY_PPC
++		ag_pipe_emit(c, wgPipe, wideTV, 320.f, NARROW, 900.f, -850.f);
++#else
 +		for (k = 0; k < PIPES_CORNERS; k++, c++)
 +		{
 +			GX_Position3f32(narrowed(c->x), c->y, c->z * 900.f - 850.f);
 +			GX_Color4u8(c->r, c->g, c->b, 255);
 +		}
++#endif
 +		GX_End();
 +	}
 +	GX_SetZMode(GX_FALSE, GX_LEQUAL, GX_TRUE);	// as GRRLIB had it

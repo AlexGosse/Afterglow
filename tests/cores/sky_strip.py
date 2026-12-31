@@ -10,16 +10,7 @@ from quick_input import ROOT, SRC, compile_test, run
 from check import DST
 
 PIPE = 0x480000
-
-
-def build(tmp):
-    patch = "\n".join(line[1:] for line in (ROOT/"nintendont/start-menu.patch").read_text().splitlines())
-    corner = patch[patch.index("typedef struct { float x, y; unsigned char r, g, b, a; } SkyCorner;"):].splitlines()[0]
-    start = patch.rindex("#if defined(__powerpc__)", 0, patch.index("#define AG_SKY_PPC"))
-    strips = patch[start:patch.index("void Draw_Clip(", start)]
-    first = patch.index("for (i = 0; i < keptStrips; i++)", start)
-    loop = patch[first:patch.index("setSpread(false);",first)]
-    c = """
+GX_MOCK = """
 #define HW_RVL
 #define SKY_MOST 100
 #define false 0
@@ -45,7 +36,17 @@ static inline void GX_Position3f32(float x,float y,float z) {
 static inline void GX_Color4u8(u8 r,u8 g,u8 b,u8 a) {
     wgPipe->byte=r; wgPipe->byte=g; wgPipe->byte=b; wgPipe->byte=a;
 }
-""" + corner + "\n" + strips + """
+"""
+
+
+def build(tmp):
+    patch = "\n".join(line[1:] for line in (ROOT/"nintendont/start-menu.patch").read_text().splitlines())
+    corner = patch[patch.index("typedef struct { float x, y; unsigned char r, g, b, a; } SkyCorner;"):].splitlines()[0]
+    start = patch.rindex("#if defined(__powerpc__)", 0, patch.index("#define AG_SKY_PPC"))
+    strips = patch[start:patch.index("void Draw_Clip(", start)]
+    first = patch.index("for (i = 0; i < keptStrips; i++)", start)
+    loop = patch[first:patch.index("setSpread(false);",first)]
+    c = GX_MOCK + corner + "\n" + strips + """
 typedef struct { short n; bool add; } Desc;
 void entry(Desc *keptStrip, int keptStrips, u32 light) {
     void (*sky_out)(const SkyCorner *, int, bool);

@@ -15,10 +15,14 @@ def f32(x):
     return struct.unpack(">f",struct.pack(">f",x))[0]
 
 
-def build(tmp):
+def build(tmp,games):
     patch="\n".join(s[1:] for s in (ROOT/"nintendont/start-menu.patch").read_text().splitlines())
     first=patch.index("#define PIPES_SIDES")
     header=patch[first:patch.index("static inline void Pipes_Straight",first)]
+    if games:
+        menu="\n".join(s[1:] for s in (ROOT/"menu/afterglow-menu.patch").read_text().splitlines())
+        original=menu[menu.index("#define PIPES_SIDES"):menu.index("static inline void Pipes_Straight")]
+        header="#ifdef AFTERGLOW_PORTABLE\n"+original+"\n#else\n"+header+"\n#endif\n"
     header=re.sub(r"#define PIPES_(STRIPS|GROWING).*",r"#define PIPES_\1 1",header)
     angles=[f32(f32(i*f32(6.2831853))/12) for i in range(12)]
     trig=",".join(str(f32(fn(w)))+"f" for w in angles for fn in (math.sin,math.cos))
@@ -46,16 +50,18 @@ void entry(const Input *in,int n,PipeCorner *out) {
     }
 }
 """
-    state=compile_test(tmp,c,("pipe_ring.S","pipe_project.S"))
+    if games:
+        c=c.replace("((void*)0)","nullptr").replace("void entry(", 'extern "C" void entry(')
+    state=compile_test(tmp,c,("pipe_ring.S","pipe_project.S"),cpp=games)
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
 
 
-def main():
+def check(games):
     rng=random.Random(671)
     with tempfile.TemporaryDirectory() as folder:
-        state=build(Path(folder))
+        state=build(Path(folder),games)
         for batch in range(48):
             data=bytearray()
             for i in range(12):
@@ -101,4 +107,5 @@ def main():
 
 
 if __name__=="__main__":
-    main()
+    check(False)
+    check(True)

@@ -3,7 +3,7 @@
  * f1 horizontal center, f2 aspect factor, f3 depth scale, f4 depth offset. */
 .text
 .balign 4
-.macro emit wide
+.macro emit wide,game=0
     .if \wide
     lfs 5,0(3)
     lfs 6,16(3)
@@ -23,6 +23,10 @@
     .endif
     fmadds 7,7,3,4
     fmadds 8,8,3,4
+    .if \game
+    fmuls 7,7,9
+    fmuls 8,8,9
+    .endif
     lwz 10,12(3)
     lwz 11,28(3)
     .if \wide
@@ -61,3 +65,17 @@ ag_pipe_emit:
     bdnz .Lwide
     blr
 .size ag_pipe_emit,.-ag_pipe_emit
+
+/* WiiFlow uses a normalized depth followed by a separate depth range.
+ * Keep both operations, and the horizontal transform even for 4:3. */
+.globl ag_game_pipe_emit
+.type ag_game_pipe_emit,@function
+ag_game_pipe_emit:
+    fmr 9,5
+    li 0,13
+    mtctr 0
+.Lgame:
+    emit 1,1
+    bdnz .Lgame
+    blr
+.size ag_game_pipe_emit,.-ag_game_pipe_emit

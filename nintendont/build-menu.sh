@@ -27,6 +27,11 @@ git init -q "$root/build-menu/flow"
   git apply --whitespace=nowarn "$root/nintendont/game-transition.patch"
   sed -i 's/\r$//' source/gui/texture.cpp
   git apply --whitespace=nowarn "$root/nintendont/games-ppc.patch"
+  # Share the launcher geometry with WiiFlow. Keep the original reference header.
+  if [[ -z $ag_flags ]]; then
+    cp "$root/build-menu/menu/loader/include/pipes.h" source/menu/pipes.h
+    cp "$root"/nintendont/ppc/pipe_{ring,project,emit}.S source/gui/
+  fi
   if [[ -n $ag_flags ]]; then
     sed -i "/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += $ag_flags" Makefile.main
   fi

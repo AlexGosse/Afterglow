@@ -71,11 +71,12 @@ void entry(Frame *f, int n) {
     return compile_test(tmp, c, "quick_input.S")
 
 
-def compile_test(tmp, c, assembly):
+def compile_test(tmp, c, assembly, *, cpp=False):
+    flags = ["-x", "c++", "-std=c++20", "-fno-exceptions", "-fno-rtti"] if cpp else []
     (tmp / "input.c").write_text(c)
     for name, opts in [("portable", ["-DAFTERGLOW_PORTABLE"]), ("native", [])]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
-                        "-O3", "-c", "input.c", "-Dentry=" + name, *opts, "-o", name + ".o"],
+                        "-O3", *flags, "-c", "input.c", "-Dentry=" + name, *opts, "-o", name + ".o"],
                        cwd=tmp, check=True)
     objects = []
     for source in (assembly if isinstance(assembly, tuple) else (assembly,)):

@@ -8224,7 +8224,7 @@ new file mode 100644
 index 00000000..034b1c8e
 --- /dev/null
 +++ b/source/menu/pipes_draw.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,67 @@
 +/* Draws the pipes of pipes.h with the graphics chip, for programs that otherwise draw in 2D. GPL v2 or later. */
 +#ifndef PIPES_DRAW_H
 +#define PIPES_DRAW_H
@@ -8232,6 +8232,10 @@ index 00000000..034b1c8e
 +#include <malloc.h>
 +#include <ogc/lwp_watchdog.h>
 +#include "pipes.h"
++#ifdef AG_PIPE_PPC
++extern "C" void ag_game_pipe_emit(const PipeCorner *, volatile void *, float, float, float, float, float);
++static_assert(PIPES_CORNERS == 26 && __builtin_offsetof(PipeCorner, r) == 12, "pipe_emit.S layout");
++#endif
 +
 +static inline void Pipes_Black(float z, float alpha)
 +{
@@ -8248,7 +8252,7 @@ index 00000000..034b1c8e
 +{
 +	Pipes *const p = *room ? *room : (*room = (Pipes *)memalign(32, sizeof(Pipes)));
 +	Mtx m;
-+	int i, k;
++	int i;
 +	if (!p) return 0;
 +	if (p->on != 1) Pipes_Start(p, (u32)gettime());
 +	Pipes_Step(p, dt);
@@ -8273,10 +8277,14 @@ index 00000000..034b1c8e
 +	for (i = 0; i < p->keptCount + p->growingCount; i++) {
 +		const PipeCorner *c = i < p->keptCount ? p->kept[i] : p->growing[i - p->keptCount];
 +		GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, PIPES_CORNERS);
-+		for (k = 0; k < PIPES_CORNERS; k++, c++) {
++#ifdef AG_PIPE_PPC
++		ag_game_pipe_emit(c, wgPipe, 320.f, narrow, .9f, -.95f, deep);
++#else
++		for (int k = 0; k < PIPES_CORNERS; k++, c++) {
 +			GX_Position3f32(320 + (c->x - 320) * narrow, c->y, (c->z * .9f - .95f) * deep);
 +			GX_Color4u8(c->r, c->g, c->b, 255);
 +		}
++#endif
 +		GX_End();
 +	}
 +	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);

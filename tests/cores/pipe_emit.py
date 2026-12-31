@@ -11,7 +11,7 @@ from check import DST
 from sky_strip import PIPE, GX_MOCK
 
 
-def build(tmp):
+def build(tmp, games):
     patch = "\n".join(line[1:] for line in (ROOT/"nintendont/start-menu.patch").read_text().splitlines())
     header = (ROOT/"pages/pipes.h").read_text()
     defs = header[header.index("#define PIPES_SIDES"):header.index("typedef struct\n")]
@@ -35,16 +35,34 @@ void entry(const PipeCorner (*data)[PIPES_CORNERS], int n, int live, int wide) {
     Strips pipes={data,data+n,n,live};
     wideTV=wide;
 """ + local + loop + "\n}\n"
-    state=compile_test(tmp,c,"pipe_emit.S")
+    if games:
+        menu="\n".join(line[1:] for line in (ROOT/"menu/afterglow-menu.patch").read_text().splitlines())
+        start=menu.index('#ifdef AG_PIPE_PPC', menu.index("#ifndef PIPES_DRAW_H"))
+        proto=menu[start:menu.index("static inline void Pipes_Black(",start)]
+        start=menu.index("for (i = 0; i < p->keptCount",start)
+        game_loop=menu[start:menu.index("GX_SetZMode(GX_FALSE",start)]
+        c=c[:c.index("void entry(")].replace("typedef _Bool bool;", "").replace("#define false 0","")
+        c+="""
+#ifndef AFTERGLOW_PORTABLE
+#define AG_PIPE_PPC
+#endif
+""" + proto + """
+extern "C" void entry(const PipeCorner (*data)[PIPES_CORNERS], int n, int live, int wide) {
+    Strips pipes={data,data+n,n,live};
+    const Strips *p=&pipes;
+    const float narrow=wide ? .75f : 1.f, deep=1000.f;
+    int i;
+""" + game_loop + "\n}\n"
+    state=compile_test(tmp,c,"pipe_emit.S",cpp=games)
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
 
 
-def main():
+def check(games):
     rng=random.Random(990)
     with tempfile.TemporaryDirectory() as folder:
-        state=build(Path(folder))
+        state=build(Path(folder),games)
         stream=bytearray()
         def record(cpu,access,addr,size,value,user):
             stream.extend((value & ((1<<(8*size))-1)).to_bytes(size,"big"))
@@ -64,10 +82,12 @@ def main():
                     i=next((i for i,(x,y) in enumerate(zip(ref,asm)) if x!=y),min(len(ref),len(asm)))
                     raise AssertionError((wide,n,live,i,ref[:36],asm[:36]))
                 if n==13:
-                    print("Pipes widescreen",wide,"C/PPC",before,after)
+                    assert after<before
+                    print("Games" if games else "Launcher","pipes widescreen",wide,"C/PPC",before,after)
                     assert after<before
     print("PASS 92 pipe strips, 2392 positions and packed colors")
 
 
 if __name__=="__main__":
-    main()
+    check(False)
+    check(True)

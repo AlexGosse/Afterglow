@@ -32470,7 +32470,7 @@ new file mode 100644
 index 0000000..eac52c8
 --- /dev/null
 +++ b/loader/include/pipes.h
-@@ -0,0 +1,386 @@
+@@ -0,0 +1,416 @@
 +/* The second screen saver: pipes that grow through a black room, in the colors of the sunset.
 + * Plain C that only calculates. It gives triangle strips in screen pixels with a depth, so a menu
 + * that draws in 2D can draw them too; it only has to turn on the depth test.
@@ -32594,9 +32594,38 @@ index 0000000..eac52c8
 +static inline void Pipes_Band(Pipes *p, const PipeRing *a, const PipeRing *b, int color, int keep)
 +{
 +	PipeCorner *c = Pipes_Strip(p, keep);
-+	int i, k, n;
++	int i;
 +	if (c == NULL)
 +		return;
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++	typedef struct { float at[3], face[3]; } Sample;
++	extern void ag_pipe_ring(const PipeRing *, const float *, Sample *, float);
++	_Static_assert(PIPES_SIDES == 12 && sizeof(PipeRing) == 56 && sizeof(Sample) == 24, "pipe_ring.S layout");
++	static float circle[PIPES_SIDES * 2];
++	static int ready;
++	Sample left[PIPES_SIDES], right[PIPES_SIDES];
++	if (!ready)
++	{
++		for (i = 0; i < PIPES_SIDES; i++)
++		{
++			const float w = i * 6.2831853f / PIPES_SIDES;
++			circle[2*i] = sinf(w);
++			circle[2*i+1] = cosf(w);
++		}
++		ready = 1;
++	}
++	ag_pipe_ring(a, circle, left, sqrtf(1 - a->lean * a->lean));
++	ag_pipe_ring(b, circle, right, sqrtf(1 - b->lean * b->lean));
++	for (i = 0; i < PIPES_SIDES; i++)
++	{
++		Pipes_Corner(p, c + 2*i, left[i].at, left[i].face, color);
++		Pipes_Corner(p, c + 2*i + 1, right[i].at, right[i].face, color);
++	}
++	/* Close the strip using the identical projected first pair. */
++	c[2*PIPES_SIDES] = c[0];
++	c[2*PIPES_SIDES+1] = c[1];
++#else
++	int k, n;
 +	for (i = 0; i <= PIPES_SIDES; i++)
 +	{
 +		const float w = (i % PIPES_SIDES) * 6.2831853f / PIPES_SIDES, s = sinf(w), t = cosf(w);
@@ -32614,6 +32643,7 @@ index 0000000..eac52c8
 +			Pipes_Corner(p, c++, at, face, color);
 +		}
 +	}
++#endif
 +}
 +
 +static inline void Pipes_Straight(Pipes *p, const int cell[3], int dir, float from, float to, int cap, int color, int keep)

@@ -230,6 +230,9 @@ def test_mmc5(tmp):
         args = [DST, DELTA, SRC, base, first, count, rng.randrange(8), rng.choice([0,4096])+rng.randrange(8)]
         (ref, c), (asm, ppc) = [invoke(b, "mmc5", args, buffers, bool(label)) for b in builds]
         assert ref == asm, (args, flags, ref[DELTA].hex(), asm[DELTA].hex())
+        if count >= 16:
+            # Repeat the same palette so all MMC5 modes exercise paired expansion.
+            assert invoke(builds[1], "mmc5", args, buffers, False)[0] == ref, args
         if label:
             print(f"NES MMC5 {label}: C++ {c}, PPC {ppc}")
 

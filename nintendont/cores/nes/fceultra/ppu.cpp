@@ -1156,10 +1156,11 @@ struct NesBackground {
 	uint32 low, high, attr, addr;
 	uint8 **names, **patterns;
 	uint32 *plane0, *plane1, *attributes;
-	uint8 *palette;
+	uint8 *palette; // Pair table on unhooked paths, live bytes during mapper callbacks.
 	uint32 offset, row;
 };
 static_assert(sizeof(NesBackground) == 48, "video.S background layout");
+extern "C" uint8 *nes_palette_pairs(const uint8 *);
 extern "C" uint8 *nes_background(uint8 *, NesBackground *, int first, int count);
 extern "C" uint8 *nes_background_hooked(uint8 *, NesBackground *, int first, int count,
 	void (**hook)(uint32), const uint8 *fineX);
@@ -1249,7 +1250,7 @@ static void RefreshLine(int lastpixel) {
 		if (!newppu && !debug_loggingCD && numtiles >= 16) {
 			uint8 **banks = (!Sprite16 && !mmc5ABMode) ? MMC5SPRVPage : MMC5BGVPage;
 			NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
-				vnapage, banks, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
+				vnapage, banks, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
 			if (split) {
 				int row = ((scanline >> 3) + MMC5HackSPScroll) & 31;
 				if (row >= 30) row -= 30;
@@ -1361,7 +1362,7 @@ static void RefreshLine(int lastpixel) {
 			// Keep instrumented fetches and short runs on the original path.
 			if (!debug_loggingCD && !PEC586Hack && numtiles >= 16) {
 				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
-					vnapage, VPage, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
+					vnapage, VPage, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
 				P = nes_background(P, &bg, firsttile, numtiles);
 				pshift[0] = bg.low;
 				pshift[1] = bg.high;

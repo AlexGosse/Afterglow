@@ -1,6 +1,71 @@
 /* FCE Ultra ppu.cpp and pputile.inc, GPL v2 or later.
  * Broadway, 32-bit big-endian EABI. */
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
+	/* Compare every run, including partial lines and restores. Use direct
+	   lookup on a change so raster effects never rebuild on every line. */
+	.section .bss.nes_palette_pairs,"aw",@nobits
+	.balign 32
+.Lpalcache:
+	.skip 532
+	.section .text.nes_palette_pairs,"ax",@progbits
+	.balign 4
+	.globl nes_palette_pairs
+	.type nes_palette_pairs,@function
+nes_palette_pairs:
+	lis 4,.Lpalcache@ha
+	addi 4,4,.Lpalcache@l
+	.irp i,0,4,8,12
+	lwz 5,\i(3)
+	lwz 6,\i(4)
+	cmpw 5,6
+	bne .Lchanged
+	.endr
+	lwz 5,528(4)
+	cmpwi 5,0
+	beq .Lrebuild
+	addi 3,4,16
+	blr
+.Lchanged:
+	.irp i,0,4,8,12
+	lwz 5,\i(3)
+	stw 5,\i(4)
+	.endr
+	li 5,0
+	stw 5,528(4)
+	/* PALRAM is word aligned. Bit zero identifies a direct lookup. */
+	addi 3,3,1
+	blr
+.Lrebuild:
+	stwu 1,-16(1)
+	stw 14,8(1)
+	li 5,1
+	stw 5,528(4)
+	/* Pixel order is low nibble first. Prepare eight even/odd pairs
+	   with holes for the second pixel, then fill one row per high nibble. */
+	.irp r,5,6,7,8,9,10,11,12
+	lbz \r,(\r-5)*2(3)
+	lbz 0,(\r-5)*2+1(3)
+	slwi \r,\r,24
+	rlwimi \r,0,8,16,23
+	.endr
+	li 0,16
+	mtctr 0
+	addi 3,3,-1
+.Lpairrow:
+	lbzu 14,1(3)
+	rlwimi 14,14,16,8,15
+	.irp r,5,6,7,8,9,10,11,12
+	or 0,\r,14
+	stw 0,(\r-5)*4+16(4)
+	.endr
+	addi 4,4,32
+	bdnz .Lpairrow
+	addi 3,4,16-512
+	lwz 14,8(1)
+	addi 1,1,16
+	blr
+	.size nes_palette_pairs,.-nes_palette_pairs
+
 	.macro background name,extended
 	.section .text.\name,"ax",@progbits
 	.balign 4
@@ -31,6 +96,9 @@
 	lwz 7,28(4)
 	lwz 8,32(4)
 	lwz 9,36(4)
+	andi. 0,9,1
+	cmpwi 1,0,0
+	clrrwi 9,9,1
 	lwz 28,40(4)
 	lwz 27,44(4)
 	.if \extended == 2
@@ -49,9 +117,9 @@
 	slwi 0,28,2
 	add 8,8,0
 	addi 28,28,26
-	/* CR1 EQ marks a valid previous tile in this run. */
-	crclr 6
-	li 24,0
+	/* ppulut3 spans at most two adjacent tiles. Palette selectors can
+	   change once, so selectors 0,1,0 cannot match the first output. */
+	li 24,0x40
 	b .Lname\@
 .Lwrap\@:
 	addi 12,12,-32
@@ -85,15 +153,14 @@
 	or 29,29,30
 	cmpw 24,29
 	bne .Lexpand\@
-	bne 1,.Lexpand\@
 	lwz 30,-8(3)
 	lwz 31,-4(3)
 	stw 30,0(3)
 	stw 31,4(3)
 	b .Lnext\@
 .Lexpand\@:
-	crset 6
 	mr 24,29
+	beq 1,.Lpaired\@
 	.irp off,0,4
 	rlwinm 29,24,(32-\off*4)%32,28,31
 	rlwinm 30,24,28-\off*4,28,31
@@ -162,11 +229,12 @@
 	or 21,21,29
 	or 22,22,30
 	andi. 0,12,31
-	beq .Ledge\@
-	bdnz .Ltile\@
-	b .Ldone\@
-.Ledge\@:
-	bdnz .Lwrap\@
+	/* Continue while both the run and this nametable have tiles left. */
+	bdnzf 2,.Ltile\@
+	bne .Ldone\@
+	mfctr 0
+	cmpwi 0,0
+	bne .Lwrap\@
 	addi 12,12,-32
 	xori 12,12,0x400
 .Ldone\@:
@@ -182,6 +250,20 @@
 	.endr
 	addi 1,1,64
 	blr
+.Lpaired\@:
+	rlwinm 29,24,1,23,30
+	rlwinm 30,24,25,23,30
+	rlwinm 31,24,17,23,30
+	rlwinm 0,24,9,23,30
+	lhzx 29,9,29
+	lhzx 30,9,30
+	lhzx 31,9,31
+	lhzx 0,9,0
+	sth 29,0(3)
+	sth 30,2(3)
+	sth 31,4(3)
+	sth 0,6(3)
+	b .Lnext\@
 	.size \name,.-\name
 	.endm
 	background nes_background,0

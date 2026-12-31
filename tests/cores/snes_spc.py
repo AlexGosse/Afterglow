@@ -17,7 +17,7 @@ void *memcpy(void *dst, const void *src, size_t n) {
     for (size_t i = 0; i < n; i++) ((volatile U8 *)dst)[i] = ((const U8 *)src)[i];
     return dst;
 }
-void countdown(U32 *out, U32 pc, U32 clocks, U32 value, U32 psw, U32 debt)
+void countdown(U32 *out, U32 pc, U32 clocks, U32 value, U32 psw, U32 debt, U32 resume)
 {
     A.pc = pc;
     A.psw = psw;
@@ -30,6 +30,10 @@ void countdown(U32 *out, U32 pc, U32 clocks, U32 value, U32 psw, U32 debt)
     A.timerOut[0] = value & 15;
     spcOwed = -(I32)debt;
     spcGo(clocks);
+    if (resume) {
+        A.in[0] = 0xcc;
+        spcGo(resume);
+    }
     out[0] = A.pc; out[1] = A.psw; out[2] = A.clock; out[3] = spcOwed;
     out[4] = A.a; out[5] = A.x; out[6] = A.y; out[7] = A.stopped;
     out[8] = A.out[0]; out[9] = A.timerOut[0];
@@ -44,13 +48,13 @@ def main():
     rng = Random(49)
     cases = 0
 
-    def compare(code, pc, value, clocks, psw, debt=0, start=0, measure=False):
+    def compare(code, pc, value, clocks, psw, debt=0, start=0, measure=False, resume=0):
         nonlocal cases
         ram = bytearray(65552)
         ram[0x42 | ((psw & 32) << 3)] = value
         for i, byte in enumerate(code + b"\xff"):
             ram[(pc + i) & 65535] = byte
-        args = (pc + start) & 65535, clocks, value, psw, debt
+        args = (pc + start) & 65535, clocks, value, psw, debt, resume
         ref, asm = [run(k, "countdown", args, bytes(40), (bytes(ram),), measure, mutable=(0,))
                     for k in kernels]
         assert ref[0] == asm[0], (code, pc, args, ref[0][:40], asm[0][:40])
@@ -77,6 +81,23 @@ def main():
     compare(b"\x6e\x42\xfe", 0x40, 9, 35, 0)  # write changes displacement to -3
     compare(b"\x00\xfe\xfd", 0x200, 9, 35, 0)
     compare(b"\x00\xd0\xfd", 0x200, 9, 35, 0)
+    # Polling loads, register compares, and immediate compares. Check
+    # partially executed periods and the first taken or untaken branch.
+    for op, addr, branch in product((0x78, 0xe4, 0xeb, 0x3e, 0x7e),
+                                     (0xf4, 0xf5, 0xf6, 0xf7), (0xd0, 0xf0)):
+        prefix = bytes((op, 0xcc, addr)) if op == 0x78 else bytes((op, addr))
+        code = prefix + bytes((branch, 254-len(prefix)))
+        for clocks in range(31):
+            compare(code, 0xffff if clocks & 1 else 0x200, (0, 0xcc, 7)[clocks % 3],
+                    clocks, rng.randrange(256) & ~32, rng.randrange(3))
+        compare(code, 0xfffc, 0xcc, 145, 0xff)  # second direct page
+        compare(code, 0x200, 7, 128, 1, start=len(prefix))
+        compare(code, 0x200, 7, 128, 1, start=len(prefix), debt=3)
+    for code in (b"\x78\xcc\xf4\xd0\xfb", b"\xe4\xf4\xd0\xfc",
+                 b"\xeb\xf4\xd0\xfc", b"\x3e\xf4\xf0\xfc", b"\x7e\xf4\xf0\xfc"):
+        compare(code, 512, 1, 128 * (9 if code[0] == 0x78 else 7), 0, measure=True)
+        for first in range(60, 80):
+            compare(code, 512, 1, first, 0, resume=30)
     print(f"PASS {cases} SPC700 delay runs, clock debt, I/O, self-modification, wraparound and ABI")
     check_words(kernels)
 
@@ -97,7 +118,7 @@ def check_words(kernels):
         repeats = 64 if measure else 1
         code = bytes([op, addr]) * repeats + b"\xff"
         ram[512:512 + len(code)] = code
-        args = 512, 1024, value, psw, 0
+        args = 512, 1024, value, psw, 0, 0
         ref, asm = [run(k, "countdown", args, bytes(40), (bytes(ram),), measure, mutable=(0,))
                     for k in kernels]
         assert ref[0] == asm[0], (op, psw, addr, ref[0][:40], asm[0][:40])

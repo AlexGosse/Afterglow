@@ -78,12 +78,40 @@ INLINE void spcWriteWord(U32 at, U32 value)
 #define oDEC(d) (d = ((d) - 1) & 0xFF, NZ_(d))
 
 #define N	break
+#ifdef AG_PPC_DSP
+/* The host cannot change F4..F7 until spcGo returns. A port load or
+ * comparison followed by a taken BEQ/BNE back to itself repeats the
+ * same register and flag result. Fold only complete periods, retaining
+ * the exact instruction where this slice ends and its clock debt. */
+INLINE I32 spcPoll(I32 clocks, U32 *pc, U32 period, U32 length)
+{
+	U32 quotient, elapsed;
+	__asm__("divwu %0,%2,%3\n\t"
+	        "mullw %1,%0,%3"
+	        : "=&r"(quotient), "=r"(elapsed) : "r"(clocks), "r"(period));
+	clocks -= (I32)elapsed;
+	if (clocks > 4) return clocks - (I32)period;
+	if (clocks) {
+		*pc -= length;
+		clocks -= 4;
+	}
+	return clocks;
+}
+#define SPC_POLL(addr, length, period) do { \
+	if ((U32)(addr) - 0xF4 < 4 && left > 0 && \
+	    ram[pc & 0xFFFF] == ((nz & 255) ? 0xD0 : 0xF0) && \
+	    ram[(pc + 1) & 0xFFFF] == 256 - 2 - (length)) \
+		left = spcPoll(left, &pc, period, length); \
+} while (0)
+#else
+#define SPC_POLL(addr, length, period) ((void)0)
+#endif
 /* a group of eight: OR AND EOR CMP ADC SBC lie the same way */
 #define GROUP(b, O) \
 	case b + 4: O(a, RD(mDP)); N; case b + 5: O(a, RD(mABS)); N; case b + 6: O(a, RD(mX)); N; case b + 7: O(a, RD(mIDX)); N; case b + 8: O(a, F8); N; \
 	case b + 9: { const U32 s = RD(mDP), to = mDP; U32 d = RD(to); O(d, s); if (b != 0x60) WR(to, d); } N; \
 	case b + 0x14: O(a, RD(mDPX)); N; case b + 0x15: O(a, RD(mABX)); N; case b + 0x16: O(a, RD(mABY)); N; case b + 0x17: O(a, RD(mIDY)); N; \
-	case b + 0x18: { const U32 s = F8, to = mDP; U32 d = RD(to); O(d, s); if (b != 0x60) WR(to, d); } N; \
+	case b + 0x18: { const U32 s = F8, to = mDP; U32 d = RD(to); O(d, s); if (b != 0x60) WR(to, d); else SPC_POLL(to, 3, 9); } N; \
 	case b + 0x19: { const U32 s = RD(mY), to = mX; U32 d = RD(to); O(d, s); if (b != 0x60) WR(to, d); } N;
 #define SHIFT(b, O) \
 	case b + 0x0B: { const U32 to = mDP; U32 d = RD(to); O(d); WR(to, d); } N; case b + 0x0C: { const U32 to = mABS; U32 d = RD(to); O(d); WR(to, d); } N; \
@@ -157,6 +185,7 @@ static void spcGo(I32 clocks)
 		case 0xE6: a = RD(mX); NZ_(a); N;
 		case 0xBF: a = RD(mX); x = (x + 1) & 0xFF; NZ_(a); N;
 		case 0xE4: at = mDP; a = RD(at); NZ_(a);
+			SPC_POLL(at, 2, 7);
 			/* most of its time it waits for a timer, or for the other processor */
 			if (a == 0 && at >= 0xFD && at <= 0xFF && LE16(ram + (pc & 0xFFFF)) == 0xFCF0) goto timer;
 			N;
@@ -172,6 +201,7 @@ static void spcGo(I32 clocks)
 		case 0xE9: x = RD(mABS); NZ_(x); N;
 		case 0x8D: y = F8; NZ_(y); N;
 		case 0xEB: at = mDP; y = RD(at); NZ_(y);
+			SPC_POLL(at, 2, 7);
 			if (y == 0 && at >= 0xFD && at <= 0xFF && LE16(ram + (pc & 0xFFFF)) == 0xFCF0) goto timer;
 			N;
 		case 0xFB: y = RD(mDPX); NZ_(y); N;
@@ -218,10 +248,10 @@ timer:		{
 		case 0x8F: { const U32 s = F8; WR(mDP, s); } N;
 
 		case 0xC8: oCMP(x, F8); N;
-		case 0x3E: oCMP(x, RD(mDP)); N;
+		case 0x3E: at = mDP; oCMP(x, RD(at)); SPC_POLL(at, 2, 7); N;
 		case 0x1E: oCMP(x, RD(mABS)); N;
 		case 0xAD: oCMP(y, F8); N;
-		case 0x7E: oCMP(y, RD(mDP)); N;
+		case 0x7E: at = mDP; oCMP(y, RD(at)); SPC_POLL(at, 2, 7); N;
 		case 0x5E: oCMP(y, RD(mABS)); N;
 		case 0x3D: oINC(x); N;
 		case 0x1D: oDEC(x); N;
@@ -338,3 +368,4 @@ timer:		{
 	A.psw = PSW();
 }
 #undef N
+#undef SPC_POLL

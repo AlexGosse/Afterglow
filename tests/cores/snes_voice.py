@@ -20,13 +20,27 @@ void render_voice(I16 *out, U32 count, U32 noise, U32 mod)
     A.even = 1;
     voiceRun(0, count, noise, mod ? voiceOut[0] : NULL, out);
 }
+void envelopes(U16 *out, U32 state, U32 hidden, U32 adsr, U32 sustain, U32 gain, U32 tick)
+{
+    U8 r[8] = {0, 0, 0, 0, 0, adsr, sustain, gain};
+    Voice v = {0};
+    for (U32 i=0; i<2048; ++i) {
+        v.state = state;
+        v.hidden = hidden;
+        v.env = i;
+        envStep(&v, r, tick);
+        *out++ = v.state;
+        *out++ = v.env;
+        *out++ = v.hidden;
+    }
+}
 """
 
 
 def main():
     with TemporaryDirectory() as tmp:
         kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "audio.S",
-                             ("render_voice",), "ag_snes_gauss") for portable in (True, False)]
+                             ("render_voice", "envelopes"), "ag_snes_gauss") for portable in (True, False)]
     rng = Random(48)
     cases = 0
     modes = ("fixed", "decode", "muted", "key_on", "key_off", "reset", "silent", "adsr")
@@ -54,6 +68,45 @@ def main():
         cases += 1
     print(f"PASS {cases} SNES voices, modulation, noise, envelope, saturation and ABI")
     check_gauss(kernels)
+    check_envelopes(kernels)
+
+
+def check_envelopes(kernels):
+    cases = 0
+    # Every audible level, with and without a rate tick. Decay tests
+    # cover all eight sustain targets. Gain uses both sides of the bend.
+    settings = [(adsr, level << 5, 0) for adsr in (0x80, 0xff) for level in range(8)]
+    settings += [(0, 0, g) for g in (0, 63, 127, 0x80, 0xa0, 0xc0, 0xe0)]
+    for (adsr, sustain, gain), state, tick in product(settings, range(4), range(2)):
+        for hidden in ((0x5ff, 0x600) if gain == 0xe0 else (0xffff,)):
+            args = state, hidden, adsr, sustain, gain, tick
+            ref, asm = [run(k, "envelopes", args, bytes(2048*6), (), False) for k in kernels]
+            assert ref[0] == asm[0], args
+            cases += 2048
+    print(f"PASS {cases} SNES envelope updates, hidden levels, clocks and state changes")
+
+    rng = Random(94)
+    cases = 0
+    for state, level, control in product(range(4),
+            (0, 1, 7, 8, 31, 255, 256, 1023, 1024, 1503, 1504, 1527, 1528, 1535, 1536, 2015, 2016, 2047),
+            (0x80, 0x9f, 0xb3, 0xd2, 0xe0, 0xf8, 0xff, 0x180, 0x1ff, 0x1b4)):
+        dsp = bytearray(128)
+        dsp[0:2] = b"\x7f\x80"
+        dsp[5] = control & 255 if control >= 256 else 0
+        dsp[6] = (level >> 8) << 5 | rng.randrange(32)
+        dsp[7] = control & 255
+        ram = bytearray(65552)
+        ram[0] = 0x9b
+        voice = pack(">5H6Bh", rng.randrange(16384), rng.randrange(32768), 0, level,
+                     rng.choice((0x5ff, 0x600)), 7, state, 0, 0, 0, 0, 0)
+        inputs = (bytes(ram), bytes(dsp), voice + rng.randbytes(24)*2, rng.randbytes(64),
+                  rng.randbytes(64), bytes(256), bytes(256))
+        args = 32, rng.randrange(2), rng.randrange(2)
+        ref, asm = [run(k, "render_voice", args, bytes(64), inputs, False,
+                        mutable=(1, 2, 5, 6)) for k in kernels]
+        assert ref[0] == asm[0], (state, level, control, args)
+        cases += 1
+    print(f"PASS {cases} SNES voice runs crossing envelope boundaries")
 
 
 def check_gauss(kernels):

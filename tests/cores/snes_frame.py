@@ -67,6 +67,17 @@ int step(U8 *state, int action) {
             A.dsp[n*16] = 24;
             A.dsp[n*16 + 1] = 32;
             A.dsp[n*16 + 7] = 96;
+            if (rom[0x1ffd] == 1) {
+                /* Alternate ADSR attacks, decay and sustain. */
+                A.v[n].state = n % 3;
+                A.v[n].env = n % 3 == 0 ? 64 : 1960;
+                A.dsp[n*16 + 5] = 0x82 + n * 16;
+                A.dsp[n*16 + 6] = 0x72;
+            } else if (rom[0x1ffd] == 2) {
+                /* All four rate-controlled gain modes, including bent increase. */
+                A.v[n].env = (n & 2) ? 896 : 1800;
+                A.dsp[n*16 + 7] = 0x8e + (n & 3)*32;
+            }
         }
     }
     ag_frame(true);
@@ -193,10 +204,12 @@ def play(tmp, kernel, scene, profile):
     cpu, names, (rom, wram, info, pixels, audio) = kernel
     depth, workload = scene[:2] if isinstance(scene, tuple) else (scene, None)
     voices = scene[2] if isinstance(scene, tuple) and len(scene) >= 3 else 0
-    modulated = scene[3] if isinstance(scene, tuple) and len(scene) == 4 else 0
+    modulated = scene[3] if isinstance(scene, tuple) and len(scene) >= 4 else 0
+    envelope = scene[4] if isinstance(scene, tuple) and len(scene) == 5 else 0
     data = bytearray(cartridge(depth, workload))
     data[0x1fff] = voices
     data[0x1ffe] = modulated
+    data[0x1ffd] = envelope
     data = bytes(data)
     cpu.mem_write(rom, data)
     state = 0x380000
@@ -262,13 +275,16 @@ def play(tmp, kernel, scene, profile):
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
-                  (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55))
+                  (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
+                  (0, None, 8, 1, 1), (0, None, 8, 0x55, 2))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:
             scene = depth[1] if isinstance(depth, tuple) else f"varied {depth} bpp" if depth else "striped"
             if scene is None:
                 scene = f"modulation mask {depth[3]:02x}" if len(depth) == 4 else f"noise voices {depth[2]}"
+                if len(depth) == 5:
+                    scene = "ADSR" if depth[4] == 1 else "gain"
             for label, profiles in zip(("C", "PPC"), counts):
                 profile = profiles[depth]
                 print(f"{scene} {label} steady frame {sum(profile.values()):,} instructions",

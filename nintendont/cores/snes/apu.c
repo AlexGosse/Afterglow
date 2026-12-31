@@ -98,6 +98,31 @@ INLINE U32 envRate(const Voice *v, const U8 *r)
 	return r[7] & 0x80 ? r[7] & 31 : 31;
 }
 
+#ifdef AG_PPC_DSP
+_Static_assert(__builtin_offsetof(Voice, env) == 6 && __builtin_offsetof(Voice, hidden) == 8 &&
+               __builtin_offsetof(Voice, state) == 11 && ATTACK == 0 && DECAY == 1 &&
+               SUSTAIN == 2 && RELEASE == 3, "audio.S envelope layout");
+extern void ag_snes_env(Voice *, const U8 *, U32);
+#define envStep ag_snes_env
+
+/* The DSP computes a hidden envelope every sample, even when the rate
+ * clock holds the audible level. Batch only if the state cannot change
+ * before the next clock, and bent gain keeps the same increment. */
+INLINE bool stableEnvelope(const Voice *v, const U8 *r)
+{
+	const U32 e = v->env;
+	if (r[5] & 0x80)
+	{
+		if (v->state == ATTACK) return e + ((r[5] & 15) == 15 ? 1024 : 32) <= 0x7ff;
+		if (v->state == DECAY) return ((e - ((e + 255) >> 8)) >> 8) != r[6] >> 5;
+		return v->state == SUSTAIN;
+	}
+	if (v->state != SUSTAIN) return false;
+	if (r[7] < 0xe0) return true;
+	const bool low = v->hidden < 0x600;
+	return low == (e + (low ? 32 : 8) < 0x600);
+}
+#else
 static void envStep(Voice *v, const U8 *r, bool now_)	/* once a sample; now_: its time has come */
 {
 	I32 e = v->env;
@@ -140,6 +165,7 @@ static void envStep(Voice *v, const U8 *r, bool now_)	/* once a sample; now_: it
 	if (now_)
 		v->env = e;
 }
+#endif
 
 #define RUN 32
 /* On Broadway dcbz clears eight complete cache lines per stereo buffer. */
@@ -193,18 +219,16 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 	}
 	i = 0;
 #ifdef AG_PPC_DSP
-	/* With no pending key changes, direct gain takes effect after one
-	 * sample. ADSR sustain only changes at the next envelope tick. Stop
-	 * at either a BRR refill or that tick, whichever comes first. */
+	/* Direct gain takes effect after one sample. Otherwise stop at
+	 * the next envelope tick or BRR refill, whichever comes first. */
 	const bool direct = !((r[5] | r[7]) & 0x80);
 	if (count >= 2 && !off && !reset && !v->kon && !v->delay &&
-		v->pitch <= 0x3FFF && ((direct && (state == ATTACK || state == SUSTAIN)) ||
-		((r[5] & 0x80) && state == SUSTAIN)))
+		v->pitch <= 0x3FFF && (!direct || state == ATTACK || state == SUSTAIN))
 	{
 		while (i < count)
 		{
 			v->header = A.ram[v->block];
-			if ((v->header & 3) == 1)
+			if ((v->header & 3) == 1 || (!direct && !stableEnvelope(v, r)))
 				break;
 			const U32 span = !direct && due < count - i ? due + 1 : count - i;
 			const U32 next = direct ? r[7] << 4 : v->env;

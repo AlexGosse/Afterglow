@@ -550,3 +550,85 @@ ag_snes_prepare:
 	bdnz .LnoiseHalf
 	blr
 	.size ag_snes_prepare,.-ag_snes_prepare
+
+/* Voice envelope. r3 Voice, r4 DSP registers, r5 rate clock fired.
+ * Hidden level and state advance even on a held clock. Release always
+ * clocks the visible level directly, leaving the hidden value intact. */
+	.globl ag_snes_env
+	.type ag_snes_env,@function
+ag_snes_env:
+	lbz 7,11(3)
+	lhz 6,6(3)
+	cmpwi 7,3
+	beq .LenvRelease
+	lbz 9,5(4)
+	andi. 0,9,128
+	beq .LenvGain
+	lbz 8,6(4)
+	cmpwi 7,0
+	srwi 8,8,5
+	bne .LenvExp
+	clrlwi 9,9,28
+	cmpwi 9,15
+	bne .LenvUp
+	addi 6,6,1024
+	b .LenvHidden
+.LenvGain:
+	lbz 9,7(4)
+	srwi 8,9,5
+	cmpwi 8,4
+	blt .LenvDirect
+	beq .LenvDown
+	cmpwi 8,6
+	blt .LenvExp
+	beq .LenvUp
+	lhz 10,8(3)
+	cmplwi 10,0x600
+	blt .LenvUp
+	addi 6,6,8
+	b .LenvHidden
+.LenvDirect:
+	slwi 6,9,4
+	b .LenvHidden
+.LenvDown:
+	addi 6,6,-32
+	b .LenvHidden
+.LenvUp:
+	addi 6,6,32
+	b .LenvHidden
+.LenvExp:
+	addi 10,6,255
+	srwi 10,10,8
+	subf 6,10,6
+.LenvHidden:
+	sth 6,8(3)
+	cmpwi 7,1
+	bne .LenvClamp
+	srawi 10,6,8
+	cmpw 10,8
+	bne .LenvClamp
+	li 7,2
+	stb 7,11(3)
+.LenvClamp:
+	cmplwi 6,0x7ff
+	ble .LenvTick
+	cmpwi 7,0
+	srawi 10,6,31
+	nor 6,10,10
+	clrlwi 6,6,21
+	bne .LenvTick
+	li 7,1
+	stb 7,11(3)
+.LenvTick:
+	cmpwi 5,0
+	beqlr
+	sth 6,6(3)
+	blr
+.LenvRelease:
+	addic. 6,6,-8
+	bge .LenvStore
+	li 6,0
+.LenvStore:
+	sth 6,6(3)
+	blr
+	.size ag_snes_env,.-ag_snes_env

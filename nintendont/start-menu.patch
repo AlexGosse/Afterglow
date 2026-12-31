@@ -44064,7 +44064,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,402 @@
+@@ -0,0 +1,415 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44247,25 +44247,15 @@ index 0000000..25d11f7
 +	ICInvalidateRange((void*)0x80001800, 0x1800);
 +}
 +
-+u32 Launch_MetaArgs(const char *path, char *args, u32 max)
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++extern u32 ag_meta_args(const char *, char *, u32);
++#else
++static u32 ag_meta_args(const char *text, char *args, u32 max)
 +{
-+	static char text[4096];
 +	static const struct { const char *name; char c; } known[] = {
 +		{ "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&quot;", '"' }, { "&apos;", '\'' } };
-+	char name[128];
-+	const char *slash = strrchr(path, '/'), *p, *stop;
-+	FIL f;
-+	UINT got = 0;
++	const char *p, *stop;
 +	u32 n = 0, i;
-+
-+	if (slash == NULL)
-+		return 0;
-+	snprintf(name, sizeof(name), "%.*s/meta.xml", (int)(slash - path), path);
-+	if (f_open_char(&f, name, FA_READ|FA_OPEN_EXISTING) != FR_OK)
-+		return 0;
-+	f_read(&f, text, sizeof(text) - 1, &got);
-+	f_close(&f);
-+	text[got] = 0;
 +	for (p = text; (p = strstr(p, "<arg>")) != NULL; p = stop)
 +	{
 +		p += 5;
@@ -44286,9 +44276,32 @@ index 0000000..25d11f7
 +				return 0;
 +			args[n++] = c;
 +		}
++		if (n >= max)	// empty argument after an exact fit
++			return 0;
 +		args[n++] = 0;
 +	}
 +	return n;
++}
++
++#endif
++
++u32 Launch_MetaArgs(const char *path, char *args, u32 max)
++{
++	static char text[4096];
++	char name[128];
++	const char *slash = strrchr(path, '/');
++	FIL f;
++	UINT got = 0;
++
++	if (slash == NULL)
++		return 0;
++	snprintf(name, sizeof(name), "%.*s/meta.xml", (int)(slash - path), path);
++	if (f_open_char(&f, name, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return 0;
++	f_read(&f, text, sizeof(text) - 1, &got);
++	f_close(&f);
++	text[got] = 0;
++	return ag_meta_args(text, args, max);
 +}
 +
 +/* Lets the next IOS keep full hardware access, as WiiFlow does it (thanks to

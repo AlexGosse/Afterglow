@@ -240,6 +240,83 @@ static INSN_REGPARM void armUnknownInsn(u32)
 #define C_OUT_SET(x)  C_OUT = (x)
 #define C_OUT_NONE(x) /*nothing*/
 
+#ifdef AG_VBA_PPC
+#include "vba/gba/armArithmetic.h"
+
+// Shifts encode kind in bits 6:5 and count source in bit 4. Compile
+// the kind into each handler. The arithmetic path ignores shifter carry.
+template<unsigned form>
+static inline u32 armOperandPpc(u32 opcode, bool *carry)
+{
+    if (form == 8) {
+        const u32 count = (opcode & 0xf00) >> 7;
+        u32 result;
+        __asm__("rotlw %0,%1,%2" : "=r"(result) : "r"(opcode & 255), "r"(-count));
+        if (carry && count) *carry = result >> 31;
+        return result;
+    }
+    const unsigned kind = form >> 1;
+    const bool byReg = form & 1;
+    const unsigned index = opcode & 15;
+    const u32 source = reg[index].I;
+    const u32 input = source + (byReg && index == 15 ? 4 : 0);
+    u32 count = byReg ? reg[(opcode >> 8) & 15].B.B0 : (opcode >> 7) & 31;
+    u32 result;
+    if (kind == 3) {
+        if (!byReg && !count) {
+            // RRX moves the old C bit into bit 31.
+            __asm__("srwi %0,%1,1\n\t"
+                    "rlwimi %0,%2,31,0,0"
+                    : "=&r"(result) : "r"(input), "r"(gbaFlags.C));
+            if (carry) *carry = input & 1;
+        } else {
+            // rotlw masks to five bits. A full turn updates carry,
+            // whereas a zero register count preserves it.
+            __asm__("rotlw %0,%1,%2" : "=r"(result) : "r"(input), "r"(-count));
+            if (carry && count) *carry = result >> 31;
+        }
+        return result;
+    }
+    if (byReg && (kind == 2 ? count >= 32 : count > 32)) {
+        // PPC shifts wrap at 64. Match the scalar ASR saturation rule,
+        // which uses the sign of the original register even for R15.
+        result = kind == 2 ? 0u - (source >> 31) : 0;
+        if (carry) *carry = result >> 31;
+        return result;
+    }
+    if (kind == 0) {
+        __asm__("slw %0,%1,%2" : "=r"(result) : "r"(input), "r"(count));
+        if (carry && count) *carry = (input >> (32 - count)) & 1;
+    } else {
+        // In the immediate forms zero encodes LSR or ASR by 32.
+        if (!byReg) count = ((count - 1) & 31) + 1;
+        if (kind == 1)
+            __asm__("srw %0,%1,%2" : "=r"(result) : "r"(input), "r"(count));
+        else
+            __asm__("sraw %0,%1,%2" : "=r"(result) : "r"(input), "r"(count) : "xer");
+        if (carry && count) *carry = (input >> (count - 1)) & 1;
+    }
+    return result;
+}
+#define VALUE_LSL_IMM_C  value = armOperandPpc<0>(opcode, &C_OUT);
+#define VALUE_LSL_REG_C  value = armOperandPpc<1>(opcode, &C_OUT);
+#define VALUE_LSR_IMM_C  value = armOperandPpc<2>(opcode, &C_OUT);
+#define VALUE_LSR_REG_C  value = armOperandPpc<3>(opcode, &C_OUT);
+#define VALUE_ASR_IMM_C  value = armOperandPpc<4>(opcode, &C_OUT);
+#define VALUE_ASR_REG_C  value = armOperandPpc<5>(opcode, &C_OUT);
+#define VALUE_ROR_IMM_C  value = armOperandPpc<6>(opcode, &C_OUT);
+#define VALUE_ROR_REG_C  value = armOperandPpc<7>(opcode, &C_OUT);
+#define VALUE_IMM_C      value = armOperandPpc<8>(opcode, &C_OUT);
+#define VALUE_LSL_IMM_NC value = armOperandPpc<0>(opcode, nullptr);
+#define VALUE_LSL_REG_NC value = armOperandPpc<1>(opcode, nullptr);
+#define VALUE_LSR_IMM_NC value = armOperandPpc<2>(opcode, nullptr);
+#define VALUE_LSR_REG_NC value = armOperandPpc<3>(opcode, nullptr);
+#define VALUE_ASR_IMM_NC value = armOperandPpc<4>(opcode, nullptr);
+#define VALUE_ASR_REG_NC value = armOperandPpc<5>(opcode, nullptr);
+#define VALUE_ROR_IMM_NC value = armOperandPpc<6>(opcode, nullptr);
+#define VALUE_ROR_REG_NC value = armOperandPpc<7>(opcode, nullptr);
+#define VALUE_IMM_NC     value = armOperandPpc<8>(opcode, nullptr);
+#else
 #define VALUE_LSL_IMM_C  VALUE_LSL_IMM(C_OUT_SET)
 #define VALUE_LSL_REG_C  VALUE_LSL_REG(C_OUT_SET)
 #define VALUE_LSR_IMM_C  VALUE_LSR_IMM(C_OUT_SET)
@@ -249,18 +326,8 @@ static INSN_REGPARM void armUnknownInsn(u32)
 #define VALUE_ROR_IMM_C  VALUE_ROR_IMM(C_OUT_SET)
 #define VALUE_ROR_REG_C  VALUE_ROR_REG(C_OUT_SET)
 #define VALUE_IMM_C      VALUE_IMM(C_OUT_SET)
-#ifdef AG_VBA_PPC
-#include "vba/gba/armArithmetic.h"
-// No shifter carry is needed for these operands. A zero shift is the
-// identity for both instructions, including the common unshifted Rm.
-#define VALUE_LSL_IMM_NC \
-    __asm__("slw %0,%1,%2" : "=r"(value) : "r"(reg[opcode & 15].I), "r"((opcode >> 7) & 31));
-#define VALUE_IMM_NC \
-    __asm__("rotlw %0,%1,%2" : "=r"(value) : "r"(opcode & 255), "r"(-((opcode & 0xf00) >> 7)));
-#else
 #define VALUE_IMM_NC VALUE_IMM(C_OUT_NONE)
 #define VALUE_LSL_IMM_NC VALUE_LSL_IMM(C_OUT_NONE)
-#endif
 #define VALUE_LSL_REG_NC VALUE_LSL_REG(C_OUT_NONE)
 #define VALUE_LSR_IMM_NC VALUE_LSR_IMM(C_OUT_NONE)
 #define VALUE_LSR_REG_NC VALUE_LSR_REG(C_OUT_NONE)
@@ -268,8 +335,19 @@ static INSN_REGPARM void armUnknownInsn(u32)
 #define VALUE_ASR_REG_NC VALUE_ASR_REG(C_OUT_NONE)
 #define VALUE_ROR_IMM_NC VALUE_ROR_IMM(C_OUT_NONE)
 #define VALUE_ROR_REG_NC VALUE_ROR_REG(C_OUT_NONE)
+#endif
 #define C_CHECK_PC(SETCOND) if (LIKELY(dest != 15)) { SETCOND }
 
+#ifdef AG_VBA_PPC
+#define ARM_LOGICAL(op) \
+    u32 res; \
+    __asm__(op " %0,%1,%2" : "=r"(res) : "r"(reg[(opcode >> 16) & 15].I), "r"(value));
+#define ARM_LOGICAL_RD(op) ALU_DEST ARM_LOGICAL(op) reg[dest].I = res;
+#define OP_AND ARM_LOGICAL_RD("and")
+#define OP_EOR ARM_LOGICAL_RD("xor")
+#define OP_ANDS OP_AND C_CHECK_PC(C_SETCOND_LOGICAL)
+#define OP_EORS OP_EOR C_CHECK_PC(C_SETCOND_LOGICAL)
+#else
 #define OP_AND \
 ALU_DEST                                            \
 u32 res = reg[(opcode>>16)&15].I & value;           \
@@ -283,6 +361,8 @@ u32 res = reg[(opcode>>16)&15].I ^ value;           \
 reg[dest].I = res;
 
 #define OP_EORS   OP_EOR C_CHECK_PC(C_SETCOND_LOGICAL)
+
+#endif
 
 #ifdef AG_VBA_PPC
 // Flag-setting writes to PC restore the saved status in MODECHANGE_YES.
@@ -375,6 +455,12 @@ C_SETCOND_ADD;
 
 #endif
 
+#ifdef AG_VBA_PPC
+#define OP_TST ARM_LOGICAL("and") C_SETCOND_LOGICAL
+#define OP_TEQ ARM_LOGICAL("xor") C_SETCOND_LOGICAL
+#define OP_ORR ARM_LOGICAL_RD("or")
+#define OP_ORRS OP_ORR C_CHECK_PC(C_SETCOND_LOGICAL)
+#else
 #define OP_TST \
 u32 res = reg[(opcode >> 16) & 0x0F].I & value;     \
 C_SETCOND_LOGICAL;
@@ -390,6 +476,8 @@ reg[dest].I = res;
 
 #define OP_ORRS   OP_ORR C_CHECK_PC(C_SETCOND_LOGICAL)
 
+#endif
+
 #define OP_MOV \
 ALU_DEST                                            \
 u32 res = value;                                    \
@@ -397,6 +485,16 @@ reg[dest].I = res;
 
 #define OP_MOVS   OP_MOV C_CHECK_PC(C_SETCOND_LOGICAL)
 
+#ifdef AG_VBA_PPC
+#define OP_BIC ARM_LOGICAL_RD("andc")
+#define OP_BICS OP_BIC C_CHECK_PC(C_SETCOND_LOGICAL)
+#define OP_MVN \
+    ALU_DEST \
+    u32 res; \
+    __asm__("nor %0,%1,%1" : "=r"(res) : "r"(value)); \
+    reg[dest].I = res;
+#define OP_MVNS OP_MVN C_CHECK_PC(C_SETCOND_LOGICAL)
+#else
 #define OP_BIC \
 ALU_DEST                                            \
 u32 res = reg[(opcode >> 16) & 0x0F].I & (~value);  \
@@ -410,6 +508,8 @@ u32 res = ~value;                                   \
 reg[dest].I = res;
 
 #define OP_MVNS   OP_MVN C_CHECK_PC(C_SETCOND_LOGICAL)
+
+#endif
 
 #define SETCOND_NONE /*nothing*/
 

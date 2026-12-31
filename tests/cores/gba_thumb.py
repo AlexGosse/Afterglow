@@ -235,6 +235,25 @@ def run_interpreter(cases, programs, arm_test=None):
                 assert result == expected, (seed, next(i//88 for i,(x,y) in
                                                        enumerate(zip(expected,result)) if x != y))
     print("PASS", cases * 12, "ARM" if arm_test else "Thumb", "ALU cases, flags and cycles")
+    if arm_test:
+        size = 8 * 4 * 256 * 28
+        for seed in range(16):
+            for variant in ("ref_shift", "ppc_shift"):
+                cpu.mem_write(OUT, bytes(size) + GUARD)
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, size)
+                assert cpu.mem_read(OUT+size, 32) == GUARD
+                if variant == "ref_shift":
+                    expected = result
+                elif result != expected:
+                    i = next(i for i, pair in enumerate(zip(result, expected))
+                             if pair[0] != pair[1]) // 28
+                    raise AssertionError((seed, i//1024, (i>>8)&3, i&255))
+        print("PASS 131072 ARM register shifts including PC, all counts and carry")
     memory = bytearray(rng.randbytes(0x81000))
     for i in range(128):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,

@@ -121,6 +121,35 @@ extern "C" void PREF_memory(u32 seed) {
     }
 }
 
+extern "C" void PREF_shift(u32 seed) {
+    const u32 inputs[]={0,1,0x7fffffff,0x80000000,0xfffffffc,0xffffffff,0x13579bdf,0xeca86420};
+    u32 *p=(u32*)0x300000;
+    for (unsigned op=0; op<8; ++op) {
+        const u32 modes[]={1,3,17,19,25,27,29,31};
+        for (unsigned kind=0; kind<4; ++kind) {
+            for (unsigned n=0; n<256; ++n) {
+                unsigned rm = seed&8 ? 15 : 2;
+                unsigned rd = op==2 || op==3 ? 0 : 4;
+                u32 code=0xe0010310 | (modes[op]<<20) | (rd<<12) | (kind<<5) | rm;
+                reg[1].I=0xabcd1234; reg[rm].I=inputs[seed&7];
+                reg[3].I=n;
+#ifndef AG_VBA_PPC
+                // The C++ ROR expression is undefined for counts >32.
+                // Use the equivalent positive count modulo one full turn.
+                if (kind==3 && n>32) reg[3].I=((n-1)&31)+1;
+#endif
+                reg[4].I=0x12345678;
+                armNextPC=0x08000004; busPrefetchCount=seed&3;
+                gbaFlags.C=seed&1; gbaFlags.V=(seed>>1)&1;
+                gbaFlags.Z=gbaFlags.N=0; clockTicks=0;
+                armInsnTable[((code>>16)&0xff0)|((code>>4)&15)](code);
+                *p++=reg[4].I; *p++=gbaFlags.C; *p++=gbaFlags.V;
+                *p++=gbaFlags.N; *p++=gbaFlags.Z; *p++=clockTicks; *p++=busPrefetchCount;
+            }
+        }
+    }
+}
+
 extern "C" void PREF_alu(u32 seed) {
     static const u32 boundaries[] = {0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 32, 64};
     u32 *p = (u32*)0x300000;
@@ -215,7 +244,10 @@ if __name__ == "__main__":
     # Signed and unsigned products, carry across halves, and multiply-add.
     mul = [0xe0030495, 0xe0237594, 0xe0998495, 0xe0b98594, 0xe0cba795, 0xe0fba497]
     swap = [0xe1023094, 0xe1424093, 0xe2833001, 0xe2844001]
-    programs = (("multiply", mul, (0,0,0,0)), ("swap", swap, (1,0,0,0)),
+    # MOVS LSL, EORS LSR, ORRS ASR, BICS ROR, RRX and a rotated literal.
+    shift = [0xe3a01013, 0xe1b08415, 0xe0389537, 0xe199a453, 0xe1dab176, 0xe1b0c06b, 0xe23c5681]
+    programs = (("shift", shift, (0,0,0,0)), ("shift+DMA", shift, (1,1,1,1)),
+                ("multiply", mul, (0,0,0,0)), ("swap", swap, (1,0,0,0)),
                 ("mul+DMA", mul, (1,1,1,1)), ("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),
                 ("copy", copy, (1,0,0,0)), ("copy+DMA", copy, (1,1,1,1)))

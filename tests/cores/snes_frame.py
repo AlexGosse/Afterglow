@@ -108,6 +108,7 @@ WORKLOADS = {
     "sparse": "",                       # BG1 and BG3, with independent mosaic
     "timer0": "",                       # SPC700 timer reads at 8 kHz
     "timer2": "",                       # SPC700 timer reads at 64 kHz
+    "irq": "",                          # interrupt once per scanline
 }
 
 
@@ -166,8 +167,18 @@ def cartridge(depth=0, workload=None):
     else:
         write(0x2c, 17)
     write(0, 15)
+    if workload == "irq":
+        write(7, 84, 0x42)
+        write(8, 0, 0x42)
+        write(0, 0x10, 0x42)
+        # Native IRQ vector. Save A, acknowledge $4211 in bank zero,
+        # count interrupts in WRAM, restore A and return.
+        rom[0x7fee:0x7ff0] = b"\x00\x88"
+        rom[0x800:0x80a] = bytes.fromhex("48 af 11 42 00 ee 02 26 68 40")
     # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000.
     code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00"))
+    if workload == "irq":
+        code.append(0x58)  # CLI after MVN selected data bank $7e
     if workload:
         # Keep DB at $7e. Scan 256 words repeatedly, incrementing a
         # pass counter at $2600 to verify progress across frame boundaries.
@@ -197,6 +208,8 @@ def replay(tmp, portable, profiles, *, roundtrip=False):
     # full indirect branch graph takes minutes per build in LLVM.
     ops = (SNES / "cpuops.h").read_text()
     opcodes = "78 18 FB A9 8D C2 A2 A0 54 DB BD 9D E8 E0 D0 EE 80 7D 29 49 E2"
+    if (0, "irq") in profiles:
+        opcodes += " 58 48 AF 68 40"
     targets = ", ".join(f"[0x{op}] = &&L{op}" for op in opcodes.split())
     start = ops.index("{ A16(0)")
     (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
@@ -241,6 +254,7 @@ def play(tmp, kernel, scene, profile):
     state = 0x380000
     frames = []
     passes = []
+    interrupts = []
     for action in (0, 1, 2, 3):
         if action == 1 and profile is not None:
             # Count a steady frame after setup. Serialization belongs to the
@@ -278,6 +292,8 @@ def play(tmp, kernel, scene, profile):
         if workload:
             counter_bytes = 1 if workload == "bytes" else 2
             passes.append(int.from_bytes(cpu.mem_read(wram + 0x2600, counter_bytes), "little"))
+            if workload == "irq":
+                interrupts.append(int.from_bytes(cpu.mem_read(wram + 0x2602, 2), "little"))
             if workload in ("copy", "unmasked", "layers", "sparse"):
                 assert cpu.mem_read(wram + 0x2400, 512) == data[4096:4608]
             if workload == "bytes":
@@ -292,6 +308,9 @@ def play(tmp, kernel, scene, profile):
     if depth:
         assert len(set(frames[1][0])) > 8
     assert frames[1] == frames[2]
+    if interrupts:
+        assert (interrupts[1] - interrupts[0]) % 65536 == 262, interrupts
+        assert interrupts[1] == interrupts[2]
     if workload:
         delta = (passes[1] - passes[0]) % (1 << (8*counter_bytes))
         assert 0 < delta < 100 and passes[1] == passes[2], passes
@@ -304,7 +323,7 @@ if __name__ == "__main__":
                   (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
                   (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"),
                   (2, "layers"), (4, "layers"), (8, "layers"), (4, "sparse"),
-                  (0, "timer0"), (0, "timer2"), (0, "split"))
+                  (0, "timer0"), (0, "timer2"), (0, "split"), (0, "irq"))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:

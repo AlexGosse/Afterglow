@@ -59,6 +59,40 @@ def main():
     print(f"35 stack chains, C {totals[0]}, PPC {totals[1]}")
     assert totals[1] < totals[0]
     print(f"PASS {cases} SNES stack comparisons")
+    check_interrupts()
+
+
+def check_interrupts():
+    # Exercise interrupt entry separately so vector callbacks can inspect
+    # the completed stack before the first handler opcode runs.
+    wrapper = WRAPPER.replace("cpu_run(&C);", """
+    C.r.s = d;
+    C.r.pc = a;
+    C.r.k = 0xab0000;
+    C.lowSize = slow & 4 ? 0 : 8192;
+    interrupt(&C, x);
+    """).replace("*trace++ = at; *trace++ = C.left;", """
+    *trace++ = at; *trace++ = C.left;
+    *trace++ = C.r.s; *trace++ = C.r.p;
+    *trace++ = C.r.k; *trace++ = ram[(C.r.s + 1) & 65535];
+    """)
+    kernels = build_dispatch((0xea,), "PPC_STACK", wrapper)
+    rng = Random(0xffea)
+    data = rng.randbytes(65536) + bytes(256)
+    count = 0
+    for flags in (0, 16, 32, 48, 304):
+        stacks = (0x100, 0x101, 0x102, 0x103, 0x1fe, 0x1ff)
+        if flags != 304:
+            stacks += (0, 1, 2, 3, 4, 0x1ffe, 0x1fff, 0x2000, 0x2001, 0xfffe, 0xffff)
+        for stack, vector, slow in product(stacks, (10, 14), range(8)):
+            args = flags | (rng.randrange(256) & 0xcf), rng.randrange(65536), vector, stack, 9, slow
+            measure = stack == 0x1ff and vector == 10 and slow == 0
+            ref, ppc = [run(k, "execute", args, data, (), measure) for k in kernels]
+            assert ref[0] == ppc[0], args
+            if measure:
+                print(f"Interrupt flags {flags:03x}: C {ref[1]}, PPC {ppc[1]}")
+            count += 1
+    print(f"PASS {count} IRQ/NMI frames, mapped and unmapped stack writes and vector reads.")
 
 
 if __name__ == "__main__":

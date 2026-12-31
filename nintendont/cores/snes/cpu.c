@@ -226,22 +226,49 @@ INLINE U32 counterLimit(U32 value, U32 mask, bool dec, U32 branch)
 #define EMU 0
 #include "cpuops.h"
 
-/* true: the instruction may be done; false: time is over */
+/* Push the interrupt frame in bus order. */
 static void interrupt(Cpu *c, U32 vector)
 {
 	Regs *const r = &c->r;
 	U8 *const w = c->low;
 	U32 at = (r->e ? 0xFFF0 : 0xFFE0) + vector, i;
-	U8 push[4] = { r->k >> 16, r->pc >> 8, r->pc, r->p };
-	if (r->e)
-		push[3] = (r->p & ~0x10) | 0x20;
-	for (i = r->e ? 1 : 0; i < 4; i++)
+#ifdef PPC_STACK
+	/* Most stacks are wholly in low RAM. Byte stores also cover odd
+	 * addresses. A page-one wrap or split mapping uses the byte loop. */
+	if (r->s < c->lowSize && !r->e && r->s >= 3)
 	{
-		if (r->s < c->lowSize)
-			w[r->s] = push[i];
-		else if (c->wr[r->s >> 13] != NULL)
-			c->wr[r->s >> 13][r->s & 0x1FFF] = push[i];
-		r->s = r->e ? 0x100 | ((r->s - 1) & 0xFF) : (r->s - 1) & 0xFFFF;
+		U32 bank, high;
+		__asm__ volatile("srwi %0,%3,16\n\t"
+		                 "srwi %1,%4,8\n\t"
+		                 "stb %0,0(%2)\n\t"
+		                 "stb %1,-1(%2)\n\t"
+		                 "stb %4,-2(%2)\n\t"
+		                 "stb %5,-3(%2)"
+		                 : "=&r"(bank), "=&r"(high)
+		                 : "b"(w + r->s), "r"(r->k), "r"(r->pc), "r"(r->p) : "memory");
+		r->s = (r->s - 4) & 0xffff;
+	}
+	else if (r->s < c->lowSize && r->e && r->s >= 0x102 && r->s < 0x200)
+	{
+		U8 *const top = w + r->s;
+		stackWrite(top, r->pc);
+		top[-2] = (r->p & ~0x10) | 0x20;
+		r->s = 0x100 | ((r->s - 3) & 0xff);
+	}
+	else
+#endif
+	{
+		U8 push[4] = { r->k >> 16, r->pc >> 8, r->pc, r->p };
+		if (r->e)
+			push[3] = (r->p & ~0x10) | 0x20;
+		for (i = r->e ? 1 : 0; i < 4; i++)
+		{
+			if (r->s < c->lowSize)
+				w[r->s] = push[i];
+			else if (c->wr[r->s >> 13] != NULL)
+				c->wr[r->s >> 13][r->s & 0x1FFF] = push[i];
+			r->s = r->e ? 0x100 | ((r->s - 1) & 0xFF) : (r->s - 1) & 0xFFFF;
+		}
 	}
 	r->p = (r->p | F_I) & ~F_D;
 	r->k = 0;

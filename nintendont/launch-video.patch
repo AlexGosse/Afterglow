@@ -86,7 +86,36 @@
  	}
  }
  
-@@ -178,7 +165,7 @@
+@@ -145,9 +132,10 @@
+ 	return y < (int)lines ? (u32*)(fb + y * stride) + (x >> 1) : 0;
+ }
+ 
+-/* a box with round corners, from one color (Y << 16 | U << 8 | V) at the left to another at the right */
+-static void box(int x, int y, int w, int h, u32 from, u32 to)
+-{
++/* Solid YCbCr fill. Compute the pixel pair once for the entire tile. */
++static void box(int x, int y, int w, int h, u32 color)
++{
++	const u32 pair = ((color & 0xffff00) << 8) | ((color >> 8) & 0xff00) | (color & 255);
+ 	static const u8 round[] = { 8, 6, 4, 2, 2, 2 };
+ 	int i, j;
+ 	for (j = 0; j < h; j++)
+@@ -157,13 +145,7 @@
+ 		if (p == 0)
+ 			continue;
+ 		for (i = in; i < w - in; i += 2)
+-		{
+-			const int k = i * 256 / w;
+-			/* Y and V side by side, U alone */
+-			const u32 yv = ((from & 0xFF00FF) * (256 - k) + (to & 0xFF00FF) * k) >> 8 & 0xFF00FF;
+-			const u32 u = ((from & 0xFF00) * (256 - k) + (to & 0xFF00) * k) >> 8 & 0xFF00;
+-			p[i >> 1] = (yv & 0xFF0000) << 8 | u << 8 | (yv >> 8 & 0xFF00) | (yv & 0xFF);
+-		}
++			p[i >> 1] = pair;
+ 	}
+ }
+ 
+@@ -178,7 +160,7 @@
  		u32 *const line = at(0, y);
  		for (i = 0; i < w; i++)
  		{
@@ -95,7 +124,7 @@
  			const u32 odd = (x + i) & 1;
  			int k = 0;
  			while (k < 3 && (art_bits[bit >> 3] << (bit & 7) & 128))
-@@ -188,6 +175,7 @@
+@@ -188,6 +170,7 @@
  			v = order[v] >> 2 * k & 3;
  			if (line == 0 || v == 0)
  				continue;
@@ -103,7 +132,7 @@
  			p[odd * 2] = (p[odd * 2] * (3 - v) + light * v) / 3;
  			if (v > 1)
  			{
-@@ -205,65 +193,42 @@
+@@ -205,65 +188,42 @@
  		x += art(texts[t], x, y, color);
  }
  
@@ -168,7 +197,7 @@
  	int r;
 -	box(X - 2, Y + 40, W + 4, h + 4, C_RING, C_RING);
 -	box(X, Y + 42, W, h, C_GLASS, C_GLASS);
-+	box(middle - w - 6, Y + 40, 2*w + 12, 212, C_INK, C_INK);
++	box(middle - w - 6, Y + 40, 2*w + 12, 212, C_INK);
  	if (row == ROWS)
 -		drawRemotes();
 -	else
@@ -187,7 +216,7 @@
 +			const int on = r == row;
 +			const int x = middle + ((r & 1) ? 4 : -w + 4);
 +			const int y = Y + 46 + (r / 2) * 104;
-+			box(x, y, w - 8, 96, on ? C_WARM : C_GLASS, on ? C_ROSE : 0x3E998F);
++			box(x, y, w - 8, 96, on ? C_WARM : C_GLASS);
 +			art(sign[r], x + w/2 - 14, y + 19, on ? C_INK : C_GOLD);
 +			text(word[r], x + w/2 - 4 - inset[r], y + 54, on ? C_INK : C_CREAM);
 +		}
@@ -195,7 +224,7 @@
  }
  
  /* ------------------------------------------------------------ the controllers */
-@@ -277,8 +242,8 @@
+@@ -277,8 +237,8 @@
  		if (s[10] != 0)
  			continue;
  		any = 1;
@@ -206,7 +235,7 @@
  		if (b & 0x100) k |= PICK;
  		if (b & 0x1200) k |= BACK;
  	}
-@@ -292,6 +257,9 @@
+@@ -292,6 +252,9 @@
  		*(volatile u8*)p++ = 0;
  }
  
@@ -216,20 +245,20 @@
  static int keys(void)
  {
  	u32 sample[64];	/* more than any KPADStatus */
-@@ -308,8 +276,10 @@
+@@ -308,8 +271,10 @@
  			continue;
  		}
  		heard[i] = 30;
 -		if (sample[0] & 0x000A) k |= UP;	/* up, or right: that is up when it is held sideways */
 -		if (sample[0] & 0x0005) k |= DOWN;
-+		if (((s8*)sample)[0x5e] > 0)
++		if (head.stride >= 0x60 && ((s8*)sample)[0x5e] > 0)
 +			hover = (1 ^ (sample[8] >> 31)) | ((1 ^ (sample[9] >> 31)) << 1);
 +		if (sample[0] & 0x000C) k |= UP;	/* vertical */
 +		if (sample[0] & 0x0003) k |= DOWN;	/* horizontal */
  		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
  		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
  		if (k == 0)
-@@ -370,9 +340,10 @@
+@@ -370,9 +335,10 @@
  static void menu(void)
  {
  	const u16 sound = SOUND;
@@ -242,7 +271,7 @@
  
  	open = 1;
  	head.stop();
-@@ -388,24 +359,20 @@
+@@ -388,24 +354,20 @@
  	}
  	SI_SEND = 0x80000000;
  
@@ -276,7 +305,7 @@
  			art(SIGN_SUN, X + 2, Y + 5, C_GOLD);
  			text(TEXT_PAUSED, X + 38, Y + 8, C_CREAM);
  			change = 1;
-@@ -416,12 +383,37 @@
+@@ -416,12 +378,37 @@
  			store();
  		}
  		change = 0;
@@ -318,7 +347,7 @@
  		if (row == ROWS)
  		{
  			const int before = place;
-@@ -434,9 +426,9 @@
+@@ -434,9 +421,9 @@
  		was = k;
  		if (p & (UP | DOWN))
  		{

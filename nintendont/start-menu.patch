@@ -48691,7 +48691,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2306 @@
+@@ -0,0 +1,2307 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -49772,6 +49772,7 @@ index 0000000..7362e23
 +	firstSample = false;
 +	if (menu && !menuBefore && !wantPause)
 +	{
++		Page_Sound(PAGE_SND_PICK);
 +		wantPause = true;
 +		since = frames;
 +	}
@@ -49844,6 +49845,7 @@ index 0000000..7362e23
 +	if (menu && !menuBefore)
 +	{
 +		menuBefore = true;
++		Page_Sound(PAGE_SND_PICK);
 +		paused = true;
 +		loud = false;
 +		watchBattery(true);
@@ -50626,7 +50628,6 @@ index 0000000..7362e23
 +			Draw_Text(0, s, 40, 20, CREAM, 0);
 +		}
 +#endif
-+		if (paused && shown == 0) Page_Sound(PAGE_SND_PICK);
 +		shown += ((paused ? 1.f : 0.f) - shown) * Draw_Ease(in->dt, 24);
 +		if (noteFor > 0)
 +			noteFor -= in->dt;
@@ -52861,9 +52862,9 @@ index 0000000..8f66b97
 +	textLine(line, game ? 326 : 216, CREAM);
 +	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
 +		: now == LISTED && listedBack)
-+		text(0, "Tap the Wii's power button to come back to Afterglow", 416, SOFT);
-+	else if (now == FAVORITE || now == LISTED || now == DISC)
-+		text(0, tips[tipIndex], 416, SOFT);
++		text(0, "Tap the Wii's power button to come back to Afterglow", 404, SOFT);
++	if (now == FAVORITE || now == LISTED || now == DISC)
++		text(0, tips[tipIndex], cube ? 426 : 416, SOFT);
 +	cubePose = cube && game && started >= 1;
 +	if (startDots || (cube && started >= 1))
 +		for (i = 0; i < 3; i++)

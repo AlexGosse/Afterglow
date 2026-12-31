@@ -11,7 +11,7 @@ from check import DST
 from sky_strip import PIPE, GX_MOCK
 
 
-def build(tmp):
+def build(tmp,launcher=False):
     def source(name):
         return "\n".join(s[1:] for s in (ROOT/name).read_text().splitlines())
     def header(s):
@@ -54,21 +54,59 @@ extern "C" void entry(const float *src,int scene,int wide,int t) {
     }
 }
 """
-    state=compile_test(tmp,code,("sky_strip.S","sky_row.S"),cpp=True)
+    if launcher:
+        patch=source("nintendont/start-menu.patch")
+        start=patch.rindex("#if defined(__powerpc__)",0,patch.index("#define AG_SKY_PPC"))
+        render=patch[start:patch.index("void Draw_Clip(",start)]
+        start=patch.index("#define PAGE_LIGHT",start)
+        cache=patch[start:patch.index("/* Draws right away",start)]
+        code=code[:code.index(strip)].replace("#define HW_RVL","#define HW_RVL\n#define true 1\ntypedef _Bool bool;")
+        code+="""
+#define NARROW .75f
+#define setSpread(x)
+#define guMtxTrans(...)
+#define GX_LoadPosMtxImm(...)
+#define endQuads()
+typedef int Mtx;
+static int wideTV;
+static float skyFrom;
+static unsigned drawn;
+static struct { double time; float tint; } calm;
+static void memcpy(void *dst,const void *src,unsigned size) {
+    for(unsigned i=0;i<size;i++) ((unsigned char*)dst)[i]=((const unsigned char*)src)[i];
+}
+""" + render + cache + """
+void entry(const float *src,int scene,int wide,int t) {
+    table=src;
+    sky_which=scene;
+    wideTV=wide;
+    sky_sun=src[514];
+    drawn=t;
+    calm.time=t/60.;
+    calm.tint=src[513];
+    skyLight=1;
+    drawSky();
+    if(t%8==0) {
+        skyLight=PAGE_LIGHT;
+        drawSky();
+    }
+}
+"""
+    state=compile_test(tmp,code,("sky_strip.S","sky_row.S"),cpp=not launcher)
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
 
 
-def main():
+def check(launcher):
     with tempfile.TemporaryDirectory() as folder:
-        state=build(Path(folder))
+        state=build(Path(folder),launcher)
         stream=bytearray()
         def record(cpu,access,addr,size,value,user):
             stream.extend((value & ((1<<(8*size))-1)).to_bytes(size,"big"))
         state[0].hook_add(UC_HOOK_MEM_WRITE,record,begin=PIPE,end=PIPE+3)
         table=b"".join(struct.pack(">f",math.sin(i*math.pi/256)) for i in range(513))
-        for scene in range(4):
+        for scene in range(2 if launcher else 4):
             for wide in (0,1):
                 times=[(0,1,1),(711,.66,.4),(59210,.55,0)]
                 if scene<2:
@@ -76,10 +114,15 @@ def main():
                     times.extend((t,light,1) for t,light in (
                         (1,0),(495,.75),(496,.5),(497,1),(687,.999),(688,.25),(689,.01),
                         (17917,.9),(90001,1.01),(265711,.45)))
+                if launcher:
+                    start=1200+scene*180+wide*60
+                    times=[(start+i,.5+i/30,1) for i in range(16)]
                 for t,light,sun in times:
                     data=table+struct.pack(">ff",light,sun)
                     results=[]
                     measure=(t==711 and scene<2 and wide) or (t==0 and scene==0 and not wide)
+                    if launcher:
+                        measure=t==start+1 and wide==1
                     for name in ("portable","native"):
                         stream.clear()
                         _,count=run(state,name,(SRC,scene,wide,t),data,4,DST,measure)
@@ -90,10 +133,12 @@ def main():
                         k=next((k for k,(x,y) in enumerate(zip(ref,asm)) if x!=y),min(len(ref),len(asm)))
                         raise AssertionError((scene,wide,t,k,ref[k:k+16],asm[k:k+16]))
                     if measure:
-                        print("Games sky",scene,"initial" if t==0 else "steady","C++/PPC with math stubs",before,after)
+                        print("Launcher sky" if launcher else "Games sky",scene,"initial" if t==0 else "steady","reference/PPC with math stubs",before,after)
                         assert after<before
-        print("PASS 64 sky frames including clipped glows and GX blend changes")
+        print("PASS 64 launcher frames including cached redraws" if launcher else
+              "PASS 64 sky frames including clipped glows and GX blend changes")
 
 
 if __name__=="__main__":
-    main()
+    check(False)
+    check(True)

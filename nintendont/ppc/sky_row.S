@@ -115,3 +115,97 @@ ag_sky_row:
     addi 1,1,176
     blr
 .size ag_sky_row,.-ag_sky_row
+
+/* Aurora, three passes over a shared strip. r3 buffer, r4..7 x/y/height/
+ * intensity, r8 pass, r9/r10 packed low/high colors (alpha zero), f1 tilt.
+ * The second pass retains the first vertex. The third moves the second
+ * vertex into the first slot. All coordinates stay inside the sky bounds. */
+.section .rodata
+.balign 4
+.Lcurtain:
+    .float 14.0,0.35,255.0,0.5
+.text
+.balign 4
+.globl ag_sky_curtain
+.type ag_sky_curtain,@function
+ag_sky_curtain:
+    li 0,49
+    mtctr 0
+    cmpwi 8,2
+    beq .Lupper
+    stwu 1,-16(1)
+    lis 11,.Lcurtain@ha
+    addi 11,11,.Lcurtain@l
+    lfs 2,0(11)
+    lfs 3,4(11)
+    lfs 4,8(11)
+    lfs 5,12(11)
+    cmpwi 8,0
+    bne .Lmiddle
+.Llower:
+    lfs 6,0(7)
+    lfs 7,0(5)
+    lwz 11,0(4)
+    fmuls 6,6,4
+    fadds 8,7,2
+    stw 11,0(3)
+    stw 11,12(3)
+    fadds 6,6,5
+    stfs 7,4(3)
+    stfs 8,16(3)
+    fctiwz 6,6
+    stw 9,20(3)
+    addi 4,4,4
+    addi 5,5,4
+    stfd 6,8(1)
+    addi 7,7,4
+    lwz 12,12(1)
+    or 12,12,9
+    stw 12,8(3)
+    addi 3,3,24
+    bdnz .Llower
+    addi 1,1,16
+    blr
+.Lmiddle:
+    lfs 6,0(7)
+    lfs 7,0(3)
+    lfs 8,4(3)
+    lfs 9,0(6)
+    fmuls 6,6,5
+    fmadds 7,1,3,7
+    fnmsubs 8,9,3,8
+    fmuls 6,6,4
+    addi 6,6,4
+    addi 7,7,4
+    fadds 6,6,5
+    stfs 7,12(3)
+    stfs 8,16(3)
+    fctiwz 6,6
+    stfd 6,8(1)
+    lwz 12,12(1)
+    or 12,12,10
+    stw 12,20(3)
+    addi 3,3,24
+    bdnz .Lmiddle
+    addi 1,1,16
+    blr
+.Lupper:
+    lfs 6,0(3)
+    lfs 7,4(3)
+    lfs 8,0(6)
+    lwz 11,12(3)
+    lwz 12,16(3)
+    lwz 0,20(3)
+    fadds 6,6,1
+    fsubs 7,7,8
+    stw 11,0(3)
+    stw 12,4(3)
+    stw 0,8(3)
+    stfs 6,12(3)
+    stfs 7,16(3)
+    stw 10,20(3)
+    addi 6,6,4
+    addi 3,3,24
+    bdnz .Lupper
+    blr
+.size ag_sky_curtain,.-ag_sky_curtain

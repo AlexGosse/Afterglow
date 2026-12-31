@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,445 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33290,6 +33290,7 @@ index 0000000..ad1d1e3
 +void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
 +void ag_sky_dot(SkyCorner *, float, float, float, float);
 +void ag_sky_parameters(float *);
++void ag_sky_curtain(SkyCorner *, const float *, const float *, const float *, const float *, int, unsigned, unsigned, float);
 +void ag_sky_row(SkyCorner *, const SkyColor *, const float *, int, float, float, float, float, float, float, float);
 +#ifdef __cplusplus
 +}
@@ -33559,6 +33560,15 @@ index 0000000..ad1d1e3
 +}
 +
 +/* ------------------------------------------------------- 2: northern lights in the colors of the sunset */
++#ifdef AG_SKY_GEOMETRY_PPC
++static inline unsigned Sky_CurtainRGB(SkyColor c)
++{
++	return (unsigned)Sky_Byte(c.r * sky_light) << 24 |
++		(unsigned)Sky_Byte(c.g * sky_light) << 16 |
++		(unsigned)Sky_Byte(c.b * sky_light) << 8;
++}
++#endif
++
 +static inline void Sky_Aurora(double time)
 +{
 +	static const float rows[5] = { -8, 120, 250, 380, 490 };
@@ -33587,6 +33597,16 @@ index 0000000..ad1d1e3
 +			s[i] = (.52f + .48f * Sky_Sin(u * 5 - a + n)) * (.62f + .38f * Sky_Sin(u * 52 + c * 2) * Sky_Sin(u * 23 + d));
 +			s[i] *= curtain[n].strength;
 +		}
++#ifdef AG_SKY_GEOMETRY_PPC
++		const float tilt = 26 * Sky_Sin(a + n);
++		const unsigned low = Sky_CurtainRGB(curtain[n].low), high = Sky_CurtainRGB(curtain[n].high);
++		for (k = 0; k < 3; k++)
++		{
++			ag_sky_curtain(sky_c, x, y, h, s, k, low, high, tilt);
++			sky_n = 98;
++			Sky_End(true);
++		}
++#else
 +		for (k = 0; k < 3; k++)
 +		{
 +			for (i = 0; i < 49; i++)
@@ -33610,6 +33630,7 @@ index 0000000..ad1d1e3
 +			}
 +			Sky_End(true);
 +		}
++#endif
 +	}
 +	// soft lights that float up
 +	for (n = 0; n < 9; n++)

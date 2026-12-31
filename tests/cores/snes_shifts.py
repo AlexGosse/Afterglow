@@ -70,7 +70,8 @@ def build_dispatch(opcodes, feature, wrapper=WRAPPER):
         (tmp / "dispatch.c").write_text(sys[:sys.index("/* ----", sys.index("COLD void setFlags"))] +
                                       cpu[:cpu.index("static void cpu_go")])
         wrapper = wrapper.replace("TARGET_FEATURE", feature)
-        return [build_ppu(tmp, portable, wrapper, "", ("execute",), "fastEnabled")
+        # Branch handlers in reduced opcode tables still call the production idle poller.
+        return [build_ppu(tmp, portable, wrapper, "cpu_fast.S", ("execute",), "fastEnabled")
                 for portable in (True, False)]
 
 

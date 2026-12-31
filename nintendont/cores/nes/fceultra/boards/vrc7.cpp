@@ -19,6 +19,7 @@
  */
 
 #include "mapinc.h"
+#include "../../vrc_irq.h"
 
 static uint8 vrc7idx, preg[3], creg[8], mirr;
 static uint8 IRQLatch, IRQa, IRQd, IRQMode;
@@ -169,6 +170,9 @@ static void VRC7IRQHook(int a) {
 	if (IRQa) {
 		if (IRQMode) {
 			CycleCount += a;
+#if NES_BROADWAY
+			if (nesVrcCycles(CycleCount, IRQCount, IRQLatch)) return;
+#endif
 			while (CycleCount > 0) {
 				CycleCount--;
 				IRQCount++;

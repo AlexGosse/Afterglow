@@ -22,7 +22,7 @@
  */
 
 #include "mapinc.h"
-#include "../../kernels.h"
+#include "../../vrc_irq.h"
 
 static uint8 is26;
 static uint8 prg[2], chr[8], mirr;
@@ -137,6 +137,9 @@ static void VRC6IRQHook(int a) {
 	if (IRQa) {
 		if (IRQMode) {
 			CycleCount += a;
+#if NES_BROADWAY
+			if (nesVrcCycles(CycleCount, IRQCount, IRQLatch)) return;
+#endif
 			while (CycleCount > 0) {
 				CycleCount--;
 				IRQCount++;

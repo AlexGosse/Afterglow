@@ -19,6 +19,7 @@
  */
 
 #include "mapinc.h"
+#include "../../vrc_irq.h"
 
 static bool isPirate;
 static uint8 is22, reg1mask, reg2mask;
@@ -139,6 +140,9 @@ void VRC24IRQHook(int a) {
 	if (IRQa) {
 		if (IRQMode) {
 			acount += a;
+#if NES_BROADWAY
+			if (nesVrcCycles(acount, IRQCount, IRQLatch)) return;
+#endif
 			while (acount > 0) {
 				acount--;
 				IRQCount++;

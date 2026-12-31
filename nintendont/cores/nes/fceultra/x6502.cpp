@@ -407,6 +407,33 @@ static INLINE unsigned nesAbsolute()
 }
 #endif
 
+#ifdef NES_PPC_ALU
+/* A dummy access can trigger mapper or debugger side effects, including
+   bus changes observed by the following store. Only bypass unmodified
+   cartridge handlers. */
+static INLINE void nesDummyRead(unsigned addr)
+{
+ RdCode(addr);
+}
+static INLINE unsigned nesIndexedRead(unsigned base, unsigned index)
+{
+ const unsigned target = (base + index) & 0xffff;
+ if ((target ^ base) & 0x100) {
+  nesDummyRead(target ^ 0x100);
+  ADDCYC(1);
+ }
+ return target;
+}
+static INLINE unsigned nesIndexedStore(unsigned base, unsigned index)
+{
+ unsigned dummy;
+ const unsigned target = nesStoreAddress(base, index, dummy);
+ nesDummyRead(dummy);
+ return target;
+}
+#define GetABIRD(target, i) { const unsigned base = nesAbsolute(); target = nesIndexedRead(base, i); }
+#define GetABIWR(target, i) { const unsigned base = nesAbsolute(); target = nesIndexedStore(base, i); }
+#else
 /* Absolute Indexed(for reads) */
 #define GetABIRD(target, i)  \
 {  \
@@ -432,6 +459,8 @@ static INLINE unsigned nesAbsolute()
  target&=0xFFFF;  \
  RdMem((target&0x00FF)|(rt&0xFF00));  \
 }
+
+#endif
 
 /* Zero Page */
 #define GetZP(target)  \
@@ -467,18 +496,8 @@ template<bool indexedX> static INLINE unsigned nesIndirect()
  return nesHookedPointer(lo);
 }
 #define GetIX(target) target = nesIndirect<true>()
-#define GetIYRD(target) \
-{ \
- const unsigned base = nesIndirect<false>(); \
- target = (base + _Y) & 0xffff; \
- if ((target ^ base) & 0x100) { RdMem(target ^ 0x100); ADDCYC(1); } \
-}
-#define GetIYWR(target) \
-{ \
- const unsigned base = nesIndirect<false>(); \
- target = (base + _Y) & 0xffff; \
- RdMem((target & 0xff) | (base & 0xff00)); \
-}
+#define GetIYRD(target) { const unsigned base = nesIndirect<false>(); target = nesIndexedRead(base, _Y); }
+#define GetIYWR(target) { const unsigned base = nesIndirect<false>(); target = nesIndexedStore(base, _Y); }
 #else
 #define GetIX(target)  \
 {  \

@@ -43,6 +43,19 @@ static inline unsigned nesPointerWord(const uint8 *ram, unsigned lo, unsigned hi
     return word;
 }
 
+/* Indexed stores and read-modify-writes always perform a dummy read
+   from the original page with the low byte of the effective address. */
+static inline unsigned nesStoreAddress(unsigned base, unsigned index, unsigned &dummy)
+{
+    unsigned target;
+    __asm__("add %0,%1,%2\n\t"
+            "rlwimi %1,%0,0,24,31\n\t"
+            "clrlwi %0,%0,16"
+            : "=&r"(target), "+r"(base) : "r"(index));
+    dummy = base;
+    return target;
+}
+
 /* Index by the nine-bit sum. V is carry into bit 7 XOR carry out.
    Carry into bit 7 = bit 7 of (sum XOR accumulator XOR operand).
    Precompute the sum terms here and fold in the operand signs below. */

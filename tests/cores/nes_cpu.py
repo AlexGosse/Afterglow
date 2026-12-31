@@ -189,12 +189,36 @@ Hook *execMemHook;
 static void IncrementInstructionsCounters() {}
 static void FCEU_SoundCPUHook(int cycles) {event(0x50000000, _PC, cycles);}
 static void irqLog(int cycles) {event(0x60000000, _PC, cycles);}
+static uint8 mappedRead(uint32 addr) {
+    event(0x70000000, addr, _DB);
+    return addr ^ 0x91;
+}
 """ + flags[flags.index("#define FCEU_IQEXT"):flags.index("void X6502_Reset")] + """
 """ + cpu[cpu.index("static INLINE void WrRAM"):cpu.index("uint8 X6502_DMR")] + """
 """ + cpu[cpu.index("#define PUSH"):cpu.index("static uint8 ZNTable")] + """
 """ + cpu[cpu.index("static uint8 CycTable"):cpu.index("int X6502_GetOpcodeCycles")] + """
 """ + cpu[cpu.index("void X6502_Run(int32 cycles)"):cpu.index("//---Called from debuggers")].replace(
         '"ops.inc"', '"fceultra/ops.inc"') + """
+extern "C" void indexedLoop(uint8 *data, uint32 *out, unsigned page, unsigned mode) {
+    RAM = data;
+    for (int i = 0; i < 32; ++i) Page[i] = data;
+    for (unsigned i = page; i < page+256; ++i)
+        if (mode & 1) ARead[i] = mappedRead;
+    memset(&X, 0, sizeof(X));
+    _PC = 0x8000;
+    trace = out;
+    MapIRQHook = irqLog;
+    readMemHook = writeMemHook = execMemHook = nullptr;
+    overclocking = mode & 2;
+    PAL = mode & 4;
+    timestamp = soundtimestamp = 0;
+    X6502_Run(1700);
+    *trace++ = timestamp;
+    *trace++ = soundtimestamp;
+    __builtin_memcpy(trace, &X, sizeof(X));
+    for (unsigned i = page; i < page+256; ++i)
+        ARead[i] = i < 2048 ? nesReadLowRAM : CartBR;
+}
 extern "C" void dispatch(uint8 *data, uint32 *out, unsigned pc, unsigned mode) {
     RAM = data;
     for (int i = 0; i < 32; ++i) Page[i] = data;
@@ -266,6 +290,20 @@ def build(folder, portable):
 
 def check_fetch(builds):
     data = bytes(((i*17) ^ (i >> 7)) & 255 for i in range(65536))
+    for state in builds:
+        invoke(state, "mapPages", [SRC], {SRC: data}, False)
+    for page in (0x0200, 0x4000, 0xc000, 0xff00):
+        for mode in range(8):
+            # LDA abs,X / STA abs,X / INX / BNE. Both addresses cross
+            # a page, including the wrap to zero, on successive passes.
+            program = bytearray(data)
+            program[0x8000:0x8009] = bytes([0xbd, 0xf8, page>>8, 0x9d, 0xfc, page>>8, 0xe8, 0xd0, 0xf7])
+            buffers = {DST: bytes(16384), DELTA: bytes(program)}
+            (ref, before), (got, after) = [
+                invoke(state, "indexedLoop", [DELTA, DST, page, mode], buffers, mode < 2) for state in builds]
+            assert got == ref, (page, mode)
+            if mode < 2:
+                print(f"indexed loop {page:04x} mapper {mode}: {before:,} -> {after:,}")
     for state in builds:
         invoke(state, "mapPages", [SRC], {SRC: data}, False)
     edges = [(a, f) for a in (0, 0x87ff, 0xfffe, 0xffff)

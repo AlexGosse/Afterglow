@@ -76,3 +76,43 @@ cpu.emu_start(names["run"], END, count=100000)
 assert cpu.reg_read(UC_PPC_REG_PC)==END
 assert cpu.reg_read(UC_PPC_REG_0+3)==0, cpu.reg_read(UC_PPC_REG_0+3)
 print("PASS controller selection, disconnect, mixed player order and console power gate")
+
+# The indicator is drawn from a snapshot. Reading it must never start Wi-Fi.
+wifi = between(home, "static int wifi = NET_OFF;", "\n\t}\n\ttextLine(line")
+c = """
+typedef unsigned int u32;
+#define CREAM 0xfff4e2ff
+enum {NET_OFF, NET_WORKING, NET_OK, NET_FAILED};
+#define Host_Online() (stateNow != NET_OFF)
+#define Page_NetState(ip,gw) stateNow
+#define gettime() tick
+#define Draw_Text(...) ((void)0)
+#define Draw_Icon(icon,x,y,w,color) colors[i] = (color)
+static u32 colors[3], tick;
+static int stateNow;
+static void draw(void) {
+    int i;
+    colors[2]=0;
+""" + wifi + "\n}\n" + between(home, "static const char *const tips[]", "static int playListed") + """
+int run(void) {
+    draw(); if (colors[2]) return 1;
+    stateNow=NET_WORKING; draw(); u32 dim=colors[2];
+    tick=1<<24; draw(); if(!dim || colors[2]==dim) return 2;
+    stateNow=NET_OK; tick=0; draw(); if(colors[2]!=CREAM) return 3;
+    stateNow=NET_FAILED; draw(); if(colors[2]!=dim || colors[0]!=CREAM) return 4;
+    stateNow=NET_WORKING; draw(); stateNow=NET_OFF; draw(); if(colors[2]) return 5;
+    for(tick=0;tick<256;tick++){
+        unsigned prev=tipIndex;
+        nextTip();
+        if (tipIndex==prev || tipIndex>=sizeof(tips)/sizeof(tips[0])) return 6;
+    }
+    return 0;
+}
+"""
+cpu, names = build(c)
+cpu.reg_write(UC_PPC_REG_LR, END)
+cpu.reg_write(UC_PPC_REG_0+1, END-256)
+cpu.emu_start(names["run"], END, count=100000)
+assert cpu.reg_read(UC_PPC_REG_PC)==END
+assert cpu.reg_read(UC_PPC_REG_0+3)==0
+print("PASS Wi-Fi pending, success, failure, stop and 256 tip choices")

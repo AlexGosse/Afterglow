@@ -4,12 +4,17 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**Update 40** includes experimental PowerPC routines. It still needs physical Wii testing.
+**Update 41** includes experimental PowerPC routines. It still needs physical Wii testing.
 
-## Using Update 40
+## Using Update 41
+
+- The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
+- Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.
+- In Wii titles with Afterglow's HOME overlay, aim at a quadrant to highlight its tile and press A to select. Use the D-pad if the game does not supply pointer data. **Remote order** changes the assignment for that game. Original game menus and physical ports are unchanged.
+- The built-in emulator pause menus use the existing Afterglow sounds. The small Wii overlay pauses game audio and stays silent.
 
 - To resize an emulator picture, pause and select **Size**. Left and right change it by 2% from 50% through 100%. A restores 100%. Use **Shape** to choose original proportions or fill the screen. Size is saved separately for NES, SNES, N64, Game Boy, Game Boy Color and Game Boy Advance. Each starts with your previous size. Shape and smoothing remain shared.
-- Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. Powering off a remote in Afterglow leaves the console on. Wii titles and separate programs handle their own input.
+- Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. The launcher checks for a physical console button signal before honoring a system power event. Wii titles and separate programs handle their own input.
 - **Settings → Startup → Open Afterglow** controls the SD-card startup program on supported BootMii installations. Press A to review, then A to confirm or B to cancel. Installing this update leaves startup alone. See the [startup guide](power-on/README.md) before switching.
 
 ## Updates

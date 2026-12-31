@@ -9958,7 +9958,7 @@ new file mode 100644
 index 00000000..a4e5d89f
 --- /dev/null
 +++ b/source/music/agsound.c
-@@ -0,0 +1,387 @@
+@@ -0,0 +1,407 @@
 +#include <string.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -10121,6 +10121,11 @@ index 00000000..a4e5d89f
 +}
 +#endif
 +
++#ifdef AG_GAME_PCM_PPC
++extern void ag_pcm_gain(int *, const short *, int, int);
++extern void ag_pcm_pack(short *, const int *, int, int);
++extern void ag_pcm_ramp(int *, const short *, int, int *, int, int, int);
++#endif
 +void AgSound_Mix(short *out, int frames)
 +{
 +	static int sum[FRAMES * 2];
@@ -10128,6 +10133,15 @@ index 00000000..a4e5d89f
 +	while (frames > 0)
 +	{
 +		const int n = frames < FRAMES ? frames : FRAMES;
++#ifdef AG_GAME_PCM_PPC
++		const short *in = music && (level | levelTarget) && musicVolume ? band(n) : NULL;
++		if (!in)
++			memset(sum, 0, n * 2 * sizeof(int));
++		else if (level == levelTarget)
++			ag_pcm_gain(sum, in, n, (level >> 12) * musicVolume / 100);
++		else
++			ag_pcm_ramp(sum, in, n, &level, levelTarget, levelStep, musicVolume);
++#else
 +		memset(sum, 0, n * 2 * sizeof(int));
 +		if (music && level | levelTarget && musicVolume)	// silent: the band waits where it is
 +		{
@@ -10146,6 +10160,7 @@ index 00000000..a4e5d89f
 +				sum[i * 2 + 1] = in[i * 2 + 1] * g >> 12;
 +			}
 +		}
++#endif
 +		for (k = 0; k < EFFECTS; k++)
 +			if (effect[k].data)
 +			{
@@ -10161,8 +10176,13 @@ index 00000000..a4e5d89f
 +					sum[i * 2 + 1] += r * g >> 12;
 +				}
 +			}
++#ifdef AG_GAME_PCM_PPC
++		ag_pcm_pack(out, sum, n, 0);
++		out += n * 2;
++#else
 +		for (i = 0; i < n * 2; i++)
 +			*out++ = sum[i] > 32767 ? 32767 : sum[i] < -32768 ? -32768 : sum[i];
++#endif
 +		frames -= n;
 +	}
 +}

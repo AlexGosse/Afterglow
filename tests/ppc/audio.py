@@ -7,6 +7,7 @@ from pathlib import Path
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
+from unicorn.ppc_const import UC_PPC_REG_3
 from check import ROOT, ZIG, STOP, SRC, DST, run
 
 
@@ -16,6 +17,10 @@ def build(tmp):
     code = "\n".join(line[1:] for line in section.splitlines() if line.startswith("+"))
     body = code[code.index("#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)"):
                 code.index("static int limit(")]
+    flow = (ROOT / "menu/afterglow-menu.patch").read_text()
+    section = flow.split("+++ b/source/music/agsound.c\n")[1].split("diff --git ")[0]
+    code = "\n".join(line[1:] for line in section.splitlines() if line.startswith("+"))
+    games = code[code.index("#ifdef AG_GAME_PCM_PPC"):code.index("static int limit(")]
     # Stub the band's buffer provider and optional effects.
     # No external libraries, real recordings or game data required.
     c = """
@@ -35,10 +40,20 @@ void *memset(void *p,int v,unsigned n) {
     return p;
 }
 """ + body + """
+#define AG_GAME_PCM_PPC
+#define AgSound_Mix games_native
+""" + games + """
+#undef AgSound_Mix
+#undef AG_GAME_PCM_PPC
+#define AgSound_Mix games_reference
+""" + games + """
+#undef AgSound_Mix
 #define AFTERGLOW_PORTABLE
 #define mix_ portable
 #define AgSound_Mix public_portable
 """ + body + """
+#undef mix_
+#undef AgSound_Mix
 void test(short *out, const short *in, int n, int initial, int target, int step, int volume, int mode)
 {
     level = initial;
@@ -46,13 +61,18 @@ void test(short *out, const short *in, int n, int initial, int target, int step,
     levelStep = step;
     musicVolume = volume;
     samples = in;
-    if (mode & 2)
+    if (mode & 4) {
+        if (mode & 2) games_reference(out, n);
+        else games_native(out, n);
+    }
+    else if (mode & 2)
         portable(out, n, mode & 1);
     else if (mode)
         mix_(out, n, 1);
     else
         AgSound_Mix(out, n);
 }
+unsigned final_level(void) {return level;}
 /* The original C steady-volume arithmetic and its separate DMA swap pass. */
 void original(short *out, const short *in, int n, int gain)
 {
@@ -120,7 +140,7 @@ def main():
                         level = (min if step >= 0 else max)(target, level + step)
                         gain = (level >> 12) * vol // 100
                         expected.extend(pcm[2*i + (j ^ reverse)] * gain >> 12 for j in range(2))
-                    for mode in (reverse, reverse+2):
+                    for mode in ((1, 3) if reverse else (0, 2, 4, 6)):
                         args = [DST, SRC, n, start, target, step & 0xffffffff, vol, mode]
                         output, _ = run(state, "test", args, pack(pcm), n*4, DST)
                         assert output == pack(expected)
@@ -128,6 +148,31 @@ def main():
             args = [DST, 0, n, 1<<24, 1<<24, 0, 100, 1]
             output, _ = run(state, "test", args, pack(pcm), n*4, DST)
             assert output == bytes(n*4)
+        # Keep a partial and a completed ramp across chunk boundaries.
+        for i in range(96):
+            n = rng.choice((1, 3, 4, 31, 128, 511, 512, 513, 1027))
+            start, target = rng.randrange(1<<24), rng.randrange(1<<24)
+            step = max(1, abs(target-start)//rng.choice((1, 2, 3, 12, 512, 2048)))
+            if start > target:
+                step = -step
+            vol = rng.randrange(1,101)
+            expected = min(target,start+step*n) if step>0 else max(target,start+step*n)
+            results = []
+            for mode in (0, 2, 4, 6):
+                args = [DST, SRC, n, start, target, step & 0xffffffff, vol, mode]
+                output, _ = run(state, "test", args, pack(pcm[:n*2]), n*4, DST)
+                run(state, "final_level", [], b"", 0, DST)
+                assert state[0].reg_read(UC_PPC_REG_3) == expected, (i,mode)
+                results.append(output)
+            assert all(x == results[0] for x in results)
+        for mode, label in [(0,"launcher"),(4,"games")]:
+            for step in (12345, 200000):
+                args = [DST, SRC, 512, 0, 1<<24, step, 67]
+                buf = pack(pcm[:1024])
+                ref, c = run(state,"test",[*args, mode+2],buf,2048,DST,True)
+                got, asm = run(state,"test",[*args, mode],buf,2048,DST,True)
+                assert ref == got
+                print(label, "fade", step, c, asm)
         args = [DST, SRC, 512, 3000]
         data = pack(pcm[:1024])
         ref, c = run(state, "original", args, data, 2048, DST, count=True)

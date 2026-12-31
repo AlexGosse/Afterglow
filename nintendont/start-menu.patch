@@ -39276,7 +39276,7 @@ new file mode 100644
 index 0000000..1c6e7b1
 --- /dev/null
 +++ b/loader/source/agsound.c
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,422 @@
 +#include <string.h>
 +#include <stdio.h>
 +#include <stdlib.h>
@@ -39441,6 +39441,7 @@ index 0000000..1c6e7b1
 +#endif
 +
 +#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++extern void ag_pcm_ramp(int *, const short *, int, int *, int, int, int);
 +extern void ag_pcm_gain(int *sum, const short *in, int frames, int gain);
 +extern void ag_pcm_pack(short *out, const int *sum, int frames, int rightFirst);
 +#endif
@@ -39458,7 +39459,9 @@ index 0000000..1c6e7b1
 +#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 +		else if (level == levelTarget)
 +			ag_pcm_gain(sum, in, n, (level >> 12) * musicVolume / 100);
-+#endif
++		else
++			ag_pcm_ramp(sum, in, n, &level, levelTarget, levelStep, musicVolume);
++#else
 +		else
 +		{
 +			for (i = 0; i < n; i++)
@@ -39475,6 +39478,7 @@ index 0000000..1c6e7b1
 +				sum[i * 2 + 1] = in[i * 2 + 1] * g >> 12;
 +			}
 +		}
++#endif
 +		for (k = 0; k < EFFECTS; k++)
 +			if (effect[k].data)
 +			{

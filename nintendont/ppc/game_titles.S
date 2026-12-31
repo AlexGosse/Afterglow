@@ -296,3 +296,37 @@ ag_game_restore:
     addi 1,1,64
     blr
 .size ag_game_restore,.-ag_game_restore
+
+/* Sorted system bytes. Find both boundaries of the extras run, even if a
+ * future system sorts after extras. r3 first sys, r4 size, r5 stride, r6 key. */
+.globl ag_game_count
+.type ag_game_count,@function
+ag_game_count:
+    li 7,0
+    mr 8,4
+    li 12,2
+    mtctr 12
+.Lbound:
+    cmplw 7,8
+    beq .Lfound
+    add 9,7,8
+    srwi 9,9,1
+    mullw 10,9,5
+    lbzx 10,3,10
+    cmplw 10,6
+    blt .Lbelow
+    mr 8,9
+    b .Lbound
+.Lbelow:
+    addi 7,9,1
+    b .Lbound
+.Lfound:
+    mr 0,11
+    mr 11,7
+    mr 8,4
+    addi 6,6,1
+    bdnz .Lbound
+    subf 7,0,7
+    subf 3,7,4
+    blr
+.size ag_game_count,.-ag_game_count

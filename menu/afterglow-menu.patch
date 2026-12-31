@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1834 @@
+@@ -0,0 +1,1854 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -5127,6 +5127,19 @@ index 00000000..cc8449fa
 +	const Item &t = fav.item >= 0 && ready && items[fav.item].thumb != 0 ? items[fav.item] : favCard;
 +	drawCover(t, 500 - w / 2, 156 - h / 2, w, h, tile == 1);
 +}
++#ifdef AG_GAME_TITLES_PPC
++// Rebuilt after sorting, before publishing the new library to the drawing thread.
++static char readyLabel[32];
++extern "C" int ag_game_count(const u8 *, u32, u32, u32);
++static void prepareReadyLabel(void)
++{
++	const int n = items.empty() ? 0 : ag_game_count(&items[0].sys, items.size(), sizeof(Item), SYS_EXTRA);
++	if(n > 0)
++		snprintf(readyLabel, sizeof(readyLabel), n == 1 ? "1 game ready" : "%d games ready", n);
++	else
++		strlcpy(readyLabel, "No games found on your drives", sizeof(readyLabel));
++}
++#endif
 +static void drawHome(void)
 +{
 +	image(bgTex, 0, 0, 640, 480);
@@ -5165,6 +5178,9 @@ index 00000000..cc8449fa
 +	}
 +	else if(!items.empty())
 +	{
++#ifdef AG_GAME_TITLES_PPC
++		text(0, readyLabel, 320, 424, DIM, .5f);
++#else
 +		char b[32];
 +		int n = 0;
 +		for(u32 i = 0; i < items.size(); ++i)
@@ -5174,6 +5190,7 @@ index 00000000..cc8449fa
 +		else
 +			strlcpy(b, "No games found on your drives", sizeof(b));
 +		text(0, b, 320, 424, DIM, .5f);
++#endif
 +	}
 +}
 +static void drawShelf(void)
@@ -5684,6 +5701,9 @@ index 00000000..cc8449fa
 +void itemsReady(const char *path)
 +{
 +	std::sort(items.begin(), items.end(), sooner);
++#if defined(AG_GAME_TITLES_PPC)
++	prepareReadyLabel();
++#endif
 +#ifdef AG_GAME_TITLES_PPC
 +	if(!items.empty())
 +		sel = ag_game_restore(items[0].hdr.path, items.size(), sizeof(Item), path, selectIt, sel, strcasecmp);

@@ -32,6 +32,32 @@ static void mapper(int cycles) {
     }
 }
 static void storeRam(uint32 addr, uint8 v) { RAM[addr] = v; }
+extern "C" void branchCases(uint32 *out, uint8 *rom, unsigned pc, unsigned op, unsigned mode) {
+    for (unsigned i=0; i<32; i++) Page[i] = rom;
+    readMemHook = mode & 1 ? &readHook : nullptr;
+    writeMemHook = execMemHook = nullptr;
+    overclocking = mode & 4;
+    MapIRQHook = irqLog;
+    const uint16 operand = pc + (readMemHook ? 3 : 1);
+    const unsigned mask = op < 0x40 ? N_FLAG : op < 0x80 ? V_FLAG : op < 0xc0 ? C_FLAG : Z_FLAG;
+    if (mode & 2) ARead[operand] = redirect;
+    RAM = rom;
+    for (unsigned i=0; i<256; i++) {
+        memset(&X, 0, sizeof(X));
+        timestamp = soundtimestamp = 0;
+        trace = out;
+        _PC = pc;
+        _P = ((op & 32) != 0) ^ ((mode & 8) != 0) ? mask : 0;
+        rom[pc] = op ^ (readMemHook ? 0xa5 : 0);
+        rom[operand] = i ^ (readMemHook ? 0xa5 : 0);
+        X6502_Run(1);
+        *trace++ = timestamp;
+        *trace++ = soundtimestamp;
+        __builtin_memcpy(trace, &X, sizeof(X));
+        out += 32;
+    }
+    ARead[operand] = operand < 2048 ? nesReadLowRAM : CartBR;
+}
 extern "C" void stackCases(uint32 *out, uint8 *rom, int mode, uint8 opcode) {
     for (unsigned i=0; i<32; i++) Page[i] = rom;
     readMemHook = (mode & 1) ? &readHook : nullptr;
@@ -94,6 +120,7 @@ def rom_for(code):
     rom[0x8100:0x8108] = bytes.fromhex("48 8a 49 33 85 12 68 60")
     rom[0x8200:0x8203] = bytes.fromhex("e6 10 40")  # INC $10 / RTI
     rom[0x8300:0x8303] = bytes.fromhex("e6 11 40")  # INC $11 / RTI
+    rom[0x84ff:0x8501] = bytes.fromhex("90 fe")  # BCC across page
     rom[0x9000:0x9100] = bytes(range(256))
     rom[0x9800:0x9900] = bytes(reversed(range(256)))
     rom[0xfffa:] = bytes.fromhex("00 82 00 80 00 83")
@@ -113,12 +140,23 @@ def main():
                          for k in kernels]
             assert ref[0] == fast[0], (mode, opcode)
     print("PASS 14080 control transfers, stack wrap, redirected reads, write and read hooks")
+    for opcode in range(0x10, 0x100, 0x20):
+        for pc in (0x8000, 0x807f, 0x80fe, 0xfffe, 0xffff):
+            for mode in (0, 1, 2, 3, 4, 7, 8, 11):
+                args = [DST, DELTA, pc, opcode, mode]
+                ref, fast = [invoke(k, "branchCases", args, {DST: bytes(32768), DELTA: data}, False)
+                             for k in kernels]
+                assert ref[0] == fast[0], (pc, mode, opcode)
+    print("PASS 81920 relative branches with PC wrap, page crossings and callback changes")
     for label, code in (
         ("calls", "20 00 81 e8 d0 fa"),
         ("copy", "bd 00 90 9d 00 02 e8 d0 f7"),
         ("registers", "8a a8 c8 98 aa d0 f9"),
         ("accumulate", "18 a5 20 65 21 85 20 e6 21"),
         ("stack", "08 48 8a 68 28 e8 d0 f8"),
+        ("branch", "18 90 fd"),
+        ("cross", "4c ff 84"),
+        ("ram", "bd 00 02 5d 00 03 9d 00 04 e8 d0 f4"),
     ):
         rom = rom_for(code)
         for k in kernels:
@@ -136,7 +174,7 @@ def main():
                 if flags < 2 and frame:
                     print(f"NES {label} mapper {flags} frame CPU only C++ {ref[1]}, PPC {fast[1]}")
                     assert fast[1] < ref[1]
-    print("PASS 60 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers, bank switches and callback timing")
+    print("PASS 96 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers, bank switches and callback timing")
 
 
 if __name__ == "__main__":

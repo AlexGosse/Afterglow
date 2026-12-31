@@ -290,6 +290,15 @@ static uint8 ZNTable[256];
 #endif
 #define X_ZNT(zort)  _P|=ZNTable[zort]
 
+#ifdef NES_PPC_ALU
+/* The operand read may itself change PC before the displacement is added. */
+#define JR(cond) do { \
+ if (cond) { \
+  const uint8 disp = RdCode(_PC); \
+  ADDCYC(nesRelative(_PC, disp)); \
+ } else ++_PC; \
+} while (0)
+#else
 #define JR(cond);  \
 {    \
  if(cond)  \
@@ -306,6 +315,7 @@ static uint8 ZNTable[256];
  }  \
  else _PC++;  \
 }
+#endif
 
 
 #define LDA     _A=x;X_ZN(_A)

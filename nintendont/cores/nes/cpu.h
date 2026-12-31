@@ -5,6 +5,24 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_PPC_ALU 1
 
+/* All eight conditional branches charge one extra cycle when taken
+   and one more when the post-operand PC and destination cross a page.
+   Bit 8 also toggles for a signed displacement wrapping through $ffff. */
+static inline unsigned nesRelative(uint16 &pc, uint8 operand)
+{
+    unsigned next = pc, target, cost;
+    __asm__("addi %0,%0,1\n\t"
+            "extsb %1,%3\n\t"
+            "add %1,%0,%1\n\t"
+            "xor %2,%0,%1\n\t"
+            "rlwinm %2,%2,24,31,31\n\t"
+            "addi %2,%2,1"
+            : "+&b"(next), "=&r"(target), "=&b"(cost)
+            : "r"((unsigned)operand));
+    pc = (uint16)target;
+    return cost;
+}
+
 /* The current instruction and the previous one's bus penalties are
    reported together. Only the new base cycles debit the CPU budget. */
 static inline int nesChargeOpcode(const uint8 (&cycles)[256], uint8 opcode,

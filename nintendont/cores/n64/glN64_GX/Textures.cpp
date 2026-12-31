@@ -539,8 +539,70 @@ static CachedTexture  textureSlots[GX_MAX_TEXTURES];
 static void *GXtexCacheBase = NULL;
 static CachedTexture *freeTextureSlots = NULL;
 
+#if defined(__powerpc__) && defined(GEKKO) && defined(__GX__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+#define AG_TEXTURE_INDEX
+// Match the global eviction order inside each bucket, including duplicate
+// keys and CRC zero (framebuffers and dummy textures). Zero links are null.
+static_assert(sizeof(CachedTexture) == 176 && GX_MAX_TEXTURES <= 65535 &&
+	__builtin_offsetof(CachedTexture, bucketNext) == 38 &&
+	__builtin_offsetof(CachedTexture, crc) == 60 &&
+	__builtin_offsetof(CachedTexture, maskS) == 72 &&
+	__builtin_offsetof(CachedTexture, clampS) == 80 &&
+	__builtin_offsetof(CachedTexture, mirrorS) == 88 &&
+	__builtin_offsetof(CachedTexture, size) == 100 &&
+	__builtin_offsetof(CachedTexture, format) == 104 &&
+	__builtin_offsetof(CachedTexture, width) == 116 &&
+	__builtin_offsetof(CachedTexture, clampWidth) == 124 &&
+	__builtin_offsetof(gDPTile, cms) == 20 && __builtin_offsetof(gDPTile, maskt) == 32,
+	"Broadway texture lookup layout");
+static u16 textureHeads[1024];
+
+static inline u16 &TextureCache_Head(u32 crc)
+{
+	return textureHeads[(crc ^ (crc >> 10)) & 1023];
+}
+
+static inline void TextureCache_Link(CachedTexture *slot)
+{
+	u16 &head = TextureCache_Head(slot->crc);
+	u16 index = (u16)(slot - textureSlots + 1);
+	slot->bucketNext = head;
+	slot->bucketPrev = 0;
+	if (head) textureSlots[head - 1].bucketPrev = index;
+	head = index;
+}
+
+static inline void TextureCache_Unlink(CachedTexture *slot)
+{
+	u16 prev = slot->bucketPrev, next = slot->bucketNext;
+	if (prev) textureSlots[prev - 1].bucketNext = next;
+	else TextureCache_Head(slot->crc) = next;
+	if (next) textureSlots[next - 1].bucketPrev = prev;
+}
+
+extern "C" CachedTexture *ag_texture_tile(CachedTexture *, u32, u32, u32, u32,
+                                        const gDPTile *, u32, u32);
+extern "C" CachedTexture *ag_texture_background(CachedTexture *, u32, u32, u32, u32, u32, u32);
+#endif
+
+// The top slot starts with CRC zero and may be rekeyed before its first use.
+static inline void TextureCache_SetCRC(CachedTexture *slot, u32 crc)
+{
+#ifdef AG_TEXTURE_INDEX
+	if (slot->crc == crc) return;
+	TextureCache_Unlink(slot);
+	slot->crc = crc;
+	TextureCache_Link(slot);
+#else
+	slot->crc = crc;
+#endif
+}
+
 static void TextureCache_InitSlots()
 {
+#ifdef AG_TEXTURE_INDEX
+	memset(textureHeads, 0, sizeof(textureHeads));
+#endif
 	freeTextureSlots = NULL;
 	for (u32 i = 0; i < (u32)GX_MAX_TEXTURES; i++)
 	{
@@ -559,6 +621,9 @@ static CachedTexture *TextureCache_AllocSlot()
 
 static void TextureCache_FreeSlot( CachedTexture *slot )
 {
+#ifdef AG_TEXTURE_INDEX
+	TextureCache_Unlink(slot);
+#endif
 	slot->lower = freeTextureSlots;
 	freeTextureSlots = slot;
 }
@@ -1021,6 +1086,9 @@ CachedTexture *TextureCache_AddTop()
 	if (!cache.bottom)
 		cache.bottom = newtop;
 
+#ifdef AG_TEXTURE_INDEX
+	TextureCache_Link(newtop);
+#endif
     cache.top = newtop;
 
 	cache.numCached++;
@@ -1031,6 +1099,13 @@ CachedTexture *TextureCache_AddTop()
 void TextureCache_MoveToTop( CachedTexture *newtop )
 {
 	if (newtop == cache.top) return;
+#ifdef AG_TEXTURE_INDEX
+	if (newtop->bucketPrev)
+	{
+		TextureCache_Unlink(newtop);
+		TextureCache_Link(newtop);
+	}
+#endif
 
 	if (newtop == cache.bottom)
 	{
@@ -2078,6 +2153,43 @@ void TextureCache_ActivateDummy( u32 t )
 #endif // __GX__
 }
 
+static inline CachedTexture *TextureCache_FindBackground(u32 crc, u32 width, u32 height, u32 format, u32 size)
+{
+	for (CachedTexture *p = cache.top; p; p = p->lower)
+	{
+		if (p->crc == crc && p->width == width && p->height == height &&
+		    p->format == format && p->size == size)
+			return p;
+#ifdef AG_TEXTURE_INDEX
+		// Check the most recent hit inline. Search its bucket on a
+		// mismatch, including same-CRC entries with different metadata.
+		return ag_texture_background(textureSlots, TextureCache_Head(crc), crc, width, height, format, size);
+#endif
+	}
+	return NULL;
+}
+
+static inline CachedTexture *TextureCache_FindTile(u32 crc, u32 width, u32 height,
+                                                  const gDPTile *tile, u32 clampWidth, u32 clampHeight)
+{
+	for (CachedTexture *p = cache.top; p; p = p->lower)
+	{
+		if (p->crc == crc && p->width == width && p->height == height &&
+		    p->clampWidth == clampWidth && p->clampHeight == clampHeight &&
+		    p->maskS == tile->masks && p->maskT == tile->maskt &&
+		    p->mirrorS == tile->mirrors && p->mirrorT == tile->mirrort &&
+		    p->clampS == tile->clamps && p->clampT == tile->clampt &&
+		    p->format == tile->format && p->size == tile->size)
+			return p;
+#ifdef AG_TEXTURE_INDEX
+		// Check the most recent hit inline. Search its bucket on a
+		// mismatch, including same-CRC entries with different metadata.
+		return ag_texture_tile(textureSlots, TextureCache_Head(crc), crc, width, height, tile, clampWidth, clampHeight);
+#endif
+	}
+	return NULL;
+}
+
 void TextureCache_UpdateBackground()
 {
 	u32 numBytes = gSP.bgImage.width * gSP.bgImage.height << gSP.bgImage.size >> 1;
@@ -2093,25 +2205,14 @@ void TextureCache_UpdateBackground()
 			crc = Hash_Calculate( crc, &TMEM[0x100], 2048 );
 	}
 
-	CachedTexture *current = cache.top;
-
- 	while (current)
-  	{
-		if ((current->crc == crc) &&
-			(current->width == gSP.bgImage.width) &&
-			(current->height == gSP.bgImage.height) &&
-			(current->format == gSP.bgImage.format) &&
-			(current->size == gSP.bgImage.size))
-		{
-			TextureCache_ActivateTexture( 0, current );
-//			TextureCache_ActivateDummy( 0 );
-
-			TextureCache_KeepBackground( current );
-			cache.hits++;
-			return;
-		}
-
-		current = current->lower;
+	CachedTexture *current = TextureCache_FindBackground(crc, gSP.bgImage.width,
+		gSP.bgImage.height, gSP.bgImage.format, gSP.bgImage.size);
+	if (current)
+	{
+		TextureCache_ActivateTexture(0, current);
+		TextureCache_KeepBackground(current);
+		cache.hits++;
+		return;
 	}
 
 	cache.misses++;
@@ -2135,7 +2236,7 @@ void TextureCache_UpdateBackground()
 #endif // !__GX__
 
 	cache.current[0]->address = gSP.bgImage.address;
-	cache.current[0]->crc = crc;
+	TextureCache_SetCRC(cache.current[0], crc);
 
 	cache.current[0]->format = gSP.bgImage.format;
 	cache.current[0]->size = gSP.bgImage.size;
@@ -2512,41 +2613,12 @@ void TextureCache_Update( u32 t )
 
 	crc = TextureCache_CalculateCRC( t, width, height );
 
-//	if (!TextureCache_Verify())
-//		current = cache.top;
-
-	current = cache.top;
- 	while (current)
-  	{
-		if ((current->crc == crc) &&
-//			(current->address == gDP.textureImage.address) &&
-//			(current->palette == gSP.textureTile[t]->palette) &&
-			(current->width == width) &&
-			(current->height == height) &&
-			(current->clampWidth == clampWidth) &&
-			(current->clampHeight == clampHeight) &&
-			(current->maskS == gSP.textureTile[t]->masks) &&
-			(current->maskT == gSP.textureTile[t]->maskt) &&
-			(current->mirrorS == gSP.textureTile[t]->mirrors) &&
-			(current->mirrorT == gSP.textureTile[t]->mirrort) &&
-			(current->clampS == gSP.textureTile[t]->clamps) &&
-			(current->clampT == gSP.textureTile[t]->clampt) &&
-//			(current->tMem == gSP.textureTile[t]->tMem) &&
-/*			(current->ulS == gSP.textureTile[t]->ulS) &&
-			(current->ulT == gSP.textureTile[t]->ulT) &&
-			(current->lrS == gSP.textureTile[t]->lrS) &&
-			(current->lrT == gSP.textureTile[t]->lrT) &&*/
-			(current->format == gSP.textureTile[t]->format) &&
-			(current->size == gSP.textureTile[t]->size))
-		{
-			TextureCache_ActivateTexture( t, current );
-//			TextureCache_ActivateDummy( t );
-
-			cache.hits++;
-			return;
-		}
-
-		current = current->lower;
+	current = TextureCache_FindTile(crc, width, height, gSP.textureTile[t], clampWidth, clampHeight);
+	if (current)
+	{
+		TextureCache_ActivateTexture(t, current);
+		cache.hits++;
+		return;
 	}
 
 	cache.misses++;
@@ -2570,7 +2642,7 @@ void TextureCache_Update( u32 t )
 #endif // !__GX__
 
 	cache.current[t]->address = gDP.textureImage.address;
-	cache.current[t]->crc = crc;
+	TextureCache_SetCRC(cache.current[t], crc);
 
 	cache.current[t]->format = gSP.textureTile[t]->format;
 	cache.current[t]->size = gSP.textureTile[t]->size;

@@ -48316,7 +48316,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2168 @@
+@@ -0,0 +1,2210 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -50222,6 +50222,18 @@ index 0000000..7362e23
 +
 +/* ------------------------------------------------------------ the main thread */
 +/* A patch or music beside the game: the usual emulator knows what to do with it. */
++#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
++#define AG_ROM_PPC
++_Static_assert(sizeof(game.path) <= sizeof(stem) && sizeof(stem) == 256, "ROM path capacity");
++extern const char *ag_rom_path(const char *, char *, int (*)(const char *));
++extern u32 ag_rom_preload(FIL *, u8 *, u32, u32, u32, u32, bool (*)(FIL *, void *, u32));
++static bool romChunk(FIL *file, void *out, u32 size)
++{
++	UINT got = 0;
++	at(AT_GAME);
++	return f_read(file, out, size, &got) == FR_OK && got == size;
++}
++#else
 +static bool hasMore(void)
 +{
 +	static const char *const more[] = { "ips", "ups", "bps", "msu" };
@@ -50234,6 +50246,7 @@ index 0000000..7362e23
 +	return false;
 +}
 +
++#endif
 +#ifdef DOLPHIN_TEST
 +/* what happened, for a look at the card afterwards */
 +static char traced[8192];
@@ -50263,7 +50276,12 @@ index 0000000..7362e23
 +static bool readRom(u32 at, void *to, u32 size)
 +{
 +	UINT got = 0;
++#ifdef AG_ROM_PPC
++	return romOpen && (f_tell(&romFile) == at || f_lseek(&romFile, at) == FR_OK)
++		&& f_read(&romFile, to, size, &got) == FR_OK && got == size;
++#else
 +	return romOpen && f_lseek(&romFile, at) == FR_OK && f_read(&romFile, to, size, &got) == FR_OK && got == size;
++#endif
 +}
 +
 +static void answer(void)
@@ -50298,14 +50316,35 @@ index 0000000..7362e23
 +
 +static bool load(void)
 +{
++#ifdef AG_ROM_PPC
++	const char *slash;
++	FIL f;
++	u32 size, first, room, i;
++#else
 +	const char *const slash = strrchr(game.path, '/');
 +	const char *dot;
 +	FIL f;
 +	UINT got = 0;
 +	u32 size, first, room, i, n;
++#endif
 +	u8 *thumbs;
 +
 +	for (sysAt = 0; sysAt < SYSTEMS && strcmp(systems[sysAt].sys, game.sys) != 0; sysAt++);
++#ifdef AG_ROM_PPC
++	if (sysAt == SYSTEMS || !(slash = ag_rom_path(game.path, stem, Page_FileExists)))
++		return false;
++	if (f_open_char(&f, game.path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
++		return false;
++	size = f_size(&f);
++	const u32 keep = systems[sysAt].keep;
++	first = ag_rom_preload(&f, ENGINE_ROOM, size, keep, systems[sysAt].most,
++		keep == CORE_N64_KEEP ? CORE_N64_PRELOAD : keep, romChunk);
++	if (!first)
++	{
++		f_close(&f);
++		return false;
++	}
++#else
 +	if (sysAt == SYSTEMS || slash == NULL)
 +		return false;
 +	dot = strrchr(slash, '.');
@@ -50329,6 +50368,7 @@ index 0000000..7362e23
 +			break;
 +		}
 +	}
++#endif
 +	if (size > first)
 +	{
 +		romFile = f;
@@ -50336,8 +50376,10 @@ index 0000000..7362e23
 +	}
 +	else
 +		f_close(&f);
++#ifndef AG_ROM_PPC
 +	if (size == 0 || memcmp(ENGINE_ROOM, "PK\3\4", 4) == 0 || memcmp(ENGINE_ROOM, "7z\xBC\xAF", 4) == 0)
 +		return false;	/* packed ones are for the usual emulator */
++#endif
 +	TRACE("read %u, arena %p %p\n", size, SYS_GetArena1Lo(), SYS_GetArena1Hi());
 +	at(AT_ENGINE);
 +	Host_NoPicture();

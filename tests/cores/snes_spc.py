@@ -38,13 +38,47 @@ void countdown(U32 *out, U32 pc, U32 clocks, U32 value, U32 psw, U32 debt, U32 r
     out[4] = A.a; out[5] = A.x; out[6] = A.y; out[7] = A.stopped;
     out[8] = A.out[0]; out[9] = A.timerOut[0];
 }
+void timer(U32 *out, U32 i, U32 target, U32 div, U32 clock, U32 pc, U32 clocks, U32 flags)
+{
+    U8 code[] = {flags & 1 ? 0xeb : 0xe4, 0xfd+i, 0xf0, 0xfc, 0xff};
+    for (int j = 0; j < 5; ++j) A.ram[(pc+j) & 65535] = code[j];
+    A.pc = pc;
+    A.clock = clock;
+    A.control = flags & 2 ? 0 : 1u << i;
+    A.timerTarget[i] = target;
+    A.timerDiv[i] = div;
+    A.timerOut[i] = 0;
+    A.timerSeen[i] = clock;
+    A.psw = A.stopped = spcOwed = 0;
+    A.a = A.y = 255;
+    for (int j = 0; j < 3; ++j) {
+        spcGo(j ? 9 : clocks);
+        *out++ = A.clock;
+        *out++ = spcOwed;
+        *out++ = A.pc;
+        *out++ = A.psw;
+        *out++ = A.a;
+        *out++ = A.y;
+        *out++ = A.timerSeen[i];
+        *out++ = A.timerOut[i];
+        *out++ = A.timerDiv[i];
+        *out++ = A.stopped;
+    }
+    /* Write a new target after a long interval, then read twice. */
+    ioWrite(0xfa+i, target ^ 0xff, A.clock+0x123456);
+    *out++ = A.timerDiv[i];
+    *out++ = A.timerOut[i];
+    *out++ = ioRead(0xfd+i, A.clock+0x654321);
+    *out++ = A.timerDiv[i];
+    *out++ = ioRead(0xfd+i, A.clock+0x654321);
+}
 """
 
 
 def main():
     with TemporaryDirectory() as tmp:
         kernels = [build_ppu(Path(tmp), portable, WRAPPERS, "audio.S",
-                             ("countdown",), "ag_spc_delay") for portable in (True, False)]
+                             ("countdown", "timer"), "ag_spc_delay") for portable in (True, False)]
     rng = Random(49)
     cases = 0
 
@@ -100,6 +134,22 @@ def main():
             compare(code, 512, 1, first, 0, resume=30)
     print(f"PASS {cases} SPC700 delay runs, clock debt, I/O, self-modification, wraparound and ABI")
     check_words(kernels)
+    check_timers(kernels)
+
+
+def check_timers(kernels):
+    cases = 0
+    for i, target, start, clocks in product(range(3), (0, 1, 2, 7, 64, 255),
+                                             (0, 15, 127, 0xfffffff0),
+                                             (*range(16), 127, 128, 129, 1792, 32769)):
+        div = (0, target-1 & 255, target, 255)[clocks % 4]
+        pc = (512, 0xfffd, 0xfffe, 0xffff)[cases % 4]
+        flags = (cases // 4) % 4
+        args = i, target, div, start, pc, clocks, flags
+        ref, ppc = [run(k, "timer", args, bytes(140), (), False)[0] for k in kernels]
+        assert ref == ppc, (args, ref, ppc)
+        cases += 1
+    print(f"PASS {cases} SPC700 timer polls, branch debt, lowered targets, wrap and clear-on-read")
 
 
 def check_words(kernels):

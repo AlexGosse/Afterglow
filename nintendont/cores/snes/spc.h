@@ -220,6 +220,16 @@ timer:		{
 			}
 			if (until > 8)
 				left -= (until - 1) / 7 * 7;
+#ifdef AG_PPC_DSP
+			/* Execute the known taken BEQ if the slice has time for it.
+			 * The word lookahead uses padding at $ffff, so keep the
+			 * normal wrapped instruction fetch at that boundary. */
+			if (left > 0 && (pc & 0xffff) != 0xffff)
+			{
+				pc -= 2;
+				left -= 4;
+			}
+#endif
 			N;
 		}
 

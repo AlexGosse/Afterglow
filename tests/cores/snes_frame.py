@@ -40,6 +40,15 @@ int step(U8 *state, int action) {
     if (action == 0 && !ag_load(rom, sizeof rom, ram, sizeof ram)) return 0;
     if (action == 2 && !ag_setState(state, ag_state(NULL, 0))) return 0;
     if (action == 3) ag_reset();
+    if ((action == 0 || action == 3) && rom[0x1ffc]) {
+        /* Wait on a timer, publish the tick count, and repeat. */
+        U32 timer = rom[0x1ffc] - 1;
+        const U8 poll[] = {0xe4, 0xfd + timer, 0xf0, 0xfc, 0xc4, 0xf4, 0x2f, 0xf8};
+        memcpy(A.ram + 0x200, poll, sizeof poll);
+        A.pc = 0x200;
+        A.control |= 1u << timer;
+        A.timerTarget[timer] = timer == 2 ? 1 : 5;
+    }
     if ((action == 0 || action == 3) && rom[0x1fff]) {
         /* Synthetic active noise voices loop a BRR block. Include both
            pitched voices that refill and stationary ones. */
@@ -96,6 +105,8 @@ WORKLOADS = {
     "unmasked": "",                     # copy while drawing the entire BG
     "layers": "",                       # enable every supported BG plus unused bits
     "sparse": "",                       # BG1 and BG3, with independent mosaic
+    "timer0": "",                       # SPC700 timer reads at 8 kHz
+    "timer2": "",                       # SPC700 timer reads at 64 kHz
 }
 
 
@@ -219,6 +230,8 @@ def play(tmp, kernel, scene, profile):
     modulated = scene[3] if isinstance(scene, tuple) and len(scene) >= 4 else 0
     envelope = scene[4] if isinstance(scene, tuple) and len(scene) == 5 else 0
     data = bytearray(cartridge(depth, workload))
+    if workload in ("timer0", "timer2"):
+        data[0x1ffc] = int(workload[-1]) + 1
     data[0x1fff] = voices
     data[0x1ffe] = modulated
     data[0x1ffd] = envelope
@@ -289,7 +302,8 @@ if __name__ == "__main__":
         scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
                   (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
                   (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"),
-                  (2, "layers"), (4, "layers"), (8, "layers"), (4, "sparse"))
+                  (2, "layers"), (4, "layers"), (8, "layers"), (4, "sparse"),
+                  (0, "timer0"), (0, "timer2"))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:

@@ -488,6 +488,34 @@ static void timerSync(int i, U32 clock)
 	if (n != 0 && (A.control >> i & 1))
 	{
 		const U32 target = A.timerTarget[i] ? A.timerTarget[i] : 256;
+#ifdef AG_PPC_DSP
+		/* A new target can be below the current divider. In that case
+		 * the timer must wrap once before the next match can count.
+		 * Most polls need no division. Share one quotient for the
+		 * four-bit output and the remaining divider ticks. */
+		U32 d, ticks, consumed, out = A.timerOut[i];
+		__asm__("cmplw %4,%6\n\t"
+		        "add %0,%4,%5\n\t"
+		        "blt 1f\n\t"
+		        "cmplwi %0,256\n\t"
+		        "blt 2f\n\t"
+		        "addi %0,%0,-256\n"
+		        "1: cmplw %0,%6\n\t"
+		        "blt 2f\n\t"
+		        "bgt 3f\n\t"
+		        "li %0,0\n\t"
+		        "addi %3,%3,1\n\t"
+		        "b 4f\n"
+		        "3: divwu %1,%0,%6\n\t"
+		        "mullw %2,%1,%6\n\t"
+		        "add %3,%3,%1\n\t"
+		        "subf %0,%2,%0\n\t"
+		        "4: clrlwi %3,%3,28\n"
+		        "2:"
+		        : "=&b"(d), "=&r"(ticks), "=&r"(consumed), "+b"(out)
+		        : "r"(A.timerDiv[i]), "r"(n), "r"(target) : "cr0");
+		A.timerOut[i] = out;
+#else
 		U32 d = A.timerDiv[i] + n;
 		if (A.timerDiv[i] >= target)	/* the target was put below it: once around */
 		{
@@ -506,6 +534,7 @@ static void timerSync(int i, U32 clock)
 			A.timerOut[i] = (A.timerOut[i] + d / target) & 15;
 			d %= target;
 		}
+#endif
 		A.timerDiv[i] = d;
 	}
 }

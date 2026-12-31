@@ -58,7 +58,10 @@ static_assert(__builtin_offsetof(gDPInfo, otherMode.h) == 0 &&
               CHANGED_RENDERMODE == 1 && CHANGED_CYCLETYPE == 2 &&
               CHANGED_COMBINE == 64 && CHANGED_ALPHACOMPARE == 128,
               "Broadway display state layout");
-static_assert(__builtin_offsetof(gDPTile, cms) == 20 &&
+static_assert(__builtin_offsetof(gDPTile, tmem) == 12 &&
+              __builtin_offsetof(gDPInfo, textureImage.bpl) == 11148 &&
+              __builtin_offsetof(gDPInfo, textureImage.address) == 11152 &&
+              CHANGED_TMEM == 8 && __builtin_offsetof(gDPTile, cms) == 20 &&
               __builtin_offsetof(gDPTile, cmt) == 24 &&
               __builtin_offsetof(gDPTile, maskt) == 32 &&
               __builtin_offsetof(gDPTile, originalMaskS) == 40 &&
@@ -1021,6 +1024,7 @@ end_dxt:
 #endif
 }
 
+#ifndef AG_MODES_PPC
 void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 {
 	gDPSetTileSize( tile, uls, ult, lrs, lrt );
@@ -1039,6 +1043,10 @@ void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 
 	if (pal != 0)	// TODO I think we should get rid of this.
 		count = 16;
+
+	// A truncated palette must not read past RDRAM or partially replace TMEM.
+	if (count && (address >= RDRAMSize || 2u * count > RDRAMSize - address))
+		return;
 
 	int i = 0;
 	while (i < count) {
@@ -1063,6 +1071,8 @@ void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 		tile, gDP.tiles[tile].uls, gDP.tiles[tile].ult, gDP.tiles[tile].lrs, gDP.tiles[tile].lrt );
 #endif
 }
+
+#endif
 
 void gDPBufferChanged( f32 maxY )
 {

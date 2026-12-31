@@ -82,7 +82,15 @@ gDPSet\name:
 	stw 6,68(12)
 	finish Tile
 
-	begin TileSize
+	.macro coord src,disp
+	stw \src,12(1)
+	rlwinm 8,\src,30,22,31
+	lfd 1,8(1)
+	stw 8,88+\disp(11)
+	fsubs 1,1,0
+	stfs 1,72+\disp(11)
+	.endm
+	.macro tile_size
 	mulli 3,3,96
 	stwu 1,-32(1)
 	/* 2^50 has spacing 1/4. Subtract it from a biased double to
@@ -93,21 +101,129 @@ gDPSet\name:
 	stw 9,12(1)
 	lfd 0,8(1)
 	add 11,12,3
-	.macro coord src,disp
-	stw \src,12(1)
-	rlwinm 8,\src,30,22,31
-	lfd 1,8(1)
-	stw 8,88+\disp(11)
-	fsubs 1,1,0
-	stfs 1,72+\disp(11)
-	.endm
 	coord 4,0
 	coord 5,4
 	coord 6,8
 	coord 7,12
 	mark 16
 	addi 1,1,32
+	.endm
+	begin TileSize
+	tile_size
 	finish TileSize
+
+	/* TLUT: the upper 256 entries of TMEM form a ring. Each carries
+	 * a 16-bit palette entry in its top bits and 48 zero bits. */
+	.globl gDPLoadTLUT
+	.type gDPLoadTLUT,@function
+gDPLoadTLUT:
+	lis 12,gDP@ha
+	addi 12,12,gDP@l
+	tile_size
+	lwz 3,28(11)
+	lwz 4,88(11)
+	lwz 5,92(11)
+	cmplwi 3,256
+	bltlr
+	lwz 6,11140(12)
+	lwz 7,11148(12)
+	lwz 8,11152(12)
+	slw 6,4,6
+	mullw 7,5,7
+	srwi 6,6,1
+	add 8,8,7
+	add 8,8,6
+	/* Match the original fixed 16-entry load for palette banks 1..15. */
+	cmplwi 3,272
+	li 9,16
+	bge .Lvalidate
+	lwz 6,96(11)
+	lwz 7,100(11)
+	subf 6,4,6
+	subf 7,5,7
+	addi 6,6,1
+	addi 7,7,1
+	mullw 9,6,7
+	clrlwi. 9,9,16
+	beq .Ldirty
+.Lvalidate:
+	lis 5,RDRAMSize@ha
+	lwz 5,RDRAMSize@l(5)
+	cmplw 8,5
+	bgelr
+	subf 5,8,5
+	slwi 6,9,1
+	cmplw 6,5
+	bgtlr
+	lis 4,RDRAM@ha
+	lwz 4,RDRAM@l(4)
+	add 4,4,8
+	/* Entries older than one complete turn are entirely overwritten. */
+	cmplwi 9,256
+	ble .Lstart
+	addi 6,9,-256
+	add 3,3,6
+	slwi 6,6,1
+	add 4,4,6
+	li 9,256
+.Lstart:
+	lis 5,TMEM@ha
+	addi 5,5,TMEM@l
+	addi 5,5,2048
+	li 0,0
+	clrlwi 3,3,24
+.Lrun:
+	subfic 6,3,256
+	cmplw 9,6
+	bgt .Lwrap
+	mr 6,9
+.Lwrap:
+	subf 9,6,9
+	slwi 3,3,3
+	add 3,5,3
+	srwi. 7,6,2
+	beq .Ltail
+	mtctr 7
+.Lfour:
+	lhz 7,0(4)
+	lhz 8,2(4)
+	lhz 10,4(4)
+	lhz 11,6(4)
+	addi 4,4,8
+	slwi 7,7,16
+	slwi 8,8,16
+	slwi 10,10,16
+	slwi 11,11,16
+	stw 7,0(3)
+	stw 0,4(3)
+	stw 8,8(3)
+	stw 0,12(3)
+	stw 10,16(3)
+	stw 0,20(3)
+	stw 11,24(3)
+	stw 0,28(3)
+	addi 3,3,32
+	bdnz .Lfour
+.Ltail:
+	andi. 6,6,3
+	beq .Lnext
+	mtctr 6
+.Lone:
+	lhz 7,0(4)
+	addi 4,4,2
+	slwi 7,7,16
+	stw 0,4(3)
+	stw 7,0(3)
+	addi 3,3,8
+	bdnz .Lone
+.Lnext:
+	cmpwi 9,0
+	li 3,0
+	bne .Lrun
+.Ldirty:
+	mark 8
+	blr
+	.size gDPLoadTLUT,.-gDPLoadTLUT
 
 	.macro rgba name,offset,dirty
 	begin \name

@@ -13,7 +13,7 @@ import tempfile
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK
 from unicorn.ppc_const import UC_PPC_REG_MSR
-from nes_engine import BASE, STOP, SRC, invoke
+from nes_engine import BASE, STOP, SRC, COEF, invoke
 from n64_graphics import model_paired_transfers
 from n64_modes import source, GFX, ZIG
 
@@ -34,7 +34,13 @@ def build(tmp):
 #define _FIXED2FLOAT(v,b) ((f32)(v)*FIXED2FLOATRECIP##b)
 static inline float GXcastu8f32(u8 v) { return v*(1.f/256.f); }
 void gDPSetTileSize(u32,u32,u32,u32,u32);
+u8 *RDRAM=(u8*)0x240020;
+u64 TMEM[512];
+void RDP_SetTImg(u32,u32);
+void RDP_SetTile(u32,u32);
 """
+    i=dp.index("void gDPLoadTLUT(")
+    code += "void ref_"+dp[i+5:dp.index("\n}",i)+2]+"\n"
     for name in SETTERS:
         i = dp.index("void gDPSet"+name+"(")
         code += "void ref_"+dp[i+5:dp.index("\n}",i)+2]+"\n"
@@ -42,6 +48,15 @@ void gDPSetTileSize(u32,u32,u32,u32,u32);
         for name in COMMANDS:
             code += f"void {prefix}RDP_Set{name}(u32,u32);\n"
         code += f"""
+void {prefix}RDP_LoadTLUT(u32,u32);
+void {prefix}palette(const u32 *cmd,u32 count) {{
+    while(count--) {{
+        RDP_SetTImg(cmd[0],cmd[1]);
+        RDP_SetTile(cmd[2],cmd[3]);
+        {prefix}RDP_LoadTLUT(cmd[4],cmd[5]);
+        cmd+=6;
+    }}
+}}
 void {prefix}batch(const u32 *cmd,u32 count) {{
     while(count--) {{
         {prefix}RDP_SetTImg(cmd[0],cmd[1]);
@@ -54,13 +69,14 @@ void {prefix}batch(const u32 *cmd,u32 count) {{
 }}
 """
     for name in ("SetColorImage","SetDepthImage","SetCombine","SetOtherMode","FillRectangle",
-                 "LoadTile","LoadBlock","LoadTLUT","NoOp","FullSync","TileSync","PipeSync",
+                 "LoadTile","LoadBlock","NoOp","FullSync","TileSync","PipeSync",
                  "LoadSync","TextureRectangle","TextureRectangleFlip"):
         code += f"void gDP{name}() {{__builtin_trap();}}\n"
     (tmp/"reference.cpp").write_text(code+"}\n")
     asm=(GFX/"rdp.S").read_text().replace("RDP_","ref_RDP_").replace("ag_rdp_","ref_ag_rdp_")
     # Macro-expanded symbols require assembler aliases rather than C macros.
     asm += "".join(f"\n.set gDPSet{name},ref_gDPSet{name}" for name in SETTERS)+"\n"
+    asm += ".set gDPLoadTLUT,ref_gDPLoadTLUT\n"
     (tmp/"ref.S").write_text(asm)
     objs=[]
     for src in (tmp/"reference.cpp",GFX/"rdp.S",tmp/"ref.S",GFX/"material.S"):
@@ -84,6 +100,67 @@ void {prefix}batch(const u32 *cmd,u32 count) {{
         sizes={s.name:s["st_size"] for s in syms}
     model_paired_transfers((cpu,addresses),["gDPSet"+s for s in PAIRED])
     return (cpu,addresses),sizes
+
+
+def palettes(machine,sizes,rng):
+    cpu,sym=machine
+    ram=rng.randbytes(1<<17)
+    cpu.mem_write(sym["RDRAMSize"],struct.pack(">I",len(ram)))
+    cpu.mem_write(sym["gSP"],bytes(sizes["gSP"]))
+    groups=[(16,64),(256,64),(19,12),(300,8)]
+    for trial in range(400):
+        data=bytearray()
+        start=rng.randbytes(4096)
+        expected=bytearray(start)
+        init=rng.randbytes(sizes["gDP"])
+        n=groups[trial][1] if trial<len(groups) else 1
+        for j in range(n):
+            w=groups[trial][0] if trial<len(groups) else rng.randrange(1,1025)
+            h=1 if trial<len(groups) else rng.randrange(1,80)
+            base=(256+16*(j%16) if trial==0 else 256 if trial==1 else
+                  rng.choice((0,255,256,257,271,272,511,rng.randrange(512))))
+            tile=rng.randrange(8)
+            x=rng.randrange(1025-w)
+            y=rng.randrange(32)
+            size=2 if trial<len(groups) else rng.randrange(4)
+            width=rng.randrange(1,1025)
+            address=rng.randrange(4096)
+            if trial in (4,5,6,7):
+                base=256
+                w,h,x,y=16,1,0,0
+                address=len(ram)-30-(trial-4)
+            if trial==8:
+                base=256
+                w,h,x,y=1024,64,0,0
+            data+=struct.pack(">6I",0xfd000000|size<<19|(width-1),address,
+                              0xf5000000|base,tile<<24,
+                              0xf0000000|x<<14|y<<2,
+                              tile<<24|(x+w-1)<<14|(y+h-1)<<2)
+            count=16 if base>=272 else (w*h)&65535
+            addr=address+y*((width<<size)>>1)+((x<<size)>>1)
+            if base<256 or addr+2*count>len(ram):
+                continue
+            for i in range(max(0,count-256),count):
+                pos=(256+(base+i)%256)*8
+                expected[pos:pos+8]=ram[addr+i*2:addr+i*2+2]+bytes(6)
+        steps=[]
+        for prefix in ("ref_",""):
+            cpu.mem_write(sym["gDP"],init)
+            cpu.mem_write(sym["TMEM"],start)
+            _,cost=invoke(machine,prefix+"palette",(SRC,n),{SRC:bytes(data),COEF:ram},trial<len(groups))
+            steps.append(cost)
+            actual=cpu.mem_read(sym["TMEM"],4096)
+            assert actual==expected,(prefix,trial,base,w,h,addr)
+            state=cpu.mem_read(sym["gDP"],sizes["gDP"])
+            if prefix:
+                ref=state
+            else:
+                assert state==ref,trial
+        if trial<len(groups):
+            print("RDP palette commands",n,"width",w,"C++ / PPC",steps)
+            if trial<2:
+                assert steps[1]<steps[0]
+    print("PASS 400 palette lists, TMEM wrap, tail entries, truncation and state")
 
 
 def main():
@@ -139,6 +216,7 @@ def main():
             check("RDP_SetTile",((masks%4)<<19,(maskt<<14)|(masks<<4)))
     data=rng.randbytes(40*256)
     check("batch",(SRC,256),data)
+    palettes(machine,sizes,rng)
     print("PASS",len(SETTERS),"material setters,",count,"cases including modeled GQR transfers")
 
 

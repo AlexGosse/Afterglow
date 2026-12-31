@@ -32470,9 +32470,9 @@ new file mode 100644
 index 0000000..eac52c8
 --- /dev/null
 +++ b/loader/include/pipes.h
-@@ -0,0 +1,416 @@
+@@ -0,0 +1,419 @@
 +/* The second screen saver: pipes that grow through a black room, in the colors of the sunset.
-+ * Plain C that only calculates. It gives triangle strips in screen pixels with a depth, so a menu
++ * Generates triangle strips in screen pixels with a depth, so a menu
 + * that draws in 2D can draw them too; it only has to turn on the depth test.
 + * Every scene ends after PIPES_SCENE seconds and the next one is seen from elsewhere, because
 + * a pipe stands still once it is there, and a still picture is what burns in.
@@ -32536,11 +32536,14 @@ index 0000000..eac52c8
 +	return dir >= 0 && dir >> 1 == axis ? (dir & 1 ? -1.f : 1.f) : 0.f;
 +}
 +
++static const float pipeSunset[PIPES_COLORS][3] = {
++	{ 255, 176, 60 }, { 244, 62, 104 }, { 128, 76, 240 }, { 255, 108, 48 }, { 214, 52, 178 }, { 255, 132, 116 } };
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_PIPE_PPC
++#else
 +/* one corner, from a place and a direction it faces, both in the room */
 +static inline void Pipes_Corner(const Pipes *p, PipeCorner *c, const float at[3], const float n[3], int color)
 +{
-+	static const float sunset[PIPES_COLORS][3] = {
-+		{ 255, 176, 60 }, { 244, 62, 104 }, { 128, 76, 240 }, { 255, 108, 48 }, { 214, 52, 178 }, { 255, 132, 116 } };
 +	const float room[3] = { PIPES_X * .5f, PIPES_Y * .5f, PIPES_Z * .5f };
 +	const float distance = 17;
 +	float v[3], f[3], depth, soft, shine, far_;
@@ -32574,11 +32577,13 @@ index 0000000..eac52c8
 +	far_ = far_ > 1 ? 1 : far_ < .25f ? .25f : far_;
 +	for (i = 0; i < 3; i++)
 +	{
-+		float l = (sunset[color][i] * (.2f + .9f * soft) + 190 * shine) * far_;
++		float l = (pipeSunset[color][i] * (.2f + .9f * soft) + 190 * shine) * far_;
 +		(&c->r)[i] = l > 255 ? 255 : (unsigned char)l;
 +	}
 +	c->a = 255;
 +}
++
++#endif
 +
 +/* where to put the next strip; NULL when there is no room left */
 +static inline PipeCorner *Pipes_Strip(Pipes *p, int keep)
@@ -32597,7 +32602,7 @@ index 0000000..eac52c8
 +	int i;
 +	if (c == NULL)
 +		return;
-+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#ifdef AG_PIPE_PPC
 +	typedef struct { float at[3], face[3]; } Sample;
 +	extern void ag_pipe_ring(const PipeRing *, const float *, Sample *, float);
 +	_Static_assert(PIPES_SIDES == 12 && sizeof(PipeRing) == 56 && sizeof(Sample) == 24, "pipe_ring.S layout");
@@ -32616,11 +32621,9 @@ index 0000000..eac52c8
 +	}
 +	ag_pipe_ring(a, circle, left, sqrtf(1 - a->lean * a->lean));
 +	ag_pipe_ring(b, circle, right, sqrtf(1 - b->lean * b->lean));
-+	for (i = 0; i < PIPES_SIDES; i++)
-+	{
-+		Pipes_Corner(p, c + 2*i, left[i].at, left[i].face, color);
-+		Pipes_Corner(p, c + 2*i + 1, right[i].at, right[i].face, color);
-+	}
++	extern void ag_pipe_project(PipeCorner *, const float (*)[3], const Sample *, const Sample *, const float *);
++	_Static_assert(PIPES_X == 14 && PIPES_Y == 11 && PIPES_Z == 11, "pipe_project.S dimensions");
++	ag_pipe_project(c, p->turn, left, right, pipeSunset[color]);
 +	/* Close the strip using the identical projected first pair. */
 +	c[2*PIPES_SIDES] = c[0];
 +	c[2*PIPES_SIDES+1] = c[1];

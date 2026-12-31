@@ -46,7 +46,7 @@ void entry(const Input *in,int n,PipeCorner *out) {
     }
 }
 """
-    state=compile_test(tmp,c,"pipe_ring.S")
+    state=compile_test(tmp,c,("pipe_ring.S","pipe_project.S"))
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
@@ -56,7 +56,7 @@ def main():
     rng=random.Random(671)
     with tempfile.TemporaryDirectory() as folder:
         state=build(Path(folder))
-        for batch in range(12):
+        for batch in range(48):
             data=bytearray()
             for i in range(12):
                 samples=[]
@@ -66,12 +66,25 @@ def main():
                     s,t=math.sin(angle),math.cos(angle)
                     lean=f32(rng.choice([-1.,0.,1.,rng.uniform(-1,1)]))
                     radius=rng.choice([0,.21,.33,rng.random()])
-                    samples.extend([rng.uniform(0,12) for _ in range(3)])
+                    if batch>=36:
+                        # Deliberately cross both depth clamps, even outside the room.
+                        samples.extend([7,5.5,25 if j else -40])
+                    else:
+                        samples.extend([rng.uniform(0,12) for _ in range(3)])
                     samples.extend([s,t,0,0,0,1,t,-s,0,radius,lean])
                     radial.extend([f32(1-lean*lean),math.sqrt(1-lean*lean)])
                 angle=rng.uniform(-3,3)
                 s,t=math.sin(angle),math.cos(angle)
-                data.extend(struct.pack(">41fii",*samples,t,0,s,0,1,0,-s,0,t,*radial,i%6,i//6))
+                if batch<12:
+                    turn=(t,0,s,0,1,0,-s,0,t)
+                elif batch<36:
+                    a,b=rng.uniform(-3,3),rng.uniform(-3,3)
+                    u,v=math.sin(a),math.cos(a)
+                    w,z=math.sin(b),math.cos(b)
+                    turn=(z*t,z*s*u-w*v,z*s*v+w*u,w*t,w*s*u+z*v,w*s*v-z*u,-s,t*u,t*v)
+                else:
+                    turn=(1,0,0,0,1,0,0,0,1)
+                data.extend(struct.pack(">41fii",*samples,*turn,*radial,i%6,i//6))
             results=[run(state,name,(SRC,12,DST),bytes(data),12*26*16,DST,batch<2)
                      for name in ("portable","native")]
             (ref,before),(asm,after)=results
@@ -84,7 +97,7 @@ def main():
             if batch<2:
                 print("Pipe bands C/PPC with math stubs",before,after)
                 assert after<before
-        print("PASS 144 bands, 3744 projected and lit corners")
+        print("PASS 576 bands, 14976 projected and lit corners")
 
 
 if __name__=="__main__":

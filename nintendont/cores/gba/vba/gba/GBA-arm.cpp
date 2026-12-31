@@ -2559,13 +2559,22 @@ static insnfunc_t armInsnTable[4096] = {
 
 // Wrapper routine (execution loop) ///////////////////////////////////////
 
-// ========================================================================
-// OPTIMIZED EXECUTION LOOP (FAST-PATH DISPATCHER)
-// Bypasses the 4,096 function table for the hottest ALU opcodes
-// (MOV, ADD, SUB, CMP). Eliminates I-Cache thrashing and localizes
-// the clockTicks state to prevent global register spilling on PPC.
-// Integrates O(1) Memory Pages & Branchless Condition Evaluation
-// ========================================================================
+#ifdef AG_VBA_PPC
+// Fold the handler pointer scale into the split opcode index. Bits
+// 27:20 select the row and bits 7:4 select one of its sixteen entries.
+static inline insnfunc_t armHandlerPpc(u32 opcode)
+{
+    static_assert(sizeof(insnfunc_t) == 4, "Wii dispatch requires 32-bit function pointers");
+    u32 offset;
+    insnfunc_t handler;
+    __asm__("rlwinm %0,%2,18,18,25\n\t"
+            "rlwimi %0,%2,30,26,29\n\t"
+            "lwzx %1,%3,%0"
+            : "=&r"(offset), "=r"(handler)
+            : "r"(opcode), "b"(armInsnTable), "m"(armInsnTable));
+    return handler;
+}
+#endif
 
 int armExecute()
 {
@@ -2600,7 +2609,7 @@ int armExecute()
 		if (UNLIKELY(cond != 0x0E)) {
 			// Broadway Optimization: 32-byte flat table locked in a single L1 D-Cache line.
 			// Maps the 16 possible flag states (N, Z, C, V) to the 16 ARM condition codes.
-			static const u16 condTable[16] = {
+			static const u16 condTable[16] __attribute__((aligned(32))) = {
 				0xF0F0, // 00: EQ (Z=1)
 				0x0F0F, // 01: NE (Z=0)
 				0xCCCC, // 02: CS/HS (C=1)
@@ -2619,16 +2628,37 @@ int armExecute()
 				0x0000  // 0F: NV (Never)
 			};
 
-			// Pack flags into a 4-bit index: [N : Z : C : V]
+#ifdef AG_VBA_PPC
+			// The four boolean flag words index one bit in the condition mask.
+			u32 flags, passed;
+			__asm__("rlwinm %0,%2,3,28,28\n\t"
+			        "rlwimi %0,%3,2,29,29\n\t"
+			        "rlwimi %0,%4,1,30,30\n\t"
+			        "rlwimi %0,%5,0,31,31\n\t"
+			        "srw %1,%6,%0"
+			        : "=&r"(flags), "=r"(passed)
+			        : "r"(gbaFlags.N), "r"(gbaFlags.Z), "r"(gbaFlags.C),
+			          "r"(gbaFlags.V), "r"(condTable[cond]));
+			cond_res = passed & 1;
+#else
 			u32 flags = (gbaFlags.N << 3) | (gbaFlags.Z << 2) | (gbaFlags.C << 1) | gbaFlags.V;
-
-			// Shift the condition mask by the flag index to extract the pass/fail bit
 			cond_res = (condTable[cond] >> flags) & 1;
+#endif
 		}
-		
+
+#ifdef AG_VBA_PPC
+		if (!cond_res) {
+			// A failed condition still advances the pipeline and pays one fetch.
+			clockTicks = 1 + armSequentialWait(oldArmNextPC);
+			cpuTotalTicks += clockTicks;
+			continue;
+		}
+		armHandlerPpc(opcode)(opcode);
+#else
 		if (cond_res)
 			(*armInsnTable[((opcode>>16)&0xFF0) | ((opcode>>4)&0x0F)])(opcode);
-		
+#endif
+
 		if (clockTicks < 0) {
 			PROFILER_ADD_TIME(timeSpentARM, armTimeStart);
 			return 0;

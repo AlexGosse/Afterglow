@@ -236,6 +236,23 @@ def run_interpreter(cases, programs, arm_test=None):
                                                        enumerate(zip(expected,result)) if x != y))
     print("PASS", cases * 12, "ARM" if arm_test else "Thumb", "ALU cases, flags and cycles")
     if arm_test:
+        size = 16 * 16 * 16 * 32
+        for seed in range(6):
+            for variant in ("ref_dispatch", "ppc_dispatch"):
+                cpu.mem_write(CODE, image)
+                cpu.mem_write(OUT, bytes(size) + GUARD)
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, size)
+                assert cpu.mem_read(OUT+size, 32) == GUARD
+                if variant == "ref_dispatch":
+                    expected = result
+                else:
+                    assert result == expected, seed
+        print("PASS 24576 ARM dispatches, all conditions, pipeline and queue")
         size = 8 * 4 * 256 * 28
         for seed in range(16):
             for variant in ("ref_shift", "ppc_shift"):

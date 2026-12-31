@@ -121,6 +121,36 @@ extern "C" void PREF_memory(u32 seed) {
     }
 }
 
+extern "C" void PREF_dispatch(u32 seed) {
+#ifdef AG_VBA_PPC
+    // Verify the split index against every table entry without executing
+    // reserved instructions. Vary unrelated bits to catch mask leakage.
+    for (u32 index=0; index<4096; ++index) {
+        u32 opcode=((index&0xff0)<<16)|((index&15)<<4)|((seed*0x9e3779b9u)&0xf00fff0f);
+        if (armHandlerPpc(opcode)!=armInsnTable[index]) __builtin_trap();
+    }
+#endif
+    map[8]={rom,0x1ffffff};
+    u32 *p=(u32*)0x300000;
+    for (u32 c=0; c<16; ++c)
+        for (u32 f=0; f<16; ++f)
+            for (u32 v=0; v<16; ++v) {
+                busPrefetchCount = seed < 4 ? seed : 0x201;
+                cpuTotalTicks=0; cpuNextEvent=1;
+                armNextPC=seed==5 ? 0x08020000 : 0x08000000;
+                armState=true;
+                gbaFlags.N=f>>3; gbaFlags.Z=(f>>2)&1;
+                gbaFlags.C=(f>>1)&1; gbaFlags.V=f&1;
+                reg[1].I=0x12345678; reg[2].I=1; reg[15].I=armNextPC+4;
+                cpuPrefetch[0]=(c<<28)|0x02821000|(v<<4);
+                cpuPrefetch[1]=0x13579bdf;
+                *p++=armExecute();
+                *p++=reg[1].I; *p++=reg[15].I; *p++=armNextPC;
+                *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1];
+                *p++=cpuTotalTicks; *p++=busPrefetchCount;
+            }
+}
+
 extern "C" void PREF_shift(u32 seed) {
     const u32 inputs[]={0,1,0x7fffffff,0x80000000,0xfffffffc,0xffffffff,0x13579bdf,0xeca86420};
     u32 *p=(u32*)0x300000;
@@ -246,7 +276,9 @@ if __name__ == "__main__":
     swap = [0xe1023094, 0xe1424093, 0xe2833001, 0xe2844001]
     # MOVS LSL, EORS LSR, ORRS ASR, BICS ROR, RRX and a rotated literal.
     shift = [0xe3a01013, 0xe1b08415, 0xe0389537, 0xe199a453, 0xe1dab176, 0xe1b0c06b, 0xe23c5681]
-    programs = (("shift", shift, (0,0,0,0)), ("shift+DMA", shift, (1,1,1,1)),
+    # Compare, update under mutually exclusive conditions, then repeat.
+    predicated = [0xe1530004, 0x32833001, 0x82433001, 0x10277005, 0x02855003]
+    programs = (("conditional", predicated, (1,0,0,0)), ("shift", shift, (0,0,0,0)), ("shift+DMA", shift, (1,1,1,1)),
                 ("multiply", mul, (0,0,0,0)), ("swap", swap, (1,0,0,0)),
                 ("mul+DMA", mul, (1,1,1,1)), ("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),

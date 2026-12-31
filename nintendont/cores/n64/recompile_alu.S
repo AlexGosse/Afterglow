@@ -431,4 +431,142 @@ ag_convert_\op:
 	compare SLTU,0,1
 	compare SLTI,1,0
 	compare SLTIU,1,1
+
+	/* Shift by 0..31 across the two halves. Keep the order of writes for
+	 * rt == rd: consume the crossing bits before changing their source. */
+	.macro dshift op
+	entry \op
+	input64 16,29,30,27,28
+	dest64 11
+	value64 27,6,7
+	rlwinm. 9,31,26,27,31
+	beq 3f
+	subfic 8,9,32
+	.ifc \op,DSRL
+	slw 10,6,8
+	srw 7,7,9
+	srw 6,6,9
+	or 7,7,10
+	.else
+	/* The legacy DSRA converter records a left shift in its constant
+	 * cache, despite emitting a right shift. Match the reference here. */
+	srw 10,7,8
+	slw 6,6,9
+	slw 7,7,9
+	or 6,6,10
+	.endif
+	stw 6,24(12)
+	stw 7,28(12)
+	.ifc \op,DSLL
+	lis 10,0x5400
+	rlwimi 10,9,11,16,20
+	addi 6,8,-1
+	rlwimi 10,6,1,26,30
+	mr 5,10
+	rlwimi 10,29,21,6,10
+	rlwimi 10,3,16,11,15
+	rlwimi 5,30,21,6,10
+	rlwimi 5,4,16,11,15
+	lis 4,0x5000
+	ori 4,4,62
+	rlwimi 4,30,21,6,10
+	rlwimi 4,3,16,11,15
+	rlwimi 4,9,11,16,20
+	rlwimi 4,8,6,21,25
+	.else
+	lis 10,0x5400
+	ori 10,10,62
+	rlwimi 10,8,11,16,20
+	rlwimi 10,9,6,21,25
+	.ifc \op,DSRL
+	mr 5,10
+	.else
+	lis 5,0x7c00
+	ori 5,5,0x670
+	rlwimi 5,9,11,16,20
+	.endif
+	rlwimi 5,29,21,6,10
+	rlwimi 5,3,16,11,15
+	rlwimi 10,30,21,6,10
+	rlwimi 10,4,16,11,15
+	lis 11,0x5000
+	addi 6,9,-1
+	rlwimi 11,29,21,6,10
+	rlwimi 11,4,16,11,15
+	rlwimi 11,8,11,16,20
+	rlwimi 11,6,1,26,30
+	mr 4,11
+	.endif
+	mr 3,10
+	bl ag_emit_triple
+	b 4f
+3:	stw 6,24(12)
+	stw 7,28(12)
+	lis 10,0x7c00
+	ori 10,10,0x378
+	mr 11,10
+	rlwimi 10,29,21,6,10
+	rlwimi 10,3,16,11,15
+	rlwimi 10,29,11,16,20
+	rlwimi 11,30,21,6,10
+	rlwimi 11,4,16,11,15
+	rlwimi 11,30,11,16,20
+	mr 3,10
+	mr 4,11
+	bl ag_emit_pair
+4:	finish \op
+	.endm
+	dshift DSLL
+	dshift DSRL
+	dshift DSRA
+
+	/* Shifts by 32..63 never propagate constant metadata in Wii64. */
+	.macro dshift32 op
+	entry \op
+	rlwinm 3,31,16,27,31
+	li 4,0
+	bl ag_map64
+	mr 29,3
+	mr 30,4
+	rlwinm 3,31,21,27,31
+	li 4,1
+	bl ag_map64
+	rlwinm 9,31,26,27,31
+	.ifc \op,DSLL32
+	lis 10,0x5400
+	subfic 8,9,31
+	rlwimi 10,30,21,6,10
+	rlwimi 10,3,16,11,15
+	rlwimi 10,9,11,16,20
+	rlwimi 10,8,1,26,30
+	lis 11,0x3800
+	rlwimi 11,4,21,6,10
+	.else
+	.ifc \op,DSRL32
+	lis 10,0x5400
+	ori 10,10,62
+	neg 8,9
+	rlwimi 10,8,11,16,20
+	rlwimi 10,9,6,21,25
+	lis 11,0x3800
+	rlwimi 11,3,21,6,10
+	.else
+	lis 10,0x7c00
+	ori 10,10,0x670
+	ori 11,10,0xf800
+	rlwimi 10,9,11,16,20
+	rlwimi 11,29,21,6,10
+	rlwimi 11,3,16,11,15
+	.endif
+	rlwimi 10,29,21,6,10
+	rlwimi 10,4,16,11,15
+	.endif
+	mr 3,10
+	mr 4,11
+	bl ag_emit_pair
+	finish \op
+	.endm
+	dshift32 DSLL32
+	dshift32 DSRL32
+	dshift32 DSRA32
 #endif

@@ -8,7 +8,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 from n64_register_pool import setup, CORE, PPC, build
 
 
-OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU SLT SLTU SLTI SLTIU".split()
+OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU SLT SLTU SLTI SLTIU DSLL DSRL DSRA DSLL32 DSRL32 DSRA32".split()
 
 
 def compile_handlers(tmp,portable,prior):
@@ -19,6 +19,7 @@ def compile_handlers(tmp,portable,prior):
     groups=[("ADDIU","ADDI"),("ANDI","LUI"),("SLL","SRAV"),("ADDU","SUB"),
             ("AND","NOR"),("DADDIU","DADDI"),("DADDU","DADD"),("DSUBU","DSUB"),
             ("SLT","SLT"),("SLTU","SLTU"),("SLTI","SLTI"),("SLTIU","SLTIU")]
+    groups.extend((name,name) for name in OPS[30:36])
     for name,end in groups:
         begin=compiler.index("static int "+name+"(")
         last=compiler.index("static int "+end+"(",begin)
@@ -63,6 +64,7 @@ def main():
     for label,indices in [("immediate",range(6)),("shift",range(6,12)),("add/sub",range(12,16)),
                           ("logic64",range(16,20)),("math64",range(20,26)),
                           ("compare",range(26,30)),
+                          ("shift64",range(30,33)),("shift64+32",range(33,36)),
                           ("mixed",range(len(OPS))),("reuse",range(len(OPS)))]:
         tally=[0]*3
         for i in range(32):

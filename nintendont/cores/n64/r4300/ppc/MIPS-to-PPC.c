@@ -2692,6 +2692,9 @@ static int DSUB(MIPS_instr mips){
 }
 #endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSLL)
+extern int DSLL(MIPS_instr) __asm__("ag_convert_DSLL");
+#else
 static int DSLL(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSLL)
 	genCallInterp(mips);
@@ -2721,7 +2724,11 @@ static int DSLL(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRL)
+extern int DSRL(MIPS_instr) __asm__("ag_convert_DSRL");
+#else
 static int DSRL(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRL)
 	genCallInterp(mips);
@@ -2751,7 +2758,11 @@ static int DSRL(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRA)
+extern int DSRA(MIPS_instr) __asm__("ag_convert_DSRA");
+#else
 static int DSRA(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRA)
 	genCallInterp(mips);
@@ -2781,7 +2792,11 @@ static int DSRA(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSLL32)
+extern int DSLL32(MIPS_instr) __asm__("ag_convert_DSLL32");
+#else
 static int DSLL32(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSLL32)
 	genCallInterp(mips);
@@ -2799,7 +2814,11 @@ static int DSLL32(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRL32)
+extern int DSRL32(MIPS_instr) __asm__("ag_convert_DSRL32");
+#else
 static int DSRL32(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRL32)
 	genCallInterp(mips);
@@ -2817,7 +2836,11 @@ static int DSRL32(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSRA32)
+extern int DSRA32(MIPS_instr) __asm__("ag_convert_DSRA32");
+#else
 static int DSRA32(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSRA32)
 	genCallInterp(mips);
@@ -2835,6 +2858,7 @@ static int DSRA32(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 #ifdef AG_ALU_PPC
 extern int ADDU(MIPS_instr) __asm__("ag_convert_ADDU");

@@ -46544,7 +46544,7 @@ new file mode 100644
 index 0000000..7cfb45c
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1524 @@
+@@ -0,0 +1,1729 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -46566,6 +46566,145 @@ index 0000000..7cfb45c
 +#include "gamepanel.h"
 +#include "oldemu.h"
 +#include "play.h"
++#include <stdlib.h>
++#include "ff_utf8.h"
++
++/* Only the SD installation documented in power-on/README.md. Neither
++ * bootmii.ini nor the original backup is ever opened for writing.
++ * The active file and two parking slots are exchanged by name. */
++#define BOOT_ACTIVE "sd:/bootmii/ppcboot.elf"
++#define BOOT_ORIG   "sd:/bootmii/ppcorig.elf"
++#define BOOT_AG     "sd:/bootmii/agmenu.elf"
++#define BOOT_COPY   "sd:/bootmii/agstock.elf"
++
++enum { BOOT_UNKNOWN, BOOT_OFF, BOOT_ON, BOOT_ERROR, BOOT_REPAIR };
++enum { CHECK_BOOT = 1, RESTORE_BOOT, ENABLE_BOOT };
++static volatile int bootRequest, bootState;
++static bool bootConfirm;
++
++static bool bootElf(const u8 *data, u32 size)
++{
++	if (!data || size < 52 || memcmp(data, "\x7f" "ELF\x01\x02\x01", 7) ||
++		memcmp(data + 16, "\0\2\0\x14", 4))
++		return false;
++	const u32 offset = (u32)data[28]<<24 | (u32)data[29]<<16 | data[30]<<8 | data[31];
++	const u32 count = data[44]*256 + data[45];
++	if (offset > size || data[42] || data[43] != 32 || !count || count > (size-offset)/32)
++		return false;
++	bool executable = false;
++	for (u32 i = 0; i < count; ++i)
++	{
++		const u8 *p = data + offset + i*32;
++		if (memcmp(p, "\0\0\0\1", 4)) continue;
++		const u32 begin = (u32)p[4]<<24 | (u32)p[5]<<16 | p[6]<<8 | p[7];
++		const u32 bytes = (u32)p[16]<<24 | (u32)p[17]<<16 | p[18]<<8 | p[19];
++		if (begin > size || bytes > size-begin) return false;
++		if ((p[27] & 1) && bytes) executable = true;
++	}
++	return executable;
++}
++
++static bool bootContains(const u8 *data, u32 size, const char *key)
++{
++	const u32 n = strlen(key);
++	for (u32 i = 0; i+n <= size; ++i)
++		if (data[i] == key[0] && !memcmp(data+i, key, n))
++			return true;
++	return false;
++}
++
++static bool bootAfterglow(const char *path)
++{
++	u32 n;
++	u8 *p = Page_ReadFile(path, &n);
++	const bool ok = bootElf(p,n) && bootContains(p,n,"0:/bootmii/games.cfg") &&
++		bootContains(p,n,"0:/bootmii/ppcorig.elf") && bootContains(p,n,"autostart=");
++	free(p);
++	return ok;
++}
++
++static bool bootMatches(const char *path, const u8 *bytes, u32 n)
++{
++	u32 size;
++	u8 *p = Page_ReadFile(path, &size);
++	const bool ok = p && n == size && !memcmp(bytes,p,n);
++	free(p);
++	return ok;
++}
++
++static int bootInspect(const u8 *orig, u32 n)
++{
++	if (!bootElf(orig,n) || bootContains(orig,n,"0:/bootmii/games.cfg") ||
++		(!bootContains(orig,n,"BootMii") && !bootContains(orig,n,"bootmii.ini")) ||
++		Page_FileExists("sd:/bootmii/armboot.bin") != 1)
++		return BOOT_UNKNOWN;
++	const int ag = Page_FileExists(BOOT_AG), stock = Page_FileExists(BOOT_COPY);
++	if (ag == 0 && (stock == 0 || (stock == 1 && bootMatches(BOOT_COPY,orig,n))) &&
++		bootAfterglow(BOOT_ACTIVE)) return BOOT_ON;
++	if (ag == 1 && bootAfterglow(BOOT_AG))
++	{
++		if (stock == 0 && bootMatches(BOOT_ACTIVE,orig,n)) return BOOT_OFF;
++		if (stock == 1 && Page_FileExists(BOOT_ACTIVE) == 0 &&
++			bootMatches(BOOT_COPY,orig,n)) return BOOT_REPAIR;
++	}
++	return BOOT_UNKNOWN;
++}
++
++static bool bootMove(const char *src, const char *dest)
++{
++	WCHAR a[40], b[40];
++	if (Page_FileExists(dest) != 0 || strlen(src) >= 40 || strlen(dest) >= 40) return false;
++	for (int i = 0; (a[i] = src[i]); ++i) {}
++	for (int i = 0; (b[i] = dest[i]); ++i) {}
++	Page_CardChanging(src);
++	Page_CardChanging(dest);
++	return f_rename(a,b) == FR_OK;
++}
++
++static bool bootCopy(const u8 *orig, u32 n)
++{
++	if (Page_FileExists(BOOT_COPY) == 1)
++		return bootMatches(BOOT_COPY,orig,n);
++	FIL f;
++	UINT put = 0;
++	Page_CardChanging(BOOT_COPY);
++	if (f_open_char(&f, BOOT_COPY, FA_CREATE_NEW|FA_WRITE) != FR_OK) return false;
++	const bool ok = f_write(&f,orig,n,&put) == FR_OK && put == n;
++	return f_close(&f) == FR_OK && ok && bootMatches(BOOT_COPY,orig,n);
++}
++
++static int bootApply(int request, const u8 *orig, u32 n)
++{
++	const int before = bootInspect(orig,n);
++	if (request == CHECK_BOOT) return before;
++	const bool enable = request == ENABLE_BOOT;
++	const char *park = enable ? BOOT_COPY : BOOT_AG;
++	const char *next = enable ? BOOT_AG : BOOT_COPY;
++	if (before != BOOT_REPAIR)
++	{
++		if (before != (enable ? BOOT_OFF : BOOT_ON)) return BOOT_ERROR;
++		if (!enable && !bootCopy(orig,n)) return BOOT_ERROR;
++		if (!bootMove(BOOT_ACTIVE,park)) return BOOT_ERROR;
++	}
++	if (!bootMove(next,BOOT_ACTIVE))
++	{
++		if (!bootMove(park,BOOT_ACTIVE)) return BOOT_REPAIR;
++		return BOOT_ERROR;
++	}
++	return bootInspect(orig,n);
++}
++
++static void bootStep(void)
++{
++	const int request = bootRequest;
++	u32 n;
++	u8 *orig = Page_ReadFile(BOOT_ORIG,&n);
++	bootState = bootApply(request,orig,n);
++	free(orig);
++	__sync_synchronize();
++	bootRequest = 0;
++}
++
 +
 +enum { S_WIFI, S_UPDATES, S_SCREEN, S_SOUND, S_LOOK, S_SAVER, S_FAVORITE, S_COVERS, S_GAMECUBE, S_WII, TILES,
 +	S_ONEGAME = TILES, S_MELEE, S_ONLINE };	// no tiles: they come out of a game in the games list
@@ -46575,11 +46714,11 @@ index 0000000..7cfb45c
 +	{ 48, 164, 127, 104 }, { 187, 164, 127, 104 }, { 326, 164, 127, 104 }, { 465, 164, 127, 104 },
 +	{ 48, 280, 127, 104 }, { 187, 280, 127, 104 }, { 326, 280, 127, 104 }, { 465, 280, 127, 104 } };
 +static const Box panelBox = { 48, 60, 544, 324 };
-+static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Background", "Screen saver", "Favorite", "Covers", "GameCube", "Wii games" };
++static const char *const name[TILES] = { "Wi-Fi", "Updates", "Screen", "Sound", "Startup", "Screen saver", "Favorite", "Covers", "GameCube", "Wii games" };
 +static const char *const about[TILES] = {
 +	"Connection, file sharing and online play", "Ask AI for a change, load one from a PC, or undo",
 +	"The shape of your TV, and how far its edges reach", "How loud the music and the effects are",
-+	"What moves behind the menus", "Protects your TV when nobody is playing",
++	"Startup, opening animation and background", "Protects your TV when nobody is playing",
 +	"The game on the main menu, ready to start",
 +	"Gets the pictures that your games list is missing",
 +	"Widescreen, memory cards and more, for every GameCube game", "Widescreen, language and more, for every Wii game" };
@@ -46658,7 +46797,11 @@ index 0000000..7cfb45c
 +static const Row coverRows[] = { { "Get missing covers", 2, onOff, coverHelp }, { "Look again now", 1, looks, lookHelp } };
 +static const Row screenRows[] = { { "Shape", 3, shapes, shapeHelp }, { "Edges", EDGE_MOST + 1, NULL, edgeHelp } };
 +static const Row soundRows[] = { { "Music", 11, NULL, musicHelp }, { "Effects", 11, NULL, effectHelp } };
-+static const Row lookRows[] = { { "Background", 2, skies, skyHelp }, { "Opening", 2, onOff, openingHelp } };
++static const char *bootName[] = { "Checking" };
++static const Row lookRows[] = {
++	{ "Background", 2, skies, skyHelp }, { "Opening", 2, onOff, openingHelp },
++	{ "Open Afterglow", 1, bootName, NULL }
++};
 +static const Row saverRows[] = { { "Show", 3, savers, saverHelp }, { "Start", 4, waits, waitHelp } };
 +
 +/* Melee's, by the identifiers of MeleeCodes.h; a value is its place here plus 1 */
@@ -46836,7 +46979,12 @@ index 0000000..7cfb45c
 +	{
 +		case S_SCREEN: return screenRows;
 +		case S_SOUND: return soundRows;
-+		case S_LOOK: return lookRows;
++		case S_LOOK:
++			*count = 3;
++			bootName[0] = bootRequest ? "Checking" : bootState == BOOT_ON ? "On" :
++				bootState == BOOT_OFF ? "Off" : bootState == BOOT_ERROR ? "Retry" :
++				bootState == BOOT_REPAIR ? "Recover" : "Unavailable";
++			return lookRows;
 +		case S_SAVER: return saverRows;
 +		case S_COVERS: return coverRows;
 +		case S_MELEE:
@@ -46877,7 +47025,7 @@ index 0000000..7cfb45c
 +	{
 +		case S_SCREEN: return r == 0 ? settings.shape : settings.edge;
 +		case S_SOUND: Quick_GetSound(&music, &effects); return ((r == 0 ? music : effects) + 5) / 10;
-+		case S_LOOK: return r == 0 ? settings.sky : settings.opening;
++		case S_LOOK: return r == 0 ? settings.sky : r == 1 ? settings.opening : 0;
 +		case S_COVERS: return r == 0 ? settings.covers : 0;
 +		case S_SAVER:
 +			if (r == 0)
@@ -46952,7 +47100,7 @@ index 0000000..7cfb45c
 +			if (r == 0) music = v * 10; else effects = v * 10;
 +			Quick_SetSound(music, effects);
 +			break;
-+		case S_LOOK: if (r == 0) settings.sky = v; else settings.opening = v; break;
++		case S_LOOK: if (r == 0) settings.sky = v; else if (r == 1) settings.opening = v; else return; break;
 +		case S_COVERS: settings.covers = v; break;
 +		case S_SAVER: if (r == 0) settings.saver = v; else settings.minutes = minutes[v]; break;
 +		case S_MELEE:
@@ -46996,6 +47144,7 @@ index 0000000..7cfb45c
 +		return 78 + r * 48.5f + turned * turned * (8 + 2 * r);	// they come up one after the other
 +	if (nineRows())
 +		return 72 + r * 33.5f + turned * turned * (4 + r);
++	if (panel == S_LOOK) return 226 + r * 50;
 +	if (!ofGames())
 +		return 270 + r * 50;
 +	if (panel == S_ONEGAME)
@@ -47551,8 +47700,8 @@ index 0000000..7cfb45c
 +				const bool is = settings.sky == i;
 +				const float x = i ? 332 : 68;
 +				if (is)
-+					Draw_Nine(DRAW_GLOW, x - 13, 63, 266, 206, 26, CREAM);
-+				skyArt(x, 76, 240, 180, i, is ? 1 : .55f);
++					Draw_Nine(DRAW_GLOW, x - 13, 63, 266, 164, 26, CREAM);
++				skyArt(x, 76, 240, 138, i, is ? 1 : .55f);
 +				if (is)
 +				{
 +					Draw_Icon(ICON_KNOB, x + 220, 96, 30, WARM);
@@ -47603,6 +47752,14 @@ index 0000000..7cfb45c
 +	const Row *of = rows(&count);
 +	if (panel == S_FAVORITE)
 +		return Shelf_Count() > 0 ? "Choose the game for your main menu" : "";
++	if (panel == S_LOOK && row == 2)
++	{
++		if (bootRequest) return bootRequest == CHECK_BOOT ? "Checking your SD card" : "Saving. Keep the Wii on";
++		if (bootState == BOOT_UNKNOWN) return "No matching Afterglow and BootMii backup found";
++		if (bootState == BOOT_ERROR) return "Startup change failed. Press A to check the SD card";
++		if (bootState == BOOT_REPAIR) return "Startup was interrupted. Restore your saved BootMii";
++		return bootState == BOOT_ON ? "Afterglow starts when you turn on the Wii" : "Your original BootMii settings control startup";
++	}
 +	if (row >= count)
 +		return "";
 +	if (noCable > 0)
@@ -47680,7 +47837,24 @@ index 0000000..7cfb45c
 +	}
 +	line = Settings_Failed() || Options_Failed() || OldEmu_Failed() ? "The SD card is full, so this couldn't be saved" : panel >= 0 ? helpNow() : about[sel];
 +	Draw_Text(Draw_Width(1, line) <= 590 ? 1 : 0, line, 320, 396, FADE(CREAM, words), .5f);
-+	if (panel < 0)
++	if (bootConfirm)
++	{
++		const bool off = bootState != BOOT_OFF;
++		Draw_Box(0, 0, 640, 480, 0x080520CA);
++		glass(66, 124, 508, 222, 18, 0);
++		Draw_Text(1, off ? "Restore original startup?" : "Start Afterglow again?", 320, 148, CREAM, .5f);
++		Draw_Text(0, off ? "The next start uses your saved BootMii settings." :
++			"The next start uses Afterglow's power-on menu.", 320, 199, SOFT, .5f);
++		Draw_Text(0, off ? "Reopen Afterglow from Homebrew to switch back." :
++			"Your original BootMii backup stays on the card.", 320, 230, SOFT, .5f);
++		Draw_Tile(121, 278, 192, 42, 14, WARM, ROSE);
++		Draw_Text(0, "A  Confirm", 217, 288, INK, .5f);
++		Draw_Text(0, "B  Cancel", 424, 288, CREAM, .5f);
++		return;
++	}
++	if (panel == S_LOOK && row == 2)
++		keys = "A Review     B Back";
++	else if (panel < 0)
 +		keys = "A Open     B Back";
 +	else if (panel == S_FAVORITE)
 +		keys = "Left and right to look     A Choose     B Back";
@@ -47713,6 +47887,7 @@ index 0000000..7cfb45c
 +	}
 +	Page_Sound(PAGE_SND_PICK);
 +	panel = i;
++	if (i == S_LOOK && !bootRequest) bootRequest = CHECK_BOOT;
 +	closing = false;
 +	row = leaf = 0;
 +	turned = 0;
@@ -47835,6 +48010,18 @@ index 0000000..7cfb45c
 +				row = r;
 +	if (row != was)
 +		Page_Sound(PAGE_SND_MOVE);
++	if (panel == S_LOOK && row == 2)
++	{
++		if ((p & IN_A) && !bootRequest)
++		{
++			if (bootState == BOOT_ERROR || bootState == BOOT_UNKNOWN)
++				bootRequest = CHECK_BOOT;
++			else
++				bootConfirm = true;
++			Page_Sound(PAGE_SND_PICK);
++		}
++		return;
++	}
 +	if (onRules() && row == STANDARD)
 +	{
 +		if (p & IN_A)
@@ -47908,7 +48095,7 @@ index 0000000..7cfb45c
 +						v = k;
 +						pointed = true;
 +					}
-+			if (panel == S_LOOK && in->py >= 76 && in->py < 256)	// the pictures themselves
++			if (panel == S_LOOK && in->py >= 76 && in->py < 214)	// the pictures themselves
 +			{
 +				row = 0;
 +				v = in->px >= 320;
@@ -47941,6 +48128,22 @@ index 0000000..7cfb45c
 +			if (overList)
 +				return PAGE_STAY;
 +		}
++	}
++	if (bootConfirm || bootRequest > CHECK_BOOT)
++	{
++		if (bootConfirm && (in->down & (IN_B | IN_LEAVE)))
++		{
++			bootConfirm = false;
++			Page_Sound(PAGE_SND_BACK);
++		}
++		else if (bootConfirm && (in->down & IN_A))
++		{
++			bootConfirm = false;
++			bootRequest = bootState == BOOT_OFF ? ENABLE_BOOT : RESTORE_BOOT;
++			Page_Sound(PAGE_SND_PICK);
++		}
++		draw(in);
++		return PAGE_STAY;
 +	}
 +	if (in->down & IN_LEAVE)
 +	{
@@ -47981,6 +48184,7 @@ index 0000000..7cfb45c
 +static void enter(void)
 +{
 +	int i;
++	bootConfirm = false;
 +	now = 0;
 +	panel = -1;
 +	overList = false;
@@ -48065,6 +48269,7 @@ index 0000000..7cfb45c
 +
 +static bool step(void)
 +{
++	if (bootRequest) { bootStep(); return true; }
 +	return Options_Step();	// the first time it reads them, before anything else is loaded
 +}
 +

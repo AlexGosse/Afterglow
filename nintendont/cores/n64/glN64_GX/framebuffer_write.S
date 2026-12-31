@@ -136,4 +136,161 @@ ag_fb_write:
 	bdnz .Lbyte
 	blr
 	.size ag_fb_write,.-ag_fb_write
+
+	/* RGBA8 GX tiles (split AR and GB planes) to N64 RGBA5551.
+	 * r3 destination, r4 texture, r5/r6 output width/height, r7/r8
+	 * texture width/height, r9 pitch in texels. Preserve pitch >> 2
+	 * for odd source pitches, matching FrameBuffer_CopyToRDRAM. */
+	.macro pixel dst,ar,gb
+	rlwinm \dst,\ar,8,16,20
+	rlwimi \dst,\gb,27,21,25
+	rlwimi \dst,\gb,30,26,30
+	ori \dst,\dst,1
+	.endm
+	.globl ag_fb_rgba16
+	.type ag_fb_rgba16,@function
+ag_fb_rgba16:
+	stwu 1,-64(1)
+	stmw 18,8(1)
+	mr 31,3
+	mr 30,4
+	mr 29,5
+	mr 28,6
+	mr 27,7
+	mr 26,8
+	rlwinm 25,9,4,0,25
+	cmpw 27,29
+	bne .Lscale
+	li 24,0
+	.macro read_row
+	mullw 4,24,26
+	divwu 4,4,28
+	srwi 5,4,2
+	rlwinm 6,4,3,27,28
+	mullw 5,5,25
+	add 6,6,30
+	add 7,6,5
+	.endm
+.Lread_y:
+	read_row
+	srwi. 8,29,2
+	beq .Lsmall
+	mtctr 8
+.Ltile:
+	/* Each row of a 4x4 tile has eight bytes in each plane. */
+	lwz 3,0(7)
+	lwz 4,32(7)
+	lwz 5,4(7)
+	lwz 6,36(7)
+	addi 7,7,64
+	.irp i,0,2
+	pixel 8,3+\i,4+\i
+	rlwinm 9,3+\i,24,16,20
+	rlwimi 9,4+\i,11,21,25
+	rlwimi 9,4+\i,14,26,30
+	ori 9,9,1
+	sth 9,2*\i(31)
+	sth 8,2*\i+2(31)
+	.endr
+	addi 31,31,8
+	bdnz .Ltile
+.Lsmall:
+	andi. 8,29,3
+	beq .Ladvance
+	mtctr 8
+.Lread_tail:
+	lhz 3,0(7)
+	lhz 4,32(7)
+	addi 7,7,2
+	pixel 8,3,4
+	sth 8,0(31)
+	addi 31,31,2
+	bdnz .Lread_tail
+.Ladvance:
+	addi 24,24,1
+	cmplw 24,28
+	blt .Lread_y
+	b .Lread_done
+
+.Lscale:
+	/* 32-column strips bound scratch to 128 bytes regardless of width.
+	 * Precompute all byte offsets once per strip and reuse them for
+	 * each scanline. The remainder continues across strip boundaries. */
+	stwu 1,-144(1)
+	divwu 23,27,29
+	mullw 22,23,29
+	subf 22,22,27
+	slwi 27,29,1
+	li 21,0
+	li 20,0
+	mr 19,29
+.Lstrip:
+	cmplwi 19,32
+	mr 18,19
+	ble 1f
+	li 18,32
+1:	mtctr 18
+	addi 5,1,4
+.Lmap:
+	rlwinm 10,21,4,0,25
+	rlwimi 10,21,1,29,30
+	add 20,20,22
+	add 21,21,23
+	cmplw 20,29
+	stwu 10,4(5)
+	blt 1f
+	subf 20,29,20
+	addi 21,21,1
+1:	bdnz .Lmap
+	li 24,0
+	mr 12,31
+.Lstrip_row:
+	read_row
+	addi 6,7,32
+	addi 5,1,8
+	mr 11,12
+	srwi. 8,18,2
+	beq .Lstrip_tail
+	mtctr 8
+.Lstrip_four:
+	lwz 8,0(5)
+	lwz 9,4(5)
+	lwz 10,8(5)
+	lwz 0,12(5)
+	.macro read_at index,offset
+	lhzx 3,7,\index
+	lhzx 4,6,\index
+	pixel 3,3,4
+	sth 3,\offset(11)
+	.endm
+	read_at 8,0
+	read_at 9,2
+	read_at 10,4
+	read_at 0,6
+	addi 5,5,16
+	addi 11,11,8
+	bdnz .Lstrip_four
+.Lstrip_tail:
+	andi. 8,18,3
+	beq .Lstrip_next
+	mtctr 8
+1:	lwz 8,0(5)
+	read_at 8,0
+	addi 5,5,4
+	addi 11,11,2
+	bdnz 1b
+.Lstrip_next:
+	addi 24,24,1
+	add 12,12,27
+	cmplw 24,28
+	blt .Lstrip_row
+	addic. 19,19,-32
+	addi 31,31,64
+	bgt .Lstrip
+	addi 1,1,144
+.Lread_done:
+	lmw 18,8(1)
+	addi 1,1,64
+	blr
+	.size ag_fb_rgba16,.-ag_fb_rgba16
 #endif

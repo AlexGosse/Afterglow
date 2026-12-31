@@ -18,8 +18,15 @@ def source():
     dp = (GFX/"gDP.cpp").read_text()
     body = dp[dp.index("#ifdef AG_MODES_PPC\n// Keep the libogc"):dp.index("// GLideN64's texturedRectBGCopy")]
     clip = dp[dp.index("static void _gDPFillRDRAM"):dp.index("void gDPFillRectangle(")]
+    fb=(GFX/"FrameBuffer.cpp").read_text()
+    read=fb[fb.index("#if defined(__powerpc__)",fb.index("void FrameBuffer_ActivateBufferTexture(")):
+            fb.index("void FrameBuffer_IncrementVIcount(")]
     code = r"""
 typedef unsigned char u8;
+typedef unsigned short u16;
+#define GX_TF_RGBA8 6
+#define FALSE 0
+#define _BIG_ENDIAN 1
 typedef unsigned u32;
 typedef int s32;
 typedef double f64;
@@ -53,10 +60,28 @@ struct {
     struct {float ulx,uly,lrx,lry;} scissor;
     struct {u32 color;} fillColor;
 } gDP;
+struct Texture {u8 *GXtexture; u32 GXtexfmt,width,height,realWidth,textureBytes;};
+struct FrameBuffer {Texture *texture; u32 isDepthBuffer,changed;};
+static Texture tex;
+static FrameBuffer input,output;
+__attribute__((noinline)) FrameBuffer *FrameBuffer_GetBuffer(u32 addr){
+    return addr==0x800000 ? &input : &output;
+}
 """
     for prefix in ("ref","native"):
         code+=("\n#undef AG_MODES_PPC\n" if prefix=="ref" else "\n#define AG_MODES_PPC 1\n")
-        code+="namespace "+prefix+" {\n"+body+clip+r"""
+        if prefix=="ref":
+            code+="#define AFTERGLOW_PORTABLE 1\n"
+        else:
+            code+="#undef AFTERGLOW_PORTABLE\n"
+        code+="namespace "+prefix+" {\n"+body+clip+read+r"""
+extern "C" void PREFIX_read(u32 address,u32 width,u32 height,u32 tw,u32 th,u32 pitch,u32 bytes,u32 mode) {
+    tex={(u8*)0x200020,mode==1?0u:6u,tw,th,pitch,bytes};
+    input={mode==2 ? NULL : &tex,0,1};
+    output={NULL,mode&1,1};
+    FrameBuffer_CopyToRDRAM(0x800000,address,width,height);
+    event(6,output.changed,0);
+}
 extern "C" void PREFIX_write(u32 off,const u8 *s,u32 fill,u32 length) {
     _gDPWriteRDRAM(off,s,fill,length);
 }
@@ -72,12 +97,64 @@ extern "C" void PREFIX_clip(s32 x,s32 y,s32 right,s32 bottom,u32 fill,u32 off) {
     return code
 
 
+def readbacks(machine,rng):
+    measured=[(320,240,320,240),(160,120,320,240),(256,180,213,137),(160,120,317,240)]
+    for i in range(240):
+        measure=i<len(measured)
+        if measure:
+            w,h,tw,th=measured[i]
+        else:
+            w,h,tw,th=[rng.randrange(1,50) for _ in range(4)]
+            if i%2==0:
+                tw=w
+        pitch=(tw+3)&~3
+        if not measure:
+            pitch+=rng.randrange(6)
+        data=rng.randbytes(((th+3)//4)*((pitch+3)//4)*64)
+        addr=0 if measure else 2*rng.randrange(16)
+        mode=0 if measure else rng.choice([0,3,3,3,3,1,2])
+        if not measure and i%8==0:
+            addr=(240*640)-w*h*2+2
+        if i==20:
+            w=1<<31
+        if i==21:
+            h=0
+        if i==22:
+            pitch=2
+        expected=bytearray([0xa5])*(240*640)
+        valid=w and h and pitch>=4 and mode not in (1,2) and addr+w*h*2<=len(expected)
+        if valid:
+            for y in range(h):
+                sy=y*th//h
+                for x in range(w):
+                    sx=x*tw//w
+                    p=(sy//4*(pitch//4)+sx//4)*64+(sy%4)*8+sx%4*2
+                    c=((data[p+1]>>3)<<11)|((data[p+32]>>3)<<6)|((data[p+33]>>3)<<1)|1
+                    struct.pack_into(">H",expected,addr+(y*w+x)*2,c)
+        args=(addr,w,h,tw,th,pitch,len(data),mode)
+        costs=[]
+        for prefix in ("ref","native"):
+            out,cost=invoke(machine,prefix+"_read",args,
+                            {SRC:data,DST:bytes([0xa5])*len(expected),DELTA:bytes(64)},measure)
+            assert out[DST]==expected,(i,args,prefix)
+            if prefix=="ref":
+                ref=out[DELTA]
+            else:
+                assert ref==out[DELTA]
+            costs.append(cost)
+        if measure:
+            print("GX readback",(tw,th),"to",(w,h),"C++ / PPC",costs)
+            assert costs[1]<costs[0]
+    print("PASS 240 GX RGBA8 readbacks including scaling, clipping, pitch and marker updates")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         machine=build(Path(directory),False,source,"native_write",GFX/"framebuffer_write.S","ag_fb_write")
     cpu=machine[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     rng=random.Random(6200)
+    readbacks(machine,rng)
     writes=[]
     def pipe(cpu,access,addr,size,value,_):
         assert addr==COEF and size in (4,8),(hex(addr),size)

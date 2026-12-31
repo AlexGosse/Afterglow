@@ -1090,12 +1090,17 @@ void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer )
 
 #ifdef __GX__
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
+#define AG_FB_READBACK 1
+extern "C" void ag_fb_rgba16(u8 *, const u8 *, u32, u32, u32, u32, u32);
+#endif
+
 void FrameBuffer_CopyToRDRAM( u32 sourceAddress, u32 address, u32 width, u32 height )
 {
 	if (width == 0 || height == 0)
 		return;
 
-	if (address >= RDRAMSize || (address + width * height * 2) > RDRAMSize)
+	if (address >= RDRAMSize || width > ((RDRAMSize - address) >> 1) / height)
 		return;
 
 	FrameBuffer *source = FrameBuffer_GetBuffer( sourceAddress );
@@ -1115,6 +1120,12 @@ void FrameBuffer_CopyToRDRAM( u32 sourceAddress, u32 address, u32 width, u32 hei
 	const u8 *tex = (const u8*)source->texture->GXtexture;
 	DCInvalidateRange( source->texture->GXtexture, source->texture->textureBytes );
 
+#ifdef AG_FB_READBACK
+	// Use exact integer stepping where the reference ox*texW fits in a word.
+	if (width <= 65535 && texW <= 65535)
+		ag_fb_rgba16(&RDRAM[address], tex, width, height, texW, texH, pitch);
+	else
+#endif
 	for (u32 oy = 0; oy < height; oy++)
 	{
 		u32 sy = (oy * texH) / height;

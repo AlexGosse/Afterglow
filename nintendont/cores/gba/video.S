@@ -199,15 +199,13 @@
  * 4bpp pixels are stored low nibble first, including on a big-endian host. */
 	.macro pixel bpp, x, out
 	.if \bpp == 8
-	lbz 10,\x(5)
-	slwi. 10,10,1
+	.if \x < 4
+	rlwinm. 10,3,(9+8*\x)&31,23,30
 	.else
-	lbz 10,\x/2(5)
-	.if (\x & 1)
-	rlwinm. 10,10,29,27,30
-	.else
-	rlwinm. 10,10,1,27,30
+	rlwinm. 10,4,(9+8*\x)&31,23,30
 	.endif
+	.else
+	rlwinm. 10,3,(33-4*\x)&31,27,30
 	.endif
 	lis 11,0x8000
 	beq 3f
@@ -233,6 +231,17 @@
 	or 10,10,4
 	slwi 10,10,\shift      /* (tile * 8 + row) * bytes per row */
 	add 5,5,10
+	/* Rows are always word-aligned. One reversed word puts the first
+	 * 4bpp texel in the low nibble. Keep 8bpp texels in byte order. */
+	.if \bpp == 8
+	lwz 3,0(5)
+	lwz 4,4(5)
+	or. 10,3,4
+	.else
+	lwbrx 3,0,5
+	cmpwi 3,0
+	.endif
+	beq .Lempty_tile\@
 	andi. 10,9,0x0400
 	bne 2f
 	.irp pos,0,1,2,3,4,5,6,7
@@ -246,6 +255,12 @@
 2:
 	.irp pos,0,1,2,3,4,5,6,7
 	pixel \bpp,\pos,28-4*\pos
+	.endr
+	b 4f
+.Lempty_tile\@:
+	lis 11,0x8000
+	.irp off,0,4,8,12,16,20,24,28
+	stw 11,\off(8)
 	.endr
 4:
 	.endm

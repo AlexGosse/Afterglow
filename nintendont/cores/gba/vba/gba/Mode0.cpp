@@ -43,6 +43,16 @@ static inline void mode0RenderLine_Impl() {
   // This allows the CPU to use 'lwzu' (Load Word and Update) instructions
 #ifdef AG_VBA_PPC
   const u32 *layers[] = {line0, line1, line2, line3};
+  if (!BLDMOD) {
+    // Put all-transparent disabled layers after every visible priority.
+    const u32 disabled = ~layerEnable;
+    ag_gba_tiled0_plain(lineMix, layers, lineOBJ, backdrop,
+                        (BG0CNT & 3) | ((disabled >> 6) & 4),
+                        (BG1CNT & 3) | ((disabled >> 7) & 4),
+                        (BG2CNT & 3) | ((disabled >> 8) & 4),
+                        (BG3CNT & 3) | ((disabled >> 9) & 4));
+    return;
+  }
   ag_gba_tiled0(lineMix, layers, lineOBJ, backdrop, BLDMOD,
                      coeff[COLEV & 31], coeff[(COLEV >> 8) & 31], coeff[COLY & 31]);
 #else

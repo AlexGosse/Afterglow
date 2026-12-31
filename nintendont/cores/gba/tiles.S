@@ -11,6 +11,61 @@
 	.text
 	.balign 4
 
+	/* Standard Mode 0 without effects. Each opaque background pixel
+	 * uses its layer's priority for the whole line. Sort adjacent
+	 * pointers once, retaining BG number order on ties. */
+	.macro order a,b,left,right
+	cmplw \a,\b
+	ble 1f
+	mr 11,\a
+	mr \a,\b
+	mr \b,11
+	mr 12,\left
+	mr \left,\right
+	mr \right,12
+1:
+	.endm
+	.globl ag_gba_tiled0_plain
+	.type ag_gba_tiled0_plain,@function
+ag_gba_tiled0_plain:
+	stwu 1,-32(1)
+	stmw 28,16(1)
+	lwz 28,0(4)
+	lwz 29,4(4)
+	lwz 30,8(4)
+	lwz 31,12(4)
+	order 7,8,28,29
+	order 8,9,29,30
+	order 7,8,28,29
+	order 9,10,30,31
+	order 8,9,29,30
+	order 7,8,28,29
+	li 4,240
+	mtctr 4
+	li 4,0
+.Lplain_pixel:
+	lwzx 8,5,4
+	/* Disabled layers and transparent texels have bit 31 set. */
+	.irp bg,28,29,30,31
+	lwzx 7,\bg,4
+	cmpwi 7,0
+	bge .Lplain_obj
+	.endr
+	mr 7,6
+.Lplain_obj:
+	/* OBJ priority bytes are even and BG priorities are odd. */
+	cmplw 8,7
+	bge .Lplain_store
+	mr 7,8
+.Lplain_store:
+	stwx 7,3,4
+	addi 4,4,4
+	bdnz .Lplain_pixel
+	lmw 28,16(1)
+	addi 1,1,32
+	blr
+	.size ag_gba_tiled0_plain,.-ag_gba_tiled0_plain
+
 	/* Visit layers in tie-break order. Comparing against the upper
 	 * byte only keeps the earlier layer on an equal priority. */
 	.macro candidate pixel, bit, masked

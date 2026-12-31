@@ -56,6 +56,9 @@ namespace PREF {
             code += '    int BLDMOD,int COLEV,int COLY,u16 *state) {\n  u32 backdrop=background; int EFFECT=(BLDMOD>>6)&3;\n'
             if mode < 3:
                 code += "    u32 *line0=line2+240, *line1=line2+480, *line3=line2+720;\n"
+            if mode == 0 and suffix == "mix":
+                code += "    u32 layerEnable=0xf00;\n"
+                code += "    u32 BG0CNT=state[0], BG1CNT=state[1], BG2CNT=state[2], BG3CNT=state[3];\n"
             if suffix == "win":
                 code += """
     const bool *gfxInWin0=(bool*)(state+4), *gfxInWin1=gfxInWin0+240;
@@ -174,6 +177,9 @@ def main():
                     control |= flag
             if mode < 3:
                 control = rng.randrange(0x4000) & 0x3f3f | ((i % 4) << 6)
+                # Arbitrary per-pixel priorities require the generic mixer.
+                if mode == 0 and not control:
+                    control = 1
                 if i == 253:
                     control = 0x3f7f
             alpha = rng.randrange(65536)
@@ -186,7 +192,19 @@ def main():
             compare(f"win{mode}", args, measure=i == 253)
             assert cpu.mem_read(REGS, len(windows)) == windows
             assert cpu.mem_read(RAM, len(bg)) == bg and cpu.mem_read(PALETTE, 960) == objects
-    print("PASS 1024 affine lines, 4608 mixed lines, coordinates, guards and ABI")
+    for i in range(256):
+        # All four priority fields, including every tie ordering, under
+        # the fixed per-line priority invariant of the Mode 0 tile reader.
+        priorities = [(i >> (2*n)) & 3 for n in range(4)]
+        cpu.mem_write(REGS, struct.pack(">4H", *priorities))
+        raw = []
+        for n in (2,0,1,3):
+            priority = (1 + priorities[n]*2) << 24
+            raw.extend(priority | (n<<8) | x if x & (1<<n) else 0x80000000 for x in range(240))
+        cpu.mem_write(RAM, struct.pack(">960I", *raw))
+        cpu.mem_write(PALETTE, struct.pack(">240I", *(layer(True) for _ in range(240))))
+        compare("mix0", [DST, RAM, PALETTE, 0x30001234, 0, 0, 0, REGS], measure=i==228)
+    print("PASS 1024 affine lines, 4864 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

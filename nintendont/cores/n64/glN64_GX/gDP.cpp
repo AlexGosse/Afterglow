@@ -1248,6 +1248,42 @@ void gDPSetKeyGB(u32 cG, u32 sG, u32 wG, u32 cB, u32 sB, u32 wB )
 }
 #endif
 
+#ifdef AG_MODES_PPC
+// Keep the libogc cache, FIFO and unaligned-load interfaces in C++.
+extern "C" void ag_fb_write(u32, const u8 *, u32, u32, u8 *);
+
+extern "C" volatile void *ag_fb_begin(u8 *address, u32 span)
+{
+	DCFlushRange(address, span);
+	GX_RedirectWriteGatherPipe(address);
+	return wgPipe;
+}
+
+extern "C" void ag_fb_end(u8 *address, u32 span)
+{
+	GX_RestoreWriteGatherPipe();
+	DCInvalidateRange(address, span);
+}
+
+extern "C" void ag_fb_unaligned(const u8 *s, u32 span)
+{
+	for (u32 n = span >> 5; n; --n, s += 32)
+	{
+		// Each source may lack even word alignment. Preserve memcpy semantics.
+		for (u32 i = 0; i < 4; ++i)
+		{
+			f64 quad;
+			memcpy(&quad, s + i*8, 8);
+			*(volatile f64*)wgPipe = quad;
+		}
+	}
+}
+
+static void _gDPWriteRDRAM( u32 dst, const u8 *src, u32 fill, u32 numBytes )
+{
+	ag_fb_write(dst, src, fill, numBytes, RDRAM);
+}
+#else
 static inline u8 _gDPFillByte( u32 fill, u32 address )
 {
 	return (u8)(fill >> ((3 - (address & 3)) << 3));
@@ -1307,6 +1343,7 @@ static void _gDPWriteRDRAM( u32 dst, const u8 *src, u32 fill, u32 numBytes )
 			RDRAM[a] = _gDPFillByte( fill, a );
 	}
 }
+#endif
 
 // GLideN64's texturedRectBGCopy(). Yoshi's Story draws some backgrounds as a texrect
 // into an 8-bit colour image and then reads that image back as a texture, so copy the

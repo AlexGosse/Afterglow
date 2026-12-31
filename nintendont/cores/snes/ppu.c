@@ -1322,6 +1322,9 @@ static void ppu_line(U32 line)
 {
 	const U32 mode = R(05) & 7, bright = R(00) & 15, l = line - 1;
 	static const U8 bpp[8][4] = { {2,2,2,2}, {4,4,2,0}, {4,4,0,0}, {8,4,0,0}, {8,2,0,0}, {4,2,0,0}, {4,0,0,0}, {0,0,0,0} };
+#if SNES_COLOR_PPC
+	static const U8 mask[7] = {15, 7, 3, 3, 3, 3, 1};
+#endif
 	const U32 used = R(2C) | R(2D);
 	const bool hires = mode == 5 || mode == 6, wide = hires || (R(33) & 8);
 	U16 *to;
@@ -1364,11 +1367,26 @@ static void ppu_line(U32 line)
 			}
 		}
 	}
+#if SNES_COLOR_PPC
+	/* Only visit enabled backgrounds that exist in this video mode.
+	 * Extract the least significant bit first to retain BG1..4 order. */
+	else for (U32 active = used & mask[mode]; active; )
+	{
+		U32 bit;
+		__asm__("neg %0,%2\n\t"
+		        "and %0,%0,%2\n\t"
+		        "cntlzw %1,%0\n\t"
+		        "xor %2,%2,%0\n\t"
+		        "subfic %1,%1,31"
+		        : "=&r"(bit), "=&r"(n), "+r"(active) : : "xer");
+		const U32 at = R(06) & bit ? mline : line;
+#else
 	else for (n = 0; n < 4; n++)
 	{
 		const U32 at = R(06) >> n & 1 ? mline : line;
 		if (!(used >> n & 1) || bpp[mode][n] == 0)
 			continue;
+#endif
 		if (hires)
 			bgWide(n, at, bpp[mode][n], mode == 6);
 		else if (mode == 2 || mode == 4)

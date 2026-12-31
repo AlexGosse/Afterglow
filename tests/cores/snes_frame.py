@@ -94,6 +94,8 @@ WORKLOADS = {
     "blend": "18 7d 00 24",            # CLC / ADC $2400,X
     "palette": "29 1f 7c 49 1f 00",    # AND / EOR 16-bit colour
     "unmasked": "",                     # copy while drawing the entire BG
+    "layers": "",                       # enable every supported BG plus unused bits
+    "sparse": "",                       # BG1 and BG3, with independent mosaic
 }
 
 
@@ -141,7 +143,16 @@ def cartridge(depth=0, workload=None):
         write(reg, value)
     write(0x2a, 2)
     write(0x2e, 0 if workload == "unmasked" else 1)
-    write(0x2c, 17)
+    if workload in ("layers", "sparse"):
+        for bg in range(1, 4):
+            write(0x07 + bg, 4)
+            write(0x0d + bg*2, bg*11)
+            write(0x0d + bg*2, 0)
+        if workload == "sparse":
+            write(6, 0x34)
+        write(0x2c, 0xff if workload == "layers" else 0x15)
+    else:
+        write(0x2c, 17)
     write(0, 15)
     # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000.
     code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00"))
@@ -253,7 +264,7 @@ def play(tmp, kernel, scene, profile):
         if workload:
             counter_bytes = 1 if workload == "bytes" else 2
             passes.append(int.from_bytes(cpu.mem_read(wram + 0x2600, counter_bytes), "little"))
-            if workload in ("copy", "unmasked"):
+            if workload in ("copy", "unmasked", "layers", "sparse"):
                 assert cpu.mem_read(wram + 0x2400, 512) == data[4096:4608]
             if workload == "bytes":
                 assert cpu.mem_read(wram + 0x2400, 512) == bytes(v ^ 0xa5 for v in data[4096:4608])
@@ -277,11 +288,14 @@ if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
                   (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
-                  (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"))
+                  (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"),
+                  (2, "layers"), (4, "layers"), (8, "layers"), (4, "sparse"))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:
             scene = depth[1] if isinstance(depth, tuple) else f"varied {depth} bpp" if depth else "striped"
+            if scene == "layers":
+                scene += f" {depth[0]} bpp"
             if scene is None:
                 scene = f"modulation mask {depth[3]:02x}" if len(depth) == 4 else f"noise voices {depth[2]}"
                 if len(depth) == 5:

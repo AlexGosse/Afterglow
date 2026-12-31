@@ -3,6 +3,8 @@
 set -euo pipefail
 root=$PWD
 # Reference builds retain the original C paths for differential testing.
+# Select the same architecture guards with devkitPPC and Clang.
+ppc_flags=-D__powerpc__=1
 ag_flags=
 if [[ ${AFTERGLOW_PORTABLE:-0} == 1 ]]; then
   ag_flags=-DAFTERGLOW_PORTABLE
@@ -32,7 +34,7 @@ git init -q "$root/build-menu/flow"
     cp "$root/build-menu/menu/loader/include/"{pipes,sky,calm}.h source/menu/
     cp "$root"/nintendont/ppc/{text_metrics,text_emit,nine_grid,game_dots,game_shelf,shelf_nav,game_titles,game_fav_line,game_input,game_tiles,game_words,calm_step}.S source/gui/
     cp "$root"/nintendont/ppc/audio.S source/gui/ag_pcm.S
-    sed -i '/^CFLAGS[[:space:]]*=/a CFLAGS += -DAG_GAME_PCM_PPC' Makefile.main
+    sed -i '/^CFLAGS[[:space:]]*=/a CFLAGS += -D__powerpc__=1 -DAG_GAME_PCM_PPC' Makefile.main
     sed -i '/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += -DAG_GAME_TEXT_PPC -DAG_GAME_GRID_PPC -DAG_GAME_DOTS_PPC -DAG_GAME_SHELF_PPC -DAG_GAME_TITLES_PPC -DAG_GAME_INPUT_PPC' Makefile.main
     cp "$root"/nintendont/ppc/pipe_{ring,project,emit}.S "$root"/nintendont/ppc/sky_{strip,row}.S source/gui/
   fi
@@ -49,6 +51,7 @@ git init -q "$root/build-menu/flow"
   if [[ -n $ag_flags ]]; then
     sed -i "/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += $ag_flags" Makefile
   fi
+  sed -i "/^CFLAGS[[:space:]]*=/a CFLAGS += $ppc_flags" Makefile
   # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
   sed -i 's/gcc -Os /gcc -Oz -Wl,-Map=home.map /' homemenu/make.sh
   bash -e homemenu/make.sh || { grep -E '^\.all|_end =' homemenu/home.map || true; exit 1; }
@@ -97,8 +100,8 @@ asset images/player4_point.png pointer4.png 4d8d0d027efe3b2538512eed9fbb3367a0e5
 git add -Af
 git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
 git tag "v1.13.3-afterglow$version"
-make -C cores -j4 AG_FLAGS="$ag_flags"
-make -j4 EXTRA="${EXTRA:-} $ag_flags"
+make -C cores -j4 AG_FLAGS="$ppc_flags $ag_flags"
+make -j4 EXTRA="${EXTRA:-} $ppc_flags $ag_flags"
 mkdir -p "$root/card/apps/wiiflow/cores"
 cp loader/loader.dol "$root/card/apps/wiiflow/boot.dol"
 for core in nes snes n64 gba; do

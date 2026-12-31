@@ -59,6 +59,39 @@ void CPUSwitchMode(int,bool) { ++modeSwitches; }
 """ + header[header.index("#define R13_USR"):header.index("\n", header.index("#define R12_FIQ"))] + "\n"
     source += guest[guest.index("static int clockTicks;"):]
     source += arm_test or """
+extern "C" void PREF_memory(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    ioMem=(u8*)0x3e0000;
+    for (unsigned i=0; i<1024; ++i) ioReadable[i]=1;
+    GBA_InitMemoryPages();
+    map[2]={workRAM,0x3ffff}; map[3]={internalRAM,0x7fff}; map[4]={ioMem,0x3ff};
+    map[6]={vram,0x1ffff}; map[8]={rom,0x1ffffff};
+    const u32 regions[]={0x02000000,0x03000000,0x04000000,0x06000000};
+    for (u32 op=0x4800; op<0xb100; ++op) {
+        u32 base=seed>=12 ? 0x08000000 : regions[seed&3];
+        unsigned rn=(op>>3)&7, rm=(op>>6)&7;
+        unsigned rd=op<0x5000 || op>=0x9000 ? (op>>8)&7 : op&7;
+        reg[rd].I=0x81ad972fu ^ (op*0x19da7u);
+        reg[13].I=base;
+        reg[15].I=base | (seed&2);
+        armNextPC=((op ^ seed) & 15)<<24 | 4;
+        if (op>=0x5000 && op<0x6000) {
+            u32 target=base+((op*17+seed)&255);
+            // When both operands alias the address must be even.
+            reg[rm].I=(op*0xa5161u)^seed;
+            reg[rn].I=rn==rm ? target/2 : target-reg[rm].I;
+        } else if (op>=0x6000 && op<0x9000)
+            reg[rn].I=base+((op*23+seed)&127);
+        busPrefetchEnable=(seed&4)!=0;
+        busPrefetchCount=seed<8 || seed==12 ? 0 : (seed&3)|0x100;
+        clockTicks=0;
+        thumbInsnTable[op>>6](op);
+        *p++=reg[rd].I; *p++=reg[13].I; *p++=clockTicks;
+        *p++=busPrefetchCount; *p++=busPrefetch;
+        *p++=smc; *p++=hooks; *p++=reg[15].I;
+    }
+}
+
 extern "C" void PREF_alu(u32 seed) {
     static const u32 boundaries[] = {0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 32, 64};
     u32 *p = (u32*)0x300000;
@@ -149,24 +182,27 @@ def run_interpreter(cases, programs, arm_test=None):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,
                          0x4000 | (i*13 % 240), 512 + (i*4 % 480), 0)
     cpu.mem_write(0x600000, rng.randbytes(0x20000))
+    trace_size = 0x21000 if arm_test else 0x6900 * 32
+    for seed in range(12 if arm_test else 16):
+        for variant in ("ref_memory", "ppc_memory"):
+            cpu.mem_write(CODE, image)
+            cpu.mem_write(INPUT, bytes(memory))
+            cpu.mem_write(0x3e0000, bytes(1024))
+            cpu.mem_write(OUT, bytes(trace_size))
+            cpu.reg_write(UC_PPC_REG_0+1, STACK)
+            cpu.reg_write(UC_PPC_REG_0+3, seed)
+            cpu.reg_write(UC_PPC_REG_LR, STOP)
+            cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+            assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            result = cpu.mem_read(OUT, trace_size), cpu.mem_read(INPUT, len(memory))
+            if variant == "ref_memory":
+                expected = result
+            else:
+                assert result == expected, seed
     if arm_test:
-        for seed in range(12):
-            for variant in ("ref_memory", "ppc_memory"):
-                cpu.mem_write(CODE, image)
-                cpu.mem_write(INPUT, bytes(memory))
-                cpu.mem_write(0x3e0000, bytes(1024))
-                cpu.mem_write(OUT, bytes(0x21000))
-                cpu.reg_write(UC_PPC_REG_0+1, STACK)
-                cpu.reg_write(UC_PPC_REG_0+3, seed)
-                cpu.reg_write(UC_PPC_REG_LR, STOP)
-                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
-                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
-                result = cpu.mem_read(OUT, 0x21000), cpu.mem_read(INPUT, len(memory))
-                if variant == "ref_memory":
-                    expected = result
-                else:
-                    assert result == expected, seed
         print("PASS 49152 ARM transfers and 2304 fetches at mapping boundaries")
+    else:
+        print("PASS 430080 Thumb transfer and address cases, timing and hooks")
     count = 0
 
     def block(uc, addr, size, user):
@@ -214,6 +250,9 @@ if __name__ == "__main__":
     stack = [0xb438, 0x00ec, 0x409f, 0xbc38, 0x3301, 0x3c01, 0x429c]
     # LSL, LSR, ASR, EOR, ORR, BIC, MVN, TST, AND, MUL.
     bits = [0x00e9, 0x0b5b, 0x17fc, 0x406f, 0x430d, 0x439f, 0x43e4, 0x4229, 0x402b, 0x436c]
-    programs = (("bits", bits, (0,0,0,0)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
+    # Immediate word/byte/halfword stores and loads, SP and PC address adds.
+    mem = [0x6154, 0x6953, 0x7355, 0x7b54, 0x8294, 0x8a95, 0x9301, 0x9b01, 0xa90f, 0xa605]
+    programs = (("memory", mem, (1,0,0,0)), ("bits", bits, (0,0,0,0)),
+                ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
     run_interpreter(0x4500, programs)

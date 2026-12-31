@@ -79,6 +79,35 @@ extern void CPUSoftwareInterrupt(int comment);
 
 // Waitstates when accessing data
 #ifdef AG_VBA_PPC
+static inline u32 prefetchFillPpc(u32 queue, u32 ticks)
+{
+  // subfic sets CA only for zero ticks. addze then gives the queue
+  // at least one bit of progress even on zero-wait internal accesses.
+  u32 shift;
+  __asm__("subfic %1,%2,0\n\t"
+          "addi %0,%0,1\n\t"
+          "addze %1,%2\n\t"
+          "slw %0,%0,%1\n\t"
+          "addi %0,%0,-1"
+          : "+&b"(queue), "=&r"(shift) : "r"(ticks) : "xer");
+  return queue;
+}
+
+template<bool two>
+static inline u32 prefetchConsumePpc(u32 queue)
+{
+  // Only the low byte shifts. Preserve the upper bits and clear
+  // the newly vacant bit(s) without loading a wait table on full hits.
+  if (two) {
+    __asm__("rlwimi %0,%0,30,26,31\n\t"
+            "rlwinm %0,%0,0,26,23" : "+r"(queue));
+    return queue;
+  }
+  __asm__("rlwimi %0,%0,31,25,31\n\t"
+          "rlwinm %0,%0,0,25,23" : "+r"(queue));
+  return queue;
+}
+
 static inline int dataWaitPpc(u32 address, const u8 *table)
 {
   const u32 addr = (address >> 24) & 15;
@@ -87,16 +116,7 @@ static inline int dataWaitPpc(u32 address, const u8 *table)
     busPrefetchCount = 0;
     busPrefetch = false;
   } else if (busPrefetch) {
-    // subfic sets CA only for zero ticks. addze then gives the queue
-    // at least one bit of progress even on zero-wait internal accesses.
-    u32 queue = busPrefetchCount, shift;
-    __asm__("subfic %1,%2,0\n\t"
-            "addi %0,%0,1\n\t"
-            "addze %1,%2\n\t"
-            "slw %0,%0,%1\n\t"
-            "addi %0,%0,-1"
-            : "+&b"(queue), "=&r"(shift) : "r"(ticks) : "xer");
-    busPrefetchCount = queue;
+    busPrefetchCount = prefetchFillPpc(busPrefetchCount, ticks);
   }
   return ticks;
 }
@@ -213,17 +233,11 @@ static inline int codeWaitPpc(u32 address)
     return first[addr];
   }
 
-  // Only the low byte shifts. Preserve the upper bits and clear
-  // the newly vacant bit(s) without loading a wait table on full hits.
   if ((arm || !sequential) && (queue & 2)) {
-    __asm__("rlwimi %0,%0,30,26,31\n\t"
-            "rlwinm %0,%0,0,26,23" : "+r"(queue));
-    busPrefetchCount = queue;
+    busPrefetchCount = prefetchConsumePpc<true>(queue);
     return 0;
   }
-  __asm__("rlwimi %0,%0,31,25,31\n\t"
-          "rlwinm %0,%0,0,25,23" : "+r"(queue));
-  busPrefetchCount = queue;
+  busPrefetchCount = prefetchConsumePpc<false>(queue);
   if (sequential)
     return arm ? seq[addr] : 0;
   return seq[addr] - (arm ? 2 : 1);

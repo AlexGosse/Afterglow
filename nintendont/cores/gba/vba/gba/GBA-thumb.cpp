@@ -894,6 +894,141 @@ static INSN_REGPARM void thumb47(u32 opcode) {
 
 // Load/store instructions ////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Decode the offset directly into its scaled position. Keep the mapped
+// read/write helpers for unaligned accesses, MMIO, VRAM and JIT hooks.
+template<unsigned Op>
+static inline u32 thumbAddressPpc(u32 opcode)
+{
+	u32 address, offset;
+	if (Op == 0xb0) {
+		// ADD SP uses a sign bit and magnitude, not a signed immediate.
+		u32 sign;
+		__asm__("rlwinm %0,%3,2,23,29\n\t"
+		        "rlwinm %1,%3,24,0,0\n\t"
+		        "srawi %1,%1,31\n\t"
+		        "xor %0,%0,%1\n\t"
+		        "subf %0,%1,%0\n\t"
+		        "add %0,%2,%0"
+		        : "=&r"(address), "=&r"(sign)
+		        : "r"(reg[13].I), "r"(opcode) : "xer");
+	} else if (Op == 0x48 || Op >= 0x90) {
+		const u32 base = Op == 0x48 || Op == 0xa0 ? reg[15].I & ~3u : reg[13].I;
+		__asm__("rlwinm %0,%2,2,22,29\n\t"
+		        "add %0,%1,%0"
+		        : "=&r"(address) : "r"(base), "r"(opcode));
+	} else if (Op < 0x60) {
+		// Both offsets are byte indices into the register file.
+		__asm__("rlwinm %0,%2,31,27,29\n\t"
+		        "rlwinm %1,%2,28,27,29\n\t"
+		        "lwzx %0,%3,%0\n\t"
+		        "lwzx %1,%3,%1\n\t"
+		        "add %0,%0,%1"
+		        : "=&r"(address), "=&r"(offset)
+		        : "r"(opcode), "b"(reg), "m"(reg));
+	} else {
+		const unsigned scale = Op < 0x70 ? 2 : Op < 0x80 ? 0 : 1;
+		__asm__("rlwinm %0,%2,%3,%4,%5\n\t"
+		        "add %0,%1,%0"
+		        : "=&r"(address) : "r"(reg[(opcode >> 3) & 7].I), "r"(opcode),
+		          "i"(26+scale), "i"(27-scale), "i"(31-scale));
+	}
+	return address;
+}
+
+template<unsigned Op>
+static inline void thumbTransferPpc(u32 opcode)
+{
+	if (Op < 0xa0) {
+		UPDATE_BUS_PREFETCH
+	}
+	const u32 address = thumbAddressPpc<Op>(opcode);
+	const unsigned rd = Op < 0x50 || Op >= 0x90 ? (opcode >> 8) & 7 : opcode & 7;
+	if (Op >= 0xa0) {
+		reg[Op == 0xb0 ? 13 : rd].I = address;
+		clockTicks = 1 + codeTicksAccessSeq16(armNextPC);
+		return;
+	}
+
+	if (Op == 0x48 || Op == 0x98) {
+		reg[rd].I = CPUReadMemoryQuick(address);
+		if (Op == 0x48) busPrefetchCount = 0;
+	} else if (Op == 0x50 || Op == 0x60 || Op == 0x90)
+		CPUWriteMemory(address, reg[rd].I);
+	else if (Op == 0x52 || Op == 0x80)
+		CPUWriteHalfWord(address, reg[rd].W.W0);
+	else if (Op == 0x54 || Op == 0x70)
+		CPUWriteByte(address, reg[rd].B.B0);
+	else if (Op == 0x56)
+		reg[rd].I = (s8)CPUReadByte(address);
+	else if (Op == 0x58 || Op == 0x68)
+		reg[rd].I = CPUReadMemory(address);
+	else if (Op == 0x5a || Op == 0x88)
+		reg[rd].I = CPUReadHalfWord(address);
+	else if (Op == 0x5c || Op == 0x78)
+		reg[rd].I = CPUReadByte(address);
+	else if (Op == 0x5e)
+		reg[rd].I = (u32)CPUReadHalfWordSigned(address);
+
+	// The reference charges a word wait for register-indexed LDRH
+	// and a halfword wait for its immediate form.
+	const bool word = Op == 0x48 || Op == 0x50 || Op == 0x58 || Op == 0x5a ||
+	                  Op == 0x60 || Op == 0x68 || Op == 0x90 || Op == 0x98;
+	const bool store = (Op >= 0x50 && Op <= 0x54) || (Op >= 0x60 && !(Op & 8));
+	// Recheck after memory callbacks. External data accesses drain
+	// the queue, so their instruction fetch always pays the full wait.
+	const u32 region = (address >> 24) & 15;
+	const u32 data = (word ? memoryWait32 : memoryWait)[region];
+	const u32 pc = (armNextPC >> 24) & 15;
+	u32 queue = busPrefetchCount;
+	if (LIKELY((queue | (u32)busPrefetch) == 0)) {
+		clockTicks = (store ? 2 : 3) + data + memoryWait[pc];
+		return;
+	}
+	if (UNLIKELY(region - 2u >= 6u)) {
+		queue = 0;
+		busPrefetch = false;
+	} else if (busPrefetch) {
+		queue = prefetchFillPpc(queue, data);
+	}
+	int ticks = (store ? 2 : 3) + data;
+	if (!(queue & 1) || (pc - 8u) > 5u) {
+		queue = 0;
+		ticks += memoryWait[pc];
+	} else if (queue & 2) {
+		queue = prefetchConsumePpc<true>(queue);
+	} else {
+		queue = prefetchConsumePpc<false>(queue);
+		ticks += memoryWaitSeq[pc] - 1;
+	}
+	busPrefetchCount = queue;
+	clockTicks = ticks;
+}
+
+#define THUMB_TRANSFER(op) \
+	static INSN_REGPARM void thumb##op(u32 opcode) { thumbTransferPpc<0x##op>(opcode); }
+THUMB_TRANSFER(48)
+THUMB_TRANSFER(50)
+THUMB_TRANSFER(52)
+THUMB_TRANSFER(54)
+THUMB_TRANSFER(56)
+THUMB_TRANSFER(58)
+THUMB_TRANSFER(5A)
+THUMB_TRANSFER(5C)
+THUMB_TRANSFER(5E)
+THUMB_TRANSFER(60)
+THUMB_TRANSFER(68)
+THUMB_TRANSFER(70)
+THUMB_TRANSFER(78)
+THUMB_TRANSFER(80)
+THUMB_TRANSFER(88)
+THUMB_TRANSFER(90)
+THUMB_TRANSFER(98)
+THUMB_TRANSFER(A0)
+THUMB_TRANSFER(A8)
+THUMB_TRANSFER(B0)
+#undef THUMB_TRANSFER
+#else
 // LDR R0~R7,[PC, #Imm]
 static INSN_REGPARM void thumb48(u32 opcode) {
 	u8 regist = (opcode >> 8) & 7;
@@ -1062,6 +1197,8 @@ static INSN_REGPARM void thumbB0(u32 opcode) {
 	// Simple ALU Ops have no data transfer. The next fetch is sequential (S-Cycle).
 	clockTicks = 1 + codeTicksAccessSeq16(armNextPC);
 }
+
+#endif
 
 // Push and pop ///////////////////////////////////////////////////////////
 

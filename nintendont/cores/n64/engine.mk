@@ -1,4 +1,4 @@
-n64_SRC := n64.c rom_order.S cartridge.S dynacache.S register_pool.S register_fp.S register_gpr.S dispatch.S dynawrap.S dynamem.S io.S residuals.S mixer.S audio_commands.S naudio_commands.S nead_commands.S musyx_mix.S mp3_window.S mp3_transform.S \
+n64_SRC := n64.c rom_order.S cartridge.S dynacache.S register_pool.S register_fp.S register_gpr.S recompile_pass.S dispatch.S dynawrap.S dynamem.S io.S residuals.S mixer.S audio_commands.S naudio_commands.S nead_commands.S musyx_mix.S mp3_window.S mp3_transform.S \
 	$(addprefix glN64_GX/,tmem.S framebuffer_write.S fb_cache.S texture_index.S texture_evict.S depth.S display_list.S rdp.S vertices.S geometry.S movemem.S gbi_commands.S modes.S flow.S material.S triangle.S) \
 	$(addprefix main/,gamehacks.c) \
 	$(addprefix r4300/,r4300.c exception.c Invalid_Code.c Recomp-Cache-Heap.c interupt.c recomp.c pure_interp.c tables.c) \

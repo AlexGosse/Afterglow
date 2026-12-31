@@ -27,6 +27,7 @@
          If it's possible, only use the blocks physical addresses (saves space)
  */
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -402,6 +403,33 @@ int is_j_out(int branch, int is_aa){
 	}
 }
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+_Static_assert(sizeof(jump_node) == 20 && offsetof(jump_node, dst_instr) == 4 &&
+               offsetof(jump_node, old_jump) == 8 && offsetof(jump_node, new_jump) == 12 &&
+               offsetof(jump_node, type) == 16 && JUMP_TYPE_J == 1 &&
+               JUMP_TYPE_CALL == 2 && JUMP_TYPE_SPEC == 4 &&
+               PPC_BD_MASK == 0x3fff && PPC_LI_MASK == 0xffffff &&
+               PPC_BD_SHIFT == 2 && PPC_LI_SHIFT == 2, "Broadway jump layout");
+extern void ag_patch_jumps(jump_node *, unsigned, const MIPS_instr *, unsigned,
+                           PowerPC_instr *const *, unsigned);
+extern unsigned ag_scan_mips(const MIPS_instr *, unsigned, unsigned char *);
+static void pass2(PowerPC_block *block){
+	ag_patch_jumps(jump_table, current_jump, src_first, addr_first, code_addr,
+	               block->start_address);
+}
+
+static int pass0(PowerPC_block *block){
+	memset(isJmpDst, 0, sizeof(isJmpDst));
+	unsigned stop = ag_scan_mips(block->mips_code, addr_first, isJmpDst);
+	// A branch at the last word skips a delay slot on the next page.
+	// Only the current page belongs to this compilation.
+	unsigned end = stop < 1024 ? stop : 1024;
+	src_last = block->mips_code + end;
+	addr_last = block->start_address + end*4;
+	src = src_last;
+	return stop >= 1024;
+}
+#else
 // Pass 2 fills in all the new addresses
 static void pass2(PowerPC_block* ppc_block){
 	int i;
@@ -539,7 +567,10 @@ static int pass0(PowerPC_block* ppc_block){
 	}
 }
 
+#endif
+
 inline unsigned long update_invalid_addr(unsigned long addr);
+
 void jump_to(unsigned int address){
 	r4300.stop = 1;
 }

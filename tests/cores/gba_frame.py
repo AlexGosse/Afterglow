@@ -14,7 +14,7 @@ from gba_dma import dma_source
 from gba_gb_render import CODE, GBA, GUARD, INPUT, OUT, STACK, STOP, build_renderer
 
 
-def build(folder):
+def frame_source(thumb_handler="bool thumbExecute() { __builtin_trap(); }", init="", save=""):
     root = GBA / "vba/gba"
     core = (root / "GBA.cpp").read_text()
     gfx = (root / "GBAGfx.cpp").read_text()
@@ -39,7 +39,7 @@ bool frameToRender, holdState, stopState, intState, armIrqEnable=true;
 bool armState=true, turboMode, cpuBreakLoop;
 unsigned interrupts, audio, drawn, frames, sound, trace;
 bool armExecute() { cpuTotalTicks += cpuNextEvent; return true; }
-bool thumbExecute() { __builtin_trap(); }
+""" + thumb_handler + """
 void CPUInterrupt() { trace = trace*33 + IF; IF=0; ++interrupts; }
 void systemFrame() { ++frames; }
 bool systemReadJoypads() { return true; }
@@ -113,7 +113,9 @@ extern "C" void PREF_draw(int draw, int dma, int timers, int sprites) {
         timer2Ticks=13; timer2Reload=0xfff0; timer2ClockReload=6; TM2CNT=0x41;
         timer3Ticks=28; timer3Reload=0xfffc; TM3CNT=0x44; TM3D=0xfffe;
     }
+""" + init + """
     CPULoop_T<false>(2 * 228 * 1232);
+""" + save + """
     const int state[] = {int(frames), int(drawn), int(interrupts), int(audio), int(sound), int(trace),
         VCOUNT, DISPSTAT, IF, P1, int(dma0Source), int(dma0Dest), int(dma3Source), int(dma3Dest),
         DM0CNT_H, DM3CNT_H, int(cpuDmaLast), cpuDmaTicksToUpdate, lcdTicks, soundTicks, IRQTicks,
@@ -123,7 +125,11 @@ extern "C" void PREF_draw(int draw, int dma, int timers, int sprites) {
 }
 }
 """
-    return build_renderer(folder, code, "video affine objects")
+    return code
+
+
+def build(folder):
+    return build_renderer(folder, frame_source(), "video affine objects")
 
 
 def main():
@@ -156,6 +162,7 @@ def main():
         count += size // 4
 
     cpu.hook_add(UC_HOOK_BLOCK, block)
+    cpu.ctl_flush_tb()
     for label, args in (("events", (0, 0, 1, 0)), ("bitmap", (1, 0, 0, 0)),
                         ("DMA", (1, 1, 1, 0)), ("sprites+DMA", (1, 1, 1, 1))):
         for variant in ("ref_draw", "ppc_draw"):

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "vbagx.h"
+#include "broadway.h"
 #include "GBA.h"
 #include "GBAcpu.h"
 #include "GBAinline.h"
@@ -50,6 +51,60 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 #define SUBOVERFLOW(a, b, c)\
 		gbaFlags.V = (((a) & ~(b) & ~(c)) | (~(a) & (b) & (c))) >> 31;
 
+#ifdef AG_VBA_PPC
+// ARM C represents carry for addition and no-borrow for subtraction.
+// PowerPC CA has that same polarity. Keep CA production/consumption
+// inside one asm statement to avoid intervening XER updates.
+template<bool Subtract, bool WithCarry = false>
+static inline u32 thumbArithmeticPpc(u32 lhs, u32 rhs)
+{
+	u32 result, carry;
+	if (WithCarry) {
+		if (Subtract)
+			__asm__("addic %1,%4,-1\n\t"
+			        "subfe %0,%3,%2\n\t"
+			        "li %1,0\n\t"
+			        "addze %1,%1"
+			        : "=r"(result), "=&r"(carry)
+			        : "r"(lhs), "r"(rhs), "r"(gbaFlags.C) : "xer");
+		else
+			__asm__("addic %1,%4,-1\n\t"
+			        "adde %0,%2,%3\n\t"
+			        "li %1,0\n\t"
+			        "addze %1,%1"
+			        : "=r"(result), "=&r"(carry)
+			        : "r"(lhs), "r"(rhs), "r"(gbaFlags.C) : "xer");
+	} else {
+		if (Subtract)
+			__asm__("subfc %0,%3,%2\n\t"
+			        "li %1,0\n\t"
+			        "addze %1,%1"
+			        : "=r"(result), "=r"(carry) : "r"(lhs), "r"(rhs) : "xer");
+		else
+			__asm__("addc %0,%2,%3\n\t"
+			        "li %1,0\n\t"
+			        "addze %1,%1"
+			        : "=r"(result), "=r"(carry) : "r"(lhs), "r"(rhs) : "xer");
+	}
+	gbaFlags.C = carry;
+	gbaFlags.V = ((lhs ^ result) & (Subtract ? lhs ^ rhs : rhs ^ result)) >> 31;
+	gbaFlags.Z = result == 0;
+	gbaFlags.N = result >> 31;
+	return result;
+}
+#define ADD_RD_RS_RN(num) reg[dest].I = thumbArithmeticPpc<false>(reg[source].I, reg[num].I)
+#define ADD_RD_RS_O3(num) reg[dest].I = thumbArithmeticPpc<false>(reg[source].I, num)
+#define ADD_RD_RS_O3_0 ADD_RD_RS_O3
+#define ADD_RN_O8(d) reg[d].I = thumbArithmeticPpc<false>(reg[d].I, opcode & 255)
+#define CMN_RD_RS thumbArithmeticPpc<false>(reg[dest].I, value)
+#define ADC_RD_RS reg[dest].I = thumbArithmeticPpc<false, true>(reg[dest].I, value)
+#define SUB_RD_RS_RN(num) reg[dest].I = thumbArithmeticPpc<true>(reg[source].I, reg[num].I)
+#define SUB_RD_RS_O3(num) reg[dest].I = thumbArithmeticPpc<true>(reg[source].I, num)
+#define SUB_RD_RS_O3_0 SUB_RD_RS_O3
+#define SUB_RN_O8(d) reg[d].I = thumbArithmeticPpc<true>(reg[d].I, opcode & 255)
+#define CMP_RN_O8(d) thumbArithmeticPpc<true>(reg[d].I, opcode & 255)
+#define SBC_RD_RS reg[dest].I = thumbArithmeticPpc<true, true>(reg[dest].I, value)
+#else
 #define ADD_RD_RS_RN(num) \
 	{\
 	u32 lhs = reg[source].I;\
@@ -139,12 +194,6 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	SUBCARRY(lhs, rhs, res);\
 	SUBOVERFLOW(lhs, rhs, res);\
 	}
-#define MOV_RN_O8(d) \
-	{\
-	reg[(d)].I = opcode & 255;\
-	gbaFlags.N = 0;\
-	gbaFlags.Z = (reg[(d)].I == 0);\
-	}
 #define CMP_RN_O8(d) \
 	{\
 	u32 lhs = reg[(d)].I;\
@@ -166,6 +215,13 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	gbaFlags.N = (res >> 31);\
 	SUBCARRY(lhs, rhs, res);\
 	SUBOVERFLOW(lhs, rhs, res);\
+	}
+#endif
+#define MOV_RN_O8(d) \
+	{\
+	reg[(d)].I = opcode & 255;\
+	gbaFlags.N = 0;\
+	gbaFlags.Z = (reg[(d)].I == 0);\
 	}
 #define LSL_RD_RM_I5 \
 	{\
@@ -203,6 +259,10 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	value = ((reg[dest].I << (32 - value)) |\
 		  (reg[dest].I >> value));\
 	}
+#ifdef AG_VBA_PPC
+#define NEG_RD_RS reg[dest].I = thumbArithmeticPpc<true>(0, reg[source].I)
+#define CMP_RD_RS thumbArithmeticPpc<true>(reg[dest].I, value)
+#else
 #define NEG_RD_RS \
 	{\
 	u32 lhs = reg[source].I;\
@@ -224,6 +284,7 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	SUBCARRY(lhs, rhs, res);\
 	SUBOVERFLOW(lhs, rhs, res);\
 	}
+#endif
 #define IMM5_INSN(OP,num) \
 	int dest = opcode & 0x07;\
 	int source = (opcode >> 3) & 0x07;\
@@ -424,6 +485,44 @@ static INSN_REGPARM void thumb40_1(u32 opcode) {
 	gbaFlags.Z = (reg[dest].I == 0);
 }
 
+#ifdef AG_VBA_PPC
+// Register shifts use all eight low bits of Rs. PPC word shifts only
+// inspect six, so saturate counts above 32 before they can wrap at 64.
+template<unsigned Op>
+static inline void thumbShiftPpc(u32 opcode)
+{
+	const unsigned dest = opcode & 7;
+	const u32 amount = reg[(opcode >> 3) & 7].B.B0;
+	const u32 input = reg[dest].I;
+	u32 result = input;
+	if (amount != 0) {
+		if (Op == 3) {
+			__asm__("rotlw %0,%1,%2" : "=r"(result) : "r"(input), "r"(-amount));
+			gbaFlags.C = result >> 31;
+		} else if (amount > 32) {
+			result = Op == 2 ? 0u - (input >> 31) : 0;
+			gbaFlags.C = result >> 31;
+		} else if (Op == 0) {
+			__asm__("slw %0,%1,%2" : "=r"(result) : "r"(input), "r"(amount));
+			gbaFlags.C = (input >> (32 - amount)) & 1;
+		} else {
+			if (Op == 1)
+				__asm__("srw %0,%1,%2" : "=r"(result) : "r"(input), "r"(amount));
+			else
+				__asm__("sraw %0,%1,%2" : "=r"(result) : "r"(input), "r"(amount) : "xer");
+			gbaFlags.C = (input >> (amount - 1)) & 1;
+		}
+		reg[dest].I = result;
+	}
+	gbaFlags.N = result >> 31;
+	gbaFlags.Z = result == 0;
+	clockTicks = codeTicksAccessSeq16(armNextPC) + 1;
+}
+static INSN_REGPARM void thumb40_2(u32 opcode) { thumbShiftPpc<0>(opcode); }
+static INSN_REGPARM void thumb40_3(u32 opcode) { thumbShiftPpc<1>(opcode); }
+static INSN_REGPARM void thumb41_0(u32 opcode) { thumbShiftPpc<2>(opcode); }
+static INSN_REGPARM void thumb41_3(u32 opcode) { thumbShiftPpc<3>(opcode); }
+#else
 // LSL Rd, Rs
 static INSN_REGPARM void thumb40_2(u32 opcode) {
 	int dest = opcode & 7;
@@ -507,6 +606,7 @@ static INSN_REGPARM void thumb41_0(u32 opcode) {
 	clockTicks = codeTicksAccessSeq16(armNextPC) + 1; // Internal cycles do not force an N-fetch. Use Sequential.
 }
 
+#endif
 // ADC Rd, Rs
 static INSN_REGPARM void thumb41_1(u32 opcode) {
 	int dest = opcode & 0x07;
@@ -521,6 +621,7 @@ static INSN_REGPARM void thumb41_2(u32 opcode) {
 	SBC_RD_RS;
 }
 
+#ifndef AG_VBA_PPC
 // ROR Rd, Rs
 static INSN_REGPARM void thumb41_3(u32 opcode) {
 	int dest = opcode & 7;
@@ -545,6 +646,7 @@ static INSN_REGPARM void thumb41_3(u32 opcode) {
 	clockTicks = codeTicksAccessSeq16(armNextPC) + 1; // Internal cycles do not force an N-fetch. Use Sequential.
 }
 
+#endif
 // TST Rd, Rs
 static INSN_REGPARM void thumb42_0(u32 opcode) {
 	u32 value = reg[opcode & 7].I & reg[(opcode >> 3) & 7].I;
@@ -1514,8 +1616,15 @@ int thumbExecute() {
 			return 0;
 		}
 
-		if (clockTicks == 0)
+		if (clockTicks == 0) {
+#ifdef AG_VBA_PPC
+			// An empty prefetch queue has no side effects to apply.
+			clockTicks = (busPrefetchCount ? codeTicksAccessSeq16(oldArmNextPC)
+			              : memoryWaitSeq[(oldArmNextPC >> 24) & 15]) + 1;
+#else
 			clockTicks = codeTicksAccessSeq16(oldArmNextPC) + 1;
+#endif
+		}
 
 		cpuTotalTicks += clockTicks;
 		JIT_LOG_STATE_CPP(pc, armNextPC, cpuTotalTicks, clockTicks);

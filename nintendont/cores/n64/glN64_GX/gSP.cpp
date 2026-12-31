@@ -146,10 +146,20 @@ static void _gSPUpdateCombW()
 }
 #endif // __GX__
 
+#if defined(__powerpc__) && defined(__GX__) && defined(GEKKO) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
+#define AG_GX_MATRICES
+extern "C" void ag_matrix_mul(f32 dst[4][4], const f32 base[4][4], const f32 operand[4][4]);
+extern "C" void ag_matrix_fixed(f32 dst[4][4], const f32 base[4][4], const u8 *operand);
+#endif
+
 static void _gSPCombineMatrices()
 {
+#ifdef AG_GX_MATRICES
+	ag_matrix_mul(gSP.matrix.combined, gSP.matrix.projection, gSP.matrix.modelView[gSP.matrix.modelViewi]);
+#else
 	CopyMatrix( gSP.matrix.combined, gSP.matrix.projection );
 	MultMatrix( gSP.matrix.combined, gSP.matrix.modelView[gSP.matrix.modelViewi] );
+#endif
 
 	gSP.changed &= ~CHANGED_MATRIX;
 
@@ -372,7 +382,6 @@ void gSPNoOp()
 
 void gSPMatrix( u32 matrix, u8 param )
 {
-	f32 mtx[4][4];
 	u32 address = RSP_SegmentToPhysical( matrix );
 
 	if (address + 64 > RDRAMSize)
@@ -388,6 +397,24 @@ void gSPMatrix( u32 matrix, u8 param )
 		return;
 	}
 
+#ifdef AG_GX_MATRICES
+	// Push preserves the previous slot as the multiply source. A load
+	// overwrites the new slot, so neither operation needs a stack copy.
+	f32 (*dst)[4] = gSP.matrix.projection;
+	const f32 (*base)[4] = dst;
+	if (!(param & G_MTX_PROJECTION))
+	{
+		base = gSP.matrix.modelView[gSP.matrix.modelViewi];
+		if ((param & G_MTX_PUSH) && gSP.matrix.modelViewi < gSP.matrix.stackSize - 1)
+			++gSP.matrix.modelViewi;
+		dst = gSP.matrix.modelView[gSP.matrix.modelViewi];
+	}
+	if (param & G_MTX_LOAD)
+		RSP_LoadMatrix(dst, address);
+	else
+		ag_matrix_fixed(dst, base, RDRAM + address);
+#else
+	f32 mtx[4][4];
 	RSP_LoadMatrix( mtx, address );
 
 	if (param & G_MTX_PROJECTION)
@@ -414,6 +441,7 @@ void gSPMatrix( u32 matrix, u8 param )
 		else
 			MultMatrix( gSP.matrix.modelView[gSP.matrix.modelViewi], mtx );
 	}
+#endif
 
 	gSP.changed |= CHANGED_MATRIX;
 
@@ -436,7 +464,6 @@ void gSPMatrix( u32 matrix, u8 param )
 
 void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 {
-	f32 mtx[4][4];
 	u32 address = gSP.DMAOffsets.mtx + RSP_SegmentToPhysical( matrix );
 
 	if (address + 64 > RDRAMSize)
@@ -449,6 +476,14 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 		return;
 	}
 
+#ifdef AG_GX_MATRICES
+	gSP.matrix.modelViewi = index;
+	if (multiply)
+		ag_matrix_fixed(gSP.matrix.modelView[index], gSP.matrix.modelView[0], RDRAM + address);
+	else
+		RSP_LoadMatrix(gSP.matrix.modelView[index], address);
+#else
+	f32 mtx[4][4];
 	RSP_LoadMatrix( mtx, address );
 
 	gSP.matrix.modelViewi = index;
@@ -460,6 +495,7 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 	}
 	else
 		CopyMatrix( gSP.matrix.modelView[gSP.matrix.modelViewi], mtx );
+#endif
 
 	CopyMatrix( gSP.matrix.projection, identityMatrix );
 

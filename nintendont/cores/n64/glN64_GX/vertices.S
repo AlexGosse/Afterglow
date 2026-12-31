@@ -6,7 +6,7 @@
 #ifndef AFTERGLOW_PORTABLE
 	.text
 	.macro qload fd,disp,ra,one,gqr
-	.long (56<<26)|(\fd<<21)|(\ra<<16)|(\one<<15)|(\gqr<<12)|(\disp)
+	.long (56<<26)|((\fd)<<21)|(\ra<<16)|(\one<<15)|(\gqr<<12)|(\disp)
 	.endm
 	.macro qstore fs,disp,ra,one=0
 	.long (60<<26)|(\fs<<21)|(\ra<<16)|(\one<<15)|(\disp)
@@ -266,4 +266,73 @@
 	batch ag_vtx_ni,16,ni
 	batch ag_vtx_ci,12,ci
 	batch ag_vtx_dma,10,dma
+
+	/* Matrix multiplication follows 3DMath.h's GEKKO order. Cache the
+	 * entire base in f6..f13 before writing any results, including when
+	 * the destination aliases the base. Operate on two rows together. */
+	.macro matrix_base
+	.irp i,0,1,2,3,4,5,6,7
+	qload 6+\i,8*\i,4,0,0
+	.endr
+	.endm
+
+	/* LLVM lacks ps_muls0, ps_madds0 and ps_madds1. These are the
+	 * A-form encodings, using the destination as the addend. */
+	.macro matrix_step op,fx,fy,scalar,x,y
+	.if \op==12
+	.long (4<<26)|(\x<<21)|(\fx<<16)|(\scalar<<6)|(12<<1)
+	.long (4<<26)|(\y<<21)|(\fy<<16)|(\scalar<<6)|(12<<1)
+	.else
+	.long (4<<26)|(\x<<21)|(\fx<<16)|(\x<<11)|(\scalar<<6)|(\op<<1)
+	.long (4<<26)|(\y<<21)|(\fy<<16)|(\y<<11)|(\scalar<<6)|(\op<<1)
+	.endif
+	.endm
+
+	.globl ag_matrix_mul
+	.type ag_matrix_mul,@function
+ag_matrix_mul:
+	matrix_base
+	.irp off,0,32
+	qload 0,\off,5,0,0
+	qload 1,\off+16,5,0,0
+	matrix_step 12,6,7,0,2,3
+	matrix_step 12,6,7,1,4,5
+	matrix_step 15,8,9,0,2,3
+	matrix_step 15,8,9,1,4,5
+	qload 0,\off+8,5,0,0
+	qload 1,\off+24,5,0,0
+	matrix_step 14,10,11,0,2,3
+	matrix_step 14,10,11,1,4,5
+	matrix_step 15,12,13,0,2,3
+	matrix_step 15,12,13,1,4,5
+	qstore 2,\off,3
+	qstore 3,\off+8,3
+	qstore 4,\off+16,3
+	qstore 5,\off+24,3
+	.endr
+	blr
+	.size ag_matrix_mul,.-ag_matrix_mul
+
+	.globl ag_matrix_fixed
+	.type ag_matrix_fixed,@function
+ag_matrix_fixed:
+	matrix_base
+	/* Decode both 16.16 pairs for one operand row in volatile registers.
+	 * GQR3 loads unsigned fractions, GQR7 the signed integer plane. */
+	.irp off,0,8,16,24
+	qload 0,32+\off,5,0,3
+	qload 1,36+\off,5,0,3
+	qload 2,\off,5,0,7
+	qload 3,4+\off,5,0,7
+	.long (4<<26)|(0<<21)|(0<<16)|(2<<11)|(21<<1) /* ps_add 0,0,2 */
+	.long (4<<26)|(1<<21)|(1<<16)|(3<<11)|(21<<1) /* ps_add 1,1,3 */
+	matrix_step 12,6,7,0,4,5
+	matrix_step 15,8,9,0,4,5
+	matrix_step 14,10,11,1,4,5
+	matrix_step 15,12,13,1,4,5
+	qstore 4,2*\off,3
+	qstore 5,2*\off+8,3
+	.endr
+	blr
+	.size ag_matrix_fixed,.-ag_matrix_fixed
 #endif

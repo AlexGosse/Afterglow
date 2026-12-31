@@ -72,9 +72,12 @@ extern "C" void GXTEST(u8 *dest, u32 index, u32 bg, const u32 *p) {
 def check_gx(state, rng):
     assert SRC == 0x200020
     count = 0
+    # The C++ wrappers omit cache operations. Native counts include
+    # dcbz/dcbf. This checks transferred bytes, not physical cache timing.
+    totals={}
     for index in range(14):
         for bg in (0, 1):
-            for case in range(24):
+            for case in range(25):
                 width = rng.choice([1, 7, 8, 11, 16, 29])
                 height = rng.choice([1, 3, 4, 7, 13])
                 axes = []
@@ -82,20 +85,35 @@ def check_gx(state, rng):
                     wrap = rng.choice([2, 4, 8, 16, 32])
                     axes.extend([rng.choice([1, 5, 15, 65535]), wrap-1,
                                  rng.choice([0, wrap]), rng.choice([3, 13, 65535])])
-                measure = index in (1, 6, 11, 12, 13) and case == 0 and not bg
+                measure = index in (1, 6, 11, 12, 13) and case in (0,1)
                 if measure:
                     width = height = 16
-                    axes = [15, 15, 0, 65535] * 2
+                    axes = ([15, 15, 0, 65535] if case==0 else [9,7,8,6]) * 2
+                if case==24:
+                    width=height=32
+                    axes=[31,31,0,65535]*2
                 args = [width, height, rng.randrange(512), rng.randrange(16), rng.randrange(1, 16),
                         128, rng.randrange(1, 32), rng.randrange(1, 16), *axes]
+                if case==24:
+                    args[2:8]=[0,0,16,128,32,32]
+                if measure:
+                    args[6:8]=[16,16] if case==0 else [11,7]
                 buffers = {SRC: rng.randbytes(8192), DST: rng.randbytes(4096),
                            COEF: struct.pack(">16I4i", *args, *(rng.randrange(-512,512) for _ in range(4)))}
-                outputs = [invoke(state, prefix+"_gx", (DST, index, bg, COEF), buffers, measure)
-                           for prefix in ("ref", "native")]
-                assert outputs[0][0] == outputs[1][0], (index, bg, args)
+                outputs = [invoke(state, prefix+"_gx", (DST, index, bg, COEF), buffers, True)
+                           for prefix in ("ref", "previous", "native")]
+                assert outputs[0][0] == outputs[1][0] == outputs[2][0], (index, bg, args)
+                label = "32x32" if case==24 else "varied"
                 if measure:
-                    print("GX format", index, "16x16 C++ / PPC", outputs[0][1], outputs[1][1])
+                    label="16x16 mapped" if case else "16x16 plain"
+                group=("bg" if bg else "TMEM", label)
+                tally=totals.setdefault(group,[0,0,0])
+                for k,(_,steps) in enumerate(outputs):
+                    tally[k]+=steps
                 count += 1
+    for name,tally in totals.items():
+        print("GX",name,"C++ / PPC rows / PPC tiles",tally)
+        assert tally[2]<tally[1]<tally[0],(name,tally)
     print("PASS N64 GX", count, "textures, all 14 row kernels, wrap/mirror/clamp and ABI")
 
 
@@ -734,6 +752,11 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
                         f"-DRDP_NS={name}_commands", f"-DRDPTEST={name}_rdp",
                         f"-DVTX_NS={name}_vertices", f"-DVTXTEST={name}_vtx",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
+    (tmp / "previous.cpp").write_text(code.split("struct Tile {")[0]+gx_wrapper())
+    subprocess.run([ZIG, "c++", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
+                    "-O3", "-fno-strict-aliasing", "-fno-exceptions",
+                    "-DAG_GX_REFERENCE_ROWS", "-DGXTEST=previous_gx",
+                    "-c", "previous.cpp", "-o", "previous.o"], cwd=tmp, check=True)
     (tmp / "original.S").write_text(original_projection()+original_projection(True))
     subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                     "original.S", "-o", "original.o"], cwd=tmp, check=True)
@@ -742,7 +765,7 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
                         GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
                     "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o", "rdp.o",
-                    "vertices.o", "original.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "vertices.o", "previous.o", "original.o", "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:

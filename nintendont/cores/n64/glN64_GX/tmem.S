@@ -135,7 +135,8 @@ ag_tmem_block:
 
 	/* One GX output row. r3 destination, r4 source, r5 texel columns,
 	 * r6 row XOR in halfword units (0 or 2), r7 palette base.
-	 * All input and output words are big-endian. */
+	 * All input and output words are big-endian. These private leaf
+	 * converters preserve r5, r7 and CTR across rows of a tile. */
 	.macro texel j,kind
 	lhz 8,2*\j(5)
 	.ifc \kind,nibble
@@ -317,4 +318,201 @@ ag_\name:
 	stb 11,33+2*\j(3)
 	.endr
 	done uyvy
+
+	/* Whole texture: r3 row converter, r4 aligned output, r5 source,
+	 * r6 coefficients/palette, r7 GXRowPlan. wrapS==0 selects TMEM.
+	 * Stack +8 holds up to 8 columns, +24 four XORs, +40 four inputs. */
+	start gx_tiles
+	stwu 1,-128(1)
+	mflr 0
+	stw 0,132(1)
+	stmw 14,56(1)
+	mr 31,3
+	mr 30,4
+	mr 29,5
+	mr 28,6
+	mr 19,7
+	lwz 27,0(7)
+	lwz 26,4(7)
+	lwz 25,8(7)
+	lwz 24,12(7)
+	lwz 8,16(7)
+	lwz 18,36(7)
+	cmpwi 18,0
+	bne .Lgx_wrap
+	lhz 14,20(7)
+	lhz 15,22(7)
+	lhz 16,24(7)
+	lhz 17,26(7)
+	b .Lgx_sizes
+.Lgx_wrap:
+	/* Backgrounds use r14/r15 for running X/Y remainders. */
+	li 15,0
+	lwz 16,40(7)
+.Lgx_sizes:
+	cmpwi 8,1
+	li 23,4
+	li 22,32
+	bne 1f
+	li 23,8
+1:	cmpwi 8,4
+	bne 2f
+	li 22,64
+2:	cmpwi 26,0
+	beq .Lgx_done
+	cmpwi 27,0
+	beq .Lgx_done
+	li 20,0
+.Lgx_y:
+	cmpwi 18,0
+	li 21,0
+	bne .Lgx_background
+	lhz 3,28(19)
+	lhz 4,30(19)
+	lhz 5,32(19)
+	lhz 6,34(19)
+	.irp k,0,1,2,3
+	addi 8,20,\k
+	cmplw 8,3
+	mr 9,8
+	ble 1f
+	mr 9,3
+1:	and. 8,8,5
+	and 9,9,4
+	beq 2f
+	xor 9,9,4
+2:	cmplw 9,6
+	ble 3f
+	mr 9,6
+3:	mullw 10,9,25
+	rlwinm 11,9,1,30,30
+	add 10,10,24
+	stw 11,24+4*\k(1)
+	rlwinm 10,10,3,20,28
+	add 10,10,29
+	stw 10,40+4*\k(1)
+	.endr
+	b .Lgx_x
+.Lgx_background:
+	li 14,0
+	li 0,0
+	.irp k,0,1,2,3
+	clrlwi 9,15,16
+	mullw 10,9,25
+	stw 0,24+4*\k(1)
+	addi 15,15,1
+	cmplw 15,16
+	add 10,10,29
+	stw 10,40+4*\k(1)
+	bne 1f
+	li 15,0
+1:
+	.endr
+.Lgx_x:
+	dcbz 0,30
+	cmpwi 22,64
+	bne 1f
+	li 8,32
+	dcbz 30,8
+1:	cmpwi 18,0
+	bne .Lgx_bg_columns
+	/* Tiles are power-of-two aligned, so their final X contains every
+	 * bit set by any X in the group. Test identity mapping once. */
+	add 8,21,23
+	addi 8,8,-1
+	cmplw 8,14
+	bgt .Lgx_mapped
+	cmplw 8,17
+	bgt .Lgx_mapped
+	andc 9,8,15
+	and 10,8,16
+	or. 9,9,10
+	bne .Lgx_mapped
+	mr 8,21
+	b .Lgx_linear
+.Lgx_bg_columns:
+	mr 8,14
+	add 14,14,23
+	cmplw 14,18
+	bgt .Lgx_cross
+	bne 1f
+	li 14,0
+1:	/* Packing is safe only while a group fits in one 16-bit range. */
+	cmplwi 8,65528
+	bgt .Lgx_cross
+.Lgx_linear:
+	/* Pack two consecutive columns in each word. */
+	clrlwi 8,8,16
+	addi 9,8,1
+	rlwimi 9,8,16,0,15
+	lis 10,2
+	ori 10,10,2
+	stw 9,8(1)
+	add 9,9,10
+	stw 9,12(1)
+	cmpwi 23,4
+	beq .Lgx_write
+	add 9,9,10
+	stw 9,16(1)
+	add 9,9,10
+	stw 9,20(1)
+	b .Lgx_write
+.Lgx_cross:
+	mtctr 23
+	addi 9,1,6
+1:	sthu 8,2(9)
+	addi 8,8,1
+	cmplw 8,18
+	bne 2f
+	li 8,0
+2:	bdnz 1b
+	mr 14,8
+	b .Lgx_write
+.Lgx_mapped:
+	mtctr 23
+	addi 9,1,6
+	mr 8,21
+1:	cmplw 8,14
+	mr 10,8
+	ble 2f
+	mr 10,14
+2:	and. 11,8,16
+	and 10,10,15
+	beq 3f
+	xor 10,10,15
+3:	cmplw 10,17
+	ble 4f
+	mr 10,17
+4:	sthu 10,2(9)
+	addi 8,8,1
+	bdnz 1b
+.Lgx_write:
+	/* Private row kernels above leave columns, lookup and CTR live. */
+	mtctr 31
+	addi 5,1,8
+	mr 7,28
+	.irp k,0,1,2,3
+	addi 3,30,8*\k
+	lwz 4,40+4*\k(1)
+	lwz 6,24+4*\k(1)
+	bctrl
+	.endr
+	dcbf 0,30
+	cmpwi 22,64
+	bne 1f
+	li 8,32
+	dcbf 30,8
+1:	add 21,21,23
+	add 30,30,22
+	cmplw 21,27
+	blt .Lgx_x
+	addi 20,20,4
+	cmplw 20,26
+	blt .Lgx_y
+.Lgx_done:
+	lwz 0,132(1)
+	lmw 14,56(1)
+	mtlr 0
+	addi 1,1,128
+	done gx_tiles
 #endif

@@ -1199,6 +1199,16 @@ static GXRow *GXChooseRow(GetTexelFunc fn, u32 size)
 	return NULL;
 }
 
+struct GXRowPlan
+{
+	u32 width, height, line, tmem, size;
+	u16 s[4], t[4];
+	u32 wrapS, wrapT;
+};
+static_assert(sizeof(GXRowPlan) == 44 && __builtin_offsetof(GXRowPlan, s) == 20 &&
+              __builtin_offsetof(GXRowPlan, wrapS) == 36, "Broadway texture row layout");
+extern "C" void ag_gx_tiles(GXRow *, u8 *, const u8 *, const void *, const GXRowPlan *);
+
 // Compute coordinates once per column/row and share them across the tile.
 // Background textures use modulo addressing and never interleave their rows.
 template <bool background>
@@ -1207,7 +1217,6 @@ static void GXConvertRows(GXRow *row, u8 *dest, CachedTexture *tex, u32 size,
 	u16 clampS, u16 maskS, u16 mirrorS, u16 postS,
 	u16 clampT, u16 maskT, u16 mirrorT, u16 postT)
 {
-	const u32 step = size == 1 ? 8 : 4;
 	const void *lookup = TMEM + 256;
 	s32 coefficients[4];
 	if (row == ag_ci4ia || row == ag_ci4rgb)
@@ -1220,6 +1229,15 @@ static void GXConvertRows(GXRow *row, u8 *dest, CachedTexture *tex, u32 size,
 		coefficients[3] = gDP.convert.k3;
 		lookup = coefficients;
 	}
+#ifndef AG_GX_REFERENCE_ROWS
+	const GXRowPlan plan = {
+		tex->realWidth, tex->realHeight, line, background ? 0u : tex->tMem, size,
+		{clampS, maskS, mirrorS, postS}, {clampT, maskT, mirrorT, postT},
+		background ? wrapS : 0, wrapT
+	};
+	ag_gx_tiles(row, dest, background ? base : (const u8 *)TMEM, lookup, &plan);
+#else
+	const u32 step = size == 1 ? 8 : 4;
 	for (u32 y = 0; y < tex->realHeight; y += 4)
 	{
 		const void *src[4];
@@ -1264,6 +1282,7 @@ static void GXConvertRows(GXRow *row, u8 *dest, CachedTexture *tex, u32 size,
 			dest += size == 4 ? 64 : 32;
 		}
 	}
+#endif
 	_sync();
 }
 #endif

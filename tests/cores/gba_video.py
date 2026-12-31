@@ -318,6 +318,25 @@ def main():
     video = rng.randbytes(0x18000)
     cpu.mem_write(PALETTE, palette)
     cpu.mem_write(TILES, video)
+    # Cover every shape, size, bit depth, flip, mapping and OBJ plane.
+    # Boundary tiles wrap VRAM and overlapping edges mix packed and clipped rows.
+    positions = (0, 3, 64, 128, 176, 177, 239)
+    for i in range(512):
+        a0 = ((i & 3) << 14) | (((i >> 4) & 1) << 13) | ((i >> 8) << 11) | 72
+        a1 = (((i >> 2) & 3) << 14) | (((i >> 5) & 3) << 12)
+        display = ((i >> 7) & 1) << 6
+        oam = bytearray()
+        for j, x in enumerate(positions):
+            a2 = (1022 - j * 3) | ((j & 3) << 10) | (((j * 5) & 15) << 12)
+            oam.extend(struct.pack("<4H", a0, a1 | x, a2, 0))
+        oam.extend(disabled * (128 - len(positions)))
+        cpu.mem_write(SRC, bytes(oam))
+        for window in (0, 1):
+            result = compare("gba_objects", [DST, 0x9000, display, 0, 79, window], 960,
+                             (i, window) in ((12, 0), (508, 1)))
+            if window == i >> 8:
+                assert result[:960] != struct.pack(">I", 0x80000000) * 240
+        assert cpu.mem_read(SRC, 1024) == oam
     for i in range(512):
         y = rng.randrange(160)
         layer = (0x1000, 0x9000, 0x9000, 0x9000)[i % 4] if i else 0
@@ -388,7 +407,7 @@ def main():
         cpu.mem_write(0x320000, struct.pack(">160H", *tags))
         compare("gb_objects", [1, *args], 320, i in (19, 39), dest=0x310000)
         assert cpu.mem_read(SRC, 160) == latch
-    print("PASS GB/GBA map, clear, 4096 button states, windows, blanking, lines, 1024 tiles, 1024 text backgrounds, 1024 OBJ lines, mosaic edge, clipped GB palettes, 512 GB sprite lines and timings, guards and ABI")
+    print("PASS GB/GBA map, clear, 4096 button states, windows, blanking, lines, 1024 tiles, 1024 text backgrounds, 2048 OBJ lines, mosaic edge, clipped GB palettes, 512 GB sprite lines and timings, guards and ABI")
 
 
 if __name__ == "__main__":

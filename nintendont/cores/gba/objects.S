@@ -9,8 +9,127 @@
  * r18-20 attributes, r21-22 size, r23 screen X, r24 row, r25-26 field,
  * r27-28 source position, r29-30 step, r31 priority.
  */
+	.section .rodata
+	.balign 2
+	/* Width and height by OAM shape and size. The fourth (invalid)
+	 * shape follows VBA's 8x8 fallback. */
+.Lobj_dims:
+	.byte 8,8, 16,16, 32,32, 64,64
+	.byte 16,8, 32,8, 32,16, 64,32
+	.byte 8,16, 8,32, 16,32, 32,64
+	.byte 8,8, 8,8, 8,8, 8,8
 	.text
 	.balign 4
+
+	/* In a complete tile row, source texels are contiguous. Extract the
+	 * palette byte offset directly from the packed word. A transparent
+	 * non-window sample can still promote the priority of an earlier OBJ. */
+	.macro packed_texel window,eight,src,n,offset
+	.if \eight
+	rlwinm. 11,\src,(33-8*\n)&31,23,30
+	.else
+	rlwinm. 11,\src,(33-4*\n)&31,27,30
+	.endif
+	.if \window
+	beq 2f
+	stw 0,\offset(27)
+	.else
+	lwz 12,\offset(27)
+	beq 1f
+	rlwinm 12,12,0,0,7
+	cmplw 31,12
+	bge 2f
+	lhbrx 11,19,11
+	or 11,11,31
+	stw 11,\offset(27)
+	b 2f
+1:
+	rlwinm 11,12,0,5,6
+	cmplw 31,11
+	bge 2f
+	rlwinm 12,12,0,7,4
+	or 12,12,31
+	stw 12,\offset(27)
+	.endif
+2:
+	.endm
+
+	.macro packed_row window,eight,next
+	/* Only complete, fully visible rows can skip clipping and the
+	 * per-pixel mosaic state. The budget was charged before dispatch. */
+	.if !\window
+	andi. 12,18,0x1000
+	bne .Lscalar\@
+	.endif
+	cmpw 25,21
+	bne .Lscalar\@
+	add 12,23,25
+	cmplwi 12,240
+	bgt .Lscalar\@
+	slwi 27,23,2
+	add 27,27,3
+	srwi 11,25,3
+	mtctr 11
+	li 28,32<<\eight
+	cmpwi 29,0
+	bge 1f
+	addi 11,11,-1
+	mullw 11,11,28
+	add 20,20,11
+	neg 28,28
+	.if !\eight
+	lis 30,0x0f0f
+	ori 30,30,0x0f0f
+	.endif
+1:
+	.if \window
+	li 0,1
+	.endif
+.Lpacked\@:
+	/* Each row is word-aligned and cannot cross the 32 KiB wrap. */
+	clrlwi 20,20,17
+	cmpwi 29,0
+	blt 1f
+	lwbrx 24,5,20
+	.if \eight
+	addi 11,20,4
+	lwbrx 26,5,11
+	.endif
+	b 2f
+1:
+	/* Flipped rows reverse the byte order, then the two nibbles
+	 * within each 4bpp byte. Output still proceeds left to right. */
+	add 11,5,20
+	.if \eight
+	lwz 24,4(11)
+	lwz 26,0(11)
+	.else
+	lwz 24,0(11)
+	srwi 11,24,4
+	and 24,24,30
+	and 11,11,30
+	slwi 24,24,4
+	or 24,24,11
+	.endif
+2:
+	.if \eight
+	.irp x,0,1,2,3
+	packed_texel \window,1,24,\x,4*\x
+	.endr
+	.irp x,0,1,2,3
+	packed_texel \window,1,26,\x,16+4*\x
+	.endr
+	.else
+	.irp x,0,1,2,3,4,5,6,7
+	packed_texel \window,0,24,\x,4*\x
+	.endr
+	.endif
+	add 20,20,28
+	addi 27,27,32
+	bdnz .Lpacked\@
+	b \next
+.Lscalar\@:
+	.endm
 
 	/* Process one row. Horizontal sampling is either integer (plain)
 	 * or fixed point (affine). Compute the VRAM offset modulo 32 KiB
@@ -45,6 +164,7 @@
 	rlwinm 11,28,2,27,29
 	.endif
 	add 20,20,11
+	packed_row \window,\eight,\next
 	.endif
 	mtctr 25
 .Lsample\@:
@@ -185,14 +305,17 @@
 	.endif
 	slwi 11,14,1
 	lhbrx 18,4,11
-	andi. 12,18,0xc00
 	.if \window
+	andi. 12,18,0xc00
 	cmpwi 12,0x800
 	bne .Lnext\@
 	andi. 12,18,0x300
 	cmpwi 12,0x200
 	beq .Lnext\@
 	.else
+	andi. 12,18,0xf00
+	beq .Lnormal\@
+	andi. 12,18,0xc00
 	cmpwi 12,0xc00
 	bne 1f
 	xori 18,18,0xc00
@@ -209,42 +332,27 @@
 	beq .Lnext\@
 2:
 	.endif
+.Lnormal\@:
+	/* Reject rows beyond every possible sprite height before reading
+	 * attributes 1 and 2. Preserve the exact wrapping tests below. */
+	subf 24,18,10
+	andi. 24,24,0xc0
+	beq 1f
+	andi. 12,18,0x300
+	cmpwi 12,0x300
+	bne .Lnext\@
+	cmplwi 24,128
+	bge .Lnext\@
+1:
 	addi 11,11,2
 	lhbrx 19,4,11
-	addi 11,11,2
-	lhbrx 20,4,11
-	srwi 11,18,14
-	srwi 12,19,14
-	li 21,8
-	slw 21,21,12
-	mr 22,21
-	cmpwi 11,0
-	beq .Lsize\@
-	cmpwi 11,1
-	beq .Lwide\@
-	cmpwi 11,2
-	beq .Ltall\@
-	li 21,8
-	li 22,8
-	b .Lsize\@
-.Lwide\@:
-	cmpwi 21,32
-	bge 1f
-	slwi 21,21,1
-1:
-	cmpwi 22,8
-	beq .Lsize\@
-	srwi 22,22,1
-	b .Lsize\@
-.Ltall\@:
-	cmpwi 21,8
-	beq 1f
-	srwi 21,21,1
-1:
-	cmpwi 22,32
-	bge .Lsize\@
-	slwi 22,22,1
-.Lsize\@:
+	lis 12,.Lobj_dims@ha
+	addi 12,12,.Lobj_dims@l
+	rlwinm 21,18,21,27,28
+	rlwimi 21,19,19,29,30
+	lhzx 21,12,21
+	clrlwi 22,21,24
+	srwi 21,21,8
 	andi. 23,19,511
 	andi. 24,18,255
 	mr 25,21
@@ -301,6 +409,11 @@
 	subf 15,12,15
 	b .Lnext\@
 .Ldraw\@:
+	.endif
+	slwi 12,14,1
+	addi 12,12,4
+	lhbrx 20,4,12
+	.if !\window
 	rlwinm 31,20,15,5,6
 	rlwimi 31,18,6,14,15
 	.endif

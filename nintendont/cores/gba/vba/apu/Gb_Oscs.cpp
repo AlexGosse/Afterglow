@@ -1,6 +1,7 @@
 // Gb_Snd_Emu 0.2.0. http://www.slack.net/~ant/
 
 #include "Gb_Apu.h"
+#include "broadway.h"
 
 /* Copyright (C) 2003-2007 Shay Green. This module is free software; you
 can redistribute it and/or modify it under the terms of the GNU Lesser
@@ -382,6 +383,30 @@ void Gb_Square::run( blip_time_t time, blip_time_t end_time )
 		{
 			// Output amplitude transitions
 			int delta = vol;
+#ifdef AG_VBA_PPC
+			// Jump between duty edges. Keep the final phase/time exact even
+			// when the slice ends on a timer tick or cuts a duty span short.
+			int limit = ph < duty ? duty : 8;
+			int span = (ph < duty ? 8 - duty : duty) * per;
+			int count, edge, elapsed;
+			asm( "subf %1,%4,%5\n\t"
+			     "divwu %0,%3,%6\n\t"
+			     "addi %1,%1,-1\n\t"
+			     "mullw %1,%1,%6\n\t"
+			     "mullw %2,%0,%6"
+			     : "=&r"(count), "=&b"(edge), "=r"(elapsed)
+			     : "r"(end_time - time + per - 1), "r"(ph), "r"(limit), "r"(per) );
+			edge += time;
+			time += elapsed;
+			ph += count;
+			while ( edge < end_time )
+			{
+				good_synth->offset_inline( edge, delta, out );
+				delta = -delta;
+				edge += span;
+				span = 8 * per - span;
+			}
+#else
 			do
 			{
 				ph = (ph + 1) & 7;
@@ -393,6 +418,7 @@ void Gb_Square::run( blip_time_t time, blip_time_t end_time )
 				time += per;
 			}
 			while ( time < end_time );
+#endif
 
 			if ( delta != vol )
 				last_amp -= delta;
@@ -546,6 +572,16 @@ void Gb_Noise::run( blip_time_t time, blip_time_t end_time )
 		else
 		{
 			// Output amplitude transitions
+#if defined(AG_VBA_PPC) && !BLIP_BUFFER_FAST && BLIP_PHASE_BITS == 6 && BLIP_BUFFER_ACCURACY == 16
+			int count = (end_time - time + per - 1) / per;
+			unsigned previous = bits;
+			bits = ag_blip_noise( bits, ~mask, count,
+					time * out->factor_ + out->offset_, per * out->factor_,
+					med_synth->impulses, -vol * med_synth->impl.delta_factor, out->buffer_ );
+			// The output toggles exactly when the LFSR low bit changes.
+			if ( (previous ^ bits) & 1 )
+				last_amp += vol;
+#else
 			int delta = -vol;
 			do
 			{
@@ -563,6 +599,7 @@ void Gb_Noise::run( blip_time_t time, blip_time_t end_time )
 
 			if ( delta == vol )
 				last_amp += delta;
+#endif
 		}
 		this->phase = bits;
 	}

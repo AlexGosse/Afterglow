@@ -4,6 +4,8 @@
 #define AG_VBA_PPC
 #include "vba/common/Types.h"
 extern "C" {
+unsigned ag_blip_noise(unsigned bits, unsigned taps, unsigned count, unsigned time,
+                       unsigned step, const short *impulses, int delta, long *buffer);
 void ag_gba_map(u16 *map);
 void ag_gba_pads(const u32 *pad, u32 *held);
 void ag_gba_clear(u32 *line);

@@ -86,3 +86,52 @@ ag_blip_stereo:
 	addi 1,1,32
 	blr
 	.size ag_blip_stereo,.-ag_blip_stereo
+
+	/* Eight-tap Blip_Synth convolution. Each pair takes mirrored phase
+	 * coefficients from the same bank, 64 signed halfwords per row. */
+	.macro noise_pair row,left,right
+	lha 0,\row(5)
+	lha 28,\row(11)
+	lwz 29,\left(12)
+	lwz 30,\right(12)
+	mullw 0,0,9
+	mullw 28,28,9
+	add 29,29,0
+	add 30,30,28
+	stw 29,\left(12)
+	stw 30,\right(12)
+	.endm
+
+	/* r3 LFSR, r4 feedback taps, r5 positive clock count, r6 Q16 time,
+	 * r7 Q16 increment, r8 impulses, r9 scaled delta, r10 sample buffer. */
+	.globl ag_blip_noise
+	.type ag_blip_noise,@function
+ag_blip_noise:
+	stwu 1,-32(1)
+	stmw 28,16(1)
+	mtctr 5
+	addi 31,8,128
+.Lnoise_tick:
+	addi 0,3,1
+	srwi 3,3,1
+	andi. 0,0,2
+	andc 3,3,4
+	beq .Lnoise_next
+	or 3,3,4
+	rlwinm 11,6,23,25,30
+	rlwinm 12,6,18,14,29
+	neg 9,9
+	subf 5,11,31
+	add 11,11,8
+	add 12,12,10
+	noise_pair 0,16,44
+	noise_pair 128,20,40
+	noise_pair 256,24,36
+	noise_pair 384,28,32
+.Lnoise_next:
+	add 6,6,7
+	bdnz .Lnoise_tick
+	lmw 28,16(1)
+	addi 1,1,32
+	blr
+	.size ag_blip_noise,.-ag_blip_noise

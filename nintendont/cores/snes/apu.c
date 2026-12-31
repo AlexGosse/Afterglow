@@ -142,9 +142,12 @@ static void envStep(Voice *v, const U8 *r, bool now_)	/* once a sample; now_: it
 }
 
 #define RUN 32
-static I32 mix[2][RUN], echo[2][RUN];
+/* On Broadway dcbz clears eight complete cache lines per stereo buffer. */
+static I32 mix[2][RUN] __attribute__((aligned(32)));
+static I32 echo[2][RUN] __attribute__((aligned(32)));
 static I16 noises[RUN], voiceOut[2][RUN];
 #ifdef AG_PPC_DSP
+extern U32 ag_snes_prepare(I32 (*)[RUN], I32 (*)[RUN], I16 *, U32, U32, U32, U32);
 extern void ag_snes_mix(const I16 *, U32, I32 (*)[RUN], I32 (*)[RUN], I32, I32);
 extern U64 ag_snes_gauss(const I16 *, U32, U32, U32, const I16 *, I16 *, U32, U32);
 extern U64 ag_snes_noise(const I16 *, U32, U32, U32, I16 *, U32, U32);
@@ -369,27 +372,36 @@ static void echoRun(U32 count)
 #endif
 }
 
+INLINE void dspPrepare(U32 count)
+{
+	const U32 rate = A.dsp[0x6C] & 31;
+	U32 due = dueIn(A.counter, rate), z = A.noise;
+#ifdef AG_PPC_DSP
+	_Static_assert(sizeof(mix) == 256 && sizeof(echo) == 256, "audio.S stereo buffer sizes");
+	A.noise = ag_snes_prepare(mix, echo, noises, count, z, due, rates[rate]);
+#else
+	U32 i;
+	memset(mix, 0, sizeof(mix));
+	memset(echo, 0, sizeof(echo));
+	for (i = 0; i < count; i++)
+	{
+		noises[i] = z;
+		if (due == 0)
+		{
+			z = z >> 1 | ((z ^ z >> 1) & 1) << 14;
+			due = rates[rate];
+		}
+		due--;
+	}
+	A.noise = z;
+#endif
+}
+
 static void dspRun(U32 count)
 {
 	const U32 noise = A.dsp[0x3D], mod = A.dsp[0x2D] & ~1u;
-	U32 i;
 	int n;
-	memset(mix, 0, sizeof(mix));
-	memset(echo, 0, sizeof(echo));
-	{
-		U32 rate = A.dsp[0x6C] & 31, due = dueIn(A.counter, rate), z = A.noise;
-		for (i = 0; i < count; i++)
-		{
-			noises[i] = z;
-			if (due == 0)
-			{
-				z = z >> 1 | ((z ^ z >> 1) & 1) << 14;
-				due = rates[rate];
-			}
-			due--;
-		}
-		A.noise = z;
-	}
+	dspPrepare(count);
 	for (n = 0; n < 8; n++)
 		voiceRun(n, count, noise >> n & 1, mod >> n & 1 ? voiceOut[(n - 1) & 1] : NULL, voiceOut[n & 1]);
 	echoRun(count);

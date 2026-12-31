@@ -446,3 +446,67 @@ ag_snes_noise:
 	srwi 3,8,1
 	blr
 	.size ag_snes_noise,.-ag_snes_noise
+
+/* Prepare one batch. r3/r4 aligned 256-byte stereo accumulators,
+ * r5 output, r6 count, r7 LFSR, r8 first tick, r9 tick period.
+ * Each sample observes the LFSR before the tick. */
+	.globl ag_snes_prepare
+	.type ag_snes_prepare,@function
+ag_snes_prepare:
+	dcbz 0,3
+	dcbz 0,4
+	.irp off,32,64,96,128,160,192,224
+	li 10,\off
+	dcbz 3,10
+	dcbz 4,10
+	.endr
+	cmplw 8,6
+	bge .LnoiseConstant
+	mtctr 6
+	cmpwi 9,1
+	beq .LnoiseFast
+.LnoiseClock:
+	sth 7,0(5)
+	addi 5,5,2
+	addic. 8,8,-1
+	bge .LnoiseNext
+	srwi 10,7,1
+	xor 11,10,7
+	addi 8,9,-1
+	rlwinm 11,11,14,17,17
+	or 7,10,11
+.LnoiseNext:
+	bdnz .LnoiseClock
+	mr 3,7
+	blr
+.LnoiseFast:
+	srwi 10,7,1
+	sth 7,0(5)
+	xor 11,10,7
+	addi 5,5,2
+	rlwinm 11,11,14,17,17
+	or 7,10,11
+	bdnz .LnoiseFast
+	mr 3,7
+	blr
+.LnoiseConstant:
+	mr 3,7
+	srwi. 10,6,3
+	beq .LnoiseTail
+	mtctr 10
+.LnoiseEight:
+	.irp off,0,2,4,6,8,10,12,14
+	sth 7,\off(5)
+	.endr
+	addi 5,5,16
+	bdnz .LnoiseEight
+.LnoiseTail:
+	andi. 6,6,7
+	beqlr
+	mtctr 6
+.LnoiseHalf:
+	sth 7,0(5)
+	addi 5,5,2
+	bdnz .LnoiseHalf
+	blr
+	.size ag_snes_prepare,.-ag_snes_prepare

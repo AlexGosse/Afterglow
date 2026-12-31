@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,406 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33282,8 +33282,27 @@ index 0000000..ad1d1e3
 +	return (float)(v - floor(v));
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_SKY_GEOMETRY_PPC
++#ifdef __cplusplus
++extern "C" {
++#endif
++void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
++void ag_sky_dot(SkyCorner *, float, float, float, float);
++void ag_sky_parameters(float *);
++#ifdef __cplusplus
++}
++#endif
++static float sky_parameters[360];
++#endif
++
 +static inline float Sky_Any(int n)	// always the same for the same n, 0 to 1
 +{
++#ifdef AG_SKY_GEOMETRY_PPC
++	/* Shooting stars also use IDs outside the static portion of the scene. */
++	if ((unsigned)n < 360)
++		return sky_parameters[n];
++#endif
 +	unsigned int h = (unsigned int)n * 2654435761u;
 +	h = (h ^ h >> 15) * 2246822519u;
 +	return ((h ^ h >> 13) & 0xFFFF) / 65536.f;
@@ -33339,14 +33358,6 @@ index 0000000..ad1d1e3
 +	}
 +}
 +
-+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
-+#define AG_SKY_GEOMETRY_PPC
-+#ifdef __cplusplus
-+extern "C"
-+#endif
-+void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
-+#endif
-+
 +/* a round light that fades out; squeeze below 1 makes it flat */
 +static inline void Sky_Glow(float x, float y, float size, float squeeze, SkyColor c, float alpha)
 +{
@@ -33381,9 +33392,16 @@ index 0000000..ad1d1e3
 +static inline void Sky_Dot(float x, float y, float r, SkyColor c, float alpha)
 +{
 +	Sky_At(x, y - r, c, alpha);
++#ifdef AG_SKY_GEOMETRY_PPC
++	/* Stars stay in [-10,650] x [0,330], sparks in [-82,662] x [40,480].
++	 * With radii below 3 and sky_round <= 1 neither can reach the clip planes. */
++	ag_sky_dot(&sky_c[sky_n-1], x, y, r, sky_round);
++	sky_n += 3;
++#else
 +	Sky_At(x - r * sky_round, y, c, alpha);
 +	Sky_At(x + r * sky_round, y, c, alpha);
 +	Sky_At(x, y + r, c, alpha);
++#endif
 +	Sky_End(true);
 +}
 +
@@ -33602,8 +33620,13 @@ index 0000000..ad1d1e3
 +{
 +	int i;
 +	if (sky_sine[SKY_SINES / 4] == 0)
++	{
++#ifdef AG_SKY_GEOMETRY_PPC
++		ag_sky_parameters(sky_parameters);
++#endif
 +		for (i = 0; i <= SKY_SINES; i++)
 +			sky_sine[i] = sinf(i * 6.2831853f / SKY_SINES);
++	}
 +	sky_out = out;
 +	sky_light = light;
 +	sky_n = 0;

@@ -16,7 +16,7 @@ def build(tmp):
         return "\n".join(s[1:] for s in (ROOT/name).read_text().splitlines())
     def header(s):
         start=s.index("#define SKY_MOST")
-        end=s.index("\n#endif",s.index("static inline void Sky_Draw(",start))
+        end=s.index("\n}",s.index("static inline void Sky_Draw(",start))+2
         return s[start:end]
     menu=source("menu/afterglow-menu.patch")
     start=menu.index("#ifdef AG_SKY_GEOMETRY_PPC")
@@ -43,6 +43,12 @@ extern "C" void entry(const float *src,int scene,int wide,int t) {
     Sky_Draw(t*.0625,src[513],strip);
     if(scene>=2) {
         SkyColor c={200,22,255};
+        for(int i=-2;i<=361;i++) {
+            wgPipe->f=Sky_Any(i);
+            __asm__ volatile("" ::: "memory");
+        }
+        Sky_Dot(-82,480,2.9f,c,.5f);
+        Sky_Dot(662,0,2.9f,c,.5f);
         Sky_Glow(-410,900,1200,.87f,c,.73f);
         Sky_Glow(993,-401,972,.1f,c,.01f);
     }
@@ -67,7 +73,7 @@ def main():
                 for t,light,sun in [(0,1,1),(711,.66,.4),(59210,.55,0)]:
                     data=table+struct.pack(">ff",light,sun)
                     results=[]
-                    measure=t==711 and scene<2 and wide
+                    measure=(t==711 and scene<2 and wide) or (t==0 and scene==0 and not wide)
                     for name in ("portable","native"):
                         stream.clear()
                         _,count=run(state,name,(SRC,scene,wide,t),data,4,DST,measure)
@@ -78,7 +84,7 @@ def main():
                         k=next((k for k,(x,y) in enumerate(zip(ref,asm)) if x!=y),min(len(ref),len(asm)))
                         raise AssertionError((scene,wide,t,k,ref[k:k+16],asm[k:k+16]))
                     if measure:
-                        print("Games sky",scene,"C++/PPC with math stubs",before,after)
+                        print("Games sky",scene,"initial" if t==0 else "steady","C++/PPC with math stubs",before,after)
                         assert after<before
         print("PASS 24 sky frames including clipped glows and GX blend changes")
 

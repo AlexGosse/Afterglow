@@ -181,3 +181,72 @@ ag_sky_glow:
     bdnz .Lglow
     blr
     .size ag_sky_glow,.-ag_sky_glow
+
+    /* Cache the fixed sky parameters shared by stars, clouds and sparks.
+     * r3 array of 360 floats. At 2^36 the double ULP is exactly 1/65536.
+     * The two lanes advance by successive multiples of the same hash seed. */
+    .globl ag_sky_parameters
+    .type ag_sky_parameters,@function
+ag_sky_parameters:
+    stwu 1,-32(1)
+    lis 4,0x9e37
+    ori 4,4,0x79b1
+    lis 5,0x85eb
+    ori 5,5,0xca77
+    lis 6,0x4230
+    li 7,0
+    stw 6,8(1)
+    stw 6,16(1)
+    stw 7,12(1)
+    lfd 0,8(1)
+    li 0,180
+    mtctr 0
+.Lparams:
+    add 8,7,4
+    srwi 9,7,15
+    srwi 10,8,15
+    xor 9,9,7
+    xor 10,10,8
+    mullw 9,9,5
+    mullw 10,10,5
+    add 7,8,4
+    srwi 11,9,13
+    srwi 12,10,13
+    xor 9,9,11
+    xor 10,10,12
+    clrlwi 9,9,16
+    clrlwi 10,10,16
+    stw 9,12(1)
+    stw 10,20(1)
+    lfd 1,8(1)
+    lfd 2,16(1)
+    fsubs 1,1,0
+    fsubs 2,2,0
+    stfs 1,0(3)
+    stfs 2,4(3)
+    addi 3,3,8
+    bdnz .Lparams
+    addi 1,1,32
+    blr
+    .size ag_sky_parameters,.-ag_sky_parameters
+
+    /* Extend the prepared top vertex into a diamond. Caller checks bounds.
+     * r3 first vertex, f1 x, f2 y, f3 radius, f4 aspect. */
+    .globl ag_sky_dot
+    .type ag_sky_dot,@function
+ag_sky_dot:
+    fnmsubs 5,3,4,1
+    fmadds 6,3,4,1
+    fadds 7,2,3
+    lwz 4,8(3)
+    stfs 2,16(3)
+    stfs 2,28(3)
+    stfs 1,36(3)
+    stfs 5,12(3)
+    stfs 6,24(3)
+    stfs 7,40(3)
+    stw 4,20(3)
+    stw 4,32(3)
+    stw 4,44(3)
+    blr
+    .size ag_sky_dot,.-ag_sky_dot

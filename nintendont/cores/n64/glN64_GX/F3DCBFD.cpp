@@ -17,6 +17,9 @@
 #include "gDP.h"
 #include "GBI.h"
 
+#if defined(AG_MODES_PPC) && !defined(RSPTHREAD)
+extern "C" void F3DCBFD_MoveMem(u32, u32);
+#else
 void F3DCBFD_MoveMem( u32 w0, u32 w1 )
 {
 	u32 offset = _SHIFTR( w0, 8, 8 ) << 3;
@@ -37,6 +40,7 @@ void F3DCBFD_MoveMem( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3DCBFD_Vtx( u32 w0, u32 w1 )
 {

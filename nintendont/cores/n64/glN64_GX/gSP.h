@@ -143,7 +143,7 @@ void gSPCombineMatrices( u32 mode );
 void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply );
 AG_MODE_API void gSPViewport( u32 v );
 void gSPSetStatus( u32 sid, u32 value );
-void gSPForceMatrix( u32 mptr );
+AG_MODE_API void gSPForceMatrix( u32 mptr );
 AG_MODE_API void gSPLight( u32 l, s32 n );
 AG_MODE_API void gSPLightAcclaim( u32 l, s32 n );
 AG_MODE_API void gSPLookAt( u32 l, u32 n );

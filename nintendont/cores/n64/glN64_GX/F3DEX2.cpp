@@ -30,6 +30,7 @@ void F3DEX2_Mtx( u32 w0, u32 w1 )
 }
 #endif
 
+#if !defined(AG_MODES_PPC) || defined(RSPTHREAD)
 void F3DEX2_MoveMem( u32 w0, u32 w1 )
 {
 	switch (_SHIFTR( w0, 0, 8 ))
@@ -57,6 +58,7 @@ void F3DEX2_MoveMem( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 #ifdef AG_GBI_PPC
 extern "C" void ag_gbi_force_matrix(u32 value)

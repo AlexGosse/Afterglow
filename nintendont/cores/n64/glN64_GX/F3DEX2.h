@@ -77,7 +77,7 @@
 
 #include "gbi_abi.h"
 AG_GBI_API void F3DEX2_Mtx( u32 w0, u32 w1 );
-void F3DEX2_MoveMem( u32 w0, u32 w1 );
+AG_MODE_API void F3DEX2_MoveMem( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_Vtx( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_Reserved1( u32 w0, u32 w1 );
 AG_GBI_API void F3DEX2_Tri1( u32 w0, u32 w1 );

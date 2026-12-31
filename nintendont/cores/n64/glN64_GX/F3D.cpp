@@ -53,6 +53,7 @@ void F3D_Reserved0( u32 w0, u32 w1 )
 }
 #endif
 
+#if !defined(AG_MODES_PPC) || defined(RSPTHREAD)
 void F3D_MoveMem( u32 w0, u32 w1 )
 {
 	switch (_SHIFTR( w0, 16, 8 ))
@@ -96,6 +97,7 @@ void F3D_MoveMem( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 #ifndef AG_GBI_PPC
 void F3D_Vtx( u32 w0, u32 w1 )

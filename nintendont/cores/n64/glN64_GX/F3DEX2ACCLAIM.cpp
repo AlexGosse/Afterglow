@@ -24,6 +24,9 @@
 #include "gDP.h"
 #include "GBI.h"
 
+#if defined(AG_MODES_PPC) && !defined(RSPTHREAD)
+extern "C" void F3DEX2ACCLAIM_MoveMem(u32, u32);
+#else
 static void F3DEX2ACCLAIM_MoveMem( u32 w0, u32 w1 )
 {
 	switch (_SHIFTR( w0, 0, 8 ))
@@ -62,6 +65,7 @@ static void F3DEX2ACCLAIM_MoveMem( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3DEX2ACCLAIM_Init()
 {

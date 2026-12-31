@@ -9,8 +9,9 @@
 
 #ifndef F3DFLX2_H
 #define F3DFLX2_H
+#include "gbi_abi.h"
 
-void F3DFLX2_MoveMem( u32 w0, u32 w1 );
+AG_MODE_API void F3DFLX2_MoveMem( u32 w0, u32 w1 );
 void F3DFLX2_Init();
 
 #endif

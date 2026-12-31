@@ -79,7 +79,7 @@
 AG_GBI_API void F3D_SPNoOp( u32 w0, u32 w1 );
 AG_GBI_API void F3D_Mtx( u32 w0, u32 w1 );
 AG_GBI_API void F3D_Reserved0( u32 w0, u32 w1 );
-void F3D_MoveMem( u32 w0, u32 w1 );
+AG_MODE_API void F3D_MoveMem( u32 w0, u32 w1 );
 AG_GBI_API void F3D_Vtx( u32 w0, u32 w1 );
 AG_GBI_API void F3D_Reserved1( u32 w0, u32 w1 );
 AG_GBI_API void F3D_DList( u32 w0, u32 w1 );

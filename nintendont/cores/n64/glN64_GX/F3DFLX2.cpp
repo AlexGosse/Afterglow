@@ -23,12 +23,14 @@
 #include "gDP.h"
 #include "GBI.h"
 
+#if !defined(AG_MODES_PPC) || defined(RSPTHREAD)
 static
 void F3DFLX2_LoadAlphaLight( u32 _a )
 {
 	u32 address = RSP_SegmentToPhysical( _a );
 
-	if ((address + sizeof( Light )) > RDRAMSize)
+	// The last alpha component uses data[6], beyond the standard Light record.
+	if ((address + 7 * sizeof(s16)) > RDRAMSize)
 	{
 #ifdef DEBUG
 		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load alpha light from invalid address\n" );
@@ -90,6 +92,7 @@ void F3DFLX2_MoveMem( u32 w0, u32 w1 )
 			break;
 	}
 }
+#endif
 
 void F3DFLX2_Init()
 {

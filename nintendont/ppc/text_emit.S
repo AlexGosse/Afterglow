@@ -1,10 +1,10 @@
 /* Emit a run of glyphs from the menu's 512 x 512 RGBA atlas.
- * r3 FIFO, r4 Glyph table, r5 string, r6 RGBA, r7 x, r8 height, f1 y.
+ * r3 FIFO, r4 Glyph table, r5 string, r6 RGBA, r7 x, r8 height, r9 narrow, f1 y.
  * Keep horizontal advances in signed 26.6 units throughout the run. */
 .section .rodata
 .balign 4
 .LinvAtlas:
-    .float 0.001953125
+    .float 0.001953125,320.0,0.75
 
 .text
 .balign 4
@@ -21,8 +21,12 @@
 .type ag_text_emit,@function
 ag_text_emit:
     stwu 1,-64(1)
+    cmpwi 1,9,0
     lis 9,.LinvAtlas@ha
-    lfs 2,.LinvAtlas@l(9)
+    addi 9,9,.LinvAtlas@l
+    lfs 2,0(9)
+    lfs 12,4(9)
+    lfs 13,8(9)
     lis 0,0x4330
     stw 0,8(1)
     stw 0,16(1)
@@ -83,6 +87,12 @@ ag_text_emit:
     fmuls 8,8,2
     fmuls 10,10,2
     fmuls 11,11,2
+    beq 1,.Lemit
+    fsubs 5,5,12
+    fsubs 9,9,12
+    fmadds 5,5,13,12
+    fmadds 9,9,13,12
+.Lemit:
     vertex 5,1,7,8
     vertex 9,1,10,8
     vertex 9,4,10,11

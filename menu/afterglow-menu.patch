@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1469 @@
+@@ -0,0 +1,1501 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4198,6 +4198,12 @@ index 00000000..cc8449fa
 +	bind(pillTex);
 +	quad(-240, y, 1120, h, .5f, .5f, .5f, .5f, c);
 +}
++#ifdef AG_GAME_TEXT_PPC
++static_assert(sizeof(Glyph) == 8 && __builtin_offsetof(Glyph, adv) == 6 && GLYPHS == 97, "text_metrics.S layout");
++extern "C" int ag_text_measure(const Glyph *, const char *, int *);
++extern "C" void ag_game_text_fit(const Glyph *, const char *, char *, int);
++extern "C" void ag_text_emit(volatile void *, const Glyph *, const char *, u32, int, int, int, float);
++#endif
 +static int glyph(char c)
 +{
 +	int i = (u8)c - 32;
@@ -4205,17 +4211,38 @@ index 00000000..cc8449fa
 +}
 +static float textW(int f, const char *s)
 +{
++#ifdef AG_GAME_TEXT_PPC
++	return ag_text_measure(glyphs[f], s, NULL) / 64.f;
++#else
 +	float w = 0;
 +	for(; *s; ++s)
 +		w += glyphs[f][glyph(*s)].adv / 64.f;
 +	return w;
++#endif
 +}
 +static void text(int f, const char *s, float x, float y, Color c, float align = 0.f)
 +{
 +	if(fontTex.data == NULL)
 +		return;
++#ifdef AG_GAME_TEXT_PPC
++	int count;
++	const float width = ag_text_measure(glyphs[f], s, &count) / 64.f;
++	x = floorf(x - width * align + .5f);
++	bind(fontTex);
++	if(!count)
++		return;
++	if(count <= 16383 && width <= 65536 && x >= -65536 && x <= 65536)
++	{
++		const u32 rgba = (u32)c.r << 24 | (u32)c.g << 16 | (u32)c.b << 8 | (u8)(c.a * ga);
++		GX_Begin(GX_QUADS, GX_VTXFMT0, count * 4);
++		ag_text_emit(wgPipe, glyphs[f], s, rgba, (int)x, fontH[f], tvWide(), y);
++		GX_End();
++		return;
++	}
++#else
 +	x = floorf(x - textW(f, s) * align + .5f);
 +	bind(fontTex);
++#endif
 +	const float k = 1.f / 512.f;
 +	for(; *s; ++s)
 +	{
@@ -4229,6 +4256,10 @@ index 00000000..cc8449fa
 +static const char *fit(int f, const char *s, float w)
 +{
 +	static char b[96];
++#ifdef AG_GAME_TEXT_PPC
++	const int limit = !(w >= 0) ? -1 : w >= 262144.f ? 16777216 : (int)(w * 64.f);
++	ag_game_text_fit(glyphs[f], s, b, limit);
++#else
 +	strlcpy(b, s, sizeof(b));
 +	if(textW(f, b) <= w)
 +		return b;
@@ -4241,6 +4272,7 @@ index 00000000..cc8449fa
 +			break;
 +	}
 +	strlcat(b, "...", sizeof(b));
++#endif
 +	return b;
 +}
 +

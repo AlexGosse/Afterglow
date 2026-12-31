@@ -50941,8 +50941,8 @@ index 0000000..8f66b97
 +#ifdef AG_TEXT_PPC
 +	if (font->w == 512 && font->h == 512 && x >= -65536 && x <= 65536 && xWidth <= 65536)
 +	{
-+		extern void ag_text_emit(volatile void *, const Glyph *, const char *, u32, int, int, float);
-+		ag_text_emit(wgPipe, glyphs[f], s, color, (int)x, fontH[f], y);
++		extern void ag_text_emit(volatile void *, const Glyph *, const char *, u32, int, int, int, float);
++		ag_text_emit(wgPipe, glyphs[f], s, color, (int)x, fontH[f], 0, y);
 +	}
 +	else
 +#endif

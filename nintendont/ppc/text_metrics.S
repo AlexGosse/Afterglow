@@ -40,9 +40,19 @@ ag_text_measure:
     /* Copy up to 92 input bytes. Keep the last non-space prefix which
      * fits with the dots. The original keeps one letter even on a narrow
      * line, except that a discarded run of spaces may reach the start. */
+    /* WiiFlow strlcpy keeps up to 95 bytes, including titles that fit
+     * without ellipses. strlcat then fills only the remaining space. */
+    .globl ag_game_text_fit
+    .type ag_game_text_fit,@function
+ag_game_text_fit:
+    li 0,95
+    b .Lfit
+    .size ag_game_text_fit,.-ag_game_text_fit
     .globl ag_text_fit
     .type ag_text_fit,@function
 ag_text_fit:
+    li 0,92
+.Lfit:
     addi 3,3,6
     lha 11,112(3)
     mulli 11,11,3
@@ -50,7 +60,6 @@ ag_text_fit:
     li 7,0
     li 8,0
     li 12,0
-    li 0,92
     mtctr 0
 .Lcopy:
     lbzx 9,4,8
@@ -86,8 +95,18 @@ ag_text_fit:
     add 5,5,12
     li 9,46
     stb 9,0(5)
+    cmpwi 12,94
+    beq .Lone
     stb 9,1(5)
+    cmpwi 12,93
+    beq .Ltwo
     stb 9,2(5)
     stb 0,3(5)
+    blr
+.Ltwo:
+    stb 0,2(5)
+    blr
+.Lone:
+    stb 0,1(5)
     blr
     .size ag_text_fit,.-ag_text_fit

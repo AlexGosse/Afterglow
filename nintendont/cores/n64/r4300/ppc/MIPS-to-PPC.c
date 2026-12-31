@@ -2252,6 +2252,13 @@ static int SYNC(MIPS_instr mips){
 #endif
 }
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_HILO)
+_Static_assert(MIPS_REG_HI == 32 && MIPS_REG_LO == 33, "PPC HI and LO slots");
+extern int MFHI(MIPS_instr) __asm__("ag_convert_MFHI");
+extern int MTHI(MIPS_instr) __asm__("ag_convert_MTHI");
+extern int MFLO(MIPS_instr) __asm__("ag_convert_MFLO");
+extern int MTLO(MIPS_instr) __asm__("ag_convert_MTLO");
+#else
 static int MFHI(MIPS_instr mips){
 #ifdef INTERPRET_HILO
 	genCallInterp(mips);
@@ -2327,7 +2334,11 @@ static int MTLO(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_MULT)
+extern int MULT(MIPS_instr) __asm__("ag_convert_MULT");
+#else
 static int MULT(MIPS_instr mips){
 #ifdef INTERPRET_MULT
 	genCallInterp(mips);
@@ -2357,7 +2368,11 @@ static int MULT(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_MULTU)
+extern int MULTU(MIPS_instr) __asm__("ag_convert_MULTU");
+#else
 static int MULTU(MIPS_instr mips){
 #ifdef INTERPRET_MULTU
 	genCallInterp(mips);
@@ -2387,7 +2402,11 @@ static int MULTU(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DIV)
+extern int DIV(MIPS_instr) __asm__("ag_convert_DIV");
+#else
 static int DIV(MIPS_instr mips){
 #ifdef INTERPRET_DIV
 	genCallInterp(mips);
@@ -2420,7 +2439,11 @@ static int DIV(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DIVU)
+extern int DIVU(MIPS_instr) __asm__("ag_convert_DIVU");
+#else
 static int DIVU(MIPS_instr mips){
 #ifdef INTERPRET_DIVU
 	genCallInterp(mips);
@@ -2452,6 +2475,7 @@ static int DIVU(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 static int DSLLV(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSLLV)

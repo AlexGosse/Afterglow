@@ -569,4 +569,128 @@ ag_convert_\op:
 	dshift32 DSLL32
 	dshift32 DSRL32
 	dshift32 DSRA32
+
+	/* MIPS HI / LO occupy register cache slots 32 / 33. */
+	.macro move_acc op,slot,to
+	entry \op
+	.if \to
+	input64 21,29,30,27,28
+	li 3,\slot
+	li 4,1
+	bl ag_map64
+	addi 12,25,(\slot*32)
+	stw 28,20(12)
+	value64 27,6,7
+	.else
+	li 3,\slot
+	li 4,0
+	bl ag_map64
+	mr 29,3
+	mr 30,4
+	lwz 28,(\slot*32+20)(25)
+	dest64 11
+	lwz 6,(\slot*32+24)(25)
+	lwz 7,(\slot*32+28)(25)
+	.endif
+	stw 6,24(12)
+	stw 7,28(12)
+	/* Emit the low half first, matching the compiler's original order. */
+	lis 10,0x7c00
+	ori 10,10,0x378
+	mr 11,10
+	rlwimi 10,30,21,6,10
+	rlwimi 10,4,16,11,15
+	rlwimi 10,30,11,16,20
+	rlwimi 11,29,21,6,10
+	rlwimi 11,3,16,11,15
+	rlwimi 11,29,11,16,20
+	mr 3,10
+	mr 4,11
+	bl ag_emit_pair
+	finish \op
+	.endm
+	move_acc MFHI,32,0
+	move_acc MTHI,32,1
+	move_acc MFLO,33,0
+	move_acc MTLO,33,1
+
+	.macro acc_math op,divide,unsigned
+	entry \op
+	source 21,29,30,28
+	source 16,26,23,24
+	both_known
+	li 3,33
+	mr 4,28
+	li 5,1
+	bl mapConstantNew
+	mr 27,3
+	li 3,32
+	mr 4,28
+	li 5,1
+	bl mapConstantNew
+	.if \divide
+	.if \unsigned
+	divwu 7,30,23
+	.else
+	divw 7,30,23
+	.endif
+	mullw 8,7,23
+	subf 8,8,30
+	.else
+	/* The C MULTU cache promotes signed longs to unsigned long long,
+	 * yielding the same low 64 bits as a signed multiply. Generated
+	 * guest code still uses MULHWU for its upper word. */
+	mullw 7,30,23
+	mulhw 8,30,23
+	.endif
+	srawi 9,7,31
+	srawi 10,8,31
+	stw 7,(33*32+28)(25)
+	stw 9,(33*32+24)(25)
+	stw 8,(32*32+28)(25)
+	stw 10,(32*32+24)(25)
+	rlwinm. 6,31,11,27,31
+	beq 1f
+	rlwinm. 6,31,16,27,31
+	beq 1f
+	lis 6,0x7c00
+	.if \divide
+	ori 7,6,0x1d6
+	ori 5,6,0x050
+	ori 6,6,(0x3d6-\unsigned*0x40)
+	rlwimi 5,3,21,6,10
+	rlwimi 5,3,16,11,15
+	rlwimi 5,29,11,16,20
+	rlwimi 7,27,16,11,15
+	.else
+	ori 7,6,(0x096-\unsigned*0x80)
+	ori 6,6,0x1d6
+	rlwimi 7,29,16,11,15
+	.endif
+	rlwimi 6,29,16,11,15
+	rlwimi 6,26,11,16,20
+	rlwimi 7,26,11,16,20
+	.if \divide
+	rlwimi 6,27,21,6,10
+	rlwimi 7,3,21,6,10
+	mr 3,6
+	mr 4,7
+	bl ag_emit_triple
+1:
+	.else
+	b 2f
+1:	lis 6,0x3800
+	lis 7,0x3800
+2:	rlwimi 6,27,21,6,10
+	rlwimi 7,3,21,6,10
+	mr 3,6
+	mr 4,7
+	bl ag_emit_pair
+	.endif
+	finish \op
+	.endm
+	acc_math MULT,0,0
+	acc_math MULTU,0,1
+	acc_math DIV,1,0
+	acc_math DIVU,1,1
 #endif

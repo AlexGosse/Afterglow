@@ -19,16 +19,18 @@ def build(tmp):
     start=patch.index("#ifdef AG_GAME_TEXT_PPC")
     labels=patch[start:patch.index("/* ---------------------------------------------------------------- shelf layout",start)]
     start=patch.index("#ifdef AG_GAME_GRID_PPC")
-    grid=patch[start:patch.index("static volatile int spinStep",start)]
+    grid=patch[start:patch.index("/* one plain color",start)]
     code=GX_MOCK.replace("typedef _Bool bool;","").replace("#define NULL ((void *)0)","#define NULL nullptr")
     code+="""
 #ifndef AFTERGLOW_PORTABLE
 #define AG_GAME_TEXT_PPC
 #define AG_GAME_GRID_PPC
+#define AG_GAME_DOTS_PPC
 #endif
+typedef signed char s8;
 struct Color {u8 r,g,b,a;};
 struct TexData {const char *data;};
-static TexData fontTex;
+static TexData fontTex,pillTex;
 static bool wide;
 static float ga;
 static bool tvWide() {return wide;}
@@ -54,6 +56,11 @@ struct Result {float width;char title[96];};
 extern "C" void entry(Row *p,int n,Result *out) {
     while(n--) {
         ga=p->fade;wide=p->wide;fontTex.data=p->have?p->s:nullptr;
+        if(p->have==3) {
+            pillTex=fontTex;
+            circle(p->f,p->align);
+            p++;out++;continue;
+        }
         if(p->have==2) {
             nine(fontTex,p->x,p->y,p->align,p->limit,12.f,p->c);
             p++;out++;continue;
@@ -70,7 +77,7 @@ extern "C" void entry(Row *p,int n,Result *out) {
     }
 }
 """
-    state=compile_test(tmp,code,("text_metrics.S","text_emit.S","nine_grid.S"),cpp=True)
+    state=compile_test(tmp,code,("text_metrics.S","text_emit.S","nine_grid.S","game_dots.S"),cpp=True)
     cpu=state[0]
     cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
     return state
@@ -87,7 +94,7 @@ def main():
 
         def compare(rows,measure=False):
             data=b"".join(struct.pack(">5f4I128s",*row) for row in rows)
-            expected=sum(9 if row[-2]==2 else len(row[-1].replace(b" ",b"")) for row in rows if row[-2])
+            expected=sum(8 if row[-2]==3 else 9 if row[-2]==2 else len(row[-1].replace(b" ",b"")) for row in rows if row[-2])
             results=[]
             for name in ("portable","native"):
                 stream.clear()
@@ -111,7 +118,7 @@ def main():
                 raise AssertionError((rows[i],a[i*100:i*100+100],c[i*100:i*100+100]))
             assert b==d, (next(i for i in range(len(b)) if b[i]!=d[i]),rows[0])
             if measure:
-                print("WiiFlow panels" if rows[0][-2]==2 else "WiiFlow labels with test libc", "C++/PPC",before,after)
+                print("Loading dots" if rows[0][-2]==3 else "WiiFlow panels" if rows[0][-2]==2 else "WiiFlow labels with test libc", "C++/PPC",before,after)
                 assert after<before
 
         titles=[b"",b" ",b"    ",b"a",b"   ABC    ",b"A  B C",b"\xff\x80\x01",
@@ -136,6 +143,11 @@ def main():
             compare(panels[i:i+6])
         for wide in (0,1):
             compare([(64,55*i,512,.75,48,0xffeeccff,0,wide,2,b"") for i in range(6)],True)
+        dots=[(0,0,alpha,fade,0,0,step,wide,3,b"") for step in range(8) for wide in (0,1)
+              for alpha in (0,1,.5,rng.random()) for fade in (0,1,.75,rng.random())]
+        for i in range(0,len(dots),6):
+            compare(dots[i:i+6],i==0)
+        print("PASS",len(dots),"loading circles")
         print("PASS",len(rows),"WiiFlow labels and bounded titles,",len(panels),"panels")
 
 

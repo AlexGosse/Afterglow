@@ -87,7 +87,7 @@ ag_blip_stereo:
 	blr
 	.size ag_blip_stereo,.-ag_blip_stereo
 
-	/* Eight-tap Blip_Synth convolution. Each pair takes mirrored phase
+	/* Blip_Synth convolution. Each pair takes mirrored phase
 	 * coefficients from the same bank, 64 signed halfwords per row. */
 	.macro blip_pair row,left,right
 	lha 0,\row(5)
@@ -102,12 +102,16 @@ ag_blip_stereo:
 	stw 30,\right(12)
 	.endm
 
-	.macro blip_mix
+	.macro blip_index
 	rlwinm 11,6,23,25,30
 	rlwinm 12,6,18,14,29
 	subf 5,11,31
 	add 11,11,8
 	add 12,12,10
+	.endm
+
+	.macro blip_mix
+	blip_index
 	blip_pair 0,16,44
 	blip_pair 128,20,40
 	blip_pair 256,24,36
@@ -190,3 +194,34 @@ ag_blip_wave:
 	addi 1,1,48
 	blr
 	.size ag_blip_wave,.-ag_blip_wave
+
+	/* Twelve-tap square synthesis. r3 positive edge count, r4 interval
+	 * after first edge, r5 full cycle, r6 first timestamp (all Q16),
+	 * r7 impulses, r8 scaled delta, r9 destination. */
+	.globl ag_blip_square
+	.type ag_blip_square,@function
+ag_blip_square:
+	stwu 1,-32(1)
+	stmw 28,16(1)
+	mtctr 3
+	mr 3,5
+	mr 10,9
+	mr 9,8
+	mr 8,7
+	addi 31,8,128
+.Lsquare_edge:
+	blip_index
+	blip_pair 0,8,52
+	blip_pair 128,12,48
+	blip_pair 256,16,44
+	blip_pair 384,20,40
+	blip_pair 512,24,36
+	blip_pair 640,28,32
+	add 6,6,4
+	subf 4,4,3
+	neg 9,9
+	bdnz .Lsquare_edge
+	lmw 28,16(1)
+	addi 1,1,32
+	blr
+	.size ag_blip_square,.-ag_blip_square

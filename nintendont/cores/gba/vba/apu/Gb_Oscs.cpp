@@ -383,29 +383,25 @@ void Gb_Square::run( blip_time_t time, blip_time_t end_time )
 		{
 			// Output amplitude transitions
 			int delta = vol;
-#ifdef AG_VBA_PPC
-			// Jump between duty edges. Keep the final phase/time exact even
-			// when the slice ends on a timer tick or cuts a duty span short.
-			int limit = ph < duty ? duty : 8;
-			int span = (ph < duty ? 8 - duty : duty) * per;
-			int count, edge, elapsed;
-			asm( "subf %1,%4,%5\n\t"
-			     "divwu %0,%3,%6\n\t"
-			     "addi %1,%1,-1\n\t"
-			     "mullw %1,%1,%6\n\t"
-			     "mullw %2,%0,%6"
-			     : "=&r"(count), "=&b"(edge), "=r"(elapsed)
-			     : "r"(end_time - time + per - 1), "r"(ph), "r"(limit), "r"(per) );
-			edge += time;
-			time += elapsed;
-			ph += count;
-			while ( edge < end_time )
+#if defined(AG_VBA_PPC) && !BLIP_BUFFER_FAST && BLIP_PHASE_BITS == 6 && BLIP_BUFFER_ACCURACY == 16
+			// Jump between duty edges. Count the first transition, then
+			// two per complete cycle, then any edge in the partial cycle.
+			int first = (ph < duty ? duty : 8) - ph;
+			int span = ph < duty ? 8 - duty : duty;
+			int count = (end_time - time + per - 1) / per;
+			int remaining = count - first;
+			if ( remaining >= 0 )
 			{
-				good_synth->offset_inline( edge, delta, out );
-				delta = -delta;
-				edge += span;
-				span = 8 * per - span;
+				int edges = 1 + 2 * (remaining >> 3) + ((remaining & 7) >= span);
+				unsigned step = per * out->factor_;
+				ag_blip_square( edges, span * step, step * 8,
+						(time + (first - 1) * per) * out->factor_ + out->offset_,
+						good_synth->impulses, delta * good_synth->impl.delta_factor, out->buffer_ );
+				if ( edges & 1 )
+					delta = -delta;
 			}
+			ph += count;
+			time += count * per;
 #else
 			do
 			{

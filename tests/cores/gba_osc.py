@@ -81,7 +81,8 @@ def main():
         cpu, symbols = build(Path(tmp))
     saved = {i: 0xabb00000 + i for i in (2, *range(13, 32))}
     saved[1] = STACK
-    for i in range(1536):
+    cases = 1536 + 2*4*8*17*2
+    for i in range(cases):
         kind = i % 3
         regs = bytearray(rng.randbytes(64))
         phase = rng.randrange((8, 64, 32768)[kind])
@@ -109,6 +110,16 @@ def main():
             regs[:5] = bytes([160 | (i & 64), 0, 128, 240, 7])
             end = 32 if i < 134 else 33
             split = 32
+        if i >= 1536:
+            # Both polarities and every duty/phase with and without a
+            # sample on the boundary of each tick over two cycles.
+            index = i - 1536
+            channel, boundary = divmod(index, 34)
+            mode, phase = (channel // 32) * 2, channel % 8
+            kind, delay, flags, vol = 0, 0, 1, 15
+            regs[:5] = bytes([0, ((channel // 8) % 4) << 6, 240, 248, 7])
+            end = 32 * (boundary // 2) + boundary % 2
+            split = end // 2
         args = kind, mode, phase, delay, end, split, vol, flags
         cpu.mem_write(INPUT, bytes(regs))
         config = (500, 12345, 7) if i < 6 else (rng.randint(1, 8192), rng.randrange(65536), rng.randrange(1024))
@@ -148,7 +159,7 @@ def main():
             name = ("square", "wave", "noise")[kind]
             assert counts[1] < counts[0], (name, counts)
             print(f"{name} frame {i}: C++ {counts[0]} -> PPC {counts[1]}")
-    print("1536 oscillator comparisons passed")
+    print(f"{cases} oscillator comparisons passed")
 
 
 if __name__ == "__main__":

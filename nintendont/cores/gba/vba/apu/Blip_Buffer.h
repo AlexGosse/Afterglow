@@ -205,6 +205,7 @@ const int blip_high_quality = 16;
 // amplitudes (max - min).
 template<int quality,int range>
 class Blip_Synth {
+	friend class Gb_Square;
 	friend class Gb_Noise;
 	friend class Gb_Wave;
 public:

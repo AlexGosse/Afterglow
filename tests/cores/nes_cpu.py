@@ -50,13 +50,14 @@ def fetch_source(cpu):
     fceu = (NES / "fceultra/fceu.cpp").read_text()
     return """
 #define DECLFR(x) __attribute__((noinline)) uint8 x(uint32 A)
+#define DECLFW(x) __attribute__((noinline)) void x(uint32 A, uint8 V)
 #define INLINE inline
 uint8 *Page[32];
 uint8 (*ARead[65536])(uint32);
 void (*BWrite[65536])(uint32, uint8);
 bool overclocking;
 uint8 *RAM;
-""" + fceu[fceu.index("DECLFR(nesReadLowRAM)"):fceu.index("static DECLFR(ARAMH)")] + """
+""" + fceu[fceu.index("DECLFW(nesWriteLowRAM)"):fceu.index("void ResetGameLoaded(")] + """
 """ + cart[cart.index("DECLFR(CartBR)"):cart.index("DECLFW(CartBW)")] + """
 """ + cpu[cpu.index("uint32 timestamp;"):cpu.index("static X6502_MemHook")] + """
 static uint32 *trace;
@@ -253,7 +254,7 @@ extern "C" void dispatch(uint8 *data, uint32 *out, unsigned pc, unsigned mode) {
 
 OPS = {"zn": "X_ZN(x)", "adc": "ADC", "sbc": "SBC", "rra": "ROR;ADC", "isb": "INC;SBC",
        "cmp": "CMP", "cpx": "CPX", "cpy": "CPY", "axs": "AXS", "dcp": "DEC;CMP",
-       "bit": "BIT", "asl": "ASL", "rol": "ROL", "lsr": "LSR", "ror": "ROR",
+       "bit": "BIT", "inc": "INC", "dec": "DEC", "asl": "ASL", "rol": "ROL", "lsr": "LSR", "ror": "ROR",
        "asr": "AND;LSRA", "rla": "ROL;AND", "slo": "ASL;ORA", "sre": "LSR;EOR"}
 
 

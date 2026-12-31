@@ -598,12 +598,45 @@ template<bool indexedX> static INLINE unsigned nesIndirect()
 */
 
 #define RMW_A(op) {uint8 x=_A; op; _A=x; break; } /* Meh... */
+#ifdef NES_PPC_ALU
+/* Only the installed RAM pair has an unobservable write of the old
+   value. Check both handlers after all operand and dummy reads. A
+   mapper, cheat or hook still sees read, write-old and write-new. */
+static INLINE uint8 *nesRmwRam(unsigned addr)
+{
+ if (readMemHook || writeMemHook) return nullptr;
+ if (ARead[addr] == nesReadLowRAM && BWrite[addr] == nesWriteLowRAM)
+  return RAM + addr;
+ if (ARead[addr] == nesReadMirrorRAM && BWrite[addr] == nesWriteMirrorRAM)
+  return RAM + (addr & 0x7ff);
+ return nullptr;
+}
+#define NES_RMW(op) { \
+ if (uint8 *cell = nesRmwRam(A)) { \
+  uint8 x = nesReadByte(cell); \
+  op; \
+  nesWriteByte(cell,x); _DB = x; \
+  break; \
+ } \
+ uint8 x = RdMem(A); WrMem(A,x); \
+ op; \
+ WrMem(A,x); \
+ break; \
+}
+#define RMW_AB(op) {unsigned int A; GetAB(A); NES_RMW(op); }
+#define RMW_ABI(reg,op) {unsigned int A; GetABIWR(A,reg); NES_RMW(op); }
+#define RMW_ABX(op) RMW_ABI(_X,op)
+#define RMW_ABY(op) RMW_ABI(_Y,op)
+#define RMW_IX(op) {unsigned int A; GetIX(A); NES_RMW(op); }
+#define RMW_IY(op) {unsigned int A; GetIYWR(A); NES_RMW(op); }
+#else
 #define RMW_AB(op) {unsigned int A; uint8 x; GetAB(A); x=RdMem(A); WrMem(A,x); op; WrMem(A,x); break; }
 #define RMW_ABI(reg,op) {unsigned int A; uint8 x; GetABIWR(A,reg); x=RdMem(A); WrMem(A,x); op; WrMem(A,x); break; }
 #define RMW_ABX(op)  RMW_ABI(_X,op)
 #define RMW_ABY(op)  RMW_ABI(_Y,op)
 #define RMW_IX(op)  {unsigned int A; uint8 x; GetIX(A); x=RdMem(A); WrMem(A,x); op; WrMem(A,x); break; }
 #define RMW_IY(op)  {unsigned int A; uint8 x; GetIYWR(A); x=RdMem(A); WrMem(A,x); op; WrMem(A,x); break; }
+#endif
 #define RMW_ZP(op)  {uint8 A; uint8 x; GetZP(A); x=RdRAM(A); op; WrRAM(A,x); break; }
 #define RMW_ZPX(op) {uint8 A; uint8 x; GetZPI(A,_X); x=RdRAM(A); op; WrRAM(A,x); break;}
 

@@ -5,6 +5,19 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_PPC_ALU 1
 
+/* A resolved, unhooked byte in the 2 KiB CPU RAM. */
+static inline uint8 nesReadByte(const uint8 *cell)
+{
+    unsigned value;
+    __asm__("lbz %0,0(%1)" : "=r"(value) : "b"(cell), "m"(*cell));
+    return (uint8)value;
+}
+
+static inline void nesWriteByte(uint8 *cell, uint8 value)
+{
+    __asm__ volatile("stb %1,0(%2)" : "=m"(*cell) : "r"((unsigned)value), "b"(cell));
+}
+
 /* All eight conditional branches charge one extra cycle when taken
    and one more when the post-operand PC and destination cross a page.
    Bit 8 also toggles for a signed displacement wrapping through $ffff. */

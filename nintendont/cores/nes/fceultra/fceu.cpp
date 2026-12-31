@@ -384,11 +384,11 @@ static void FreeBuffers() {
 
 uint8 PAL = 0;
 
-static DECLFW(BRAML) {
+DECLFW(nesWriteLowRAM) {
 	RAM[A] = V;
 }
 
-static DECLFW(BRAMH) {
+DECLFW(nesWriteMirrorRAM) {
 	RAM[A & 0x7FF] = V;
 }
 
@@ -396,7 +396,7 @@ DECLFR(nesReadLowRAM) {
 	return RAM[A];
 }
 
-static DECLFR(ARAMH) {
+DECLFR(nesReadMirrorRAM) {
 	return RAM[A & 0x7FF];
 }
 
@@ -1038,10 +1038,10 @@ void PowerNES(void) {
 	SetWriteHandler(0x0000, 0xFFFF, BNull);
 
 	SetReadHandler(0, 0x7FF, nesReadLowRAM);
-	SetWriteHandler(0, 0x7FF, BRAML);
+	SetWriteHandler(0, 0x7FF, nesWriteLowRAM);
 
-	SetReadHandler(0x800, 0x1FFF, ARAMH);	// Part of a little
-	SetWriteHandler(0x800, 0x1FFF, BRAMH);	//hack for a small speed boost.
+	SetReadHandler(0x800, 0x1FFF, nesReadMirrorRAM);	// Part of a little
+	SetWriteHandler(0x800, 0x1FFF, nesWriteMirrorRAM);	//hack for a small speed boost.
 
 	InitializeInput();
 	FCEUSND_Power();

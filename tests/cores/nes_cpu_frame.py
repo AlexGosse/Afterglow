@@ -31,7 +31,6 @@ static void mapper(int cycles) {
         Page[18] = romData + ((timestamp & 128) ? 2048 : 0);
     }
 }
-static void storeRam(uint32 addr, uint8 v) { RAM[addr] = v; }
 extern "C" void branchCases(uint32 *out, uint8 *rom, unsigned pc, unsigned op, unsigned mode) {
     for (unsigned i=0; i<32; i++) Page[i] = rom;
     readMemHook = mode & 1 ? &readHook : nullptr;
@@ -83,6 +82,39 @@ extern "C" void stackCases(uint32 *out, uint8 *rom, int mode, uint8 opcode) {
         out += 32;
     }
 }
+static void remapWrite(uint32 addr, uint8 value) {
+    event(0x70000000, addr, value);
+    BWrite[addr] = writeByte;
+}
+extern "C" void modify(uint32 *out, uint8 *rom, unsigned opcode, unsigned mode) {
+    for (unsigned i=0; i<32; i++) Page[i] = rom;
+    readMemHook = mode & 1 ? &readHook : nullptr;
+    writeMemHook = mode & 2 ? &writeHook : nullptr;
+    execMemHook = nullptr;
+    MapIRQHook = irqLog;
+    RAM = rom;
+    const unsigned addr = mode & 4 ? 0x1aff : 0x2ff;
+    const unsigned step = readMemHook ? 3 : 1;
+    const unsigned xorMask = readMemHook ? 0xa5 : 0;
+    rom[0x8000] = opcode ^ xorMask;
+    rom[0x8000+step] = (addr & 255) ^ xorMask;
+    rom[0x8000+step*2] = (addr >> 8) ^ xorMask;
+    for (unsigned i=0; i<256; i++) {
+        trace = out;
+        memset(&X, 0, sizeof(X));
+        _PC = 0x8000;
+        _P = i;
+        _A = i ^ 0x88;
+        _S = 0xff;
+        rom[addr & 2047] = i;
+        ARead[addr] = mode & 8 ? mappedRead : mode & 4 ? nesReadMirrorRAM : nesReadLowRAM;
+        BWrite[addr] = mode & 16 ? remapWrite : mode & 4 ? nesWriteMirrorRAM : nesWriteLowRAM;
+        X6502_Run(1);
+        *trace++ = rom[addr & 2047];
+        __builtin_memcpy(trace, &X, sizeof(X));
+        out += 64;
+    }
+}
 extern "C" void start(uint8 *rom, int flags) {
     X6502_Init();
     switches = flags & 4;
@@ -90,7 +122,11 @@ extern "C" void start(uint8 *rom, int flags) {
     romData = rom;
     ARead[0x8001] = CartBR;
     for (unsigned i=0; i<32; i++) Page[i] = rom;
-    for (unsigned i=0; i<2048; i++) BWrite[i] = storeRam;
+    for (unsigned i=0; i<2048; i++) BWrite[i] = nesWriteLowRAM;
+    for (unsigned i=2048; i<8192; i++) {
+        ARead[i] = nesReadMirrorRAM;
+        BWrite[i] = nesWriteMirrorRAM;
+    }
     readMemHook = writeMemHook = execMemHook = nullptr;
     MapIRQHook = (flags & 1) ? mapper : nullptr;
     PAL = flags & 2;
@@ -148,6 +184,14 @@ def main():
                              for k in kernels]
                 assert ref[0] == fast[0], (pc, mode, opcode)
     print("PASS 81920 relative branches with PC wrap, page crossings and callback changes")
+    for opcode in (0x0e, 0x1e, 0x2e, 0x3e, 0x4e, 0x5e, 0x6e, 0x7e, 0xce, 0xde, 0xee, 0xfe,
+                   0x0f, 0x3f, 0x5b, 0x6f, 0xbb, 0xdf, 0xfb):
+        for mode in range(32):
+            args = [DST, DELTA, opcode, mode]
+            ref, fast = [invoke(k, "modify", args, {DST: bytes(65536), DELTA: data}, False)
+                         for k in kernels]
+            assert ref[0] == fast[0], (opcode, mode)
+    print("PASS 155648 read-modify-write instructions, mirrors, hooks and mid-instruction remaps")
     for label, code in (
         ("calls", "20 00 81 e8 d0 fa"),
         ("copy", "bd 00 90 9d 00 02 e8 d0 f7"),
@@ -157,6 +201,8 @@ def main():
         ("branch", "18 90 fd"),
         ("cross", "4c ff 84"),
         ("ram", "bd 00 02 5d 00 03 9d 00 04 e8 d0 f4"),
+        ("mirror", "bd 00 90 9d 00 1a 5d 00 0a 9d 00 03 e8 d0 f1"),
+        ("rmw", "fe 00 02 de 00 1b 7e 00 0c e8 d0 f4"),
     ):
         rom = rom_for(code)
         for k in kernels:
@@ -174,7 +220,7 @@ def main():
                 if flags < 2 and frame:
                     print(f"NES {label} mapper {flags} frame CPU only C++ {ref[1]}, PPC {fast[1]}")
                     assert fast[1] < ref[1]
-    print("PASS 96 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers, bank switches and callback timing")
+    print("PASS 120 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers, bank switches and callback timing")
 
 
 if __name__ == "__main__":

@@ -103,6 +103,7 @@ WORKLOADS = {
     "blend": "18 7d 00 24",            # CLC / ADC $2400,X
     "palette": "29 1f 7c 49 1f 00",    # AND / EOR 16-bit colour
     "unmasked": "",                     # copy while drawing the entire BG
+    "split": "",                        # unmasked, half-transparent tiles
     "layers": "",                       # enable every supported BG plus unused bits
     "sparse": "",                       # BG1 and BG3, with independent mosaic
     "timer0": "",                       # SPC700 timer reads at 8 kHz
@@ -153,7 +154,7 @@ def cartridge(depth=0, workload=None):
     for reg, value in enumerate((24, 119, 80, 207), 0x26):
         write(reg, value)
     write(0x2a, 2)
-    write(0x2e, 0 if workload == "unmasked" else 1)
+    write(0x2e, 0 if workload in ("unmasked", "split") else 1)
     if workload in ("layers", "sparse"):
         for bg in range(1, 4):
             write(0x07 + bg, 4)
@@ -187,7 +188,7 @@ def cartridge(depth=0, workload=None):
         code.append(0xdb)
     rom[:len(code)] = code
     rom[4096:4608] = bytes(range(256)) * 2
-    rom[0x1400:0x1410] = b"\xaa\x00" * 8
+    rom[0x1400:0x1410] = (b"\x0f\x00" if workload == "split" else b"\xaa\x00") * 8
     return bytes(rom)
 
 
@@ -303,7 +304,7 @@ if __name__ == "__main__":
                   (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
                   (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"),
                   (2, "layers"), (4, "layers"), (8, "layers"), (4, "sparse"),
-                  (0, "timer0"), (0, "timer2"))
+                  (0, "timer0"), (0, "timer2"), (0, "split"))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:

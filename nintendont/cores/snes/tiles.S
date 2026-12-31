@@ -94,8 +94,18 @@ ag_snes_mosaic:
 /* r3 pixels, r4 layer tags or NULL, r5 colours, r6 masks, r7 priorities,
  * r8 window or NULL, r9 repeated layer ID, r10 desired priority.
  * Compile the four paths separately. Most tiles are opaque or empty. */
-	.macro paint_word offset,tags,window
+	.macro paint_word offset,tags,window,sparse
 	lwzx 11,6,\offset
+	.if (\window + \tags + \sparse) == 0
+	/* Whole empty tiles failed the priority test. For the remaining
+	 * unmasked dots, merge four lanes without branching on opacity. */
+	lwzx 12,5,\offset
+	lwzx 0,3,\offset
+	and 12,12,11
+	andc 0,0,11
+	or 12,12,0
+	stwx 12,3,\offset
+	.else
 	.if \window
 	lwzx 0,8,\offset
 	andc. 11,11,0
@@ -125,18 +135,25 @@ ag_snes_mosaic:
 	stwx 9,4,\offset
 	.endif
 .Lskip\@:
+	.endif
 	.endm
 
-	.macro paint_row tags,window
-.Ltile\@:
+	.macro paint_tile tags,window,sparse
 	lbzu 11,1(7)
 	cmpw 11,10
 	bne .Lnext\@
 	addi 30,31,4
-	paint_word 31,\tags,\window
-	paint_word 30,\tags,\window
+	paint_word 31,\tags,\window,\sparse
+	paint_word 30,\tags,\window,\sparse
 .Lnext\@:
 	addi 31,31,8
+	.endm
+
+	.macro paint_row tags,window,sparse=0
+.Ltile\@:
+	.rept 3
+	paint_tile \tags,\window,\sparse
+	.endr
 	bdnz .Ltile\@
 	lmw 30,8(1)
 	addi 1,1,16
@@ -150,7 +167,7 @@ ag_snes_tiles:
 	stmw 30,8(1)
 	addi 7,7,-1
 	li 31,0
-	li 0,33
+	li 0,11
 	mtctr 0
 	cmpwi 4,0
 	cmpwi 1,8,0
@@ -163,7 +180,17 @@ ag_snes_tiles:
 	beq 1,.Lplain
 	paint_row 0,1
 .Lplain:
+	/* A tile with no overlapping opaque lanes in its two halves
+	 * suggests a sparse row. Retain zero skips and opaque stores for
+	 * those rows. The sample only selects between equivalent loops,
+	 * so a stale first slot on a blank tile does not affect pixels. */
+	lwz 11,0(6)
+	lwz 12,4(6)
+	and. 11,11,12
+	beq .Lsparse
 	paint_row 0,0
+.Lsparse:
+	paint_row 0,0,1
 	.size ag_snes_tiles,.-ag_snes_tiles
 
 /* Flat background and sprite spans. r3 pixels, r4 tags or NULL,
@@ -192,13 +219,16 @@ ag_snes_flat:
 	cmpwi 11,0
 	beq .LnextFour
 	lwzx 0,6,28
-	and 12,11,31
+	/* Reject a group of four priorities at once. These bytes have
+	 * bit 7 clear, so adding 0x7f sets bit 7 iff the lane differs. */
 	xor 0,0,9
-	add 12,12,31
 	add 0,0,31
+	andc. 0,30,0
+	beq .LnextFour
+	and 12,11,31
+	add 12,12,31
 	or 12,12,11
-	andc 12,12,0
-	and. 12,12,30
+	and. 12,12,0
 	beq .LnextFour
 	srwi 12,12,7
 	mulli 12,12,255
@@ -207,6 +237,7 @@ ag_snes_flat:
 	andc. 12,12,0
 	beq .LnextFour
 .Lvisible:
+	beq 5,.LcolourOnly
 	mr 27,8
 	bne 6,.Ltag
 	srwi 0,11,2
@@ -218,14 +249,12 @@ ag_snes_flat:
 	and 11,11,12
 	andc 0,0,12
 	or 11,11,0
-	beq 5,.LwriteFlat
 	lwzx 0,4,28
 	and 27,27,12
 	andc 0,0,12
 	or 27,27,0
 .LwriteFlat:
 	stwx 11,3,28
-	beq 5,.LnextFour
 	stwx 27,4,28
 .LnextFour:
 	addi 28,28,4
@@ -233,6 +262,13 @@ ag_snes_flat:
 	lmw 27,12(1)
 	addi 1,1,32
 	blr
+.LcolourOnly:
+	lwzx 0,3,28
+	and 11,11,12
+	andc 0,0,12
+	or 11,11,0
+	stwx 11,3,28
+	b .LnextFour
 	.size ag_snes_flat,.-ag_snes_flat
 
 /* OAM search. r3 OAM, r4 count[240], r5 list[240][32], r6 overflow,

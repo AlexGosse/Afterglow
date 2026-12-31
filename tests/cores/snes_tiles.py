@@ -96,10 +96,19 @@ def main():
     # Empty, opaque, partly visible and irregular bit masks, plus window clipping.
     inputs = [rng.randbytes(272), bytes(272), bytes(i % 3 for i in range(34)),
               bytes(rng.choice((0, 255)) for _ in range(288))] + [rng.randbytes(288) for _ in range(6)]
-    masks = (bytes(272), b"\xff"*272, b"\0\xff"*136, rng.randbytes(272))
+    masks = (bytes(272), b"\xff"*272, b"\0\xff"*136, rng.randbytes(272),
+             (bytes(4) + b"\xff"*4)*34, (b"\xff"*4 + bytes(4))*34)
     for flags, fine, prio, mask in product(range(4), range(8), range(2), masks):
         inputs[1] = mask
         compare("tile_test", (flags, fine, prio), flags == 3 and fine == 7 and prio == 1 and mask == masks[2])
+    # Isolate each position in the three-tile unroll, including the
+    # last slot, with unrelated values in all of the skipped slots.
+    original = inputs[2]
+    for slot, flags in product(range(33), range(4)):
+        inputs[2] = bytes(1 if i == slot else 2 for i in range(34))
+        inputs[1] = masks[3]
+        compare("tile_test", (flags, slot & 7, 1))
+    inputs[2] = original
     for kind, fine, size in product((1, 2, 3), range(8), range(2, 17)):
         compare("blocks", (kind, fine, size), kind == 1 and fine == 4 and size == 7)
 

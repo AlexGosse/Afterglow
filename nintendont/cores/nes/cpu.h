@@ -43,6 +43,35 @@ static inline unsigned nesPointerWord(const uint8 *ram, unsigned lo, unsigned hi
     return word;
 }
 
+/* A 6502 return address pushes high then low, in descending stack
+   order. With no write hook, the intermediate data bus is unobserved.
+   Form the other index in page one even if the stack wraps. */
+static inline void nesPushPC(uint8 *ram, uint8 &s, uint16 pc, uint8 &bus)
+{
+    unsigned high;
+    const unsigned successor = (uint8)(s - 1);
+    __asm__ volatile("srwi %0,%5,8\n\t"
+                     "stbx %0,%3,%4\n\t"
+                     "stbx %5,%3,%6"
+                     : "=&r"(high), "=m"(ram[256+s]), "=m"(ram[256+successor])
+                     : "b"(ram+256), "r"((unsigned)s), "r"((unsigned)pc),
+                       "r"(successor));
+    bus = (uint8)pc;
+    s -= 2;
+}
+
+/* The only byte with bit 5 set in its leading-zero count is zero
+   itself. Insert Z and N without fetching a separate table byte. */
+static inline uint8 nesZN(uint8 flags, uint8 value)
+{
+    unsigned leading, result = flags;
+    __asm__("cntlzw %1,%2\n\t"
+            "rlwimi %0,%2,0,24,24\n\t"
+            "rlwimi %0,%1,28,30,30"
+            : "+r"(result), "=&r"(leading) : "r"((unsigned)value));
+    return (uint8)result;
+}
+
 /* Indexed stores and read-modify-writes always perform a dummy read
    from the original page with the low byte of the effective address. */
 static inline unsigned nesStoreAddress(unsigned base, unsigned index, unsigned &dummy)

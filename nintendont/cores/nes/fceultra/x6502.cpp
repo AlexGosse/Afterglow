@@ -252,11 +252,38 @@ void X6502_DMW(uint32 A, uint8 V)
 
 #define POP() RdRAM(0x100+(++_S))
 
+#ifdef NES_PPC_ALU
+#define PUSH_PC() do { \
+ if (!writeMemHook) nesPushPC(RAM, _S, _PC, _DB); \
+ else { PUSH(_PC>>8); PUSH(_PC); } \
+} while (0)
+/* A read handler can redirect the next byte or inspect PC. Only combine
+   the stack pair when both handlers are ordinary low RAM. */
+static INLINE uint16 nesPopPC()
+{
+ const unsigned lo = 256 + (uint8)(_S + 1);
+ const unsigned hi = 256 + (uint8)(_S + 2);
+ if (!readMemHook && ARead[lo] == nesReadLowRAM && ARead[hi] == nesReadLowRAM) {
+  _S += 2;
+  return nesPointerWord(RAM, lo, hi, _DB);
+ }
+ _PC = POP();
+ _PC |= POP()<<8;
+ return _PC;
+}
+#else
+#define PUSH_PC() do { PUSH(_PC>>8); PUSH(_PC); } while (0)
+#endif
+
 static uint8 ZNTable[256];
 /* Some of these operations will only make sense if you know what the flag
    constants are. */
 
+#ifdef NES_PPC_ALU
+#define X_ZN(zort) _P=nesZN(_P, (zort))
+#else
 #define X_ZN(zort)      _P&=~(Z_FLAG|N_FLAG);_P|=ZNTable[zort]
+#endif
 #define X_ZNT(zort)  _P|=ZNTable[zort]
 
 #define JR(cond);  \
@@ -708,8 +735,7 @@ extern int test; test++;
      if(!_jammed)
      {
       ADDCYC(7);
-      PUSH(_PC>>8);
-      PUSH(_PC);
+      PUSH_PC();
       PUSH((_P&~B_FLAG)|(U_FLAG));
       _P|=I_FLAG;
 	  DEBUG( if(debug_loggingCD) LogCDVectors(0xFFFA) );
@@ -723,8 +749,7 @@ extern int test; test++;
      if(!(_PI&I_FLAG) && !_jammed)
      {
       ADDCYC(7);
-      PUSH(_PC>>8);
-      PUSH(_PC);
+      PUSH_PC();
       PUSH((_P&~B_FLAG)|(U_FLAG));
       _P|=I_FLAG;
 	  DEBUG( if(debug_loggingCD) LogCDVectors(0xFFFE) );

@@ -20,8 +20,7 @@
 
 case 0x00:  /* BRK */
             _PC++;
-            PUSH(_PC>>8);
-            PUSH(_PC);
+            PUSH_PC();
             PUSH(_P|U_FLAG|B_FLAG);
 	    _P|=I_FLAG;
 	    _PI|=I_FLAG;
@@ -33,13 +32,21 @@ case 0x40:  /* RTI */
             _P=POP();
 	    /* _PI=_P; This is probably incorrect, so it's commented out. */
 	    _PI = _P;
+#ifdef NES_PPC_ALU
+            _PC = nesPopPC();
+#else
             _PC=POP();
             _PC|=POP()<<8;
+#endif
             break;
             
 case 0x60:  /* RTS */
+#ifdef NES_PPC_ALU
+            _PC = nesPopPC();
+#else
             _PC=POP();
             _PC|=POP()<<8;
+#endif
             _PC++;
             break;
 
@@ -61,6 +68,13 @@ case 0x4C:
 	   uint16 ptmp=_PC;
 	   unsigned int npc;
 
+#ifdef NES_PPC_ALU
+	   if (!readMemHook && (ptmp & 2047) != 2047 &&
+	       ARead[ptmp] == CartBR && ARead[ptmp + 1] == CartBR) {
+	    _PC = nesOperandWord(Page[ptmp >> 11] + ptmp, _DB);
+	    break;
+	   }
+#endif
 	   npc=RdMem(ptmp);
 	   ptmp++;
 	   npc|=RdMem(ptmp)<<8;
@@ -78,11 +92,10 @@ case 0x6C:
 case 0x20: /* JSR */
 	   {
 	    uint8 npc;
-	    npc=RdMem(_PC);
+	    npc=RdCode(_PC);
 	    _PC++;
-            PUSH(_PC>>8);
-            PUSH(_PC);
-            _PC=RdMem(_PC)<<8;
+            PUSH_PC();
+            _PC=RdCode(_PC)<<8;
 	    _PC|=npc;
 	   }
            break;

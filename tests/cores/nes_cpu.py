@@ -251,7 +251,7 @@ extern "C" void dispatch(uint8 *data, uint32 *out, unsigned pc, unsigned mode) {
 """
 
 
-OPS = {"adc": "ADC", "sbc": "SBC", "rra": "ROR;ADC", "isb": "INC;SBC",
+OPS = {"zn": "X_ZN(x)", "adc": "ADC", "sbc": "SBC", "rra": "ROR;ADC", "isb": "INC;SBC",
        "cmp": "CMP", "cpx": "CPX", "cpy": "CPY", "axs": "AXS", "dcp": "DEC;CMP",
        "bit": "BIT", "asl": "ASL", "rol": "ROL", "lsr": "LSR", "ror": "ROR",
        "asr": "AND;LSRA", "rla": "ROL;AND", "slo": "ASL;ORA", "sre": "LSR;EOR"}
@@ -265,8 +265,8 @@ def snapshot(name):
     return {"cpx": "*out++ = _X;", "cpy": "*out++ = _Y;", "axs": "*out++ = _X;"}.get(name, "")
 
 
-def build(folder, portable):
-    (folder / "test.cpp").write_text(source())
+def build(folder, portable, source_fn=source):
+    (folder / "test.cpp").write_text(source_fn())
     subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                     "-DHW_RVL", "-O3", "-fwrapv", "-I", str(NES),
                     *(["-DAFTERGLOW_PORTABLE"] if portable else []),

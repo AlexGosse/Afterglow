@@ -49,7 +49,7 @@ extern "C" void PREFIX_trace(const u32 *ops, u32 n, u32 limit, u32 *out) {
         u32 w=8<<(k&3), h=8<<((k>>2)&3);
         u32 cw=w+((k>>4)&1), ch=h+((k>>5)&1);
         tile.format=(k>>6)&7; tile.size=(k>>9)&3;
-        tile.masks=(k>>11)&15; tile.maskt=(k>>15)&15;
+        tile.masks=((k>>11)&15)|((flags&8)<<2); tile.maskt=((k>>15)&15)|(flags&16);
         tile.cms=k>>19; tile.cmt=k>>21;
         CachedTexture *p = (flags&1)
             ? TextureCache_FindBackground(crc,w,h,tile.format,tile.size)
@@ -66,6 +66,7 @@ extern "C" void PREFIX_trace(const u32 *ops, u32 n, u32 limit, u32 *out) {
         p->maskS=tile.masks; p->maskT=tile.maskt;
         p->mirrorS=tile.mirrors; p->mirrorT=tile.mirrort;
         p->clampS=tile.clamps; p->clampT=tile.clampt;
+        if (!(flags&33)) TextureCache_SaveAddress(p);
     }
     *out++=cache.numCached;
     for(CachedTexture *p=cache.top;p;p=p->lower) *out++=p->address;
@@ -120,6 +121,7 @@ def main():
     rng = random.Random(407)
     keys = [(rng.getrandbits(32), rng.getrandbits(32)) for _ in range(600)]
     traces = {
+        "cold": [(0,*keys[0])],
         "hot": [(0,*keys[0])]*768,
         "8 textures": [(0,*keys[i%8]) for i in range(768)],
         "128 textures": [(0,*keys[i%128]) for i in range(768)],
@@ -127,11 +129,17 @@ def main():
         "tile variants": [(i&1,keys[i%11][0],1<<(i%23)) for i in range(512)],
         "stream": [(i&1,*key) for i,key in enumerate(keys)],
         "collisions": [(rng.randrange(8), rng.randrange(5)*1025, rng.randrange(8)) for _ in range(768)],
+        # Force reuse of the same slot across normal, background and
+        # uncached framebuffer metadata, including mask values 16 and 32.
+        "slot reuse": [(0,0,0),(2,0,0),(1,0,1<<19),(0,0,0),(8,0,0),
+                       (8,0,0),(0,0,0),(16,0,0),(16,0,0),(32,0,1<<20),(0,0,0)]*64,
         "tile fields": [(rng.randrange(8),0,1<<rng.randrange(23)) for _ in range(768)],
     }
     total = 0
     for label, ops in traces.items():
         cap = 256 if label not in ("collisions","tile fields") else 32
+        if label == "slot reuse":
+            cap = 1
         inputs = {SRC:b"".join(struct.pack(">III",*op) for op in ops), DST:bytes(4*(len(ops)+1+2*cap))}
         a,b = [invoke(state, prefix+"_trace", (SRC,len(ops),cap,DST), inputs, True)
                for prefix in ("ref","native")]
@@ -140,7 +148,12 @@ def main():
         if a[0]!=b[0]:
             pos = next(i for i,(x,y) in enumerate(zip(a[0][DST],b[0][DST])) if x!=y)
             raise AssertionError((label,pos//4))
-        if label in ("mixed","128 textures","stream"):
+        if label == "cold":
+            setup = (a[1], b[1])
+        elif label == "hot":
+            print("steady hot instructions per hit", (a[1]-setup[0])/767, (b[1]-setup[1])/767)
+            assert b[1]-setup[1] < a[1]-setup[0]
+        if label in ("mixed","128 textures","stream","hot"):
             assert b[1]<a[1]
         print(label,"LRU / indexed instructions",a[1],b[1])
         total += len(ops)

@@ -585,6 +585,22 @@ extern "C" CachedTexture *ag_texture_tile(CachedTexture *, u32, u32, u32, u32,
 extern "C" CachedTexture *ag_texture_background(CachedTexture *, u32, u32, u32, u32, u32, u32);
 #endif
 
+// Only regular tiles have fixed addressing fields for the lifetime of
+// the slot. Framebuffers, backgrounds and out-of-range masks stay on the
+// full comparison path. AddTop clears both valid bits before slot reuse.
+static inline void TextureCache_SaveAddress(CachedTexture *p)
+{
+#ifdef AG_TEXTURE_INDEX
+	if ((p->maskS | p->maskT) < 32)
+	{
+		p->addressS = 128 | (p->maskS << 2) | (p->clampS << 1) | p->mirrorS;
+		p->addressT = 128 | (p->maskT << 2) | (p->clampT << 1) | p->mirrorT;
+	}
+#else
+	(void)p;
+#endif
+}
+
 // The top slot starts with CRC zero and may be rekeyed before its first use.
 static inline void TextureCache_SetCRC(CachedTexture *slot, u32 crc)
 {
@@ -2172,6 +2188,18 @@ static inline CachedTexture *TextureCache_FindBackground(u32 crc, u32 width, u32
 static inline CachedTexture *TextureCache_FindTile(u32 crc, u32 width, u32 height,
                                                   const gDPTile *tile, u32 clampWidth, u32 clampHeight)
 {
+#ifdef AG_TEXTURE_INDEX
+	const CachedTexture *p = cache.top;
+	if (!p) return NULL;
+	if (p->crc == crc && p->width == width && p->height == height &&
+	    p->clampWidth == clampWidth && p->clampHeight == clampHeight &&
+	    p->format == tile->format && p->size == tile->size &&
+	    (tile->masks | tile->maskt) < 32 &&
+	    p->addressS == (128 | (tile->masks << 2) | (tile->cms & 3)) &&
+	    p->addressT == (128 | (tile->maskt << 2) | (tile->cmt & 3)))
+		return cache.top;
+	return ag_texture_tile(textureSlots, TextureCache_Head(crc), crc, width, height, tile, clampWidth, clampHeight);
+#else
 	for (CachedTexture *p = cache.top; p; p = p->lower)
 	{
 		if (p->crc == crc && p->width == width && p->height == height &&
@@ -2181,13 +2209,9 @@ static inline CachedTexture *TextureCache_FindTile(u32 crc, u32 width, u32 heigh
 		    p->clampS == tile->clamps && p->clampT == tile->clampt &&
 		    p->format == tile->format && p->size == tile->size)
 			return p;
-#ifdef AG_TEXTURE_INDEX
-		// Check the most recent hit inline. Search its bucket on a
-		// mismatch, including same-CRC entries with different metadata.
-		return ag_texture_tile(textureSlots, TextureCache_Head(crc), crc, width, height, tile, clampWidth, clampHeight);
-#endif
 	}
 	return NULL;
+#endif
 }
 
 void TextureCache_UpdateBackground()
@@ -2666,6 +2690,7 @@ void TextureCache_Update( u32 t )
 	cache.current[t]->mirrorT = gSP.textureTile[t]->mirrort;
  	cache.current[t]->clampS = gSP.textureTile[t]->clamps;
 	cache.current[t]->clampT = gSP.textureTile[t]->clampt;
+	TextureCache_SaveAddress(cache.current[t]);
 	cache.current[t]->line = gSP.textureTile[t]->line;
 	cache.current[t]->tMem = gSP.textureTile[t]->tmem;
 	cache.current[t]->lastDList = RSP.DList;

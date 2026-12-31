@@ -31,9 +31,11 @@ struct CachedTexture
 	GXTexObj	GXtex;
 	u16			*GXtexture;
 	u8			GXtexfmt;
+	u8			addressS;	// Valid bit, five-bit mask, clamp, mirror
 	u16			bucketNext;	// One-based slot links occupy former alignment gaps
 	u32			GXrealWidth, GXrealHeight;	// Actual dimensions of GX texture
 	u8			max_level;					// Highest mip level held, 0 for a single-level texture
+	u8			addressT;
 	u16			bucketPrev;
 	u32			VIcount;
 #endif // __GX__

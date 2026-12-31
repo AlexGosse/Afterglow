@@ -670,6 +670,16 @@ void Gb_Wave::run( blip_time_t time, blip_time_t end_time )
 		{
 			// Output amplitude transitions
 			int lamp = this->last_amp + dac_bias;
+#if defined(AG_VBA_PPC) && !BLIP_BUFFER_FAST && BLIP_PHASE_BITS == 6 && BLIP_BUFFER_ACCURACY == 16
+			int count = (end_time - time + per - 1) / per;
+			// One byte each for start position, wrap mask, gain and last level.
+			unsigned state = ph | wave_mask << 8 | volume_mul << 16 | unsigned(lamp) << 24;
+			lamp = ag_blip_wave( wave, state, count,
+					time * out->factor_ + out->offset_, per * out->factor_,
+					med_synth->impulses, med_synth->impl.delta_factor, out->buffer_ );
+			ph += count;
+			time += count * per;
+#else
 			do
 			{
 				// Extract nybble
@@ -688,6 +698,7 @@ void Gb_Wave::run( blip_time_t time, blip_time_t end_time )
 				time += per;
 			}
 			while ( time < end_time );
+#endif
 			this->last_amp = lamp - dac_bias;
 		}
 		ph = (ph - 1) & wave_mask; // undo pre-advance and mask position

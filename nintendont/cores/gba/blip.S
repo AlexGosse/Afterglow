@@ -89,7 +89,7 @@ ag_blip_stereo:
 
 	/* Eight-tap Blip_Synth convolution. Each pair takes mirrored phase
 	 * coefficients from the same bank, 64 signed halfwords per row. */
-	.macro noise_pair row,left,right
+	.macro blip_pair row,left,right
 	lha 0,\row(5)
 	lha 28,\row(11)
 	lwz 29,\left(12)
@@ -100,6 +100,18 @@ ag_blip_stereo:
 	add 30,30,28
 	stw 29,\left(12)
 	stw 30,\right(12)
+	.endm
+
+	.macro blip_mix
+	rlwinm 11,6,23,25,30
+	rlwinm 12,6,18,14,29
+	subf 5,11,31
+	add 11,11,8
+	add 12,12,10
+	blip_pair 0,16,44
+	blip_pair 128,20,40
+	blip_pair 256,24,36
+	blip_pair 384,28,32
 	.endm
 
 	/* r3 LFSR, r4 feedback taps, r5 positive clock count, r6 Q16 time,
@@ -118,16 +130,8 @@ ag_blip_noise:
 	andc 3,3,4
 	beq .Lnoise_next
 	or 3,3,4
-	rlwinm 11,6,23,25,30
-	rlwinm 12,6,18,14,29
 	neg 9,9
-	subf 5,11,31
-	add 11,11,8
-	add 12,12,10
-	noise_pair 0,16,44
-	noise_pair 128,20,40
-	noise_pair 256,24,36
-	noise_pair 384,28,32
+	blip_mix
 .Lnoise_next:
 	add 6,6,7
 	bdnz .Lnoise_tick
@@ -135,3 +139,54 @@ ag_blip_noise:
 	addi 1,1,32
 	blr
 	.size ag_blip_noise,.-ag_blip_noise
+
+	/* Same resampling arguments as noise, with r3 pointing to the
+	 * selected wave bank, r4 packed channel state, r9 unscaled gain.
+	 * Return the final unbiased sample. */
+	.globl ag_blip_wave
+	.type ag_blip_wave,@function
+ag_blip_wave:
+	stwu 1,-48(1)
+	stmw 23,12(1)
+	mtctr 5
+	addi 31,8,128
+	mr 23,9
+	srwi 24,4,24
+	rlwinm 25,4,16,24,31
+	rlwinm 26,4,31,25,31
+	rlwinm 27,4,23,25,31
+	andi. 0,4,1
+	beq .Lwave_high
+	lbzx 4,3,26
+	b .Lwave_low
+
+	/* Reuse each wave byte for two ticks. Either nibble may end the
+	 * slice, and the bank wraps only after the low nibble. */
+	.macro wave_sample
+	mullw 11,11,25
+	srwi 11,11,2
+	subf. 9,24,11
+	beq 1f
+	mr 24,11
+	mullw 9,9,23
+	blip_mix
+1:
+	add 6,6,7
+	.endm
+.Lwave_high:
+	lbzx 4,3,26
+	srwi 11,4,4
+	wave_sample
+	bdz .Lwave_end
+.Lwave_low:
+	clrlwi 11,4,28
+	addi 26,26,1
+	and 26,26,27
+	wave_sample
+	bdnz .Lwave_high
+.Lwave_end:
+	mr 3,24
+	lmw 23,12(1)
+	addi 1,1,48
+	blr
+	.size ag_blip_wave,.-ag_blip_wave

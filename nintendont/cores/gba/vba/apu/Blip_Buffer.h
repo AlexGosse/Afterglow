@@ -206,6 +206,7 @@ const int blip_high_quality = 16;
 template<int quality,int range>
 class Blip_Synth {
 	friend class Gb_Noise;
+	friend class Gb_Wave;
 public:
 	// Sets overall volume of waveform
 	void volume( double v ) { impl.volume_unit( v * (1.0 / (range < 0 ? -range : range)) ); }

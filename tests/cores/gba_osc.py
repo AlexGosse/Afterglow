@@ -1,6 +1,7 @@
 """Compare oscillator phase, timers, final amplitudes and every resampled impulse."""
 from pathlib import Path
 import random
+import struct
 from tempfile import TemporaryDirectory
 
 from unicorn import UC_HOOK_BLOCK
@@ -47,15 +48,16 @@ extern "C" void PREF_draw(int kind, int mode, int phase, int delay, int end, int
     osc->delay=delay;
     Blip_Buffer out;
     out.buffer_=(blip_long*)0x300000;
-    out.factor_=500;
-    out.offset_=12345;
+    const unsigned* config=(const unsigned*)0x400040;
+    out.factor_=config[0];
+    out.offset_=config[1];
     osc->output=flags&2?0:&out;
     Gb_Osc::Good_Synth good;
     Gb_Osc::Med_Synth med;
     for (int i=0;i<385;++i) good.impulses[i]=((i*13)&255)-128;
     for (int i=0;i<257;++i) med.impulses[i]=((i*17)&255)-128;
     good.impl.delta_factor=3;
-    med.impl.delta_factor=7;
+    med.impl.delta_factor=config[2];
     osc->good_synth=&good;
     osc->med_synth=&med;
     if (kind==0) { square.run(0,split); square.run(split,end); }
@@ -100,8 +102,17 @@ def main():
             mode, delay, end, split, vol, flags = 2, 0, 70224, 18891, 13, 1
             if i == 4:
                 regs[32:] = bytes([0x55])*32
+        # Exercise every phase in both 64-sample bank orders. End on
+        # either nibble or exactly at a period boundary.
+        if 6 <= i < 262:
+            kind, mode, phase, delay, flags = 1, 2, i % 64, 0, 1
+            regs[:5] = bytes([160 | (i & 64), 0, 128, 240, 7])
+            end = 32 if i < 134 else 33
+            split = 32
         args = kind, mode, phase, delay, end, split, vol, flags
         cpu.mem_write(INPUT, bytes(regs))
+        config = (500, 12345, 7) if i < 6 else (rng.randint(1, 8192), rng.randrange(65536), rng.randrange(1024))
+        cpu.mem_write(INPUT+64, struct.pack(">3I", *config))
         results, counts = [], []
         for variant in ("ref_draw", "ppc_draw"):
             cpu.mem_write(OUT-32, GUARD + bytes(4096) + GUARD)
@@ -135,6 +146,7 @@ def main():
         assert results[0] == results[1], (i, args)
         if counts:
             name = ("square", "wave", "noise")[kind]
+            assert counts[1] < counts[0], (name, counts)
             print(f"{name} frame {i}: C++ {counts[0]} -> PPC {counts[1]}")
     print("1536 oscillator comparisons passed")
 

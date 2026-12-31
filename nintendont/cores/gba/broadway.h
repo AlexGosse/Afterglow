@@ -4,6 +4,8 @@
 #define AG_VBA_PPC
 #include "vba/common/Types.h"
 extern "C" {
+int ag_blip_wave(const unsigned char *wave, unsigned state, unsigned count, unsigned time,
+                 unsigned step, const short *impulses, int gain, long *buffer);
 unsigned ag_blip_noise(unsigned bits, unsigned taps, unsigned count, unsigned time,
                        unsigned step, const short *impulses, int delta, long *buffer);
 void ag_gba_map(u16 *map);

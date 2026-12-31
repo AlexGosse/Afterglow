@@ -250,10 +250,10 @@
 #define OP(n)	L##n:
 #define NEXT	do { if (UNLIKELY(left <= 0)) goto over; goto *tab[*p++]; } while (0)
 #ifdef PPC_LOGIC
-/* Shorten the common load/store and load/mask dispatch. Reuse the
+/* Shorten common load/store, load/mask and store/increment dispatch. Reuse the
  * original handlers so mapped accesses and cycle charging stay ordered. */
 #define LOAD_NEXT(n, target) do { \
-	if (0x##n != 0xA5 && 0x##n != 0xAD && 0x##n != 0xA9) NEXT; \
+	if (0x##n != 0xA5 && 0x##n != 0xAD && 0x##n != 0xA9 && 0x##n != 0x9D) NEXT; \
 	if (UNLIKELY(left <= 0)) goto over; \
 	v = *p++; if (v == 0x##target) goto L##target; goto *tab[v]; \
 } while (0)
@@ -290,6 +290,15 @@
 	OP(dx) DPI(x); RDAZ(v, ea); IDLE; F(v); RMWWZ(ea, v); NEXT; \
 	OP(ax) ABI(x, 1); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT;
 #ifdef PPC_INDEX_LOOP
+/* Decode a taken branch once. Keep the post-operand address for the
+ * poll recognizer and the 6502 page-crossing clock. */
+#define RELATIVE(off, end) do { \
+	const U8 *_target; \
+	__asm__("lbz %0,0(%3)\n\taddi %1,%3,1\n\textsb %0,%0\n\tadd %2,%1,%0" \
+		: "=&r"(off), "=&r"(end), "=r"(_target) : "b"(p), "m"(*p)); \
+	if (EMU && ((((U32)((end) - base) + (off)) ^ (U32)((end) - base)) & 0xFF00)) IDLE; \
+	p = _target; \
+} while (0)
 /* Word-stride loops commonly step an index twice, then compare it.
  * Charge each instruction separately before peeking at the next one.
  * The PPC step masks at the selected width and the ordinary CPX/CPY
@@ -306,14 +315,19 @@
 	} \
 	NZX(reg); NEXT; \
 } while (0)
+/* Dispatch BNE back to LDA abs,X directly, including the iteration
+ * following a batch. Only test the copy pattern on that opcode. */
 #define INDEX_LOOP(n) do { \
-	if (0x##n == 0xD0 && !X8 && (U32)(_o + (M8 ? 14 : 16)) <= (M8 ? 2 : 3) && \
-	    left >= 300 && (PC & 8191) <= 8192 + _o) { \
-		const U64 _run = indexedCopy(c, p, db, x, fs, M8 ? 1 : 2, -_o, left); \
-		if (_run) { \
-			COUNT((U32)(_run >> 32)); x = (U32)_run >> 16; a = (U32)_run & AMASK; \
-			CPX((U32)LE16(p - _o - 4)); NEXT; \
+	if (0x##n == 0xD0 && !X8 && left > 0 && *p == 0xbd) { \
+		if ((U32)(_o + (M8 ? 14 : 16)) <= (M8 ? 2 : 3) && \
+		    left >= 300 && (PC & 8191) <= 8192 + _o) { \
+			const U64 _run = indexedCopy(c, p, db, x, fs, M8 ? 1 : 2, -_o, left); \
+			if (_run) { \
+				COUNT((U32)(_run >> 32)); x = (U32)_run >> 16; a = (U32)_run & AMASK; \
+				CPX((U32)LE16(p - _o - 4)); if (left <= 0) goto over; \
+			} \
 		} \
+		p++; goto LBD; \
 	} \
 	if ((0x##n == 0xD0 || 0x##n == 0x10 || 0x##n == 0x30) && _o == -3 && left > 0) { \
 		const U32 _op = *p; \
@@ -334,11 +348,14 @@
 	} \
 } while (0)
 #else
+#define RELATIVE(off, end) do { \
+	(off) = (I8)*p++; (end) = p; \
+	if (EMU && (((PC + (off)) ^ PC) & 0xFF00)) IDLE; p += (off); \
+} while (0)
 #define INDEX_STEP(op, reg, delta, cmp, check) do { COUNT(fs + 6); STEP_REG(reg, delta, X8); NZX(reg); NEXT; } while (0)
 #define INDEX_LOOP(n) ((void)0)
 #endif
-#define BRANCH(n, yes) OP(n) COUNT(fs * 2); if (yes) { const I32 _o = (I8)*p++; const U8 *const _e = p; IDLE; \
-	if (EMU && (((PC + _o) ^ PC) & 0xFF00)) IDLE; p += _o; \
+#define BRANCH(n, yes) OP(n) COUNT(fs * 2); if (yes) { I32 _o; const U8 *_e; IDLE; RELATIVE(_o, _e); \
 	INDEX_LOOP(n); \
 	if (_o < 0 && _o >= -14 && idleFirst(*p)) { U32 _n; OUT(); _n = idleLoop(c, p, _e, d, db, fs, M8, X8); SKIP(_n); } } else p++; NEXT;
 #define SKIP(n) do { const U32 _c = (n) & 0xFFFF; if (_c != 0 && left > 0) { I32 _l = left; if ((n) >> 31) _l -= c->at - 1096; if (_l > 0) left -= ((U32)(_l + _c - 1) / _c) * _c; } } while (0)
@@ -382,7 +399,7 @@ static void NAME(Cpu *const c)
 	OP(95) DPI(x); WRAZ(ea, a); NEXT;
 	OP(97) ILP(y); WRA(ea, a); NEXT;
 	OP(99) ABI(y, 1); WRA(ea, a); NEXT;
-	OP(9D) ABI(x, 1); WRA(ea, a); NEXT;
+	OP(9D) ABI(x, 1); WRA(ea, a); LOAD_NEXT(9D, E8);
 	OP(9F) LNG(x); WRA(ea, a); NEXT;
 
 	RMW(ASL, 06, 0E, 16, 1E)
@@ -513,7 +530,7 @@ flags:	/* most of the time the widths stay */
 	BRANCH(B0, cf)
 	BRANCH(D0, zv != 0)
 	BRANCH(F0, zv == 0)
-	OP(80) COUNT(fs * 2 + 6); { const I32 o = (I8)*p++; const U8 *const e = p; if (EMU && (((PC + o) ^ PC) & 0xFF00)) IDLE; p += o;
+	OP(80) COUNT(fs * 2 + 6); { I32 o; const U8 *e; RELATIVE(o, e);
 		if (o == -2) SKIP(fs * 2 + 6); else if (o < 0 && o >= -14 && idleFirst(*p)) { U32 n; OUT(); n = idleLoop(c, p, e, d, db, fs, M8, X8); SKIP(n); } } NEXT;
 	OP(82) COUNT(fs * 3 + 6); v = LE16(p); p += 2; v += PC; JUMP(v); NEXT;
 	OP(4C) COUNT(fs * 3); v = LE16(p); { const bool same = v == ((PC - 1) & 0xFFFF); JUMP(v); if (same) SKIP(fs * 3); } NEXT;

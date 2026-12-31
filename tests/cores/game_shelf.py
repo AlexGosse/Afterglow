@@ -1,0 +1,102 @@
+"""Exercise actual WiiFlow grid and navigation code against the C++ fallback."""
+from pathlib import Path
+import random
+import struct
+import tempfile
+
+from unicorn.ppc_const import UC_PPC_REG_MSR
+from quick_input import ROOT, SRC, compile_test, run
+
+
+def build(tmp):
+    patch="\n".join(line[1:] for line in (ROOT/"menu/afterglow-menu.patch").read_text().splitlines())
+    start=patch.index("static float coverW(void)")
+    grid=patch[start:patch.index("/* ---------------------------------------------------------------- controllers",start)]
+    flags=patch[patch.index("float total = 0;",patch.index("/* the systems along the top")):]
+    flags=flags[:flags.index("#endif")+6]
+    code="""
+#ifndef AFTERGLOW_PORTABLE
+#define AG_GAME_SHELF_PPC
+#endif
+typedef unsigned char u8;
+typedef unsigned int u32;
+enum {SYS_COUNT=7};
+static int sel;
+static bool small;
+static float contentH,scrollTo;
+const float TOP=62.f,BOTTOM=411.f;
+static float fabsf(float x){return __builtin_fabsf(x);}
+namespace std {
+static float min(float x,float y){return y<x?y:x;}
+static float max(float x,float y){return x<y?y:x;}
+}
+// Vary the offsets from the launcher. The game SDK header is opaque.
+struct Item {u8 hdr[513],sys,opaque[194];float x,y,pop;int row;};
+static struct {
+    Item *p; u32 n;
+    u32 size() const {return n;}
+    bool empty() const {return n==0;}
+    Item &operator[](u32 i){return p[i];}
+} items;
+""" + grid + """
+extern "C" void entry(Item *p,u32 n,int compact,int first,int count,int mode){
+    items.p=p;
+    items.n=n;
+    small=compact;
+    u32 *out=(u32 *)(p+n);
+    if(mode!=2){
+        layout();
+        *((float *)out++)=contentH;
+        """ + flags + """
+        for(int i=0;i<SYS_COUNT;i++) *out++=has[i];
+    }
+    if(mode==1) return;
+    for(int i=first;i<first+count;i++){
+        sel=i;moveRow(-1);*out++=sel;
+        sel=i;moveRow(1);*out++=sel;
+        if(mode!=2){
+            sel=i;moveSystem(-1);*out++=sel;
+            sel=i;moveSystem(1);*out++=sel;
+        }
+    }
+}
+"""
+    state=compile_test(tmp,code,("game_shelf.S","shelf_nav.S"),cpp=True)
+    cpu=state[0]
+    cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
+    return state
+
+
+def main():
+    rng=random.Random(823)
+    with tempfile.TemporaryDirectory() as folder:
+        state=build(Path(folder))
+        def compare(systems,compact,mode=0):
+            n=len(systems)
+            data=b"".join(b"Q"*513+bytes([v])+b"M"*194+b"?"*16 for v in systems)
+            data+=bytes(32+n*16)
+            first,count=(n//2,4) if mode==2 else (0,n)
+            if mode==2:
+                data=run(state,"portable",(SRC,n,compact,0,0,1),data,len(data),SRC)[0]
+            args=(SRC,n,compact,first,count,mode)
+            a,old=run(state,"portable",args,data,len(data),SRC,bool(mode))
+            b,new=run(state,"native",args,data,len(data),SRC,bool(mode))
+            if a!=b:
+                i=next(i for i in range(len(a)) if a[i]!=b[i])
+                raise AssertionError((compact,n,i,divmod(i,724),a[i:i+8],b[i:i+8]))
+            if mode:
+                print("WiiFlow",n,"compact",compact,"layout" if mode==1 else "8 row moves",old,new)
+                assert new<old
+        cases=0
+        for compact in (0,1):
+            for n in (*range(21),35,58,100,219):
+                for systems in ([2]*n,sorted(rng.randrange(7) for _ in range(n)),[i//5%7 for i in range(n)]):
+                    compare(systems,compact)
+                    cases+=n*4
+            for mode in (1,2):
+                compare([i//200 for i in range(1400)],compact,mode)
+        print("PASS",cases,"WiiFlow selections and grid metadata")
+
+
+if __name__=="__main__":
+    main()

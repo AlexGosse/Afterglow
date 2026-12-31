@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1523 @@
+@@ -0,0 +1,1552 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4301,12 +4301,28 @@ index 00000000..cc8449fa
 +/* ---------------------------------------------------------------- shelf layout */
 +static float coverW(void) { return small ? 58.f : 84.f; }
 +static float coverH(void) { return small ? 81.f : 117.f; }
++#ifdef AG_GAME_SHELF_PPC
++static_assert(__builtin_offsetof(Item,y) == __builtin_offsetof(Item,x)+4 &&
++              __builtin_offsetof(Item,row) == __builtin_offsetof(Item,x)+12, "game_shelf.S layout");
++static bool shelfSystems[SYS_COUNT];
++static_assert(sizeof(bool) == 1, "system flags");
++extern "C" float ag_game_layout(float *, const u8 *, u32, u32, int, int, bool *, float, float, float, float, float);
++extern "C" int ag_game_row(const float *, u32, int, int, u32);
++extern "C" int ag_game_system(const u8 *, u32, int, int, u32);
++#endif
 +static void layout(void)
 +{
 +	const int cols = small ? 9 : 6;
 +	const float gx = small ? 6.f : 13.f, gy = small ? 5.f : 13.f;
 +	const float left = (640.f - cols * coverW() - (cols - 1) * gx) / 2.f;
 +	float y = small ? 6.f : 0.f;
++#ifdef AG_GAME_SHELF_PPC
++	for(int s = 0; s < SYS_COUNT; ++s)
++		shelfSystems[s] = false;
++	if(!items.empty())
++		y = ag_game_layout(&items[0].x, &items[0].sys, sizeof(Item), items.size(), cols, !small, shelfSystems,
++		                   y, left, coverW() + gx, coverH() + gy, 34.f);
++#else
 +	int col = 0, row = -1, sys = -1;
 +	for(u32 i = 0; i < items.size(); ++i)
 +	{
@@ -4326,6 +4342,7 @@ index 00000000..cc8449fa
 +		t.row = row;
 +		++col;
 +	}
++#endif
 +	contentH = y + coverH() + (small ? 4.f : 14.f);
 +}
 +static void aim(void) // scroll so the selected cover sits in the middle
@@ -4338,6 +4355,9 @@ index 00000000..cc8449fa
 +}
 +static void moveRow(int dir)
 +{
++#ifdef AG_GAME_SHELF_PPC
++	sel = ag_game_row(&items[0].x, items.size(), sel, dir, sizeof(Item));
++#else
 +	const int row = items[sel].row + dir;
 +	int best = -1;
 +	float d = 1e9f;
@@ -4349,9 +4369,13 @@ index 00000000..cc8449fa
 +		}
 +	if(best >= 0)
 +		sel = best;
++#endif
 +}
 +static void moveSystem(int dir)
 +{
++#ifdef AG_GAME_SHELF_PPC
++	sel = ag_game_system(&items[0].sys, items.size(), sel, dir, sizeof(Item));
++#else
 +	const int n = items.size();
 +	int s = items[sel].sys, i = sel;
 +	if(dir < 0 && i > 0 && items[i - 1].sys == s) // first to the start of this system
@@ -4371,6 +4395,7 @@ index 00000000..cc8449fa
 +		while(i > 0 && items[i - 1].sys == items[i].sys)
 +			--i;
 +	sel = i;
++#endif
 +}
 +
 +/* ---------------------------------------------------------------- controllers */
@@ -4960,10 +4985,14 @@ index 00000000..cc8449fa
 +	band(BOTTOM + 1, 480 + 60 - BOTTOM, glass);
 +
 +	/* the systems along the top, with the current one lit */
-+	bool has[SYS_COUNT] = { false };
 +	float total = 0;
++#ifdef AG_GAME_SHELF_PPC
++	const bool *has = shelfSystems;
++#else
++	bool has[SYS_COUNT] = { false };
 +	for(u32 i = 0; i < items.size(); ++i)
 +		has[items[i].sys] = true;
++#endif
 +	for(int s = 0; s < SYS_COUNT; ++s)
 +		if(has[s])
 +			total += textW(1, sysName[s]) + 26;

@@ -113,54 +113,63 @@ ag_shelf_slot:
 ag_shelf_system:
 	/* r3 = items, r4 = count, r5 = selection, r6 = +1 / -1.
 	 * Going backward from inside a system first returns to its start. */
+	addi 3,3,9
+	li 7,88
+	.size ag_shelf_system,.-ag_shelf_system
+	.globl ag_game_system
+	.type ag_game_system,@function
+ag_game_system:
+	/* r3 = first sys field, r7 = record stride. */
+	mr 12,7
 	mr 7,3
 	mr 3,5
 	cmplw 3,4
 	bgelr
-	mulli 8,3,88
+	mullw 8,3,12
 	add 8,7,8
-	lbz 9,9(8)
+	lbz 9,0(8)
 	mtctr 4
 	cmpwi 6,0
 	blt .Lprevious
 .Lforward:
 	addi 3,3,1
-	addi 8,8,88
+	add 8,8,12
 	cmpw 3,4
 	blt .Ltest
 	li 3,0
 	mr 8,7
 .Ltest:
-	lbz 10,9(8)
+	lbz 10,0(8)
 	cmpw 10,9
 	bnelr
 	bdnz .Lforward
 	blr
 .Lprevious:
+	neg 6,12
 	cmpwi 3,0
 	beq .Lbackward
-	lbz 10,-79(8)
+	lbzx 10,8,6
 	cmpw 10,9
 	beq .Lfirst
 .Lbackward:
 	addic. 3,3,-1
-	addi 8,8,-88
+	subf 8,12,8
 	bge .Lcheck
 	addi 3,4,-1
-	mulli 8,3,88
+	mullw 8,3,12
 	add 8,7,8
 .Lcheck:
-	lbz 10,9(8)
+	lbz 10,0(8)
 	cmpw 10,9
 	bne .Lfirst
 	bdnz .Lbackward
 .Lfirst:
 	cmpwi 3,0
 	beqlr
-	lbz 11,-79(8)
+	lbzx 11,8,6
 	cmpw 10,11
 	bnelr
-	addi 8,8,-88
+	subf 8,12,8
 	addi 3,3,-1
 	b .Lfirst
-	.size ag_shelf_system,.-ag_shelf_system
+	.size ag_game_system,.-ag_game_system

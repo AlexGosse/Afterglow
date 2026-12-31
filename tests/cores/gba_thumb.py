@@ -240,47 +240,52 @@ def run_interpreter(cases, programs, arm_test=None):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,
                          0x4000 | (i*13 % 240), 512 + (i*4 % 480), 0)
     cpu.mem_write(0x600000, rng.randbytes(0x20000))
-    if not arm_test:
-        size = 5120 * 24 * 4
-        for seed in range(24):
-            for variant in ("ref_block", "ppc_block"):
-                cpu.mem_write(INPUT, bytes(memory))
-                cpu.mem_write(0x3e0000, bytes(1024))
-                cpu.mem_write(CODE, image)
-                cpu.mem_write(OUT, bytes(size) + GUARD)
-                cpu.reg_write(UC_PPC_REG_0+1, STACK)
-                cpu.reg_write(UC_PPC_REG_0+3, seed)
-                cpu.reg_write(UC_PPC_REG_LR, STOP)
-                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
-                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
-                result = cpu.mem_read(OUT, size) + cpu.mem_read(INPUT, len(memory))
-                assert cpu.mem_read(OUT + size, 32) == GUARD
-                if variant == "ref_block":
-                    expected = result
-                elif result != expected:
-                    i = next(i for i, pair in enumerate(zip(result, expected))
-                             if pair[0] != pair[1]) // 4
-                    raise AssertionError((seed, i//24, i%24))
-        print("PASS 122880 Thumb stack and multi-register cases, timing and hooks")
-        size = 10304 * 23 * 4
-        for seed in range(16):
+    size = (4096 if arm_test else 5120) * 24 * 4
+    for seed in range(24):
+        for variant in ("ref_block", "ppc_block"):
             cpu.mem_write(INPUT, bytes(memory))
-            for variant in ("ref_branch", "ppc_branch"):
-                cpu.mem_write(CODE, image)
-                cpu.mem_write(OUT, bytes(size) + GUARD)
-                cpu.reg_write(UC_PPC_REG_0+1, STACK)
-                cpu.reg_write(UC_PPC_REG_0+3, seed)
-                cpu.reg_write(UC_PPC_REG_LR, STOP)
-                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
-                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
-                result = cpu.mem_read(OUT, size)
-                assert cpu.mem_read(OUT + size, 32) == GUARD
-                if variant == "ref_branch":
-                    expected = result
-                elif result != expected:
-                    i = next(i for i, pair in enumerate(zip(result, expected))
-                             if pair[0] != pair[1]) // 4
-                    raise AssertionError((seed, i//23, i%23))
+            cpu.mem_write(0x3e0000, bytes(1024))
+            cpu.mem_write(CODE, image)
+            cpu.mem_write(OUT, bytes(size) + GUARD)
+            cpu.reg_write(UC_PPC_REG_0+1, STACK)
+            cpu.reg_write(UC_PPC_REG_0+3, seed)
+            cpu.reg_write(UC_PPC_REG_LR, STOP)
+            cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+            assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            result = cpu.mem_read(OUT, size) + cpu.mem_read(INPUT, len(memory))
+            assert cpu.mem_read(OUT + size, 32) == GUARD
+            if variant == "ref_block":
+                expected = result
+            elif result != expected:
+                i = next(i for i, pair in enumerate(zip(result, expected))
+                         if pair[0] != pair[1]) // 4
+                raise AssertionError((seed, i//24, i%24))
+    if arm_test:
+        print("PASS 98304 ARM multi-register cases, timing and hooks")
+    else:
+        print("PASS 122880 Thumb stack and multi-register cases, timing and hooks")
+    size = (8208 if arm_test else 10304) * 23 * 4
+    for seed in range(16):
+        cpu.mem_write(INPUT, bytes(memory))
+        for variant in ("ref_branch", "ppc_branch"):
+            cpu.mem_write(CODE, image)
+            cpu.mem_write(OUT, bytes(size) + GUARD)
+            cpu.reg_write(UC_PPC_REG_0+1, STACK)
+            cpu.reg_write(UC_PPC_REG_0+3, seed)
+            cpu.reg_write(UC_PPC_REG_LR, STOP)
+            cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+            assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            result = cpu.mem_read(OUT, size)
+            assert cpu.mem_read(OUT + size, 32) == GUARD
+            if variant == "ref_branch":
+                expected = result
+            elif result != expected:
+                i = next(i for i, pair in enumerate(zip(result, expected))
+                         if pair[0] != pair[1]) // 4
+                raise AssertionError((seed, i//23, i%23))
+    if arm_test:
+        print("PASS 131328 ARM branches, modes and pipeline refills")
+    else:
         print("PASS 164864 Thumb branches, modes, high registers and pipeline refills")
     trace_size = 0x21000 if arm_test else 0x6900 * 32
     for seed in range(12 if arm_test else 16):

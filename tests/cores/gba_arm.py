@@ -3,6 +3,65 @@ from gba_thumb import run_interpreter
 
 
 alu = """
+extern "C" void PREF_branch(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    for (unsigned i=0; i<256; ++i)
+        map[i]={workRAM + ((i*2048)&0x3ffff), (i&1) ? 0x7ffu : 0x3ffu};
+    for (unsigned i=0; i<8208; ++i) {
+        const u32 limits[] = {0,1,2,0x7fffff,0x800000,0x800001,0xfffffe,0xffffff};
+        const u32 offset=(i&4095)<8 ? limits[i&7] : ((i*0x56a18du+seed*0x4ac75u)&0xffffff);
+        u32 op=i<8192 ? (i<4096 ? 0xea000000 : 0xeb000000)|offset : 0xe12fff10|(i&15);
+        for (u32 r=0; r<16; ++r) reg[r].I=op*0x76d483u+seed*0x11931u+r*0x93dea5bu;
+        reg[15].I=(seed<<24)-4;
+        if (seed<4 && i>=8192) reg[i&15].I=0x08fffffcu+seed;
+        armState=true;
+        armNextPC=reg[15].I-4;
+        busPrefetchCount=seed<8 ? seed : (seed&3)|0x100;
+        cpuPrefetch[0]=0xabcdef; cpuPrefetch[1]=0x123456;
+        gbaFlags.N=seed>>3; gbaFlags.Z=(seed>>2)&1;
+        gbaFlags.C=(seed>>1)&1; gbaFlags.V=seed&1;
+        clockTicks=0;
+        armInsnTable[((op>>16)&0xff0)|((op>>4)&15)](op);
+        for (int r=0;r<16;++r) *p++=reg[r].I;
+        *p++=armNextPC; *p++=busPrefetchCount; *p++=clockTicks; *p++=armState;
+        *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1];
+        *p++=(gbaFlags.N<<3)|(gbaFlags.Z<<2)|(gbaFlags.C<<1)|gbaFlags.V;
+    }
+}
+
+extern "C" void PREF_block(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    GBA_InitMemoryPages();
+    ioMem=(u8*)0x3e0000;
+    for (unsigned i=0; i<1024; ++i) ioReadable[i]=1;
+    for (unsigned i=0; i<256; ++i) {
+        map[i]={workRAM + ((i*2048)&0x3ffff), (i&1) ? 0x7ffu : 0x3ffu};
+        cpuBitsSet[i]=__builtin_popcount(i);
+    }
+    const u32 bases[] = {0x02010001,0x03000102,0x02fffff4,0x03007ffb,
+                         0x04000040,0x06000360,0x02040004,0x03000040};
+    for (u32 form=0; form<16; ++form) {
+        for (u32 i=0; i<256; ++i) {
+            u32 rn=i&15;
+            u32 list=i<16 ? 1u<<i : i==16 ? 0 : i==17 ? 65535 :
+                     ((i*0x7415u+seed*0xab43u)&65535);
+            u32 op=0xe8000000|((form>>2)<<23)|((form&3)<<20)|(rn<<16)|list;
+            for (u32 r=0; r<16; ++r) reg[r].I=op*0x19ad83u+r*0x8731beu;
+            reg[rn].I=bases[seed&7];
+            armNextPC=0x08000004;
+            busPrefetchCount=seed<16 ? 0 : 0x103;
+            busPrefetchEnable=seed>=8;
+            busPrefetch=seed>=20;
+            cpuPrefetch[0]=0x123456; cpuPrefetch[1]=0x654321;
+            clockTicks=0;
+            armInsnTable[((op>>16)&0xff0)|((op>>4)&15)](op);
+            for (int r=0;r<16;++r) *p++=reg[r].I;
+            *p++=armNextPC; *p++=clockTicks; *p++=busPrefetch; *p++=busPrefetchCount;
+            *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1]; *p++=smc; *p++=hooks;
+        }
+    }
+}
+
 extern "C" void PREF_memory(u32 seed) {
     u32 *p = (u32*)0x300000;
     ioMem=(u8*)0x3e0000;
@@ -114,7 +173,11 @@ if __name__ == "__main__":
     paint = [0xe19250b1, 0xe0844005, 0xe18040b1, 0xe2811002, 0xe35100f0, 0x23a01000]
     # Copy 60 words with LDR [r2,r1,LSR #1], STR [r0,r1,ASR #1].
     copy = [0xe79250a1, 0xe78050c1, 0xe2811008, 0xe3510e1e, 0x23a01000]
-    programs = (("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
+    # Save and restore r0-r12 and LR around mixed register arithmetic.
+    block = [0xe92d5fff, 0xe0833004, 0xe0277005, 0xe8bd5fff]
+    # Call via BL, return via BX LR and jump around the subroutine.
+    branch = [0xeb000001, 0xea000002, 0xe1a00000, 0xe2833001, 0xe12fff1e]
+    programs = (("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),
                 ("copy", copy, (1,0,0,0)), ("copy+DMA", copy, (1,1,1,1)))
     run_interpreter(28 * 9 * 32 + 12, programs, alu)

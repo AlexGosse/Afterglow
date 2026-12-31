@@ -820,11 +820,21 @@ static INSN_REGPARM void arm360(u32 opcode)
     }
 }
 
+#ifdef AG_VBA_PPC
+#include "vba/gba/armRefill.h"
+#endif
+
 // BX Rm
 static INSN_REGPARM void arm121(u32 opcode)
 {
     if (LIKELY((opcode & 0x0FFFFFF0) == 0x012FFF10)) {
         int base = opcode & 0x0F;
+#ifdef AG_VBA_PPC
+        const u32 target = reg[base].I;
+        armState = !(target & 1);
+        if (armState) armFlushJumpPpc<true>(target & ~3u);
+        else armFlushJumpPpc<false>(target & ~1u);
+#else
         busPrefetchCount = 0;
 
         // FIXED: Branchless boolean inversion
@@ -847,6 +857,7 @@ static INSN_REGPARM void arm121(u32 opcode)
                            + codeTicksAccessSeq16(armNextPC)
                            + codeTicksAccess16(armNextPC);
         }
+#endif
     } else {
         armUnknownInsn(opcode);
     }
@@ -1324,6 +1335,73 @@ static INSN_REGPARM void arm7F6(u32 opcode) { LDR_PREINC_WB(OFFSET_ROR, OP_LDRB,
 
 // STM/LDM ////////////////////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Plain ARM block transfers within one WRAM/IRAM mapping. Keep the
+// banked-register forms, MMIO, empty lists and wraps on the scalar path.
+// Share each unrolled loop across IA/IB/DA/DB to limit code growth.
+template<bool load, bool writeback>
+static __attribute__((noinline)) bool armBlockPpc(u32 opcode)
+{
+    const unsigned rn = (opcode >> 16) & 15;
+    const u32 base = reg[rn].I;
+    const unsigned words = cpuBitsSet[opcode & 255] + cpuBitsSet[(opcode >> 8) & 255];
+    const bool up = opcode & (1u << 23), before = opcode & (1u << 24);
+    const u32 finalBase = up ? base + words * 4 : base - words * 4;
+    u32 address = ((up ? base : finalBase) + (up == before ? 4 : 0)) & ~3u;
+    const unsigned page = address >> 24;
+    if (page - 2u >= 2u || !words) return false;
+    const u32 mask = gbaReadTable.readMasks[page];
+    const u32 offset = address & mask;
+    if (offset + words * 4 - 1 > mask) return false;
+    u8 *ram = load ? gbaReadTable.readPages[page] : gbaWritePagePtrs[page];
+    if (!ram) return false;
+    ram += offset;
+    if (!busPrefetchCount) busPrefetch = busPrefetchEnable;
+
+    // An STM of PC stores PC+4. Preserve the exact order of the write
+    // hook, SMC check, memory write, and base update when Rn is listed.
+#define ARM_RAM_REG(r) do { \
+    if (opcode & (1u << (r))) { \
+        if (load) { \
+            __asm__("lwbrx %0,0,%1" : "=r"(reg[r].I) : "r"(ram) : "memory"); \
+        } else { \
+            const u32 value = reg[r].I + ((r) == 15 ? 4 : 0); \
+            JIT_RECORD_MEMORY_WRITE(address, value, 4); \
+            JIT_SMC_GUARD(address, page); \
+            __asm__ volatile("stwbrx %0,0,%1" : : "r"(value), "r"(ram) : "memory"); \
+            if (writeback) reg[rn].I = finalBase; \
+        } \
+        address += 4; \
+        ram += 4; \
+    } \
+} while (0)
+    ARM_RAM_REG(0);  ARM_RAM_REG(1);  ARM_RAM_REG(2);  ARM_RAM_REG(3);
+    ARM_RAM_REG(4);  ARM_RAM_REG(5);  ARM_RAM_REG(6);  ARM_RAM_REG(7);
+    ARM_RAM_REG(8);  ARM_RAM_REG(9);  ARM_RAM_REG(10); ARM_RAM_REG(11);
+    ARM_RAM_REG(12); ARM_RAM_REG(13); ARM_RAM_REG(14); ARM_RAM_REG(15);
+#undef ARM_RAM_REG
+
+    const unsigned first = memoryWait32[page], seq = memoryWaitSeq32[page];
+    clockTicks += words + first + (words - 1) * seq;
+    if (busPrefetch) {
+        const unsigned shift = (first ? first : 1) + (words - 1) * (seq ? seq : 1);
+        busPrefetchCount = prefetchFillPpc(busPrefetchCount, shift < 32 ? shift : 32);
+    }
+    if (load && (opcode & 0x8000)) {
+        armNextPC = reg[15].I;
+        reg[15].I += 4;
+        ARM_PREFETCH;
+        clockTicks += 1 + codeTicksAccessSeq32(armNextPC);
+    }
+    clockTicks += (load ? 2 : 1) + codeTicksAccess32(armNextPC);
+    if (load && writeback && !(opcode & (1u << rn))) reg[rn].I = finalBase;
+    return true;
+}
+#define ARM_TRY_RAM(load,wb) if (armBlockPpc<load,wb>(opcode)) return
+#else
+#define ARM_TRY_RAM(load,wb) ((void)0)
+#endif
+
 #define STM_REG(bit,num) \
     if (opcode & (1U<<(bit))) {                         \
         CPUWriteMemory(address, reg[(num)].I);          \
@@ -1525,6 +1603,7 @@ static INSN_REGPARM void arm7F6(u32 opcode) { LDR_PREINC_WB(OFFSET_ROR, OP_LDRB,
 // STMDA Rn, {Rlist}
 static INSN_REGPARM void arm800(u32 opcode)
 {
+    ARM_TRY_RAM(false, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1539,6 +1618,7 @@ static INSN_REGPARM void arm800(u32 opcode)
 // LDMDA Rn, {Rlist}
 static INSN_REGPARM void arm810(u32 opcode)
 {
+    ARM_TRY_RAM(true, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1553,6 +1633,7 @@ static INSN_REGPARM void arm810(u32 opcode)
 // STMDA Rn!, {Rlist}
 static INSN_REGPARM void arm820(u32 opcode)
 {
+    ARM_TRY_RAM(false, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1567,6 +1648,7 @@ static INSN_REGPARM void arm820(u32 opcode)
 // LDMDA Rn!, {Rlist}
 static INSN_REGPARM void arm830(u32 opcode)
 {
+    ARM_TRY_RAM(true, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1643,6 +1725,7 @@ static INSN_REGPARM void arm870(u32 opcode)
 // STMIA Rn, {Rlist}
 static INSN_REGPARM void arm880(u32 opcode)
 {
+    ARM_TRY_RAM(false, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1655,6 +1738,7 @@ static INSN_REGPARM void arm880(u32 opcode)
 // LDMIA Rn, {Rlist}
 static INSN_REGPARM void arm890(u32 opcode)
 {
+    ARM_TRY_RAM(true, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1667,6 +1751,7 @@ static INSN_REGPARM void arm890(u32 opcode)
 // STMIA Rn!, {Rlist}
 static INSN_REGPARM void arm8A0(u32 opcode)
 {
+    ARM_TRY_RAM(false, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1681,6 +1766,7 @@ static INSN_REGPARM void arm8A0(u32 opcode)
 // LDMIA Rn!, {Rlist}
 static INSN_REGPARM void arm8B0(u32 opcode)
 {
+    ARM_TRY_RAM(true, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1753,6 +1839,7 @@ static INSN_REGPARM void arm8F0(u32 opcode)
 // STMDB Rn, {Rlist}
 static INSN_REGPARM void arm900(u32 opcode)
 {
+    ARM_TRY_RAM(false, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1767,6 +1854,7 @@ static INSN_REGPARM void arm900(u32 opcode)
 // LDMDB Rn, {Rlist}
 static INSN_REGPARM void arm910(u32 opcode)
 {
+    ARM_TRY_RAM(true, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1781,6 +1869,7 @@ static INSN_REGPARM void arm910(u32 opcode)
 // STMDB Rn!, {Rlist}
 static INSN_REGPARM void arm920(u32 opcode)
 {
+    ARM_TRY_RAM(false, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1795,6 +1884,7 @@ static INSN_REGPARM void arm920(u32 opcode)
 // LDMDB Rn!, {Rlist}
 static INSN_REGPARM void arm930(u32 opcode)
 {
+    ARM_TRY_RAM(true, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1871,6 +1961,7 @@ static INSN_REGPARM void arm970(u32 opcode)
 // STMIB Rn, {Rlist}
 static INSN_REGPARM void arm980(u32 opcode)
 {
+    ARM_TRY_RAM(false, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1883,6 +1974,7 @@ static INSN_REGPARM void arm980(u32 opcode)
 // LDMIB Rn, {Rlist}
 static INSN_REGPARM void arm990(u32 opcode)
 {
+    ARM_TRY_RAM(true, false);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1895,6 +1987,7 @@ static INSN_REGPARM void arm990(u32 opcode)
 // STMIB Rn!, {Rlist}
 static INSN_REGPARM void arm9A0(u32 opcode)
 {
+    ARM_TRY_RAM(false, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1909,6 +2002,7 @@ static INSN_REGPARM void arm9A0(u32 opcode)
 // LDMIB Rn!, {Rlist}
 static INSN_REGPARM void arm9B0(u32 opcode)
 {
+    ARM_TRY_RAM(true, true);
     if (busPrefetchCount == 0)
         busPrefetch = busPrefetchEnable;
     int base = (opcode & 0x000F0000) >> 16;
@@ -1921,6 +2015,8 @@ static INSN_REGPARM void arm9B0(u32 opcode)
     if (!(opcode & (1U << base)))
         reg[base].I = temp;
 }
+
+#undef ARM_TRY_RAM
 
 // STMIB Rn, {Rlist}^
 static INSN_REGPARM void arm9C0(u32 opcode)
@@ -1981,6 +2077,32 @@ static INSN_REGPARM void arm9F0(u32 opcode)
 // B/BL/SWI and (unimplemented) coproc support ////////////////////////////
 
 // B <offset>
+#ifdef AG_VBA_PPC
+template<bool link>
+static inline void armBranchPpc(u32 opcode)
+{
+    u32 target;
+    // Sign-extend imm24 and scale by the instruction width in one pair.
+    __asm__("slwi %0,%1,8\n\t"
+            "srawi %0,%0,6\n\t"
+            "add %0,%2,%0"
+            : "=&r"(target) : "r"(opcode), "r"(reg[15].I) : "xer");
+    if (link) reg[14].I = reg[15].I - 4;
+    armRefillPpc<true>(target);
+    if (!busPrefetchCount) {
+        const unsigned region = (target >> 24) & 15;
+        clockTicks = 3 + 2 * memoryWaitSeq32[region] + memoryWait32[region];
+    } else {
+        // B/BL charge a single sequential access twice before the
+        // nonsequential access consumes what remains of the old queue.
+        const int seq = codeTicksAccessSeq32(target);
+        clockTicks = 3 + 2 * seq + codeTicksAccess32(target);
+        busPrefetchCount = 0;
+    }
+}
+static INSN_REGPARM void armA00(u32 opcode) { armBranchPpc<false>(opcode); }
+static INSN_REGPARM void armB00(u32 opcode) { armBranchPpc<true>(opcode); }
+#else
 static INSN_REGPARM void armA00(u32 opcode)
 {
     int offset = opcode & 0x00FFFFFF;
@@ -2010,6 +2132,8 @@ static INSN_REGPARM void armB00(u32 opcode)
     clockTicks = (clockTicks * 2) + codeTicksAccess32(armNextPC) + 1;
     busPrefetchCount = 0;
 }
+
+#endif
 
 #define armE01 armUnknownInsn
 

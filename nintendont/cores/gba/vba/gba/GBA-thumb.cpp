@@ -778,44 +778,7 @@ static INSN_REGPARM void thumb43_3(u32 opcode) {
 // High-register instructions and BX //////////////////////////////////////
 
 #ifdef AG_VBA_PPC
-// Read each pipeline slot through its own mapping. Both a memory mirror
-// and the end of a 16 MiB page may intervene between two instructions.
-template<bool wide>
-static inline void thumbRefillPpc(u32 pc)
-{
-	const u32 following = pc + (wide ? 4 : 2);
-	const memoryMap &first = map[pc >> 24];
-	const memoryMap &second = map[following >> 24];
-	armNextPC = pc;
-	reg[15].I = following;
-	const u32 a = pc & first.mask, b = following & second.mask;
-	u32 op0, op1;
-	if (wide)
-		__asm__("lwbrx %0,%2,%3\n\t"
-		        "lwbrx %1,%4,%5"
-		        : "=&r"(op0), "=r"(op1)
-		        : "b"(first.address), "r"(a), "b"(second.address), "r"(b) : "memory");
-	else
-		__asm__("lhbrx %0,%2,%3\n\t"
-		        "lhbrx %1,%4,%5"
-		        : "=&r"(op0), "=r"(op1)
-		        : "b"(first.address), "r"(a), "b"(second.address), "r"(b) : "memory");
-	cpuPrefetch[0] = op0;
-	cpuPrefetch[1] = op1;
-	__builtin_prefetch(first.address + ((pc + 32) & first.mask), 0, 0);
-}
-
-// Taken B, BL and BX flush the queue. High-register writes to PC
-// instead charge the reference's sequential and nonsequential fetches.
-template<bool wide>
-static inline void thumbJumpPpc(u32 pc)
-{
-	thumbRefillPpc<wide>(pc);
-	busPrefetchCount = 0;
-	const unsigned region = (pc >> 24) & 15;
-	clockTicks = 3 + 2 * (wide ? memoryWaitSeq32 : memoryWaitSeq)[region]
-	               + (wide ? memoryWait32 : memoryWait)[region];
-}
+#include "vba/gba/armRefill.h"
 
 template<bool move, bool high>
 static inline void thumbHighPpc(u32 opcode)
@@ -828,7 +791,7 @@ static inline void thumbHighPpc(u32 opcode)
 	        : "r"(opcode), "b"(reg), "m"(reg));
 	if (!move) result += reg[dest].I;
 	if (dest == 15) {
-		thumbRefillPpc<false>(result & ~1u);
+		armRefillPpc<false>(result & ~1u);
 		clockTicks = codeTicksAccessSeq16(armNextPC) * 2 + codeTicksAccess16(armNextPC) + 3;
 	} else {
 		reg[dest].I = result;
@@ -908,8 +871,8 @@ static INSN_REGPARM void thumb47(u32 opcode)
 {
 	const u32 target = reg[(opcode >> 3) & 15].I;
 	armState = !(target & 1);
-	if (armState) thumbJumpPpc<true>(target & ~3u);
-	else thumbJumpPpc<false>(target & ~1u);
+	if (armState) armFlushJumpPpc<true>(target & ~3u);
+	else armFlushJumpPpc<false>(target & ~1u);
 }
 #else
 // MOV Rd, Rs
@@ -1336,7 +1299,7 @@ static inline bool thumbBlockPpc(u32 opcode)
 	if (load && extra) {
 		// POP PC discards the queue before the first instruction fetch.
 		const u32 pc = reg[15].I & ~1u;
-		thumbRefillPpc<false>(pc);
+		armRefillPpc<false>(pc);
 		busPrefetchCount = 0;
 		const unsigned region = (pc >> 24) & 15;
 		clockTicks += 3 + memoryWait[region] + memoryWaitSeq[region];
@@ -1562,7 +1525,7 @@ static inline void thumbBranchPpc(u32 opcode, bool taken)
 		        "slwi %0,%0,1\n\t"
 		        "add %0,%2,%0"
 		        : "=&r"(pc) : "r"(opcode), "r"(reg[15].I));
-		thumbRefillPpc<false>(pc);
+		armRefillPpc<false>(pc);
 		busPrefetchCount = 0;
 		const unsigned region = (pc >> 24) & 15;
 		ticks += memoryWaitSeq[region] + memoryWait[region] + 2;
@@ -1658,7 +1621,7 @@ static INSN_REGPARM void thumbE0(u32 opcode)
 	        "srawi %0,%0,20\n\t"
 	        "add %0,%2,%0"
 	        : "=&r"(pc) : "r"(opcode), "r"(reg[15].I) : "xer");
-	thumbJumpPpc<false>(pc);
+	armFlushJumpPpc<false>(pc);
 }
 
 // The first BL half sign-extends the displacement and leaves it in LR.
@@ -1682,7 +1645,7 @@ static INSN_REGPARM void thumbF8(u32 opcode)
 	        "clrrwi %0,%0,1"
 	        : "=&r"(pc) : "r"(opcode), "r"(reg[14].I));
 	reg[14].I = (reg[15].I - 2) | 1;
-	thumbJumpPpc<false>(pc);
+	armFlushJumpPpc<false>(pc);
 }
 #else
 // B offset

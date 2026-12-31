@@ -862,6 +862,26 @@ static INSN_REGPARM void arm121(u32 opcode)
     int offset = reg[opcode & 15].I;
 #define OFFSET_LSL \
     int offset = reg[opcode & 15].I << ((opcode>>7) & 31);
+#ifdef AG_VBA_PPC
+// ARM encodes LSR/ASR #32 as zero. Convert the 5-bit field into
+// 1..32 so the PPC shift also handles zero/sign fill at 32.
+#define OFFSET_LSR \
+    u32 shift = (((opcode >> 7) - 1) & 31) + 1; \
+    u32 offset; \
+    __asm__("srw %0,%1,%2" : "=r"(offset) : "r"(reg[opcode & 15].I), "r"(shift));
+#define OFFSET_ASR \
+    u32 shift = (((opcode >> 7) - 1) & 31) + 1; \
+    u32 offset; \
+    __asm__("sraw %0,%1,%2" : "=r"(offset) : "r"(reg[opcode & 15].I), "r"(shift) : "xer");
+#define OFFSET_ROR \
+    u32 shift = (opcode >> 7) & 31; \
+    u32 val = reg[opcode & 15].I; \
+    u32 offset; \
+    if (shift) \
+        __asm__("rotlw %0,%1,%2" : "=r"(offset) : "r"(val), "r"(-shift)); \
+    else \
+        offset = (val >> 1) | (gbaFlags.C << 31);
+#else
 #define OFFSET_LSR \
     int shift = (opcode >> 7) & 31;                     \
     s32 mask = (s32)(shift - 1) >> 31;                  \
@@ -880,6 +900,8 @@ static INSN_REGPARM void arm121(u32 opcode)
     u32 ror_shift = (val >> shift) | (val << ((32 - shift) & 31)); \
     u32 rrx_shift = (val >> 1) | (gbaFlags.C << 31);   \
     int offset = (ror_shift & ~mask) | (rrx_shift & mask);
+
+#endif
 
 #define ADDRESS_POST (reg[base].I)
 #define ADDRESS_PREDEC (reg[base].I - offset)

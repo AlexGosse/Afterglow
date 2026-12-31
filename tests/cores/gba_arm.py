@@ -3,6 +3,52 @@ from gba_thumb import run_interpreter
 
 
 alu = """
+extern "C" void PREF_memory(u32 seed) {
+    u32 *p = (u32*)0x300000;
+    ioMem=(u8*)0x3e0000;
+    for (unsigned i=0; i<1024; ++i) ioReadable[i]=1;
+    GBA_InitMemoryPages();
+    map[2]={workRAM,0x3ffff}; map[3]={internalRAM,0x7fff}; map[4]={ioMem,0x3ff};
+    // The load and data-cache hint can cross separate mapping boundaries.
+    for (unsigned i=0; i<64; ++i) {
+        armNextPC=0x02ffff80 + i*4;
+        ARM_PREFETCH_NEXT;
+        *p++=cpuPrefetch[1];
+        THUMB_PREFETCH_NEXT;
+        *p++=cpuPrefetch[1];
+        armNextPC+=2;
+        THUMB_PREFETCH_NEXT;
+        *p++=cpuPrefetch[1];
+    }
+    const u32 regions[]={0x02000000,0x03000000,0x04000000,0x06000000};
+    // Exercise both directions, pre/post indexing, writeback, byte/word
+    // transfers and register shifts. Solve for Rn so the target stays mapped.
+    for (unsigned mode=0; mode<32; ++mode)
+        for (unsigned kind=0; kind<4; ++kind)
+            for (unsigned n=0; n<32; ++n) {
+                u32 op=0xe6014002 | (mode<<20) | (n<<7) | (kind<<5);
+                armNextPC=0x08000004;
+                busPrefetch=false;
+                busPrefetchEnable=seed&1;
+                busPrefetchCount=seed<4 ? 0 : (seed&3);
+                gbaFlags.C=(seed>>1)&1;
+                u32 v=(seed*0xd1b54a35u) ^ (n*0x1234567u);
+                u32 off = kind==0 ? v<<n :
+                          kind==1 ? (n ? v>>n : 0) :
+                          kind==2 ? u32(s32(v)>>(n ? n : 31)) :
+                          n ? (v>>n)|(v<<(32-n)) : (v>>1)|(gbaFlags.C<<31);
+                u32 target=regions[seed&3]+((n*37+mode+seed)&255);
+                reg[1].I=mode&16 ? ((mode&8) ? target-off : target+off) : target;
+                reg[2].I=v;
+                reg[4].I=0x87213fe9u+n*mode;
+                clockTicks=0;
+                armInsnTable[((op>>16)&0xff0)|((op>>4)&15)](op);
+                *p++=reg[1].I; *p++=reg[4].I; *p++=clockTicks;
+                *p++=busPrefetchCount; *p++=busPrefetch; *p++=gbaFlags.C;
+                *p++=smc; *p++=hooks;
+            }
+}
+
 extern "C" void PREF_alu(u32 seed) {
     static const u32 boundaries[] = {0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 32, 64};
     u32 *p = (u32*)0x300000;
@@ -66,6 +112,9 @@ if __name__ == "__main__":
     stack = [0xe92d0038, 0xe1a04183, 0xe0877314, 0xe8bd0038, 0xe2833001, 0xe1540003]
     # LDRH, ADD, STRH, ADD, CMP, MOVHS. Update 120 pixels per pass.
     paint = [0xe19250b1, 0xe0844005, 0xe18040b1, 0xe2811002, 0xe35100f0, 0x23a01000]
+    # Copy 60 words with LDR [r2,r1,LSR #1], STR [r0,r1,ASR #1].
+    copy = [0xe79250a1, 0xe78050c1, 0xe2811008, 0xe3510e1e, 0x23a01000]
     programs = (("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
-                ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
+                ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),
+                ("copy", copy, (1,0,0,0)), ("copy+DMA", copy, (1,1,1,1)))
     run_interpreter(28 * 9 * 32 + 12, programs, alu)

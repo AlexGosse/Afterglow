@@ -42,7 +42,7 @@ memoryMap map[256];
 void cpuMasterCodeCheck() { __builtin_trap(); }
 void CPUSoftwareInterrupt(int) { __builtin_trap(); }
 void CPUUndefinedException() { __builtin_trap(); }
-void soundEvent(u32,u8) { __builtin_trap(); }
+void soundEvent(u32 a,u8 b) { hooks=hooks*31+a+b; }
 """ + mem[mem.index("#define CPUReadByteQuick"):mem.index("static inline u32 CPUReadOpenBus")] + """
 """ + mem[mem.index("static inline s16 CPUReadHalfWordSigned"):mem.index("static inline void CPUWriteMemory")] + """
 """ + mem[mem.index("static inline void CPUWriteByte"):mem.rindex("#endif")] + """
@@ -150,6 +150,24 @@ def run_interpreter(cases, programs, arm_test=None):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,
                          0x4000 | (i*13 % 240), 512 + (i*4 % 480), 0)
     cpu.mem_write(0x600000, rng.randbytes(0x20000))
+    if arm_test:
+        for seed in range(12):
+            for variant in ("ref_memory", "ppc_memory"):
+                cpu.mem_write(CODE, image)
+                cpu.mem_write(INPUT, bytes(memory))
+                cpu.mem_write(0x3e0000, bytes(1024))
+                cpu.mem_write(OUT, bytes(0x21000))
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, 0x21000), cpu.mem_read(INPUT, len(memory))
+                if variant == "ref_memory":
+                    expected = result
+                else:
+                    assert result == expected, seed
+        print("PASS 49152 ARM transfers and 2304 fetches at mapping boundaries")
     count = 0
 
     def block(uc, addr, size, user):
@@ -177,7 +195,7 @@ def run_interpreter(cases, programs, arm_test=None):
             registers = struct.unpack(">26I", cpu.mem_read(OUT+0x31000, 104))
             assert state[:2] == (2, 2*args[0]) and registers[-1] > 0, (state, registers)
             assert 0x08000000 <= registers[20] < 0x08000000 + width*len(program), registers
-            if label.startswith("paint"):
+            if label.startswith(("paint", "copy")):
                 assert cpu.mem_read(INPUT+0x60000, 240) != memory[0x60000:0x600f0]
             assert cpu.mem_read(OUT-32, 32) == GUARD
             result = state, registers, cpu.mem_read(OUT, 0x32000), cpu.mem_read(INPUT, len(memory))

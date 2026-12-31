@@ -26,6 +26,22 @@ extern int thumbExecute();
     GBA_DCBT(armNextPC + 32);\
   }
 
+#ifdef AG_VBA_PPC
+// Use the guest address of the actual load to select the mapping, even
+// when advancing the pipeline crosses a 16 MiB boundary. Keep the cache
+// hint in that same mapping and wrap it at the backing store's mask.
+#define GBA_FETCH_NEXT(step, load) do {                              \
+    const u32 addr = armNextPC + (step);                            \
+    const memoryMap &page = map[addr >> 24];                        \
+    u32 next;                                                        \
+    __builtin_prefetch(page.address + ((armNextPC + 32) & page.mask), 0, 0); \
+    __asm__(load " %0,%1,%2" : "=r"(next)                           \
+            : "b"(page.address), "r"(addr & page.mask) : "memory"); \
+    cpuPrefetch[1] = next;                                           \
+} while (0)
+#define ARM_PREFETCH_NEXT GBA_FETCH_NEXT(4, "lwbrx")
+#define THUMB_PREFETCH_NEXT GBA_FETCH_NEXT(2, "lhbrx")
+#else
 #define ARM_PREFETCH_NEXT \
   cpuPrefetch[1] = CPUReadMemoryQuick(armNextPC+4);\
   GBA_DCBT(armNextPC + 32);
@@ -33,6 +49,7 @@ extern int thumbExecute();
 #define THUMB_PREFETCH_NEXT\
   cpuPrefetch[1] = CPUReadHalfWordQuick(armNextPC+2);\
   GBA_DCBT(armNextPC + 32);
+#endif
 
 
 extern int SWITicks;

@@ -7,13 +7,22 @@
 ag_shelf_nearest:
 	/* Search radially from at. At equal distance the next item wins.
 	 * r3 = Item *, r4 = count, r5 = at. WANTED is zero. */
+	addi 3,3,8
+	li 6,88
+	.size ag_shelf_nearest,.-ag_shelf_nearest
+	.globl ag_game_nearest
+	.type ag_game_nearest,@function
+ag_game_nearest:
+	/* r3 points to the first thumbnail status, r6 is the byte stride. */
+	mr 12,6
 	cmplw 5,4
 	bge .Lnone
-	mulli 6,5,88
+	mullw 6,5,12
 	add 6,3,6
-	lbz 0,8(6)
+	lbz 0,0(6)
 	cmpwi 0,0
 	beq .Lfound
+	neg 3,12
 	mr 7,6
 	mr 8,5
 	addi 4,4,-1
@@ -29,13 +38,11 @@ ag_shelf_nearest:
 	beq .Lrest
 	mtctr 9
 .Lpair:
-	lbz 10,96(6)
-	addi 6,6,88
+	lbzux 10,6,12
 	addi 5,5,1
 	cmpwi 10,0
 	beq .Lfound
-	lbz 11,-80(7)
-	addi 7,7,-88
+	lbzux 11,7,3
 	addi 8,8,-1
 	cmpwi 11,0
 	beq .LleftFound
@@ -45,8 +52,7 @@ ag_shelf_nearest:
 	beq .LleftRest
 	mtctr 4
 .LrightOnly:
-	lbz 10,96(6)
-	addi 6,6,88
+	lbzux 10,6,12
 	addi 5,5,1
 	cmpwi 10,0
 	beq .Lfound
@@ -57,8 +63,7 @@ ag_shelf_nearest:
 	beq .Lnone
 	mtctr 8
 .LleftOnly:
-	lbz 11,-80(7)
-	addi 7,7,-88
+	lbzux 11,7,3
 	addi 8,8,-1
 	cmpwi 11,0
 	beq .LleftFound
@@ -72,7 +77,7 @@ ag_shelf_nearest:
 .Lfound:
 	mr 3,5
 	blr
-	.size ag_shelf_nearest,.-ag_shelf_nearest
+	.size ag_game_nearest,.-ag_game_nearest
 
 	.globl ag_shelf_slot
 	.type ag_shelf_slot,@function

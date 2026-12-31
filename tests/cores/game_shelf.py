@@ -19,6 +19,8 @@ def build(tmp):
     start=patch.index("int sys = -1;",patch.index("static void drawShelf(void)"))
     draw=patch[start:patch.index("GX_SetScissor(0, 0",start)]
     ease=next(line for line in patch.splitlines() if line.startswith("static float ease("))
+    start=patch.rindex("#ifdef AG_GAME_SHELF_PPC",0,patch.index("int thumbTodo(void)"))
+    thumbs=patch[start:patch.index("void setThumb(",start)]
     code="""
 #ifndef AFTERGLOW_PORTABLE
 #define AG_GAME_SHELF_PPC
@@ -36,14 +38,16 @@ static float min(float x,float y){return y<x?y:x;}
 static float max(float x,float y){return x<y?y:x;}
 }
 // Vary the offsets from the launcher. The game SDK header is opaque.
-struct Item {u8 hdr[513],sys,opaque[194];float x,y,pop;int row;};
+struct Item {u8 hdr[513],sys,thumb,opaque[193];float x,y,pop;int row;};
 static struct {
     Item *p; u32 n;
     u32 size() const {return n;}
     bool empty() const {return n==0;}
     Item &operator[](u32 i){return p[i];}
 } items;
-""" + grid + ease + """
+static bool shelf;
+static struct {int item;} fav;
+""" + grid + ease + "\n" + thumbs.replace("int thumbTodo(", "static int thumbTodo(") + """
 static float scroll;
 static u32 *trace;
 static const int SOFT=0,sysName[7]={0,1,2,3,4,5,6};
@@ -64,6 +68,15 @@ extern "C" void entry(Item *p,u32 n,int compact,int first,int count,int mode){
     items.n=n;
     small=compact;
     u32 *out=(u32 *)(p+n);
+    if(mode==6){
+        fav.item=compact;
+        for(int i=first;i<first+count;i++){
+            sel=i;
+            shelf=true;*out++=thumbTodo();
+            shelf=false;*out++=thumbTodo();
+        }
+        return;
+    }
     if(mode==4 || mode==5){
         layout();
         for(int i=0;i<count;++i){
@@ -181,7 +194,26 @@ def main():
                 print("WiiFlow layout and 8 frames, mocked draws",n,compact,old,new)
                 assert new<old
             return count
+        def thumbnails(states,favorite,measure=False):
+            n=len(states)
+            count=1 if measure or n==0 else n
+            data=b"".join(b"Q"*514+bytes([v])+b"M"*209 for v in states)+bytes(8*count)
+            args=(SRC,n,favorite,n//2 if measure else 0,count,6)
+            a,old=run(state,"portable",args,data,len(data),SRC,measure)
+            b,new=run(state,"native",args,data,len(data),SRC,measure)
+            assert a==b,(states,favorite)
+            if measure:
+                print("WiiFlow two completed thumbnail queue scans",n,old,new)
+                assert new<old
+            return count*2
         cases=points=draws=0
+        scans=thumbnails([2]*1400,-1,True)
+        for n in (0,1,2,9,30,99,200):
+            for favorite in (-1,n-1):
+                for states in ([1]*n,[0]*n,[i%3 for i in range(n)],
+                               [rng.randrange(3) for _ in range(n)]):
+                    scans+=thumbnails(states,favorite)
+        print("PASS",scans,"thumbnail requests")
         for compact in (0,1):
             for n in (*range(21),35,58,100,219):
                 for systems in ([2]*n,sorted(rng.randrange(7) for _ in range(n)),[i//5%7 for i in range(n)]):

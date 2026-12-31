@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1595 @@
+@@ -0,0 +1,1602 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -5480,18 +5480,25 @@ index 00000000..cc8449fa
 +}
 +int count(void) { return items.size(); }
 +const dir_discHdr &item(int i) { return items[i].hdr; }
++#ifdef AG_GAME_SHELF_PPC
++extern "C" int ag_game_nearest(const u8 *, int, int, u32);
++#endif
 +int thumbTodo(void)
 +{
 +	const int n = items.size(), s = sel;
 +	if(!shelf)
 +		if(fav.item >= 0 && items[fav.item].thumb == 0) // the home screen first
 +			return fav.item;
++#ifdef AG_GAME_SHELF_PPC
++	return n ? ag_game_nearest(&items[0].thumb, n, s, sizeof(Item)) : -1;
++#else
 +	for(int d = 0; d < n; ++d)
 +	{
 +		if(s + d < n && items[s + d].thumb == 0) return s + d;
 +		if(s - d >= 0 && items[s - d].thumb == 0) return s - d;
 +	}
 +	return -1;
++#endif
 +}
 +void setThumb(int i, u8 *pixels, const char *file)
 +{

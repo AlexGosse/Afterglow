@@ -51147,7 +51147,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3256 @@
+@@ -0,0 +1,3257 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52538,14 +52538,15 @@ index 0000000..8f66b97
 +		/* Wi-Fi, once a page has used it. Before that nobody knows, and asking would start the network, which Melee's
 +		 * start does without. */
 +		static int wifi = NET_OFF;
-+		char ip[16], gateway[16];
-+		const int state = Host_Online() ? Page_NetState(ip, gateway) : NET_OFF;
-+		if (state == NET_OK || state == NET_FAILED)
++		const int state = Host_Online() ? Page_NetState(NULL, NULL) : NET_OFF;
++		const u32 blink = ((u32)gettime() & (1u << 24)) ? CREAM : 0xFFF4E250;
++		if (state != NET_OFF || wifi == NET_WORKING)
 +			wifi = state;
 +		for (i = 0; i < 3 && wifi != NET_OFF; i++)
-+			Draw_Icon(ICON_WIFI_DOT + i, 504, 38, 30, wifi == NET_OK || i == 0 ? CREAM : 0xFFF4E250);
++			Draw_Icon(ICON_WIFI_DOT + i, 504, 38, 30, wifi == NET_WORKING ? blink :
++				wifi == NET_OK || i == 0 ? CREAM : 0xFFF4E250);
 +		if (wifi != NET_OFF)
-+			Draw_Text(0, wifi == NET_OK ? "Connected" : "No Wi-Fi", 484, 28, SOFT, 1);
++			Draw_Text(0, wifi == NET_WORKING ? "Connecting..." : wifi == NET_OK ? "Connected" : "No Wi-Fi", 484, 28, SOFT, 1);
 +	}
 +	textLine(line, 396, CREAM);
 +	Draw_Text(0, "Update " UPDATE_NUMBER, 604, 28, DIM, 1);

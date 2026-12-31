@@ -89,3 +89,63 @@ ag_game_row:
     beq .Lcandidate
     blr
 .size ag_game_row,.-ag_game_row
+
+.globl ag_game_point
+.type ag_game_point,@function
+ag_game_point:
+    /* r3 first x, r4 count, r5 stride, r6 previous selection.
+     * f1/f2 pointer, f3 scroll, f4 top, f5/f6 cover dimensions.
+     * Lower bound on the bottom edge, in the same FP order as C++.
+     * Rows never overlap. Test at most one row of x positions. */
+    mr 7,3
+    mr 3,6
+    li 8,0
+    mr 9,4
+.Llower:
+    cmplw 8,9
+    bge .Lcheck
+    add 10,8,9
+    srwi 10,10,1
+    mullw 11,10,5
+    add 11,7,11
+    lfs 7,4(11)
+    fsubs 7,7,3
+    fadds 7,7,4
+    fadds 7,7,6
+    fcmpu 0,2,7
+    blt .Lleft
+    addi 8,10,1
+    b .Llower
+.Lleft:
+    mr 9,10
+    b .Llower
+.Lcheck:
+    cmplw 8,4
+    bgelr
+    mullw 11,8,5
+    add 11,7,11
+    lfs 7,4(11)
+    fsubs 7,7,3
+    fadds 7,7,4
+    fcmpu 0,2,7
+    bltlr
+    lwz 9,12(11)
+.Lx:
+    lfs 8,0(11)
+    fcmpu 0,1,8
+    bltlr
+    fadds 8,8,5
+    fcmpu 0,1,8
+    blt .Lhit
+    addi 8,8,1
+    add 11,11,5
+    cmplw 8,4
+    bgelr
+    lwz 10,12(11)
+    cmpw 10,9
+    beq .Lx
+    blr
+.Lhit:
+    mr 3,8
+    blr
+.size ag_game_point,.-ag_game_point

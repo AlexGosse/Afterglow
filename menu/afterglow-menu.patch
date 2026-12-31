@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1552 @@
+@@ -0,0 +1,1557 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4307,6 +4307,7 @@ index 00000000..cc8449fa
 +static bool shelfSystems[SYS_COUNT];
 +static_assert(sizeof(bool) == 1, "system flags");
 +extern "C" float ag_game_layout(float *, const u8 *, u32, u32, int, int, bool *, float, float, float, float, float);
++extern "C" int ag_game_point(const float *, u32, u32, int, float, float, float, float, float, float);
 +extern "C" int ag_game_row(const float *, u32, int, int, u32);
 +extern "C" int ag_game_system(const u8 *, u32, int, int, u32);
 +#endif
@@ -4811,12 +4812,16 @@ index 00000000..cc8449fa
 +		return;
 +	}
 +	if(hand && moved && handY > TOP && handY < BOTTOM)
++#ifdef AG_GAME_SHELF_PPC
++		sel = ag_game_point(&items[0].x, items.size(), sizeof(Item), sel, handX, handY, scroll, TOP, coverW(), coverH());
++#else
 +		for(u32 i = 0; i < items.size(); ++i)
 +		{
 +			const float y = items[i].y - scroll + TOP;
 +			if(handX >= items[i].x && handX < items[i].x + coverW() && handY >= y && handY < y + coverH())
 +				sel = i;
 +		}
++#endif
 +	/* pointing at the top or bottom edge scrolls */
 +	bool edge = false;
 +	if(hand && handY > TOP - 30.f && handY < TOP + 26.f) { scrollTo = std::max(0.f, scrollTo - 5.f); edge = true; }

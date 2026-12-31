@@ -14,6 +14,8 @@ def build(tmp):
     grid=patch[start:patch.index("/* ---------------------------------------------------------------- controllers",start)]
     flags=patch[patch.index("float total = 0;",patch.index("/* the systems along the top")):]
     flags=flags[:flags.index("#endif")+6]
+    start=patch.index("if(hand && moved && handY > TOP && handY < BOTTOM)")
+    pointer=patch[start:patch.index("/* pointing at the top or bottom edge scrolls */",start)]
     code="""
 #ifndef AFTERGLOW_PORTABLE
 #define AG_GAME_SHELF_PPC
@@ -44,6 +46,18 @@ extern "C" void entry(Item *p,u32 n,int compact,int first,int count,int mode){
     items.n=n;
     small=compact;
     u32 *out=(u32 *)(p+n);
+    if(mode==3){
+        const bool hand=true,moved=true;
+        for(int i=0;i<count;i++){
+            float *q=(float *)out;
+            float handX=q[0],handY=q[1],scroll=q[2];
+            sel=first;
+            """ + pointer + """
+            out[3]=sel;
+            out+=4;
+        }
+        return;
+    }
     if(mode!=2){
         layout();
         *((float *)out++)=contentH;
@@ -87,15 +101,45 @@ def main():
             if mode:
                 print("WiiFlow",n,"compact",compact,"layout" if mode==1 else "8 row moves",old,new)
                 assert new<old
-        cases=0
+        def point(n,compact,measure=False):
+            data=b"".join(b"Q"*513+bytes([i*7//n])+b"M"*194+b"?"*16 for i in range(n))
+            data=run(state,"portable",(SRC,n,compact,0,0,1),data+bytes(32),len(data)+32,SRC)[0][:-32]
+            w,h=(58,81) if compact else (84,117)
+            samples=[]
+            for i in (range(n) if not measure else (0,n//2,n-1)):
+                x,y=struct.unpack_from(">ff",data,724*i+708)
+                scroll=max(0,y-90)
+                top=y-scroll+62
+                if measure:
+                    samples.append((x+1,top+1,scroll))
+                else:
+                    for dx in (-.01,0,w-.01,w):
+                        for dy in (-.01,0,h-.01,h):
+                            samples.append((x+dx,top+dy,scroll))
+                    samples.append((rng.uniform(-20,660),rng.uniform(40,430),rng.uniform(0,y)))
+            samples.extend([(float("nan"),100,0),(100,float("nan"),0)])
+            data+=b"".join(struct.pack(">3fI",*sample,0) for sample in samples)
+            args=(SRC,n,compact,n//3,len(samples),3)
+            a,old=run(state,"portable",args,data,len(data),SRC,measure)
+            b,new=run(state,"native",args,data,len(data),SRC,measure)
+            if a!=b:
+                i=next(i for i in range(len(a)) if a[i]!=b[i])
+                raise AssertionError((compact,n,i,samples[(i-724*n)//16]))
+            if measure:
+                print("WiiFlow pointer",n,"compact",compact,old,new)
+                assert new<old
+            return len(samples)
+        cases=points=0
         for compact in (0,1):
             for n in (*range(21),35,58,100,219):
                 for systems in ([2]*n,sorted(rng.randrange(7) for _ in range(n)),[i//5%7 for i in range(n)]):
                     compare(systems,compact)
                     cases+=n*4
+            for n in (1,7,18,117,1400):
+                points+=point(n,compact,n==1400)
             for mode in (1,2):
                 compare([i//200 for i in range(1400)],compact,mode)
-        print("PASS",cases,"WiiFlow selections and grid metadata")
+        print("PASS",points,"pointer cases,",cases,"WiiFlow selections and grid metadata")
 
 
 if __name__=="__main__":

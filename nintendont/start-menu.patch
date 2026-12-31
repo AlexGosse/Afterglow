@@ -33013,7 +33013,7 @@ new file mode 100644
 index 0000000..b3953b5
 --- /dev/null
 +++ b/loader/include/quickmenu.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +#ifndef __QUICKMENU_H__
 +#define __QUICKMENU_H__
 +
@@ -33025,6 +33025,7 @@ index 0000000..b3953b5
 +void Quick_Opening(void);	// before Quick_Start(): the Wii was just switched on, so it begins with the opening
 +void Quick_Start(void);
 +void Quick_Stop(void);
++void Quick_BlackExit(void);	// GameCube handoff after the last menu render
 +bool Quick_Refreshing(void);	// BootAgain() runs
 +void Quick_ClearPreload(void);	// forgets what an earlier start left in memory
 +void Quick_ExitIfPicked(void);	// leaves now if a channel or power off is picked
@@ -45186,7 +45187,7 @@ index 0058bad..e8525e1 100644
 +
 +		if(BlackBoot)
 +		{
-+			VIDEO_WaitVSync();
++			usleep(1000);	// no render pending, kernel readiness is independent of VI
 +			continue;
 +		}
 +		else
@@ -45202,7 +45203,7 @@ index 0058bad..e8525e1 100644
  	{
  		DrawBuffer(); // Draw all status messages
  		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
-@@ -1159,9 +1326,7 @@ int main(int argc, char **argv)
+@@ -1159,9 +1326,10 @@ int main(int argc, char **argv)
  		DrawBuffer(); // Draw all status messages
  	}
  //	memcpy( (void*)0x80000000, (void*)0x90140000, 0x1200000 );
@@ -45210,23 +45211,30 @@ index 0058bad..e8525e1 100644
 -	GRRLIB_FreeTexture(screen_buffer);
 -	GRRLIB_FreeTTF(myFont);
 +	FreeTexts();
- 	GRRLIB_Exit();
+-	GRRLIB_Exit();
++	if (BlackBoot)
++		Quick_BlackExit();
++	else
++		GRRLIB_Exit();
  
  	gprintf("GameRegion:");
-@@ -1280,8 +1445,11 @@ int main(int argc, char **argv)
+@@ -1280,8 +1448,14 @@ int main(int argc, char **argv)
  		while(!__SYS_SyncSram());
  	}
  
-+	// Black before the change: for a few frames the menu's picture was shown in the game's video mode, squeezed or twice.
-+	VIDEO_SetBlack(TRUE);
-+	VIDEO_Flush();
-+	VIDEO_WaitVSync();
++	// Direct launches have already blanked VI before releasing the XFBs.
++	if (!BlackBoot)
++	{
++		VIDEO_SetBlack(TRUE);
++		VIDEO_Flush();
++		VIDEO_WaitVSync();
++	}
  	ReconfigVideo(vmode);
 -	VIDEO_SetBlack(FALSE);
  	VIDEO_Flush();
  	VIDEO_WaitVSync();
  	if(vmode->viTVMode & VI_NON_INTERLACE)
-@@ -1332,13 +1500,22 @@ int main(int argc, char **argv)
+@@ -1332,13 +1506,22 @@ int main(int argc, char **argv)
  	memset((void*)0x930031E0, 0, 0x20); //clears tgc stuff
  	DCFlushRange((void*)0x93003000, 0x200);
  
@@ -50675,7 +50683,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3168 @@
+@@ -0,0 +1,3202 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52005,7 +52013,7 @@ index 0000000..8f66b97
 +			openPage(tile == GAMES ? HOST_GAMES : HOST_SETTINGS);
 +		else
 +		{
-+			if (tile != FAVORITE || !favKnown || strcmp(fav.sys, "WII") != 0)
++			if (tile != FAVORITE || !favKnown || (!comesBack(&fav) && strcmp(fav.sys, "WII") != 0))
 +				AgSound_MusicLevel(0, 150);
 +			pick(tile);
 +		}
@@ -52345,6 +52353,7 @@ index 0000000..8f66b97
 +{
 +	const int now = picked;
 +	const char *line = now == FAVORITE ? favOpening : now >= 0 && now < TILES ? opening[now] : startText;
++	const bool cube = now == FAVORITE ? favKnown && comesBack(&fav) : now == LISTED && listedBack;
 +	bool game = now == FAVORITE;	// there is a cover above the text
 +	const void *pixels = NULL;
 +	float at[4];
@@ -52362,10 +52371,10 @@ index 0000000..8f66b97
 +	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
 +		: now == LISTED && listedBack)
 +		text(0, "Tap the Wii's power button to come back to Afterglow", 416, SOFT);
-+	if (startDots)
++	if (startDots || (cube && started >= 1))
 +		for (i = 0; i < 3; i++)
 +		{
-+			const float up = game ? 0.f : sinf(startWait * 5.f - i * .8f);
++			const float up = game && !cube ? 0.f : sinf(startWait * 5.f - i * .8f);
 +			nine(pill, 320 - 6 + (i - 1) * 24, (game ? 384 : 274) - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
 +		}
 +}
@@ -52767,7 +52776,7 @@ index 0000000..8f66b97
 +	listed = i;
 +	listedBack = comesBack(&f);
 +	switchStart = oldWayHeld;
-+	if (strcmp(f.sys, "WII") != 0)
++	if (!listedBack && strcmp(f.sys, "WII") != 0)
 +		AgSound_MusicLevel(0, 150);
 +	pick(LISTED);
 +}
@@ -52880,7 +52889,16 @@ index 0000000..8f66b97
 +	}
 +}
 +
-+void Quick_Stop(void)
++static void stopMusic(void)
++{
++	AgSound_Stop();	// joins the mixer before releasing its source buffer
++	if (musicState == MUSIC_PLAYS)
++		musicState = MUSIC_NONE;
++	dropMusic();
++	musicState = MUSIC_NONE;
++}
++
++static void stopMenu(bool keepMusic)
 +{
 +	GRRLIB_texImg *const all[] = { bg, font, glow, shadow, pill, saver, word, symbols, hand[0], hand[1], hand[2], hand[3] };
 +	u32 i;
@@ -52889,11 +52907,8 @@ index 0000000..8f66b97
 +	quit = true;
 +	LWP_JoinThread(thread, NULL);
 +	Host_Stop();	// the pages' threads, sockets and memory
-+	AgSound_Stop();	// before anything else may use the memory or the audio hardware
-+	if (musicState == MUSIC_PLAYS)
-+		musicState = MUSIC_NONE;
-+	dropMusic();
-+	musicState = MUSIC_NONE;
++	if (!keepMusic)
++		stopMusic();
 +	running = false;
 +	GX_SetCurrentGXThread();
 +	for (i = 0; i < sizeof(all) / sizeof(all[0]); i++)
@@ -52906,6 +52921,21 @@ index 0000000..8f66b97
 +	picture = NULL;
 +	free(old);
 +	old = NULL;
++}
++
++void Quick_Stop(void)
++{
++	stopMenu(false);
++}
++
++void Quick_BlackExit(void)
++{
++	// Stop scanout before GRRLIB frees the two XFBs. The ordinary exit
++	// redraws both in black and waits again after returning them to malloc.
++	VIDEO_SetBlack(TRUE);
++	VIDEO_Flush();
++	VIDEO_WaitVSync();
++	GRRLIB_ExitLight();
 +}
 +
 +/* ------------------------------------------------------------ leaving */
@@ -53070,27 +53100,38 @@ index 0000000..8f66b97
 +	const bool wii = strcmp(program, GAMES_APP) == 0 && args != NULL && size > 5 && strncmp(args, "play", 4) == 0;
 +	u32 at = 0;
 +	const bool hold = wii && addToWii(&args, &size, &at);
++	// Only the launcher's own music buffers survive page shutdown. An
++	// emulator stream must still be stopped on its normal teardown path.
++	const bool keepMusic = running && page != HOST_PLAY && (wii || sameIOS);
 +	if (Tap_Seen())
 +		turnOff();
-+	if (wii)
-+		AgSound_MusicLevel(0, 110);	// overlap saving and cleanup, before the menu audio engine stops
 +	saveAll();
 +	if (strcmp(program, SELF) != 0)
 +		Back_Leaving(sameIOS);	// true: Nintendont, whose games come back by restarting the console
 +	Launch_AheadDrop();	// it may still be reading another program
-+	Quick_Stop();
++	if (wii || sameIOS)
++		AgSound_MusicLevel(0, 110);	// fade during graphics shutdown, after any slow card writes
++	stopMenu(keepMusic);
 +	if (hold && started >= 1 && page != HOST_PLAY)
 +	{
 +		// the dots' place, as drawStart() has it
 +		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16, 24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
 +		const int lines = Launch_Hold(place, pickedAt);
 +		if (lines > 0)
++		{
 +			size = at + sprintf((char*)args + at, "held=%d,%d,%d,%d,%d,%d", lines, place[0], place[1], place[2], place[3], place[4]) + 1;
-+		GRRLIB_ExitLight();
++			GRRLIB_ExitLight();
++		}
++		else
++			GRRLIB_Exit();	// no replacement scanout was installed
 +	}
++	else if (sameIOS)
++		Quick_BlackExit();
 +	else
 +		GRRLIB_Exit();
 +	Launch_SetReturn();
++	if (keepMusic)
++		stopMusic();	// before Launch_Run can close devices or reset the system
 +	Launch_Run(program, args, size, sameIOS);
 +}
 +
@@ -53834,6 +53875,7 @@ index 0000000..8f66b97
 +	}
 +	if (!melee)
 +		openGames(false, picked == LISTED ? Shelf_Line(listed) : NULL);
++	AgSound_MusicLevel(0, 110);	// overlap the final prefetch and settings writes
 +	Read_Finish();
 +	saveAll();	// also gives Melee its codes
 +	Settings_MeleeSafe(Quick_Cable());

@@ -46544,7 +46544,7 @@ new file mode 100644
 index 0000000..7cfb45c
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1729 @@
+@@ -0,0 +1,1732 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -46592,7 +46592,8 @@ index 0000000..7cfb45c
 +	if (offset > size || data[42] || data[43] != 32 || !count || count > (size-offset)/32)
 +		return false;
 +	bool executable = false;
-+	for (u32 i = 0; i < count; ++i)
++	u32 i;
++	for (i = 0; i < count; ++i)
 +	{
 +		const u8 *p = data + offset + i*32;
 +		if (memcmp(p, "\0\0\0\1", 4)) continue;
@@ -46607,7 +46608,8 @@ index 0000000..7cfb45c
 +static bool bootContains(const u8 *data, u32 size, const char *key)
 +{
 +	const u32 n = strlen(key);
-+	for (u32 i = 0; i+n <= size; ++i)
++	u32 i;
++	for (i = 0; i+n <= size; ++i)
 +		if (data[i] == key[0] && !memcmp(data+i, key, n))
 +			return true;
 +	return false;
@@ -46653,9 +46655,10 @@ index 0000000..7cfb45c
 +static bool bootMove(const char *src, const char *dest)
 +{
 +	WCHAR a[40], b[40];
++	int i;
 +	if (Page_FileExists(dest) != 0 || strlen(src) >= 40 || strlen(dest) >= 40) return false;
-+	for (int i = 0; (a[i] = src[i]); ++i) {}
-+	for (int i = 0; (b[i] = dest[i]); ++i) {}
++	for (i = 0; (a[i] = src[i]); ++i) {}
++	for (i = 0; (b[i] = dest[i]); ++i) {}
 +	Page_CardChanging(src);
 +	Page_CardChanging(dest);
 +	return f_rename(a,b) == FR_OK;

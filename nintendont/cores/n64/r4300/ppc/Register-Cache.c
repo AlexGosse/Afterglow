@@ -26,6 +26,25 @@
 #include "Wrappers.h"
 #include <string.h>
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+#define AG_REGISTER_POOL 1
+_Static_assert(sizeof(RegState) == 32 && offsetof(RegState, map.lo) == 4 &&
+               offsetof(RegState, dirty) == 12 && offsetof(RegState, lru) == 16 &&
+               offsetof(RegState, constant) == 20 && sizeof(FPRState) == 16 &&
+               offsetof(FPRState, dbl) == 4 && offsetof(FPRState, dirty) == 8 &&
+               offsetof(FPRState, lru) == 12, "Broadway register pool layout");
+extern int ag_take_register(char *);
+extern int ag_gpr_lru(const RegState *);
+extern int ag_fpr_lru(const FPRState *);
+extern void ag_clear_constants(RegState *);
+extern void ag_reset_registers(RegState *, FPRState *, int);
+#define _flushRegister ag_store_gpr
+#define _flushFPR ag_store_fpr
+#define AG_EMITTER
+#else
+#define AG_EMITTER static
+#endif
+
 // -- GPR mappings --
 static RegState regMap[34];
 
@@ -39,14 +58,14 @@ static char availableRegsDefault[32] = {
 	/* Non-volatile registers: using might be too costly */
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 	};
-static char availableRegs[32];
+static char availableRegs[32] __attribute__((aligned(4)));
 
 char* getVolatileAvailableRegs() {
 	return &availableRegs[3];
 }
 
 // Actually perform the store for a dirty register mapping
-static void _flushRegister(int gpr){
+AG_EMITTER void _flushRegister(int gpr){
 	// Store the LSW
 	GEN_STW(regMap[gpr].map.lo, (gpr*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
 	
@@ -64,6 +83,9 @@ static void _flushRegister(int gpr){
 }
 // Find an available HW reg or -1 for none
 static int getAvailableHWReg(void){
+#ifdef AG_REGISTER_POOL
+	return ag_take_register(availableRegs);
+#else
 	int i;
 	// Iterate over the HW registers and find one that's available
 	for(i=0; i<32; ++i){
@@ -73,15 +95,20 @@ static int getAvailableHWReg(void){
 		}
 	}
 	return -1;
+#endif
 }
 
 static RegMapping flushLRURegister(void){
+#ifdef AG_REGISTER_POOL
+	int lru_i = ag_gpr_lru(regMap);
+#else
 	int i, lru_i = 0, lru_v = 0x7fffffff;
 	for(i=1; i<34; ++i){
 		if(regMap[i].map.lo >= 0 && regMap[i].lru < lru_v){
 			lru_i = i; lru_v = regMap[i].lru;
 		}
 	}
+#endif
 	RegMapping map = regMap[lru_i].map;
 	// Flush the register if its dirty
 	if(regMap[lru_i].dirty) _flushRegister(lru_i);
@@ -272,8 +299,12 @@ void flushRegister(int reg){
 // Forget every known constant. Called wherever code can be entered from the trampoline
 // (see reset_code_addr), where nothing about the registers can be assumed.
 void clearRegisterConstants(void){
+#ifdef AG_REGISTER_POOL
+	ag_clear_constants(regMap);
+#else
 	int i;
 	for(i=0; i<34; ++i) regMap[i].constant = 0;
+#endif
 }
 
 RegMappingType getRegisterMapping(int reg){
@@ -330,7 +361,7 @@ static char availableFPRsDefault[32] = {
 	/* Non-volatile registers: using might be too costly */
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 	};
-static char availableFPRs[32];
+static char availableFPRs[32] __attribute__((aligned(4)));
 
 // Actually perform the store for a dirty register mapping
 // Where an FPR is, in code that works in either Status FR mode. The FPR data never moves (as in
@@ -385,12 +416,15 @@ static void genFprStore(int hwfpr, int fpr, int dbl){
 	}
 }
 
-static void _flushFPR(int reg){
+AG_EMITTER void _flushFPR(int reg){
 	// Store the register to memory
 	genFprStore(fprMap[reg].map, reg, fprMap[reg].dbl);
 }
 // Find an available HW reg or -1 for none
 static int getAvailableFPR(void){
+#ifdef AG_REGISTER_POOL
+	return ag_take_register(availableFPRs);
+#else
 	int i;
 	// Iterate over the HW registers and find one that's available
 	for(i=0; i<32; ++i){
@@ -400,15 +434,20 @@ static int getAvailableFPR(void){
 		}
 	}
 	return -1;
+#endif
 }
 
 static int flushLRUFPR(void){
+#ifdef AG_REGISTER_POOL
+	int lru_i = ag_fpr_lru(fprMap);
+#else
 	int i, lru_i = 0, lru_v = 0x7fffffff;
 	for(i=0; i<32; ++i){
 		if(fprMap[i].map >= 0 && fprMap[i].lru < lru_v){
 			lru_i = i; lru_v = fprMap[i].lru;
 		}
 	}
+#endif
 	int map = fprMap[lru_i].map;
 	// Flush the register if its dirty
 	if(fprMap[lru_i].dirty) _flushFPR(lru_i);
@@ -479,6 +518,12 @@ void flushFPR(int fpr){
 
 // Unmapping registers
 void flushRegisters(void){
+#ifdef AG_REGISTER_POOL
+	ag_reset_registers(regMap, fprMap, 1);
+	memcpy(availableRegs, availableRegsDefault, 32);
+	memcpy(availableFPRs, availableFPRsDefault, 32);
+	nextLRUVal = nextLRUValFPR = 0;
+#else
 	int i;
 	// Flush GPRs
 	for(i=1; i<34; ++i) flushRegister(i);
@@ -488,9 +533,16 @@ void flushRegisters(void){
 	for(i=0; i<32; ++i) flushFPR(i);
 	memcpy(availableFPRs, availableFPRsDefault, 32);
 	nextLRUValFPR = 0;
+#endif
 }
 
 void invalidateRegisters(void){
+#ifdef AG_REGISTER_POOL
+	ag_reset_registers(regMap, fprMap, 0);
+	memcpy(availableRegs, availableRegsDefault, 32);
+	memcpy(availableFPRs, availableFPRsDefault, 32);
+	nextLRUVal = nextLRUValFPR = 0;
+#else
 	int i;
 	// Invalidate GPRs
 	for(i=0; i<34; ++i) invalidateRegister(i);
@@ -500,6 +552,7 @@ void invalidateRegisters(void){
 	for(i=0; i<32; ++i) invalidateFPR(i);
 	memcpy(availableFPRs, availableFPRsDefault, 32);
 	nextLRUValFPR = 0;
+#endif
 }
 
 int mapRegisterTemp(void){

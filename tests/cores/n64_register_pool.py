@@ -1,0 +1,165 @@
+"""Compare Wii64's portable register allocator with native PPC block traces.
+The real GEN_* macros emit into a guarded instruction log. No guest ROM needed.
+"""
+from pathlib import Path
+import random
+import struct
+import tempfile
+from n64_dynacache import build, PPC, CPU
+from nes_engine import invoke, SRC, DST, DELTA
+
+
+def setup(tmp):
+    c=(PPC/"Register-Cache.c").read_text()
+    w=(PPC/"Wrappers.h").read_text()
+    h=(CPU/"r4300.h").read_text()
+    (tmp/"routines.c").write_text("""
+#include <stddef.h>
+#include "ppc/Register-Cache.h"
+#include "ppc/MIPS-to-PPC.h"
+#define _BIG_ENDIAN 1
+#define memcpy __builtin_memcpy
+""" + w[w.index("#define DYNAREG_R4300"):w.index("extern unsigned int fpr_odd_base;")] +
+    h[h.index("typedef struct {"):h.index("long          fcr0")]+"} R4300;\n"+
+    c[c.index("#if defined(__powerpc__)"):])
+    (tmp/"replay.c").write_text("""
+#include "ppc/Register-Cache.h"
+void *memcpy(void *to,const void *from,unsigned n) {
+    for (unsigned i=0;i<n;i+=4) *(volatile unsigned*)((char*)to+i)=*(const unsigned*)((const char*)from+i);
+    return to;
+}
+static unsigned *instructions;
+void set_next_dst(unsigned word) {
+    *instructions++=word;
+}
+void replay(const unsigned *ops, unsigned n){
+    RegCacheState *states=(RegCacheState*)0x2c0020;
+    unsigned *out=(unsigned*)0x280020;
+    instructions=out+4096;
+    restoreRegisters(states);
+    invalidateRegisters();
+    for (unsigned i=0;i<n;++i){
+        unsigned k=*ops++,a=*ops++,b=*ops++;
+        RegMapping pair;
+        int t;
+        switch(k){
+        case 0:*out++=mapRegister(a);break;
+        case 1:*out++=mapRegisterNew(a);break;
+        case 2:*out++=mapRegisterNewUnsigned(a);break;
+        case 3:pair=mapRegister64(a);*out++=pair.hi;*out++=pair.lo;break;
+        case 4:pair=mapRegister64New(a);*out++=pair.hi;*out++=pair.lo;break;
+        case 5:*out++=mapFPR(a,b);break;
+        case 6:*out++=mapFPRNew(a,b);break;
+        case 7:flushRegister(a);break;
+        case 8:flushFPR(a);break;
+        case 9:invalidateRegister(a);break;
+        case 10:invalidateFPR(a);break;
+        case 11:flushRegisters();break;
+        case 12:invalidateRegisters();break;
+        case 13:clearRegisterConstants();break;
+        case 14:*out++=mapConstantNew(a,1,b&1);setRegisterConstant(a,b);break;
+        case 15:t=mapRegisterTemp();*out++=t;unmapRegisterTemp(t);break;
+        case 16:t=mapFPRTemp();*out++=t;unmapFPRTemp(t);break;
+        case 17:snapshotRegisters(states+1);break;
+        case 18:restoreRegisters(states+1);break;
+        case 19:emitFlushOf(states+1);emitReloadOf(states+1);break;
+        case 20: {
+            RegCacheState *s=states+1;
+            snapshotRegisters(s);
+            for(unsigned j=0;j<32;++j)
+                s->availableRegs[j]=s->availableFPRs[j]=j==a ? b : 0;
+            if(a==32){
+                // Equal ages must evict the first mapped register. GPR
+                // zero is unavailable even if a snapshot says otherwise.
+                s->regMap[0].map.lo=19;
+                s->regMap[1].map.lo=6;
+                s->regMap[33].map.lo=7;
+                s->fprMap[0].map=8;
+                s->fprMap[31].map=9;
+                s->regMap[0].lru=0x80000000u;
+                s->regMap[1].lru=s->regMap[33].lru=(int)b;
+                s->fprMap[0].lru=s->fprMap[31].lru=(int)b;
+            }
+            restoreRegisters(s);
+            *out++=mapRegisterTemp();
+            *out++=mapFPRTemp();
+            break;
+        }
+        }
+    }
+    snapshotRegisters(states+2);
+    *out=(unsigned)instructions;
+}
+""")
+
+
+def workload(rng,group):
+    ops=[]
+    def op(k,a=0,b=0):
+        ops.append((k,a,b))
+    for block in range(8):
+        if group==0:
+            for i in range(24):
+                op(0,rng.randrange(1,31))
+                op(0,rng.randrange(1,31))
+                op(rng.choice([1,2,4]),rng.randrange(1,34))
+        elif group==1:
+            for i in range(24):
+                op(5,rng.randrange(32),rng.randrange(2))
+                op(6,rng.randrange(32),rng.randrange(2))
+                op(rng.choice([5,6,8,10,16]),rng.randrange(32),rng.randrange(2))
+        elif group==2:
+            for i in range(20):
+                op(0,1+i%4)
+                op(1,1+(i+1)%4)
+                if i%4==0:
+                    op(11)
+        else:
+            for i in range(60):
+                k=rng.choice([0,0,1,2,3,4,5,6,7,8,9,10,13,14,15,16])
+                op(k,rng.randrange(32),rng.getrandbits(32) if k==14 else rng.randrange(2))
+            if block==3:
+                op(17)
+                op(11)
+                op(18)
+                op(19)
+        op(11 if block%3 else 12)
+        op(13)
+    return ops
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        tmp=Path(folder)
+        setup(tmp)
+        machines=[build(tmp,p,assembly="register_pool.S") for p in (True,False)]
+    for pos in range(33):
+        for value in (1,0x80,0xff,0x80000001):
+            data={SRC:struct.pack(">III",20,pos,value),DST:bytes(65536),DELTA:bytes(5200)}
+            a,b=[invoke(m,"replay",(SRC,1),data,False)[0] for m in machines]
+            assert a==b
+            assert struct.unpack(">II",a[DST][:8])==((pos,pos) if pos<32 else (6,8))
+    print("PASS 132 byte-order, reservation and LRU tie checks")
+    rng=random.Random(4300)
+    for group in range(4):
+        tally=[0,0]
+        for trial in range(40):
+            ops=workload(rng,group)
+            data={SRC:b"".join(struct.pack(">III",*op) for op in ops),DST:bytes(65536),DELTA:bytes(5200)}
+            for k,machine in enumerate(machines):
+                result,count=invoke(machine,"replay",(SRC,len(ops)),data,trial<6)
+                tally[k]+=count
+                if not k:
+                    ref=result
+                    continue
+                for addr,x in ref.items():
+                    y=result[addr]
+                    if x!=y:
+                        j=next(i for i,v in enumerate(y) if x[i]!=v)
+                        raise AssertionError((group,trial,hex(addr),j,x[j:j+8],y[j:j+8]))
+        assert tally[1]<tally[0],tally
+        print("PASS",("integer pressure","FP pressure","short blocks","mixed")[group],"40 traces, 6 measured C / PPC",tally)
+
+
+if __name__=="__main__":
+    main()

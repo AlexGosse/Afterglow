@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3134 @@
+@@ -0,0 +1,3168 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51231,7 +51231,8 @@ index 0000000..8f66b97
 +#define AG_SKY_PPC
 +_Static_assert(sizeof(SkyCorner) == 12 && __builtin_offsetof(SkyCorner, r) == 8, "sky_strip.S layout");
 +extern void ag_sky_emit(const SkyCorner *, int, u32, volatile void *);
-+static void drawLitStrip(const SkyCorner *c, int n, bool add, u32 light)
++extern void ag_sky_preview(const SkyCorner *, int, const u8 *, volatile void *);
++static inline void drawLitStrip(const SkyCorner *c, int n, bool add, u32 light, const u8 *map)
 +#else
 +static void drawStrip(const SkyCorner *c, int n, bool add)
 +#endif
@@ -51247,7 +51248,10 @@ index 0000000..8f66b97
 +		return;
 +	GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, n);
 +#ifdef AG_SKY_PPC
-+	ag_sky_emit(c, n, light, wgPipe);
++	if (map)
++		ag_sky_preview(c, n, map, wgPipe);
++	else
++		ag_sky_emit(c, n, light, wgPipe);
 +#else
 +	for (i = 0; i < n; i++, c++)
 +	{
@@ -51261,7 +51265,7 @@ index 0000000..8f66b97
 +#ifdef AG_SKY_PPC
 +static void drawStrip(const SkyCorner *c, int n, bool add)
 +{
-+	drawLitStrip(c, n, add, 256);
++	drawLitStrip(c, n, add, 256, NULL);
 +}
 +#endif
 +
@@ -51323,7 +51327,7 @@ index 0000000..8f66b97
 +	{
 +		const int n = keptStrip[i].n;
 +#ifdef AG_SKY_PPC
-+		drawLitStrip(c, n, keptStrip[i].add, light);
++		drawLitStrip(c, n, keptStrip[i].add, light, NULL);
 +		c += n;
 +#else
 +		for (k = 0; k < n; k++, c++)
@@ -51343,6 +51347,30 @@ index 0000000..8f66b97
 +
 +/* Draws right away, without keeping the pieces: a small picture of a sky that isn't the one behind the page. */
 +static Rect onScreen(float x, float y, float w, float h);
++#ifdef AG_SKY_PPC
++static u8 previewMap[256];
++static float mappedLight = -1.f;
++static void drawDimmed(const SkyCorner *c, int n, bool add)
++{
++	drawLitStrip(c, n, add, 256, previewMap);
++}
++
++static void previewSky(float light)
++{
++	extern void ag_sky_map(u8 *, float, float, float);
++	if (light == 1.f)
++	{
++		Sky_Draw(skyFrom + calm.time, 1, drawStrip);
++		return;
++	}
++	if (mappedLight != light)
++	{
++		ag_sky_map(previewMap, light, 0.f, 1.f);
++		mappedLight = light;
++	}
++	Sky_Draw(skyFrom + calm.time, 1, drawDimmed);
++}
++#else
 +static float inLight;
 +static void drawDimmed(const SkyCorner *c, int n, bool add)
 +{
@@ -51358,6 +51386,13 @@ index 0000000..8f66b97
 +	drawStrip(strip, n, add);
 +}
 +
++static void previewSky(float light)
++{
++	inLight = light;
++	Sky_Draw(skyFrom + calm.time, 1, drawDimmed);
++}
++#endif
++
 +void Draw_SkyIn(float x, float y, float w, float h, int which, float light)
 +{
 +	const Rect was = view, r = onScreen(x, y, w, h), in = { was.x + r.x * was.w / 640, was.y + r.y * was.h / 480, r.w * was.w / 640, r.h * was.h / 480 };
@@ -51367,8 +51402,7 @@ index 0000000..8f66b97
 +	endQuads();
 +	sky_which = which;
 +	sky_round = w * 3 > h * 4 ? h * 4 / (w * 3) : 1;	// it is stretched from 4:3 to that shape
-+	inLight = light * calm.tint;
-+	Sky_Draw(skyFrom + calm.time, 1, drawDimmed);
++	previewSky(light * calm.tint);
 +	drawStrip(NULL, 0, false);
 +	sky_round = 1;
 +	sky_which = whole;

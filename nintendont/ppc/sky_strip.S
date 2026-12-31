@@ -69,3 +69,63 @@ ag_sky_emit:
     bdnz .Lbright
     blr
     .size ag_sky_emit,.-ag_sky_emit
+
+    /* Build a float-to-byte map for a preview. Multiplying each exact
+     * integer by f1 separately preserves rounding at byte boundaries.
+     * r3 map, f1 factor, f2 0.0, f3 1.0. */
+    .globl ag_sky_map
+    .type ag_sky_map,@function
+ag_sky_map:
+    stwu 1,-48(1)
+    li 0,64
+    mtctr 0
+.Lmap:
+    .irp idx,0,1,2,3
+    fmuls 4+\idx,2,1
+    fadds 2,2,3
+    .endr
+    .irp idx,0,1,2,3
+    fctiwz 4+\idx,4+\idx
+    .endr
+    .irp idx,0,1,2,3
+    stfd 4+\idx,8+8*\idx(1)
+    .endr
+    .irp idx,0,1,2,3
+    lbz 4+\idx,15+8*\idx(1)
+    stb 4+\idx,\idx(3)
+    .endr
+    addi 3,3,4
+    bdnz .Lmap
+    addi 1,1,48
+    blr
+    .size ag_sky_map,.-ag_sky_map
+
+    /* r3 corners, r4 count, r5 map, r6 FIFO. */
+    .globl ag_sky_preview
+    .type ag_sky_preview,@function
+ag_sky_preview:
+    cmpwi 4,0
+    blelr
+    mtctr 4
+    li 0,0
+.Lpreview:
+    lbz 7,8(3)
+    lbz 8,9(3)
+    lbz 9,10(3)
+    lwz 10,0(3)
+    lwz 11,4(3)
+    lbz 12,11(3)
+    lbzx 7,5,7
+    lbzx 8,5,8
+    lbzx 9,5,9
+    stw 10,0(6)
+    rlwimi 12,7,24,0,7
+    stw 11,0(6)
+    rlwimi 12,8,16,8,15
+    stw 0,0(6)
+    rlwimi 12,9,8,16,23
+    addi 3,3,12
+    stw 12,0(6)
+    bdnz .Lpreview
+    blr
+    .size ag_sky_preview,.-ag_sky_preview

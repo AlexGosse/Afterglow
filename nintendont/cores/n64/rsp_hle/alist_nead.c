@@ -37,6 +37,24 @@
 #undef DUPLICATE
 #endif
 
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+#define NEAD_FIELD(name,offset) \
+    _Static_assert(__builtin_offsetof(struct hle_t, alist_nead.name) == (offset), #name)
+NEAD_FIELD(in,4828);
+NEAD_FIELD(out,4830);
+NEAD_FIELD(count,4832);
+NEAD_FIELD(env_values,4834);
+NEAD_FIELD(env_steps,4840);
+NEAD_FIELD(loop,4848);
+NEAD_FIELD(table,4852);
+NEAD_FIELD(filter_count,5108);
+NEAD_FIELD(filter_lut_address,5112);
+_Static_assert(__builtin_offsetof(struct hle_t,dram) == 0 &&
+               __builtin_offsetof(struct hle_t,dmem) == 4 &&
+               __builtin_offsetof(struct hle_t,user_defined) == 84 &&
+               TASK_DATA_PTR == 0xff0 && TASK_DATA_SIZE == 0xff4 &&
+               SP_STATUS_TASKDONE == 0x200 && A_INIT == 1, "NEAD dispatch layout");
+#else
 /* audio commands definition */
 static void UNKNOWN(struct hle_t* hle, uint32_t w1, uint32_t w2)
 {
@@ -555,3 +573,4 @@ void alist_process_nead_efz(struct hle_t* hle)
         alist_process_nead_fz(hle);
     }
 }
+#endif

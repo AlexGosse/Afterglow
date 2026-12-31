@@ -1,4 +1,4 @@
-"""Compare all eight RSP Audio and NAudio ABIs with portable HLE on emulated big-endian PPC.
+"""Compare all 19 RSP Audio, NAudio and NEAD command ABIs and two forwarding wrappers with portable HLE on emulated big-endian PPC.
 
 Run valid lists with the real mixer first, then record arguments at mixer
 entry for arbitrary commands without dereferencing invalid synthetic addresses.
@@ -17,30 +17,37 @@ from n64 import CORE, ZIG
 
 ENTRIES = ["alist_process_audio" + suffix for suffix in ("", "_ge", "_bc")]
 NAUDIO = ["alist_process_naudio" + suffix for suffix in ("", "_bk", "_dk", "_mp3", "_cbfd")]
+NEAD = ["alist_process_nead_" + suffix for suffix in
+        ("mk", "sf", "sfj", "fz", "wrjb", "ys", "1080", "oot", "mm", "mmb", "ac")]
+FORWARD = ["alist_process_nead_mats", "alist_process_nead_efz"]
 CALLS = {"alist_" + op: n for op, n in (
     ("adpcm", 10), ("clear", 3), ("envmix_exp", 15), ("envmix_ge", 15),
     ("load", 4), ("resample", 8), ("save", 4), ("move", 4), ("mix", 5),
     ("interleave", 5), ("polef", 8))}
-CALLS.update(load_u16=4, alist_envmix_lin=14, alist_overload=5, alist_iirf=7, mp3_task=3)
+CALLS.update(load_u16=4, alist_envmix_lin=14, alist_overload=5, alist_iirf=7, mp3_task=3,
+             alist_copy_blocks=5, alist_copy_every_other_sample=4, alist_repeat64=4,
+             alist_multQ44=4, alist_add=4, alist_resample_zoh=6, alist_filter=5,
+             alist_envmix_nead=11)
 
 
 def build(tmp, portable, commands_only=False):
     sources = [CORE / "rsp_hle" / name for name in (
-        "alist_audio.c", "alist_naudio.c", "alist.c", "audio.c", "memory.c", "mp3.c")]
+        "alist_audio.c", "alist_naudio.c", "alist_nead.c", "alist.c", "audio.c", "memory.c", "mp3.c")]
     sources.extend([CORE / "mixer.S", CORE / "residuals.S", CORE / "audio_commands.S",
-                    CORE / "naudio_commands.S", CORE / "mp3_window.S",
+                    CORE / "naudio_commands.S", CORE / "nead_commands.S", CORE / "mp3_window.S",
                     CORE / "mp3_transform.S", tmp / "support.c"])
     objects = []
     for path in sources:
         objects.append(path.name + ".o")
         reference = portable and (not commands_only or path.name in (
-            "alist_audio.c", "alist_naudio.c", "audio_commands.S", "naudio_commands.S"))
+            "alist_audio.c", "alist_naudio.c", "alist_nead.c", "audio_commands.S",
+            "naudio_commands.S", "nead_commands.S"))
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-ffunction-sections", "-O3", "-I.", "-I", CORE / "rsp_hle", "-D_BIG_ENDIAN=1",
                         *(["-DAFTERGLOW_PORTABLE"] if reference else []),
                         "-c", path, "-o", objects[-1]], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", ENTRIES[0],
-                    "--gc-sections", *["--undefined=" + name for name in ENTRIES + NAUDIO],
+                    "--gc-sections", *["--undefined=" + name for name in ENTRIES + NAUDIO + NEAD + FORWARD],
                     *objects, "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | (1 << 13))
@@ -65,6 +72,9 @@ def instrument(machine):
         if n > 8:
             stack = cpu.reg_read(UC_PPC_REG_0 + 1)
             args.extend(struct.unpack(f">{n-8}I", cpu.mem_read(stack + 8, 4*(n-8))))
+        if name == "alist_envmix_nead":
+            # Compare the pointed-to masks, not the temporary stack address.
+            args[-1] = bytes(cpu.mem_read(args[-1], 8))
         log.append((name, args))
 
     for name in CALLS:
@@ -111,10 +121,33 @@ def naudio_list(i):
         (0x0d000000, 0), (0x062e0000, 0xee000c00), (0xff000000, 0)]
 
 
-def random_list(rng, i):
+def nead_list(i):
+    # Valid 32-byte blocks and aligned 24-bit RDRAM addresses. FILTER,
+    # DUPLICATE, POLEF and HILOGAIN use different slots across variants.
+    cmds = [(0x08000100, 0x02000020), (0x0f000000, 0xff000800),
+            (0x0b000080, 0xee000400), (0x02000080, 32), (0x14040100, 0xff000600),
+            (0x01010000 | ((i & 3)<<17), 0xff000700),
+            (0x05014000, 0xcc000900), (0x06004000, 0x8000),
+            (0x0a000200, 0x0280001f), (0x04020000, 0x02800300),
+            (0x0c02a000, 0x02800300), (0x10010100, 0x03800020),
+            (0x11000008, 0x01000400), (0x12401234, 0xff001111),
+            (0x16000000, 0x4567abcd), (0x13101000 | (i&31), 0x20304050),
+            (0x0d020600, 0x02000300), (0x15040600, 0xdd000a00)]
+    if i % len(NEAD) < 5:
+        cmds.extend([(0x0e018000, 0x0b00), (0x18fe0020, 0x02000000),
+                     (0x1a010200, 0x07000000)])
+        if i % len(NEAD) == 4:
+            cmds.extend([(0x1b020020, 0xc00), (0x1b000200, 0xd00)])
+    else:
+        cmds.extend([(0x0efe0020, 0x02000000), (0x09010200, 0x07000000),
+                     (0x07020020, 0xc00), (0x07000200, 0xd00)])
+    return cmds + [(0x17000000, 0), (0xff000000, 0)]
+
+
+def random_list(rng, i, size=16):
     count = (0, 1, 15, 16, 31, 32, 65504, 65535, rng.getrandbits(16))[i % 9]
     result = [(0x0800ffff, 0xffff0000 | count), (0x0b000000 | count, 0x80000000)]
-    for op in [*range(16), *rng.choices(range(16), k=45)]:
+    for op in [*range(size), *rng.choices(range(size), k=45)]:
         result.append(((op << 24) | (rng.getrandbits(32) & 0x80ffffff), rng.getrandbits(32)))
     return result
 
@@ -169,6 +202,11 @@ void *memcpy(void *d, const void *s, unsigned n) {
     for(unsigned i=0;i<n;i++) ((unsigned char*)d)[i]=((const unsigned char*)s)[i];
     return d;
 }
+int HleForwardTask(void *user) {
+    unsigned *p=user;
+    p[0]+=100;
+    return (int)p[3];
+}
 void HleWarnMessage(void *user, const char *message, ...) {
     ((unsigned *)user)[0]++;
 }
@@ -182,21 +220,35 @@ void rsp_break(struct hle_t *h, unsigned bits) {
         # A C decoder with the PPC mixer isolates the command conversion.
         mixed = build(tmp, True, commands_only=True)
     check_mp3(machines)
+    for entry in FORWARD:
+        for forwarded in (True, False):
+            state = bytearray(16400)
+            struct.pack_into(">II",state,0,DELTA,COEF)
+            struct.pack_into(">I",state,84,DST+16384)
+            struct.pack_into(">i",state,16396,0 if forwarded else -1)
+            dmem = bytearray(4096)
+            struct.pack_into(">II",dmem,0xff0,0,8)
+            buffers = {DST:bytes(state), COEF:bytes(dmem), DELTA:struct.pack(">II",0x08000100,0x02000020)}
+            a,b = [invoke(m,entry,(DST,),buffers,False) for m in machines]
+            assert a[0]==b[0]
+            assert struct.unpack_from(">III",a[0][DST],16384)==((100,0,0) if forwarded else (100,1,0x200))
+            assert struct.unpack_from(">H",b[0][DST],4828)[0]==(256 if entry.endswith("efz") and not forwarded else 0)
+    print("PASS NEAD forwarding and declined-task fallbacks")
     rng = random.Random(772)
     for trace, cases in ((False, 90), (True, 360)):
         logs = [instrument(m) if trace else [] for m in machines]
         seen = set()
-        totals = [[0, 0, 0], [0, 0, 0]]
-        for jcase in range(2 * cases):
-            naudio, i = divmod(jcase, cases)
-            entries = NAUDIO if naudio else ENTRIES
+        totals = [[0, 0, 0] for _ in range(3)]
+        for jcase in range(3 * cases):
+            abi, i = divmod(jcase, cases)
+            entries = (ENTRIES, NAUDIO, NEAD)[abi]
             entry = entries[i % len(entries)]
             if trace:
-                commands = random_list(rng, i)
+                commands = random_list(rng, i, 32 if abi == 2 else 16)
             elif i < len(entries):
                 commands = []
             else:
-                commands = naudio_list(i) if naudio else valid_list(i)
+                commands = (valid_list, naudio_list, nead_list)[abi](i)
             state = bytearray(rng.randbytes(16400))
             struct.pack_into(">II", state, 0, DELTA, COEF)
             struct.pack_into(">I", state, 84, DST + 16384)
@@ -209,16 +261,16 @@ void rsp_break(struct hle_t *h, unsigned bits) {
                 struct.pack_into(">II", dram, 0x2000 + j*8, *pair)
             buffers = {DST: bytes(state), COEF: bytes(dmem), DELTA: bytes(dram)}
             results = []
-            measure = not trace and len(entries) <= i < 2*len(entries)
-            if measure:
+            measure = len(entries) <= i < 2*len(entries)
+            if measure and not trace:
                 intermediate, steps = invoke(mixed, entry, (DST,), buffers, True)
-                totals[naudio][2] += steps
+                totals[abi][2] += steps
             for k, m in enumerate(machines):
                 logs[k].clear()
                 out, steps = invoke(m, entry, (DST,), buffers, measure)
-                totals[naudio][k] += steps
+                totals[abi][k] += steps
                 results.append(out)
-            if measure:
+            if measure and not trace:
                 assert intermediate == results[0]
             assert len(logs[0]) == len(logs[1]), (entry, i)
             for a, b in zip(*logs):
@@ -232,10 +284,13 @@ void rsp_break(struct hle_t *h, unsigned bits) {
             assert struct.unpack_from(">II", results[1][DST], 16388) == (1, 0x200)
         if trace:
             assert seen == set(CALLS)
-            print("PASS", 2*cases, "random command lists, all mixer arguments")
+            print("PASS", 3*cases, "random command lists, all mixer arguments")
+            print("NEAD decoder instructions with mixer stubs, C/PPC", totals[2][:2])
+            assert totals[2][1] < totals[2][0]
         else:
-            print("PASS", 2*cases, "real mixer lists, C/PPC/C-decoder-with-PPC-mixer instructions for one list per ABI")
-            print("Audio", totals[0], "NAudio", totals[1])
+            print("PASS", 3*cases, "real mixer lists, C/PPC/C-decoder-with-PPC-mixer instructions for one list per ABI")
+            print("Audio", totals[0], "NAudio", totals[1], "NEAD", totals[2])
+            assert totals[2][1] < totals[2][2]
 
 
 if __name__ == "__main__":

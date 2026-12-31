@@ -573,6 +573,81 @@ DEFINE_ALU_INSN_C (1F, 3F, MVNS, YES)
 
 // Multiply instructions //////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Keep both halves in registers until the product and accumulator have
+// been read. A source may alias a destination, including the multiplier.
+template<unsigned mode>
+static inline void armMultiplyPpc(u32 opcode)
+{
+    const bool wide = mode & 8, accumulate = mode & 2;
+    const unsigned hi = (opcode >> 16) & 15, lo = (opcode >> 12) & 15;
+    const u32 lhs = reg[opcode & 15].I, rhs = reg[(opcode >> 8) & 15].I;
+    u32 low, high;
+    __asm__("mullw %0,%1,%2" : "=r"(low) : "r"(lhs), "r"(rhs));
+    if (wide) {
+        if (mode & 4)
+            __asm__("mulhw %0,%1,%2" : "=r"(high) : "r"(lhs), "r"(rhs));
+        else
+            __asm__("mulhwu %0,%1,%2" : "=r"(high) : "r"(lhs), "r"(rhs));
+        if (accumulate)
+            __asm__("addc %0,%0,%2\n\t"
+                    "adde %1,%1,%3"
+                    : "+&r"(low), "+r"(high)
+                    : "r"(reg[lo].I), "r"(reg[hi].I) : "xer");
+        reg[lo].I = low;
+        reg[hi].I = high;
+    } else {
+        reg[hi].I = accumulate ? low + reg[lo].I : low;
+    }
+    if (mode & 1) {
+        gbaFlags.N = reg[hi].I >> 31;
+        gbaFlags.Z = (reg[hi].I | (wide ? reg[lo].I : 0)) == 0;
+    }
+
+    // Count multiplier bytes after stripping redundant sign bits. The
+    // base latency is 1 cycle plus one each for long and accumulate.
+    u32 cycles;
+    __asm__("srawi %0,%1,31\n\t"
+            "xor %0,%0,%1\n\t"
+            "ori %0,%0,1\n\t"
+            "cntlzw %0,%0\n\t"
+            "subfic %0,%0,%2\n\t"
+            "srwi %0,%0,3"
+            : "=&r"(cycles) : "r"(rhs), "i"(39 + 8 * (wide + accumulate)) : "xer");
+    cycles += clockTicks;
+    // Consume the nonsequential fetch directly from the old queue or
+    // from the halfwords accrued during this multiply.
+    u32 queue = busPrefetchCount;
+    if (!queue) queue = (1u << cycles) - 1;
+    const unsigned region = (armNextPC >> 24) & 15;
+    if ((region - 8u > 5u) || !(queue & 1)) {
+        queue = 0;
+        cycles += memoryWait32[region];
+    } else if (queue & 2) {
+        queue = prefetchConsumePpc<true>(queue);
+    } else {
+        queue = prefetchConsumePpc<false>(queue);
+        cycles += memoryWaitSeq32[region] - 2;
+    }
+    busPrefetchCount = queue;
+    clockTicks = cycles + 1;
+}
+#define ARM_MUL_HANDLER(m) \
+    static INSN_REGPARM void arm0##m##9(u32 opcode) { armMultiplyPpc<0x##m>(opcode); }
+ARM_MUL_HANDLER(0)
+ARM_MUL_HANDLER(1)
+ARM_MUL_HANDLER(2)
+ARM_MUL_HANDLER(3)
+ARM_MUL_HANDLER(8)
+ARM_MUL_HANDLER(9)
+ARM_MUL_HANDLER(A)
+ARM_MUL_HANDLER(B)
+ARM_MUL_HANDLER(C)
+ARM_MUL_HANDLER(D)
+ARM_MUL_HANDLER(E)
+ARM_MUL_HANDLER(F)
+#undef ARM_MUL_HANDLER
+#else
 // OP: OP_MUL, OP_MLA etc.
 // SETCOND: SETCOND_NONE, SETCOND_MUL, or SETCOND_MULL
 // CYCLES: base cycle count (1, 2, or 3)
@@ -643,11 +718,53 @@ static INSN_REGPARM void arm0E9(u32 opcode) { MUL_INSN(OP_SMLAL, SETCOND_NONE, 3
 // SMLALS RdLo, RdHi, Rm, Rs
 static INSN_REGPARM void arm0F9(u32 opcode) { MUL_INSN(OP_SMLAL, SETCOND_MULL, 3); }
 
+#endif
+
 // Misc instructions //////////////////////////////////////////////////////
+
+#ifdef AG_VBA_PPC
+// Only plain mapped RAM may bypass the device handlers. A word read
+// rotates for an unaligned address, but the store is always aligned.
+template<bool byte>
+static inline bool armSwapPpc(u32 opcode)
+{
+    const u32 address = reg[(opcode >> 16) & 15].I;
+    const unsigned page = address >> 24;
+    if (page - 2u >= 2u) return false;
+    u8 *ram = gbaWritePagePtrs[page];
+    if (!ram || ram != gbaReadTable.readPages[page]) return false;
+    const u32 aligned = byte ? address : address & ~3u;
+    const u32 offset = aligned & gbaReadTable.readMasks[page];
+    const u32 source = byte ? reg[opcode & 15].B.B0 : reg[opcode & 15].I;
+    u32 value;
+    if (byte)
+        __asm__("lbzx %0,%1,%2" : "=r"(value) : "b"(ram), "r"(offset) : "memory");
+    else
+        __asm__("lwbrx %0,%1,%2\n\t"
+                "rotlw %0,%0,%3"
+                : "=&r"(value) : "b"(ram), "r"(offset), "r"(-(address << 3)) : "memory");
+    JIT_RECORD_MEMORY_WRITE(address, source, byte ? 1 : 4);
+    JIT_SMC_GUARD(aligned, page);
+    if (byte)
+        __asm__ volatile("stbx %0,%1,%2" : : "r"(source), "b"(ram), "r"(offset) : "memory");
+    else
+        __asm__ volatile("stwbrx %0,%1,%2" : : "r"(source), "b"(ram), "r"(offset) : "memory");
+    reg[(opcode >> 12) & 15].I = value;
+    // The core charges two word waits for both SWP and SWPB.
+    const unsigned wait = memoryWait32[page];
+    if (busPrefetch)
+        busPrefetchCount = prefetchFillPpc(busPrefetchCount, wait ? 2 * wait : 2);
+    clockTicks = 4 + 2 * wait + codeTicksAccess32(armNextPC);
+    return true;
+}
+#endif
 
 // SWP Rd, Rm, [Rn]
 static INSN_REGPARM void arm109(u32 opcode)
 {
+#ifdef AG_VBA_PPC
+    if (armSwapPpc<false>(opcode)) return;
+#endif
     u32 address = reg[(opcode >> 16) & 15].I;
 
     // 1. Hoist ALU register extractions to dual-issue alongside memory prep
@@ -670,6 +787,9 @@ static INSN_REGPARM void arm109(u32 opcode)
 // SWPB Rd, Rm, [Rn]
 static INSN_REGPARM void arm149(u32 opcode)
 {
+#ifdef AG_VBA_PPC
+    if (armSwapPpc<true>(opcode)) return;
+#endif
     u32 address = reg[(opcode >> 16) & 15].I;
 
     // 1. Hoist ALU register extractions to dual-issue alongside memory prep

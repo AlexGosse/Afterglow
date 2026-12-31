@@ -106,6 +106,19 @@ extern "C" void PREF_memory(u32 seed) {
                 *p++=busPrefetchCount; *p++=busPrefetch; *p++=gbaFlags.C;
                 *p++=smc; *p++=hooks;
             }
+    for (u32 i=0; i<512; ++i) {
+        u32 op=0xe1010090 | ((i>>8)<<22) | ((i>>4&15)<<12) | (i&15);
+        for (u32 r=0; r<16; ++r) reg[r].I=(seed*0x148befu+i)*(r+2);
+        reg[1].I=regions[seed&3]+((i*11+seed)&255);
+        busPrefetch=(seed&4)!=0;
+        busPrefetchCount=seed<8 ? 0 : (seed&3);
+        armNextPC=0x08000008;
+        clockTicks=0;
+        armInsnTable[((op>>16)&0xff0)|9](op);
+        *p++=reg[1].I; *p++=reg[(i>>4)&15].I; *p++=clockTicks;
+        *p++=busPrefetchCount; *p++=busPrefetch; *p++=gbaFlags.C;
+        *p++=smc; *p++=hooks;
+    }
 }
 
 extern "C" void PREF_alu(u32 seed) {
@@ -138,6 +151,28 @@ extern "C" void PREF_alu(u32 seed) {
                 *p++=gbaFlags.N; *p++=gbaFlags.Z; *p++=gbaFlags.C; *p++=gbaFlags.V;
                 *p++=clockTicks; *p++=busPrefetchCount;
             }
+        }
+    }
+    // All twelve multiply forms. Include accumulator/source aliases,
+    // signed extremes and one-bit changes at every timing threshold.
+    for (u32 mode=0; mode<16; ++mode) {
+        if (mode>=4 && mode<8) continue;
+        for (u32 i=0; i<256; ++i) {
+            u32 op=0xe0000090 | (mode<<20) | ((i>>4)<<16) | ((i&15)<<12)
+                  | (((i+seed)&15)<<8) | ((i*3+seed)&15);
+            for (u32 r=0; r<16; ++r)
+                reg[r].I = (seed<4) ? boundaries[(r+seed)&7] : (i*0x923189u+seed)*(r+5);
+            u32 bit=1u<<((i>>1)&31);
+            reg[(i+seed)&15].I = i&128 ? (i&1 ? ~bit : bit-1) : bit;
+            armNextPC = (i&15)<<24;
+            busPrefetchCount = seed<4 ? 0 : (seed&3) | (seed>=8 ? 0x100 : 0);
+            clockTicks = 0;
+            gbaFlags.C = seed&1; gbaFlags.V = (seed>>1)&1;
+            gbaFlags.N = gbaFlags.Z = (seed>>2)&1;
+            armInsnTable[(mode<<4)|9](op);
+            for (int r=0;r<16;++r) *p++=reg[r].I;
+            *p++=gbaFlags.N; *p++=gbaFlags.Z; *p++=gbaFlags.C; *p++=gbaFlags.V;
+            *p++=clockTicks; *p++=busPrefetchCount;
         }
     }
     // PC writes refill the pipeline. Record mode switch requests without
@@ -177,7 +212,11 @@ if __name__ == "__main__":
     block = [0xe92d5fff, 0xe0833004, 0xe0277005, 0xe8bd5fff]
     # Call via BL, return via BX LR and jump around the subroutine.
     branch = [0xeb000001, 0xea000002, 0xe1a00000, 0xe2833001, 0xe12fff1e]
-    programs = (("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
+    # Signed and unsigned products, carry across halves, and multiply-add.
+    mul = [0xe0030495, 0xe0237594, 0xe0998495, 0xe0b98594, 0xe0cba795, 0xe0fba497]
+    swap = [0xe1023094, 0xe1424093, 0xe2833001, 0xe2844001]
+    programs = (("multiply", mul, (0,0,0,0)), ("swap", swap, (1,0,0,0)),
+                ("mul+DMA", mul, (1,1,1,1)), ("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),
                 ("copy", copy, (1,0,0,0)), ("copy+DMA", copy, (1,1,1,1)))
-    run_interpreter(28 * 9 * 32 + 12, programs, alu)
+    run_interpreter(28 * 9 * 32 + 12 + 12 * 256, programs, alu)

@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3106 @@
+@@ -0,0 +1,3124 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50931,19 +50931,28 @@ index 0000000..8f66b97
 +	setSpread(was);
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_NINE_PPC
++extern void ag_nine_grid(volatile void *, u32, int, const float *, const float *, const float *, const float *, float, float);
++#endif
++
 +/* one of the 64x64 images stretched to any size, with b as the border */
 +static void nine(const GRRLIB_texImg *t, float x, float y, float w, float h, float b, u32 color)
 +{
 +	const float e = t == pill ? .5f : 24.f / 64.f, p[4] = { 0, b, w - b, w }, q[4] = { 0, b, h - b, h }, u[4] = { 0, e, 1 - e, 1 };
-+	int i, j;
 +	if (t == NULL || (color & 0xFF) == 0)
 +		return;
 +	beginQuads(t->data, t->w, t->h, GX_TF_RGBA8);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, hollow ? 32 : 36);
++#ifdef AG_NINE_PPC
++	ag_nine_grid(wgPipe, color, hollow, p, q, u, u, x, y);
++#else
++	int i, j;
 +	for (i = 0; i < 3; i++)
 +		for (j = 0; j < 3; j++)
 +			if (!hollow || i != 1 || j != 1)
 +				corners(x + p[i], y + q[j], p[i + 1] - p[i], q[j + 1] - q[j], u[i], u[j], u[i + 1], u[j + 1], color);
++#endif
 +	GX_End();
 +	endQuads();
 +}
@@ -50995,17 +51004,26 @@ index 0000000..8f66b97
 +
 +void Draw_Ring(float x, float y, float w, float h, float r, u32 color)
 +{
-+	const float p[4] = { 0, r, w - r, w }, q[4] = { 0, r, h - r, h }, u[4] = { 0, .5f, .5f, 1 };
-+	int i, j;
++	const float p[4] = { 0, r, w - r, w }, q[4] = { 0, r, h - r, h };
 +	if (symbols == NULL || (color & 0xFF) == 0)
 +		return;
 +	beginQuads(symbols->data, symbols->w, symbols->h, GX_TF_RGBA8);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, 32);
++#ifdef AG_NINE_PPC
++	const float u0 = (float)RING_X / symbols->w, v0 = (float)RING_Y / symbols->h;
++	const float um = (RING_X + RING * .5f) / symbols->w, vm = (RING_Y + RING * .5f) / symbols->h;
++	const float us[4] = { u0, um, um, (float)(RING_X + RING) / symbols->w };
++	const float vs[4] = { v0, vm, vm, (float)(RING_Y + RING) / symbols->h };
++	ag_nine_grid(wgPipe, color, 1, p, q, us, vs, x, y);
++#else
++	int i, j;
++	const float u[4] = { 0, .5f, .5f, 1 };
 +	for (i = 0; i < 3; i++)
 +		for (j = 0; j < 3; j++)
 +			if (i != 1 || j != 1)
 +				corners(x + p[i], y + q[j], p[i + 1] - p[i], q[j + 1] - q[j], (RING_X + u[i] * RING) / symbols->w, (RING_Y + u[j] * RING) / symbols->h,
 +					(RING_X + u[i + 1] * RING) / symbols->w, (RING_Y + u[j + 1] * RING) / symbols->h, color);
++#endif
 +	GX_End();
 +	endQuads();
 +}

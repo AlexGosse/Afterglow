@@ -99,6 +99,11 @@ void ag_emit_pair(PowerPC_instr first, PowerPC_instr second){
 	set_next_dst(first);
 	set_next_dst(second);
 }
+void ag_emit_triple(PowerPC_instr first, PowerPC_instr second, PowerPC_instr third){
+	set_next_dst(first);
+	set_next_dst(second);
+	set_next_dst(third);
+}
 extern PowerPC_instr *ag_reg_flush(const RegCacheState *, PowerPC_instr *);
 extern PowerPC_instr *ag_reg_reload(const RegCacheState *, PowerPC_instr *);
 void emitFlushOf(const RegCacheState *s){

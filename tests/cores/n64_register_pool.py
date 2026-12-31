@@ -81,6 +81,29 @@ void replay(const unsigned *ops, unsigned n){
         case 17:snapshotRegisters(states+1);break;
         case 18:restoreRegisters(states+1);break;
         case 19:emitFlushOf(states+1);emitReloadOf(states+1);break;
+        case 24: {
+            pair=mapConstant64New(a,1);
+            *out++=pair.hi;
+            *out++=pair.lo;
+            setRegisterConstant64(a,((unsigned long long)b<<32)|(~b));
+            break;
+        }
+        case 25: {
+            unsigned long long c=getRegisterConstant64(a);
+            *out++=c>>32;
+            *out++=c;
+            *out++=getRegisterConstant(a);
+            *out++=getRegisterMapping(a);
+            *out++=isRegisterConstant(a);
+            break;
+        }
+        case 26:{
+            const unsigned char *v=(const unsigned char*)getVolatileAvailableRegs();
+            unsigned mask=0;
+            for(int i=0;i<10;++i) mask=(mask<<1)|v[i];
+            *out++=mask;
+            break;
+        }
         case 23: {
             int base=0x12345678;
             *out++=fprOffset(a,b,&base);
@@ -188,8 +211,14 @@ def spill_tests(machines):
         assert tally[1]<tally[0],tally
 
 
-def fp_checks(machines):
+def mapping_checks(machines):
     for label,ops in (
+        ("GPR reuse",[(k,1+i%6,0) for i in range(192) for k in (0,1,0,2)]),
+        ("GPR signed/unsigned expansion",[(k,i%34,0) for i in range(128) for k in (1,3,2,3,7)]),
+        ("GPR 64-bit saturation",[(k,1+i%33,0) for i in range(200) for k in (4,26,3)]),
+        ("GPR constants",[(k,i%34,(i*0x9e3779b9)&0xffffffff) for i in range(80)
+                           for k in (14,25,24,25,7,25,9,25)]),
+        ("GPR temporary",[(15,0,0)]*512),
         ("FPR addresses",[(23,i,d) for d in [0,1] for i in range(32)]*8),
         ("paired modes",[(k,i,d) for i in range(32) for d in [0,1,0,1]
                          for k in [6,5,5,8,5,10]]),
@@ -216,10 +245,10 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         tmp=Path(folder)
         setup(tmp)
-        machines=[build(tmp,p,assembly="register_pool.S",extra=(CORE/"register_fp.S",)) for p in (True,False)]
+        machines=[build(tmp,p,assembly="register_pool.S",extra=(CORE/"register_fp.S",CORE/"register_gpr.S")) for p in (True,False)]
     for cpu,_ in machines:
         cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
-    fp_checks(machines)
+    mapping_checks(machines)
     spill_tests(machines)
     for pos in range(33):
         for value in (1,0x80,0xff,0x80000001):

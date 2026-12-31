@@ -78,6 +78,33 @@ extern void CPUSoftwareInterrupt(int comment);
 
 
 // Waitstates when accessing data
+#ifdef AG_VBA_PPC
+static inline int dataWaitPpc(u32 address, const u8 *table)
+{
+  const u32 addr = (address >> 24) & 15;
+  const u32 ticks = table[addr];
+  if (UNLIKELY((addr - 2u) >= 6u)) {
+    busPrefetchCount = 0;
+    busPrefetch = false;
+  } else if (busPrefetch) {
+    // subfic sets CA only for zero ticks. addze then gives the queue
+    // at least one bit of progress even on zero-wait internal accesses.
+    u32 queue = busPrefetchCount, shift;
+    __asm__("subfic %1,%2,0\n\t"
+            "addi %0,%0,1\n\t"
+            "addze %1,%2\n\t"
+            "slw %0,%0,%1\n\t"
+            "addi %0,%0,-1"
+            : "+&b"(queue), "=&r"(shift) : "r"(ticks) : "xer");
+    busPrefetchCount = queue;
+  }
+  return ticks;
+}
+inline int dataTicksAccess16(u32 address) { return dataWaitPpc(address, memoryWait); }
+inline int dataTicksAccess32(u32 address) { return dataWaitPpc(address, memoryWait32); }
+inline int dataTicksAccessSeq16(u32 address) { return dataWaitPpc(address, memoryWaitSeq); }
+inline int dataTicksAccessSeq32(u32 address) { return dataWaitPpc(address, memoryWaitSeq32); }
+#else
 inline int dataTicksAccess16(u32 address) // DATA 8/16bits NON SEQ
 {
   u32 addr = (address >> 24) & 15;
@@ -159,7 +186,54 @@ inline int dataTicksAccessSeq32(u32 address)// DATA 32bits SEQ
 }
 
 
+#endif
+
 // Waitstates when executing opcode
+#ifdef AG_VBA_PPC
+// A queued fetch consumes one or two halfwords. The overflow marker
+// above bit seven survives a hit, and is drained on a sequential miss.
+template<bool arm, bool sequential>
+static inline int codeWaitPpc(u32 address)
+{
+  const u8 *seq = arm ? memoryWaitSeq32 : memoryWaitSeq;
+  const u8 *first = arm ? memoryWait32 : memoryWait;
+  const u32 addr = (address >> 24) & 15;
+  u32 queue = busPrefetchCount;
+  if (LIKELY(!queue))
+    return (sequential ? seq : first)[addr];
+
+  if ((addr - 8u) > 5u) {
+    busPrefetchCount = 0;
+    return (sequential ? seq : first)[addr];
+  }
+  if (!(queue & 1)) {
+    if (sequential && queue <= 255)
+      return seq[addr];
+    busPrefetchCount = 0;
+    return first[addr];
+  }
+
+  // Only the low byte shifts. Preserve the upper bits and clear
+  // the newly vacant bit(s) without loading a wait table on full hits.
+  if ((arm || !sequential) && (queue & 2)) {
+    __asm__("rlwimi %0,%0,30,26,31\n\t"
+            "rlwinm %0,%0,0,26,23" : "+r"(queue));
+    busPrefetchCount = queue;
+    return 0;
+  }
+  __asm__("rlwimi %0,%0,31,25,31\n\t"
+          "rlwinm %0,%0,0,25,23" : "+r"(queue));
+  busPrefetchCount = queue;
+  if (sequential)
+    return arm ? seq[addr] : 0;
+  return seq[addr] - (arm ? 2 : 1);
+}
+
+inline int codeTicksAccess16(u32 address) { return codeWaitPpc<false, false>(address); }
+inline int codeTicksAccess32(u32 address) { return codeWaitPpc<true, false>(address); }
+inline int codeTicksAccessSeq16(u32 address) { return codeWaitPpc<false, true>(address); }
+inline int codeTicksAccessSeq32(u32 address) { return codeWaitPpc<true, true>(address); }
+#else
 inline int codeTicksAccess16(u32 address) // THUMB NON SEQ
 {
   u32 addr = (address >> 24) & 15;
@@ -244,6 +318,8 @@ inline int codeTicksAccessSeq32(u32 address) // ARM SEQ
   busPrefetchCount = 0; // Prevents phantom prefetch leaks outside ROM
   return memoryWaitSeq32[addr];
 }
+
+#endif
 
 // Emulates the Cheat System (m) code
 inline void cpuMasterCodeCheck()

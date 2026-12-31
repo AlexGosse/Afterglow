@@ -62,10 +62,9 @@ void CPUSwitchMode(int,bool) { ++modeSwitches; }
 extern "C" void PREF_alu(u32 seed) {
     static const u32 boundaries[] = {0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 32, 64};
     u32 *p = (u32*)0x300000;
-    for (unsigned op=0x1800; op<0x4600; ++op) {
-        if (op >= 0x4000 && op < 0x4080) continue;
-        if (op >= 0x4200 && op < 0x4240) continue;
-        if (op >= 0x4300 && op < 0x4500) continue;
+    for (unsigned op=0; op<0x4600; ++op) {
+        if (op >= 0x4400 && op < 0x4500) continue;
+        busPrefetchEnable = (seed & 4) != 0;
         for (int r=0;r<16;++r) {
             reg[r].I = seed < 8 ? boundaries[(r+seed)&7] : (op*0x1f1f1f1fu + seed) * (2*r+1);
         }
@@ -213,6 +212,8 @@ if __name__ == "__main__":
     # Exercise carry propagation, wrapping, shifts and mixed compare/update.
     math = [0x191b, 0x415d, 0x3b01, 0x406f, 0x1aff, 0x41a5, 0x2b20, 0x3401]
     stack = [0xb438, 0x00ec, 0x409f, 0xbc38, 0x3301, 0x3c01, 0x429c]
-    programs = (("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
+    # LSL, LSR, ASR, EOR, ORR, BIC, MVN, TST, AND, MUL.
+    bits = [0x00e9, 0x0b5b, 0x17fc, 0x406f, 0x430d, 0x439f, 0x43e4, 0x4229, 0x402b, 0x436c]
+    programs = (("bits", bits, (0,0,0,0)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
-    run_interpreter(0x2800 + 0x180 + 0xc0 + 0x100, programs)
+    run_interpreter(0x4500, programs)

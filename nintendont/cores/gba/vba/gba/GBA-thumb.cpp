@@ -178,12 +178,22 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	SUBOVERFLOW(lhs, rhs, res);\
 	}
 #endif
+#ifdef AG_VBA_PPC
+#define MOV_RN_O8(d) do { \
+	u32 value; \
+	__asm__("clrlwi %0,%1,24" : "=r"(value) : "r"(opcode)); \
+	reg[(d)].I = value; \
+	gbaFlags.N = 0; \
+	gbaFlags.Z = value == 0; \
+} while (0)
+#else
 #define MOV_RN_O8(d) \
 	{\
 	reg[(d)].I = opcode & 255;\
 	gbaFlags.N = 0;\
 	gbaFlags.Z = (reg[(d)].I == 0);\
 	}
+#endif
 #define LSL_RD_RM_I5 \
 	{\
 	gbaFlags.C = (reg[source].I >> (32 - shift)) & 1;\
@@ -262,6 +272,30 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 	reg[dest].I = value;\
 	gbaFlags.N = (value >> 31);\
 	gbaFlags.Z = (value == 0);
+#ifdef AG_VBA_PPC
+// Each of these handlers already knows the amount from the dispatch
+// table. Extract carry from the original word before updating Rd, even
+// when Rd and Rm alias. A zero LSL preserves C, while LSR/ASR encode 32.
+#define IMM5_LSL(N) \
+	__asm__("rlwinm %1,%2,%3,31,31\n\t" \
+	        "slwi %0,%2,%3" \
+	        : "=r"(value), "=&r"(gbaFlags.C) : "r"(reg[source].I), "i"(N))
+#define IMM5_LSL_0 value = reg[source].I
+#define IMM5_RIGHT(OP,N) \
+	__asm__("rlwinm %1,%2,%4,31,31\n\t" \
+	        OP " %0,%2,%3" \
+	        : "=r"(value), "=&r"(gbaFlags.C) \
+	        : "r"(reg[source].I), "i"(N), "i"((33-(N)) & 31) : "xer")
+#define IMM5_LSR(N) IMM5_RIGHT("srwi",N)
+#define IMM5_ASR(N) IMM5_RIGHT("srawi",N)
+#define IMM5_LSR_0 \
+	__asm__("srwi %0,%1,31" : "=r"(gbaFlags.C) : "r"(reg[source].I)); \
+	value = 0
+#define IMM5_ASR_0 \
+	__asm__("srwi %1,%2,31\n\t" \
+	        "srawi %0,%2,31" \
+	        : "=r"(value), "=&r"(gbaFlags.C) : "r"(reg[source].I) : "xer")
+#else
 #define IMM5_LSL(N) \
 	int shift = N;\
 	LSL_RD_RM_I5;
@@ -279,6 +313,7 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 #define IMM5_ASR_0 \
 	gbaFlags.C = (reg[source].I >> 31);\
 	value = (u32)((s32)reg[source].I >> 31);
+#endif
 #define THREEARG_INSN(OP,N) \
 	int dest = opcode & 0x07;          \
 	int source = (opcode >> 3) & 0x07; \
@@ -430,6 +465,32 @@ static INSN_REGPARM void thumb3F(u32 opcode) { SUB_RN_O8(7); }
 
 // ALU operations /////////////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Logical instructions update only NZ. TST omits writeback.
+#define THUMB_LOGIC(name,op,store) \
+static INSN_REGPARM void name(u32 opcode) { \
+	const unsigned dest = opcode & 7; \
+	const u32 source = reg[(opcode >> 3) & 7].I; \
+	u32 result; \
+	__asm__(op : "=r"(result) : "r"(reg[dest].I), "r"(source)); \
+	if (store) reg[dest].I = result; \
+	gbaFlags.N = result >> 31; \
+	gbaFlags.Z = result == 0; \
+}
+THUMB_LOGIC(thumb40_0, "and %0,%1,%2", true)
+THUMB_LOGIC(thumb40_1, "xor %0,%1,%2", true)
+THUMB_LOGIC(thumb42_0, "and %0,%1,%2", false)
+THUMB_LOGIC(thumb43_0, "or %0,%1,%2", true)
+THUMB_LOGIC(thumb43_2, "andc %0,%1,%2", true)
+#undef THUMB_LOGIC
+static INSN_REGPARM void thumb43_3(u32 opcode) {
+	u32 result;
+	__asm__("nor %0,%1,%1" : "=r"(result) : "r"(reg[(opcode >> 3) & 7].I));
+	reg[opcode & 7].I = result;
+	gbaFlags.N = result >> 31;
+	gbaFlags.Z = result == 0;
+}
+#else
 // AND Rd, Rs
 static INSN_REGPARM void thumb40_0(u32 opcode) {
 	int dest = opcode & 7;
@@ -445,6 +506,8 @@ static INSN_REGPARM void thumb40_1(u32 opcode) {
 	gbaFlags.N = (reg[dest].I >> 31);
 	gbaFlags.Z = (reg[dest].I == 0);
 }
+
+#endif
 
 #ifdef AG_VBA_PPC
 // Register shifts use all eight low bits of Rs. PPC word shifts only
@@ -608,6 +671,7 @@ static INSN_REGPARM void thumb41_3(u32 opcode) {
 }
 
 #endif
+#ifndef AG_VBA_PPC
 // TST Rd, Rs
 static INSN_REGPARM void thumb42_0(u32 opcode) {
 	u32 value = reg[opcode & 7].I & reg[(opcode >> 3) & 7].I;
@@ -615,6 +679,7 @@ static INSN_REGPARM void thumb42_0(u32 opcode) {
 	gbaFlags.Z = (value == 0);
 }
 
+#endif
 // NEG Rd, Rs
 static INSN_REGPARM void thumb42_1(u32 opcode) {
 	int dest = opcode & 7;
@@ -636,6 +701,7 @@ static INSN_REGPARM void thumb42_3(u32 opcode) {
 	CMN_RD_RS;
 }
 
+#ifndef AG_VBA_PPC
 // ORR Rd, Rs
 static INSN_REGPARM void thumb43_0(u32 opcode) {
 	int dest = opcode & 7;
@@ -644,12 +710,27 @@ static INSN_REGPARM void thumb43_0(u32 opcode) {
 	gbaFlags.N = (reg[dest].I >> 31);
 }
 
+#endif
 // MUL Rd, Rs
 static INSN_REGPARM void thumb43_1(u32 opcode) {
-	clockTicks = 1;
 	int dest = opcode & 7;
 	u32 rm = reg[dest].I;
 
+#ifdef AG_VBA_PPC
+	// Count leading sign bits of the original multiplier. With zero
+	// magnitude cntlzw returns 32, so force bit zero for a one-cycle MUL.
+	// Round the significant bit count up to whole bytes.
+	__asm__("mullw %0,%2,%3\n\t"
+	        "srawi %1,%2,31\n\t"
+	        "xor %1,%1,%2\n\t"
+	        "ori %1,%1,1\n\t"
+	        "cntlzw %1,%1\n\t"
+	        "subfic %1,%1,39\n\t"
+	        "srwi %1,%1,3"
+	        : "=&r"(reg[dest].I), "=&r"(clockTicks)
+	        : "r"(rm), "r"(reg[(opcode >> 3) & 7].I) : "xer");
+#else
+	clockTicks = 1;
 	// Calculate result
 	reg[dest].I = reg[(opcode >> 3) & 7].I * rm;
 
@@ -663,6 +744,7 @@ static INSN_REGPARM void thumb43_1(u32 opcode) {
 	u32 active_bits = 31 - __builtin_clz(rm | 1);
 	clockTicks += (active_bits >> 3); // Maps 0-8 to 0, 9-16 to 1, 17-24 to 2, 25-32 to 3.
 
+#endif
 	// Unconditionally accumulating prefetch when disabled can leak phantom
 	// prefetch states into the buffer if the WAITCNT register is later toggled.
 	if (busPrefetchEnable) {
@@ -675,6 +757,7 @@ static INSN_REGPARM void thumb43_1(u32 opcode) {
 	gbaFlags.N = (reg[dest].I >> 31);
 }
 
+#ifndef AG_VBA_PPC
 // BIC Rd, Rs
 static INSN_REGPARM void thumb43_2(u32 opcode) {
 	int dest = opcode & 7;
@@ -691,6 +774,7 @@ static INSN_REGPARM void thumb43_3(u32 opcode) {
 	gbaFlags.N = (reg[dest].I >> 31);
 }
 
+#endif
 // High-register instructions and BX //////////////////////////////////////
 
 // ADD Rd, Hs

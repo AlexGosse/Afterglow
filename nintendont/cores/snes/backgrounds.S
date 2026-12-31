@@ -74,40 +74,41 @@ ag_snes_bg:
 	/* Small tiles at constant scroll use a single scanline of each
 	 * screen. Both 64-byte rows are aligned and fit entirely in VRAM.
 	 * r24 caches the previous full map entry, including palette,
-	 * priority and flips; r12, r25 and r26 retain its decoded pixels. */
+	 * priority and flips; r9/r10, r12 and r25/r26 retain the mask,
+	 * priority and decoded pixels before horizontal reversal. */
 	add 15,16,17
 	clrlwi 15,15,16
 	clrlwi 16,16,16
 	add 15,15,3
 	add 16,16,3
-	li 24,-1
-.Lfixed\depth:
-	bne 1,.Ldepth\depth
+	/* The 33 entries cross exactly one 32-column boundary. Select
+	 * the starting page once. r14 holds its last entry and r15
+	 * points just before the first entry on the following page. */
 	andi. 0,14,32
 	rlwinm 9,14,1,26,30
 	beq .Lfirst\depth
-	lhzx 22,15,9
-	b .Ltest\depth
+	mr 0,15
+	mr 15,16
+	mr 16,0
 .Lfirst\depth:
-	lhzx 22,16,9
+	addi 14,16,62
+	addi 15,15,-2
+	add 16,16,9
+	addi 16,16,-2
+	li 24,-1
+.Lfixed\depth:
+	bne 1,.Ldepth\depth
+	lhzu 22,2(16)
+	cmpw 16,14
+	bne .Ltest\depth
+	mr 16,15
 .Ltest\depth:
 	cmpw 22,24
 	bne .Lnew\depth
 	/* Blank slots only update priority, never their old colour/mask. */
 	cmpwi 12,2
 	beq .Lstore\depth
-	lwz 9,-8(7)
-	lwz 10,-4(7)
-	.if \depth != 2
-	/* The previous stores may have reversed the colour bytes. */
-	lwz 25,-8(6)
-	lwz 26,-4(6)
-	.endif
-	stw 9,0(7)
-	stw 10,4(7)
-	stw 25,0(6)
-	stw 26,4(6)
-	b .Lstore\depth
+	b .Lwrite\depth
 .Lnew\depth:
 	mr 24,22
 	andi. 0,22,0x4000
@@ -166,6 +167,7 @@ ag_snes_bg:
 	rlwinm 9,9,0,31,31
 	rlwimi 9,0,4,27,27
 	add 12,22,9
+	addi 14,14,1
 .Lsmall\depth:
 	andi. 0,10,1
 	rlwinm 12,12,\shift,22-\shift,31-\shift
@@ -250,6 +252,7 @@ ag_snes_bg:
 	or 25,25,28
 	or 26,26,29
 	.endif
+.Lwrite\depth:
 	.if \depth != 2
 	beq 6,.Lforward\depth
 	li 0,4
@@ -269,11 +272,8 @@ ag_snes_bg:
 	li 12,2
 .Lstore\depth:
 	stbu 12,1(8)
-	addi 14,14,1
 	addi 6,6,8
 	addi 7,7,8
-	/* CR5.EQ (bit 22) is true for constant scroll. Decrement CTR
-	 * on both paths; only the constant case loops directly. */
 	bdnzt 22,.Lfixed\depth
 	beq 5,.LendBg
 	mfctr 22

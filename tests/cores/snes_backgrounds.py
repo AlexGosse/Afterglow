@@ -58,6 +58,24 @@ def main():
             print(f"SNES {depth} bpp runs, C {ref[1]}, PPC {asm[1]} instructions")
             assert asm[1] < ref[1]
         cases += 1
+    # The fixed-scroll loop changes pages once during each 33-tile run.
+    # Exercise every starting column with one and two horizontal pages.
+    # Reuse a flipped tile on both sides of the seam so the cached
+    # register pair must still be in its original, unreversed order.
+    for depth, pages, column in product((2, 4, 8), (0, 1), range(64)):
+        vram = bytearray(65536)
+        vram[8192:8192+8*depth] = rng.randbytes(8*depth)
+        for page in range(2):
+            for i in range(32):
+                entry = 0xe400 if i in (0, 31) else (0x2000 if page else 1)
+                start = page*2048 + i*2
+                vram[start:start+2] = entry.to_bytes(2, "big")
+        # Arrange for line 129 to address the first map row.
+        args = 0, depth, {2: 0, 4: 1, 8: 3}[depth], 0x80 | pages, 1, column*8+3, (-129) & 65535
+        inputs = bytes(vram), rng.randbytes(4*588), rng.randbytes(4)
+        ref, asm = [run(k, "render", args, bytes(1), inputs, False, (1, 2)) for k in kernels]
+        assert ref == asm, args
+        cases += 1
     rng = Random(61)
     for depth, size, screen, layer in product((2, 4, 8), (0, 1), range(4), range(4)):
         mode = (size << (4+layer)) | (0 if depth == 2 else 1 if depth == 4 else 3)

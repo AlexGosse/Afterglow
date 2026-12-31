@@ -40,6 +40,27 @@ int step(U8 *state, int action) {
     if (action == 0 && !ag_load(rom, sizeof rom, ram, sizeof ram)) return 0;
     if (action == 2 && !ag_setState(state, ag_state(NULL, 0))) return 0;
     if (action == 3) ag_reset();
+    if ((action == 0 || action == 3) && rom[0x1fff]) {
+        /* Synthetic active noise voices loop a BRR block. Include both
+           pitched voices that refill and stationary ones. */
+        A.dsp[0x6c] = 0x3f;
+        A.dsp[0x3d] = (1u << rom[0x1fff]) - 1;
+        A.dsp[0x0c] = A.dsp[0x1c] = 100;
+        A.dsp[0x5d] = 0x20;
+        A.ram[0x2003] = 0x40;
+        A.ram[0x4000] = 3;
+        for (int n=rom[0x1fff]; n<8; ++n) A.v[n].state = RELEASE;
+        for (int n=0; n<rom[0x1fff]; ++n) {
+            A.v[n].state = SUSTAIN;
+            A.v[n].pitch = n & 1 ? 2048 : 0;
+            A.v[n].env = 1536;
+            A.v[n].block = 0x4000;
+            A.v[n].at = 1;
+            A.dsp[n*16] = 24;
+            A.dsp[n*16 + 1] = 32;
+            A.dsp[n*16 + 7] = 96;
+        }
+    }
     ag_frame(true);
     ppu_finish(info, info + 1);
     info[2] = madeN;
@@ -162,8 +183,11 @@ def replay(tmp, portable, profiles, *, roundtrip=False):
 
 def play(tmp, kernel, scene, profile):
     cpu, names, (rom, wram, info, pixels, audio) = kernel
-    depth, workload = scene if isinstance(scene, tuple) else (scene, None)
-    data = cartridge(depth, workload)
+    depth, workload = scene[:2] if isinstance(scene, tuple) else (scene, None)
+    voices = scene[2] if isinstance(scene, tuple) and len(scene) == 3 else 0
+    data = bytearray(cartridge(depth, workload))
+    data[0x1fff] = voices
+    data = bytes(data)
     cpu.mem_write(rom, data)
     state = 0x380000
     frames = []
@@ -214,6 +238,8 @@ def play(tmp, kernel, scene, profile):
         frames.append((bytes(cpu.mem_read(pixels, h * 1024)), bytes(cpu.mem_read(audio, n * 4)),
                        bytes(cpu.mem_read(state, size))))
     assert any(frames[1][0])
+    if voices:
+        assert len(set(frames[1][1])) > 8
     if depth:
         assert len(set(frames[1][0])) > 8
     assert frames[1] == frames[2]
@@ -225,11 +251,14 @@ def play(tmp, kernel, scene, profile):
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"))
+        scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
+                  (0, None, 1), (0, None, 8))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:
             scene = depth[1] if isinstance(depth, tuple) else f"varied {depth} bpp" if depth else "striped"
+            if scene is None:
+                scene = f"{depth[2]} noise voices"
             for label, profiles in zip(("C", "PPC"), counts):
                 profile = profiles[depth]
                 print(f"{scene} {label} steady frame {sum(profile.values()):,} instructions",

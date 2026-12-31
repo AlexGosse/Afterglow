@@ -44,13 +44,13 @@ def main():
         mix, echo = (pack(">64i", *(rng.randrange(-32768, 32768) for _ in range(64)))
                      for _ in range(2))
         inputs = (bytes(ram), bytes(dsp), voice, rng.randbytes(64), rng.randbytes(64), mix, echo)
-        measure = count == 32 and not noise and not mod and mode in ("fixed", "decode", "muted")
+        measure = count == 32 and not mod and mode in ("fixed", "decode", "muted")
         args = count, noise, mod
         ref, asm = [run(k, "render_voice", args, b"\xcd" * 64, inputs, measure,
                         mutable=(1, 2, 5, 6)) for k in kernels]
         assert ref[0] == asm[0], (count, wet, noise, mod, mode)
         if measure:
-            print(f"Voice 32 frames, wet={wet} mode={mode}: C {ref[1]}, PPC {asm[1]} instructions")
+            print(f"Voice 32 frames, wet={wet} noise={noise} mode={mode}: C {ref[1]}, PPC {asm[1]} instructions")
         cases += 1
     print(f"PASS {cases} SNES voices, modulation, noise, envelope, saturation and ABI")
     check_gauss(kernels)
@@ -81,16 +81,17 @@ def check_gauss(kernels):
                      0, 0, 0, phase % 3 * 4, 0)
         history = (b"\x80\x00" * 12, b"\x7f\xff" * 12, rng.randbytes(24))[phase % 3]
         voice += history * 2
-        inputs = (bytes(ram), bytes(dsp), voice, bytes(64), bytes(64), bytes(256), bytes(256))
+        inputs = (bytes(ram), bytes(dsp), voice, rng.randbytes(64), bytes(64), bytes(256), bytes(256))
         count = 32 if phase & 1 else rng.randint(2, 32)
         measure = mode == "sustain" and phase == 99
-        ref, asm = [run(k, "render_voice", (count, 0, 0), b"\xcd" * 64, inputs, measure,
-                        mutable=(1, 2, 5, 6)) for k in kernels]
-        assert ref[0] == asm[0], (phase, mode, pitch, count)
-        if measure:
-            print(f"ADSR sustain 32 frames: C {ref[1]}, PPC {asm[1]} instructions")
-        cases += 1
-    print(f"PASS {cases} SNES Gaussian runs, all phases, pitch extremes, looping and release")
+        for noise in (0, 1):
+            ref, asm = [run(k, "render_voice", (count, noise, 0), b"\xcd" * 64, inputs, measure,
+                            mutable=(1, 2, 5, 6)) for k in kernels]
+            assert ref[0] == asm[0], (phase, mode, pitch, count, noise)
+            if measure:
+                print(f"ADSR sustain 32 frames noise={noise}: C {ref[1]}, PPC {asm[1]} instructions")
+            cases += 1
+    print(f"PASS {cases} SNES Gaussian and noise runs, all phases, pitch extremes, looping and release")
 
 
 if __name__ == "__main__":

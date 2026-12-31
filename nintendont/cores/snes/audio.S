@@ -417,3 +417,32 @@ ag_snes_gauss:
 	addi 1,1,32
 	blr
 	.size ag_snes_gauss,.-ag_snes_gauss
+
+/* S-DSP noise, same refill boundary and return convention as Gaussian runs.
+ * r3 noise samples, r4 phase, r5 pitch, r6 initial envelope, r7 output,
+ * r8 positive span, r9 envelope after the first sample. */
+	.globl ag_snes_noise
+	.type ag_snes_noise,@function
+ag_snes_noise:
+	mtctr 8
+	li 8,0
+.LnoiseSample:
+	lhzx 10,3,8
+	cmplwi 4,0x4000
+	clrlwi 4,4,18
+	slwi 10,10,1
+	add 4,4,5
+	extsh 10,10
+	mullw 10,10,6
+	mr 6,9
+	srawi 10,10,11
+	clrrwi 10,10,1
+	sthx 10,7,8
+	addi 8,8,2
+	bdnzt 0,.LnoiseSample
+	blt .LnoiseEnd
+	oris 4,4,1
+.LnoiseEnd:
+	srwi 3,8,1
+	blr
+	.size ag_snes_noise,.-ag_snes_noise

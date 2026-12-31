@@ -147,6 +147,7 @@ static I16 noises[RUN], voiceOut[2][RUN];
 #ifdef AG_PPC_DSP
 extern void ag_snes_mix(const I16 *, U32, I32 (*)[RUN], I32 (*)[RUN], I32, I32);
 extern U64 ag_snes_gauss(const I16 *, U32, U32, U32, const I16 *, I16 *, U32, U32);
+extern U64 ag_snes_noise(const I16 *, U32, U32, U32, I16 *, U32, U32);
 #endif
 
 INLINE void advanceBlock(Voice *v, const U8 *r, U32 bit)
@@ -191,7 +192,7 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 	 * sample. ADSR sustain only changes at the next envelope tick. Stop
 	 * at either a BRR refill or that tick, whichever comes first. */
 	const bool direct = !((r[5] | r[7]) & 0x80);
-	if (count >= 2 && !mod && !noise && !off && !reset && !v->kon && !v->delay &&
+	if (count >= 2 && !mod && !off && !reset && !v->kon && !v->delay &&
 		v->pitch <= 0x3FFF && ((direct && (state == ATTACK || state == SUSTAIN)) ||
 		((r[5] & 0x80) && state == SUSTAIN)))
 	{
@@ -202,8 +203,10 @@ static void voiceRun(int n, U32 count, bool noise, const I16 *mod, I16 *outs)
 				break;
 			const U32 span = !direct && due < count - i ? due + 1 : count - i;
 			const U32 next = direct ? r[7] << 4 : v->env;
-			const U64 result = ag_snes_gauss(v->buf + v->bufAt, v->count, v->pitch,
-				v->env, gauss, outs + i, span, next);
+			/* Noise replaces the sample but still consumes the BRR stream. */
+			const U64 result = noise
+				? ag_snes_noise(noises + i, v->count, v->pitch, v->env, outs + i, span, next)
+				: ag_snes_gauss(v->buf + v->bufAt, v->count, v->pitch, v->env, gauss, outs + i, span, next);
 			const U32 done = result >> 32;
 			i += done;
 			if (direct)

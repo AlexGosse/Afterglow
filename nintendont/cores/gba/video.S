@@ -14,6 +14,60 @@
 	.size \sym,.-\sym
 	.endm
 
+/* Video DMA with non-overlapping, contiguous, aligned spans.
+ * r3 destination, r4 source, r5 count >= 8, r6 source step (0 or width).
+ * Host byte order cancels between loads and stores. Only the open bus
+ * result returned in r3 needs a little-endian load. */
+	.macro dma_copy name,load,store,reverse,width
+	entry \name
+	srwi 7,5,3
+	mtctr 7
+	cmpwi 6,0
+	beq 2f
+1:
+	.irp i,0,4
+	\load 7,(\i+0)*\width(4)
+	\load 8,(\i+1)*\width(4)
+	\load 9,(\i+2)*\width(4)
+	\load 10,(\i+3)*\width(4)
+	\store 7,(\i+0)*\width(3)
+	\store 8,(\i+1)*\width(3)
+	\store 9,(\i+2)*\width(3)
+	\store 10,(\i+3)*\width(3)
+	.endr
+	addi 4,4,8*\width
+	addi 3,3,8*\width
+	bdnz 1b
+	b 4f
+2:
+	\load 7,0(4)
+3:
+	.irp i,0,1,2,3,4,5,6,7
+	\store 7,\i*\width(3)
+	.endr
+	addi 3,3,8*\width
+	bdnz 3b
+4:
+	andi. 5,5,7
+	beq 6f
+	mtctr 5
+5:
+	\load 7,0(4)
+	\store 7,0(3)
+	add 4,4,6
+	addi 3,3,\width
+	bdnz 5b
+6:
+	subf 4,6,4
+	\reverse 3,0,4
+	.if \width == 2
+	rlwimi 3,3,16,0,15
+	.endif
+	finish \name
+	.endm
+	dma_copy ag_gba_dma_words,lwz,stw,lwbrx,4
+	dma_copy ag_gba_dma_halves,lhz,sth,lhbrx,2
+
 /* r3 = aligned map of 65536 RGB555 halfwords. Each group of 32 shares
  * green and blue. Advance both packed red channels by two per store. */
 	entry ag_gba_map

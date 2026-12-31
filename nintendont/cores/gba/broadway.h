@@ -11,6 +11,8 @@ void ag_gba_blank(u32 *line);
 void ag_gba_window_x(bool *visible, u16 bounds);
 void ag_gba_window_y(bool *active0, bool *active1, u16 vcount, u16 bounds0, u16 bounds1);
 void ag_gba_line(u16 *dest, const u32 *line, const u16 *map);
+u32 ag_gba_dma_words(u8 *dest, const u8 *src, u32 count, u32 step);
+u32 ag_gba_dma_halves(u8 *dest, const u8 *src, u32 count, u32 step);
 struct AgGbPalette {
     u8 *levels, *order, *darkness;
     bool *had;

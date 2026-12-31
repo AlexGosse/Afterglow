@@ -1348,6 +1348,57 @@ void CPUCompareVCOUNT()
   }
 }
 
+#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
+// Use direct copies only for canonical graphics destinations. WRAM writes
+// must still run the JIT invalidation guard, and mirrored VRAM/palette
+// accesses may have mode- or cartridge-specific behavior.
+template <bool transfer32>
+static __attribute__((noinline)) bool dmaVideoPpc(u32 &s, u32 &d, u32 si, u32 count, u32 &last)
+{
+  if (count > 0x10000 || (si != 4 && si != 0))
+    return false;
+  const u32 width = transfer32 ? 4 : 2;
+  const u32 bytes = count * width;
+  const u32 source = s & ~(width - 1);
+  const u32 dest = d & ~(width - 1);
+  const u32 offset = dest & 0xffffff;
+  const u32 page = source >> 24;
+  if (page == (dest >> 24))
+    return false;  // Overlap requires reading after each individual write.
+
+  u8 *out;
+  switch (dest >> 24) {
+    case 5: out = paletteRAM; break;
+    case 6: out = vram; break;
+    case 7: out = oam; break;
+    default: return false;
+  }
+  if (offset + bytes > ((dest >> 24) == 6 ? 0x18000u : 0x400u))
+    return false;
+
+  const u32 span = si ? bytes : width;
+  const u8 *in = gbaReadTable.readPages[page];
+  if (in) {
+    const u32 mask = gbaReadTable.readMasks[page];
+    if ((source & mask) + span > mask + 1 || (source & 0xffffff) + span > 0x1000000)
+      return false;
+    in += source & mask;
+  } else if (page == 8 && source >= 0x080000cc && source + span <= 0x09000000) {
+    // Below this point mapped RTC and sensor reads can have side effects.
+    in = rom + (source & 0xffffff);
+  } else {
+    return false;
+  }
+
+  const u32 step = si ? width : 0;
+  last = transfer32 ? ag_gba_dma_words(out + offset, in, count, step)
+                    : ag_gba_dma_halves(out + offset, in, count, step);
+  s = source + (si ? bytes : 0);
+  d += bytes; // Writes align internally, but the address latch keeps low bits.
+  return true;
+}
+#endif
+
 template <bool transfer32>
 static void doDMA_T(u32 &s, u32 &d, u32 si, u32 di, u32 c)
 {
@@ -1366,6 +1417,11 @@ static void doDMA_T(u32 &s, u32 &d, u32 si, u32 di, u32 c)
   // Pin global to a local GPR to prevent continuous stack spilling in the unrolled loop
   u32 localDmaLast = cpuDmaLast;
 
+#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
+  if (c >= 8 && di == 4 && dmaVideoPpc<transfer32>(s, d, si, c, localDmaLast)) {
+    // The common epilogue still charges every emulated bus wait state.
+  } else
+#endif
   if (transfer32) {
     s &= 0xFFFFFFFC;
     if (s < 0x02000000 && (reg[15].I >> 24)) {

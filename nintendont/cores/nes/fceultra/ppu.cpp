@@ -1168,6 +1168,8 @@ extern "C" uint8 *nes_mmc5_extended(uint8 *, NesBackground *, int first, int cou
 	const uint8 *exram, const uint8 *chr, uint32 mask);
 extern "C" uint8 *nes_mmc5_split(uint8 *, NesBackground *, int first, int count,
 	const uint8 *exram, const uint8 *page, uint32 row);
+extern "C" uint8 *nes_vrc5_background(uint8 *, NesBackground *, int first, int count,
+	const uint8 *qt, const uint8 *chr, uint32 compact, uint32 shift);
 extern uint8 mmc5ABMode;
 #endif
 
@@ -1353,6 +1355,18 @@ static void RefreshLine(int lastpixel) {
 			#undef PPU_BGFETCH
 		} if (QTAIHack) {
 			#define PPU_VRC5FETCH
+#if NES_BROADWAY
+			if (!debug_loggingCD && numtiles >= 16) {
+				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
+					vnapage, VPage, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
+				P = nes_vrc5_background(P, &bg, firsttile, numtiles, QTAINTRAM,
+					CHRptr[0], CHRsize[0] == 128 * 1024, 10 + (qtaintramreg >> 1));
+				pshift[0] = bg.low;
+				pshift[1] = bg.high;
+				atlatch = bg.attr;
+				RefreshAddr = bg.addr;
+			} else
+#endif
 			for (X1 = firsttile; X1 < lasttile; X1++) {
 				#include "pputile.inc"
 			}

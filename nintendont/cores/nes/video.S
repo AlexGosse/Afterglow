@@ -73,7 +73,8 @@ nes_palette_pairs:
 	.type \name,@function
 /* r3 output, r4 NesBackground, r5 first tile, r6 count (1..34).
  * Extended MMC5: r7 ExRAM, r8 CHR base, r9 4 KiB bank mask.
- * Split MMC5: r7 ExRAM, r8 selected CHR page, r9 wrapped tile row. */
+ * Split MMC5: r7 ExRAM, r8 selected CHR page, r9 wrapped tile row.
+ * VRC5: r7 QT RAM, r8 CHR base, r9 128 KiB packing, r10 QT page shift. */
 \name:
 	stwu 1,-64(1)
 	.irp r,21,22,23,24,25,26,27,28,29,30,31
@@ -87,8 +88,18 @@ nes_palette_pairs:
 	.if \extended
 	stw 20,48(1)
 	mr 20,7
+	.if \extended == 3
+	stw 19,52(1)
+	stw 18,56(1)
+	stw 17,60(1)
+	mr 19,8
+	mr 18,9
+	mr 17,10
+	lwz 26,20(4)
+	.else
 	mr 26,8
 	mr 25,9
+	.endif
 	.else
 	lwz 26,20(4)
 	.endif
@@ -108,7 +119,7 @@ nes_palette_pairs:
 	addi 10,10,0x3c0
 	slwi 27,25,5
 	rlwinm 25,25,1,29,29
-	.elseif \extended
+	.elseif \extended == 1
 	clrlwi 27,27,20
 	add 26,26,27
 	.else
@@ -131,7 +142,14 @@ nes_palette_pairs:
 	rlwinm 29,12,24,28,29
 	rlwinm 30,12,0,22,26
 	lwzx 10,10,29
-	.if \extended
+	.if \extended == 3
+	/* Mirror the QT row horizontally or vertically at each crossing. */
+	srw 27,12,17
+	rlwinm 27,27,10,21,21
+	add 27,27,30
+	add 27,27,20
+	.endif
+	.if \extended == 1
 	add 11,20,30
 	.else
 	rlwinm 31,12,28,26,28
@@ -195,7 +213,7 @@ nes_palette_pairs:
 	rlwimi 23,30,2,28,29
 	.else
 	clrlwi 29,12,27
-	.if \extended
+	.if \extended == 1
 	/* ExRAM holds palette bits 7:6 and the 4 KiB CHR bank in bits 5:0. */
 	lbzx 30,11,29
 	lbzx 29,10,29
@@ -207,23 +225,36 @@ nes_palette_pairs:
 	add 31,26,29
 	.else
 	rlwinm 30,12,30,29,31
+	.if \extended == 3
+	lbzx 0,27,29
+	.endif
 	lbzx 29,10,29
 	lbzx 30,11,30
 	rlwimi 25,12,0,30,30
 	slwi 29,29,4
 	srw 30,30,25
+	.if \extended == 3
+	rlwimi 29,0,12,14,19
+	rlwimi 29,12,20,29,31
+	.else
 	add 29,29,27
+	.endif
 	srwi 23,23,2
-	rlwinm 31,29,24,27,29
 	rlwimi 23,30,2,28,29
+	.if \extended == 3
+	andi. 31,0,64
+	bne .Lkanji\@
+	.endif
+	rlwinm 31,29,24,27,29
 	lwzx 31,26,31
 	add 31,31,29
 	.endif
 	.endif
-	slwi 21,21,8
-	slwi 22,22,8
 	lbz 29,0(31)
 	lbz 30,8(31)
+.Lplanes\@:
+	slwi 21,21,8
+	slwi 22,22,8
 	addi 5,5,1
 	addi 12,12,1
 	or 21,21,29
@@ -244,6 +275,11 @@ nes_palette_pairs:
 	stw 12,12(4)
 	.if \extended
 	lwz 20,48(1)
+	.if \extended == 3
+	lwz 19,52(1)
+	lwz 18,56(1)
+	lwz 17,60(1)
+	.endif
 	.endif
 	.irp r,21,22,23,24,25,26,27,28,29,30,31
 	lwz \r,(\r-20)*4(1)
@@ -264,11 +300,29 @@ nes_palette_pairs:
 	sth 31,4(3)
 	sth 0,6(3)
 	b .Lnext\@
+	.if \extended == 3
+.Lkanji\@:
+	/* The compact ROM packs two characters in each 16-byte block.
+	   QT bit 7 supplies the entire high plane, even on the last row. */
+	cmpwi 18,0
+	extsb 30,0
+	srawi 30,30,31
+	clrlwi 30,30,24
+	beq .Lfullrom\@
+	rlwinm 31,29,31,15,27
+	rlwimi 31,29,1,28,30
+	rlwimi 29,29,28,31,31
+	rlwimi 29,31,0,0,30
+.Lfullrom\@:
+	lbzx 29,19,29
+	b .Lplanes\@
+	.endif
 	.size \name,.-\name
 	.endm
 	background nes_background,0
 	background nes_mmc5_extended,1
 	background nes_mmc5_split,2
+	background nes_vrc5_background,3
 
 /* Mapper callbacks may rebind nametables or CHR pages at every fetch.
  * Keep the selected pointer through its callback, reread it next tile,

@@ -174,11 +174,15 @@ static INLINE uint8 RdMem(unsigned int A)
 #ifdef NES_PPC_ALU
 /* Fetch only the code stream here. Mapper callbacks and hooks retain the
    original address, and a hook may change DB before the caller consumes it. */
+static __attribute__((noinline)) uint8 nesReadCodeSlow(unsigned pc)
+{
+ return RdMem(pc);
+}
 static INLINE uint8 RdCode(unsigned pc)
 {
- _DB = ARead[pc] == CartBR ? nesCodeByte(Page, pc) : ARead[pc](pc);
- if (readMemHook) readMemHook->call(pc, _DB);
- return _DB;
+ if (__builtin_expect(ARead[pc] == CartBR && !readMemHook, 1))
+  return _DB = nesCodeByte(Page, pc);
+ return nesReadCodeSlow(pc);
 }
 #else
 #define RdCode RdMem
@@ -436,11 +440,14 @@ static INLINE unsigned nesAbsolute()
 
 #ifdef NES_PPC_ALU
 /* A dummy access can trigger mapper or debugger side effects, including
-   bus changes observed by the following store. Only bypass unmodified
-   cartridge handlers. */
+   bus changes observed by the following store. Only bypass known plain
+   handlers, then notify the observer with the updated bus. */
 static INLINE void nesDummyRead(unsigned addr)
 {
- RdCode(addr);
+ if (ARead[addr] == nesReadLowRAM) _DB = RAM[addr];
+ else if (ARead[addr] == CartBR) _DB = nesCodeByte(Page, addr);
+ else _DB = ARead[addr](addr);
+ if (readMemHook) readMemHook->call(addr, _DB);
 }
 static INLINE unsigned nesIndexedRead(unsigned base, unsigned index)
 {
@@ -774,10 +781,13 @@ extern int test; test++;
    _PI=_P;
    b1=RdCode(_PC);
 
+#ifdef NES_PPC_ALU
+   temp = nesChargeOpcode(CycTable, b1, _count, _tcount, timestamp, soundtimestamp, overclocking);
+#else
    ADDCYC(CycTable[b1]);
-
    temp=_tcount;
    _tcount=0;
+#endif
    if(MapIRQHook) MapIRQHook(temp);
    
    if (!overclocking)
@@ -790,6 +800,10 @@ extern int test; test++;
    switch(b1)
    {
     #include "ops.inc"
+#ifdef NES_PPC_ALU
+    // The 256 cases include every undocumented opcode and bus value.
+    default: __builtin_unreachable();
+#endif
    }
   }
 }

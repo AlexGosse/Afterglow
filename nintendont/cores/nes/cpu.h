@@ -5,6 +5,26 @@
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 #define NES_PPC_ALU 1
 
+/* The current instruction and the previous one's bus penalties are
+   reported together. Only the new base cycles debit the CPU budget. */
+static inline int nesChargeOpcode(const uint8 (&cycles)[256], uint8 opcode,
+                                 int32 &left, int32 &pending, uint32 &time,
+                                 uint32 &audio, bool overclock)
+{
+    int cost, elapsed, debit;
+    __asm__("lbzx %0,%5,%6\n\t"
+            "mulli %1,%0,48\n\t"
+            "add %2,%0,%7\n\t"
+            "add %3,%3,%0\n\t"
+            "subf %4,%1,%4"
+            : "=&r"(cost), "=&r"(debit), "=&r"(elapsed),
+              "+r"(time), "+r"(left)
+            : "b"(cycles), "r"((unsigned)opcode), "r"(pending), "m"(cycles));
+    pending = 0;
+    if (!overclock) audio += cost;
+    return elapsed;
+}
+
 /* CartBR uses a 32-entry table of pre-biased 2 KiB pages. The word offset
    is (pc >> 11) * 4 and the full 16-bit address indexes the mapped byte. */
 static inline uint8 nesCodeByte(uint8 *(&pages)[32], unsigned pc)

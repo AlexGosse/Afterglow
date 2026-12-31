@@ -15,9 +15,21 @@ static __attribute__((noinline)) void FCEU_SoundCPUHook(int cycles) {
 }""")
     assert "static uint32 soundTrace;" in cpp
     return cpp + """
-static uint32 mapTrace;
+static uint32 mapTrace, switches;
+static uint8 *romData;
+static uint8 mappedByte(uint32 pc) {
+    mapTrace = mapTrace*11 + (pc << 8) + _DB;
+    return romData[pc];
+}
 static void mapper(int cycles) {
     mapTrace = mapTrace*17 + (_PC << 8) + _DB + cycles;
+    if (switches && !(timestamp & 15)) {
+        // The mapper runs after charging the opcode but before the
+        // sound hook and operand reads. Exercise both live decisions.
+        overclocking = timestamp & 32;
+        ARead[0x8001] = (timestamp & 64) ? mappedByte : CartBR;
+        Page[18] = romData + ((timestamp & 128) ? 2048 : 0);
+    }
 }
 static void storeRam(uint32 addr, uint8 v) { RAM[addr] = v; }
 extern "C" void stackCases(uint32 *out, uint8 *rom, int mode, uint8 opcode) {
@@ -47,6 +59,10 @@ extern "C" void stackCases(uint32 *out, uint8 *rom, int mode, uint8 opcode) {
 }
 extern "C" void start(uint8 *rom, int flags) {
     X6502_Init();
+    switches = flags & 4;
+    overclocking = false;
+    romData = rom;
+    ARead[0x8001] = CartBR;
     for (unsigned i=0; i<32; i++) Page[i] = rom;
     for (unsigned i=0; i<2048; i++) BWrite[i] = storeRam;
     readMemHook = writeMemHook = execMemHook = nullptr;
@@ -79,6 +95,7 @@ def rom_for(code):
     rom[0x8200:0x8203] = bytes.fromhex("e6 10 40")  # INC $10 / RTI
     rom[0x8300:0x8303] = bytes.fromhex("e6 11 40")  # INC $11 / RTI
     rom[0x9000:0x9100] = bytes(range(256))
+    rom[0x9800:0x9900] = bytes(reversed(range(256)))
     rom[0xfffa:] = bytes.fromhex("00 82 00 80 00 83")
     return bytes(rom)
 
@@ -106,7 +123,7 @@ def main():
         rom = rom_for(code)
         for k in kernels:
             invoke(k, "mapPages", [SRC], {SRC: rom}, False)
-        for flags in range(4):
+        for flags in (0, 1, 2, 3, 5, 7):
             for k in kernels:
                 invoke(k, "start", [SRC, flags], {SRC: rom}, False)
             state = bytes(2048 + 312*64)
@@ -119,7 +136,7 @@ def main():
                 if flags < 2 and frame:
                     print(f"NES {label} mapper {flags} frame CPU only C++ {ref[1]}, PPC {fast[1]}")
                     assert fast[1] < ref[1]
-    print("PASS 40 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers and callback timing")
+    print("PASS 60 NES CPU frames, PAL/NTSC, IRQ/NMI, RAM, registers, bank switches and callback timing")
 
 
 if __name__ == "__main__":

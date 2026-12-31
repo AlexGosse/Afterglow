@@ -44064,7 +44064,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,396 @@
+@@ -0,0 +1,402 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44104,6 +44104,10 @@ index 0000000..25d11f7
 +extern vu32 KernelLoaded;
 +extern void __exception_closeall(void);
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++extern bool ag_dol_fits(const u8 *, u32);
++#define dolFits ag_dol_fits
++#else
 +static bool dolFits(const u8 *dol, u32 size)
 +{
 +	const u32 *pos = (const u32*)dol, *start = pos + 18, *len = pos + 36;
@@ -44120,6 +44124,8 @@ index 0000000..25d11f7
 +	}
 +	return true;
 +}
++
++#endif
 +
 +bool Launch_Load(const char *path)
 +{

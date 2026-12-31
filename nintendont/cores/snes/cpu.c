@@ -90,6 +90,53 @@ INLINE bool idleFirst(U8 op)
 #define PPC_STACK
 extern U32 ag_snes_decimal(U32 a, U32 v, U32 flags) __attribute__((cold));
 extern U32 ag_snes_move(const U8 *src, U8 *dst, U32 limit, I32 left, U32 clocks, I32 step);
+extern U32 ag_snes_indexed_copy(const U8 *, U8 *, U32, U32, U32, U32);
+
+/* Batch complete taken LDA abs,X / [AND or EOR #imm] / STA abs,X / INX /
+ * [INX] / CPX #end / BNE iterations with 16-bit X. The caller checked
+ * the displacement. Leave the ending compare, any partial iteration,
+ * and every mapped or page-straddling access to the ordinary handlers.
+ * Return clocks consumed in the high word and X:A in the low word. */
+NOINLINE U64 indexedCopy(Cpu *c, const U8 *p, U32 db, U32 x, U32 fs,
+                        U32 width, U32 length, U32 left)
+{
+	const U32 extra = length - (11 + width);
+	if (p[0] != 0xbd || p[3 + extra] != 0x9d ||
+	    p[6 + extra] != 0xe8 || (width == 2 && p[7 + extra] != 0xe8) ||
+	    p[length - 5] != 0xe0)
+		return 0;
+	U32 mask = 0xffff, invert = 0;
+	if (extra)
+	{
+		if (extra != width + 1) return 0;
+		const U32 operand = width == 1 ? p[4] : LE16(p + 4);
+		if (p[3] == 0x29) mask = operand;
+		else if (p[3] == 0x49) invert = operand;
+		else return 0;
+	}
+	const U32 end = LE16(p + length - 4);
+	if (end <= x + width)
+		return 0;
+	const U32 src = (db + LE16(p + 1) + x) & 0xffffff;
+	const U32 dst = (db + LE16(p + 4 + extra) + x) & 0xffffff;
+	const U8 *from = c->rd[src >> 13];
+	U8 *to = c->wr[dst >> 13];
+	if (!from || !to)
+		return 0;
+	from += src & 8191;
+	to += dst & 8191;
+	const U32 clocks = length * fs + 18 + width * (6 + c->cost[src >> 13] + c->cost[dst >> 13]);
+	U32 room = 8192 - (src & 8191);
+	if (8192 - (dst & 8191) < room) room = 8192 - (dst & 8191);
+	if (end - x - 1 < room) room = end - x - 1;
+	U32 copies = left / clocks;
+	if (copies > room / width) copies = room / width;
+	/* Mirrored pages may point at the instruction stream itself. */
+	if (!copies || (uintptr_t)(p + length - 1) - (uintptr_t)to < copies * width + length - 1)
+		return 0;
+	const U32 value = ag_snes_indexed_copy(from, to, copies, width, invert, mask);
+	return (U64)(copies * clocks) << 32 | (x + copies * width) << 16 | value;
+}
 
 /* Width-specialized accumulator, index and memory increments/decrements.
  * The addi base must not be r0, which PowerPC interprets as zero. */

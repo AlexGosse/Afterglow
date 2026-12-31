@@ -20,6 +20,45 @@ ag_snes_move:
 	blr
 	.size ag_snes_move,.-ag_snes_move
 
+/* Direct indexed transfer. Both source bytes must be read before either
+ * store on overlapping words. Byte loads also allow odd guest addresses. */
+	.section .text.ag_snes_indexed_copy,"ax",@progbits
+	.balign 4
+	.globl ag_snes_indexed_copy
+	.type ag_snes_indexed_copy,@function
+ag_snes_indexed_copy:
+	mtctr 5
+	cmpwi 6,1
+	beq .Lcopy8
+	srwi 11,7,8
+	srwi 12,8,8
+.Lcopy16:
+	lbz 9,0(3)
+	lbz 10,1(3)
+	addi 3,3,2
+	and 9,9,8
+	and 10,10,12
+	xor 9,9,7
+	xor 10,10,11
+	stb 9,0(4)
+	stb 10,1(4)
+	addi 4,4,2
+	bdnz .Lcopy16
+	rlwimi 9,10,8,16,23
+	mr 3,9
+	blr
+.Lcopy8:
+	lbz 9,0(3)
+	addi 3,3,1
+	and 9,9,8
+	xor 9,9,7
+	stb 9,0(4)
+	addi 4,4,1
+	bdnz .Lcopy8
+	mr 3,9
+	blr
+	.size ag_snes_indexed_copy,.-ag_snes_indexed_copy
+
 /* One load followed by a taken back branch. r3 Cpu, r4 load opcode,
  * r5 end, r6 D, r7 shifted DB, r8 fetch clocks, r9 M8, r10 X8.
  * idleFirst has validated the leading LDA, LDX or LDY. Preserve the

@@ -307,6 +307,14 @@
 	NZX(reg); NEXT; \
 } while (0)
 #define INDEX_LOOP(n) do { \
+	if (0x##n == 0xD0 && !X8 && (U32)(_o + (M8 ? 14 : 16)) <= (M8 ? 2 : 3) && \
+	    left >= 300 && (PC & 8191) <= 8192 + _o) { \
+		const U64 _run = indexedCopy(c, p, db, x, fs, M8 ? 1 : 2, -_o, left); \
+		if (_run) { \
+			COUNT((U32)(_run >> 32)); x = (U32)_run >> 16; a = (U32)_run & AMASK; \
+			CPX((U32)LE16(p - _o - 4)); NEXT; \
+		} \
+	} \
 	if ((0x##n == 0xD0 || 0x##n == 0x10 || 0x##n == 0x30) && _o == -3 && left > 0) { \
 		const U32 _op = *p; \
 		const bool _acc = _op == 0x1A || _op == 0x3A; \

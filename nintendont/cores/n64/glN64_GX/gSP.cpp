@@ -1516,6 +1516,19 @@ void gSP4Triangles( s32 v00, s32 v01, s32 v02,
 #endif
 }
 
+#if defined(AG_MODES_PPC)
+static_assert(sizeof(DKRTriangle) == 16 && __builtin_offsetof(DKRTriangle, v0) == 1 &&
+              __builtin_offsetof(DKRTriangle, s0) == 4 && __builtin_offsetof(DKRTriangle, t2) == 14 &&
+              sizeof(SPVertex) == 56 && SP_VERTEX_COUNT == 256 &&
+              __builtin_offsetof(SPVertex, s) == 44 && __builtin_offsetof(SPVertex, t) == 48 &&
+              __builtin_offsetof(gSPInfo, vertices) == 2284 &&
+              __builtin_offsetof(gSPInfo, geometryMode) == 17176 &&
+              __builtin_offsetof(gSPInfo, changed) == 17184 && CHANGED_GEOMETRYMODE == 8,
+              "Broadway DMA triangle layout");
+extern "C" void ag_dma_triangles(gSPInfo *, const DKRTriangle *, u32, u32, u32,
+                                 void (*)(s32, s32, s32));
+#endif
+
 void gSPDMATriangles( u32 tris, u32 n )
 {
 	u32 address = RSP_SegmentToPhysical( tris );
@@ -1531,6 +1544,12 @@ void gSPDMATriangles( u32 tris, u32 n )
 
 	DKRTriangle *triangles = (DKRTriangle*)&RDRAM[address];
 
+#if defined(AG_MODES_PPC)
+	// Viewport and microcode cull bits are constant over a DMA batch.
+	if (n)
+		ag_dma_triangles(&gSP, triangles, n, G_CULL_BOTH,
+		                 gSP.viewport.vscale[0] > 0 ? G_CULL_BACK : G_CULL_FRONT, gSPTriangle);
+#else
 	for (u32 i = 0; i < n; i++)
 	{
 		gSP.geometryMode &= ~G_CULL_BOTH;
@@ -1557,6 +1576,7 @@ void gSPDMATriangles( u32 tris, u32 n )
 
 		triangles++;
 	}
+#endif
 
 	gSPFlushTriangles();
 

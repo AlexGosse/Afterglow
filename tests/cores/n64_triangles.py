@@ -13,6 +13,7 @@ from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
 from unicorn.ppc_const import UC_PPC_REG_MSR
 from nes_engine import BASE, STOP, SRC, DST, COEF, invoke
+from n64_graphics import model_paired_transfers
 from n64_modes import source, GFX, ZIG
 
 
@@ -47,6 +48,7 @@ struct Pipeline {
     CachedTexture textures[2];
     unsigned non, persp, updates, draws, count, flags;
     GLVertex submitted[512];
+    unsigned dmaCount, cullState[16];
 };
 static_assert(sizeof(Pipeline)<0x38000,"bounded pipeline");
 #define pipe ((Pipeline*)0x280020)
@@ -134,6 +136,37 @@ extern "C" void PREFIXreplay(SPVertex *vertices,const u32 *commands,unsigned n,u
     if(OGL.numTriangles) OGL_DrawTriangles();
 }
 """.replace("PREFIX",prefix)
+    # Execute the original DMA loop with the real OGL_AddTriangle() path.
+    # Capture culling at each submission before the GX state callback.
+    gbi=(GFX/"GBI.h").read_text()
+    sp=(GFX/"gSP.cpp").read_text()
+    end=gbi.index("} DKRTriangle;")+len("} DKRTriangle;")
+    code+="\n"+gbi[gbi.rindex("typedef struct",0,end):end]+r"""
+#define _FIXED2FLOAT(x,b) ((float)(x)*(1.f/(1<<(b))))
+#define RSP_SegmentToPhysical(x) (x)
+#define RDRAM ((u8*)0x200020)
+#define RDRAMSize 256
+#define G_CULL_BOTH 0x3000
+#define G_CULL_BACK 0x2000
+#define G_CULL_FRONT 0x1000
+#define gSPFlushTriangles() if(OGL.numTriangles) OGL_DrawTriangles()
+__attribute__((noinline)) void submit(s32 a,s32 b,s32 c) {
+    pipe->cullState[pipe->dmaCount++]=gSP.geometryMode;
+    OGL_AddTriangle(gSP.vertices,a,b,c);
+}
+"""
+    batch=sp[sp.index("#if defined(AG_MODES_PPC)"):sp.index("void gSP1Quadrangle(")]
+    for prefix in ("ref_", ""):
+        code+="\n#undef AG_MODES_PPC\n" if prefix else "\n#define AG_MODES_PPC 1\n"
+        code+=batch.replace("gSPTriangle","submit").replace("gSPDMATriangles",prefix+"batch")
+        code+=r"""
+extern "C" void PREFIXdma(const SPVertex *src,u32 n,u32 viewport,u32 mode,u32 start) {
+    for(unsigned i=0;i<32;++i) gSP.vertices[i].w=src[i].w;
+    gSP.geometryMode=mode;
+    gSP.viewport.vscale[0]=__builtin_bit_cast(float,viewport);
+    PREFIXbatch(start,n);
+}
+""".replace("PREFIX",prefix)
     return code
 
 
@@ -161,6 +194,28 @@ def build(tmp):
 def main():
     with tempfile.TemporaryDirectory() as folder:
         state=build(Path(folder))
+    rng=random.Random(3104)
+    model_paired_transfers(state,("ag_dma_triangles",))
+    totals={n:[0,0] for n in (1,2,4,8,16)}
+    for i in range(200):
+        n=(1,2,4,8,16)[i//20] if i<100 else rng.randrange(17)
+        start=2 if i>=100 and i%3==0 else 0
+        commands=bytearray(rng.randbytes(272))
+        for j in range(n):
+            off=start+16*j+1
+            commands[off:off+3]=bytes(rng.randrange(32 if i%4 else 256) for _ in range(3))
+            if j==3:
+                commands[off:off+7]=bytes.fromhex("01010180007fff")
+        vertices=b"".join(struct.pack(">13fI",*([1.0]*13),0) for _ in range(32))
+        args=(COEF,n,(0,0x80000000,0x3f800000,0xbf800000,0x7fc00000)[i%5],rng.getrandbits(32),start)
+        inputs={SRC:bytes(commands),COEF:vertices,DST:bytes(0x38000)}
+        out=[invoke(state,p+"dma",args,inputs,i<100) for p in ("ref_","")]
+        assert out[0][0]==out[1][0],("dma",i)
+        if i<100:
+            for k in range(2):
+                totals[n][k]+=out[k][1]
+    print("PASS 200 DMA lists, 20 measured per batch size C++ / paired PPC",totals)
+    assert all(native<ref for ref,native in totals.values())
     rng=random.Random(3104)
     count=0
     for trial in range(320):

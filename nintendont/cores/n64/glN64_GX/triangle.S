@@ -226,4 +226,65 @@ ag_triangle_wrapped:
 	axis 4,2,2,4
 	blr
 	.size ag_triangle_wrapped,.-ag_triangle_wrapped
+
+	/* DKR DMA batches. r3 gSP, r4 command stream, r5 count (nonzero),
+	 * r6 cull mask, r7 viewport cull side, r8 gSPTriangle callback.
+	 * GQR7 loads pairs of signed shorts, GQR0 stores pairs of floats.
+	 * Encode paired instructions explicitly for freestanding assemblers. */
+	.globl ag_dma_triangles
+	.type ag_dma_triangles,@function
+ag_dma_triangles:
+	stwu 1,-48(1)
+	mflr 0
+	stw 0,52(1)
+	stmw 26,8(1)
+	mr 26,3
+	mr 27,4
+	mr 28,5
+	mr 29,6
+	mr 30,7
+	mr 31,8
+	lis 9,0x3d00
+	stw 9,32(1)
+.Ldma:
+	/* Load three S,T pairs and multiply each by 1/32. */
+	.irp i,0,1,2
+	.long (56<<26)|((1+\i)<<21)|(27<<16)|(7<<12)|(4+4*\i)
+	.endr
+	.long (56<<26)|(4<<21)|(1<<16)|(1<<15)|32
+	lbz 6,0(27)
+	lwz 7,17176(26)
+	lwz 8,17184(26)
+	andi. 6,6,0x40
+	andc 7,7,29
+	ori 8,8,8
+	bne .Ltwo_sided
+	or 7,7,30
+.Ltwo_sided:
+	.irp i,0,1,2
+	.long (4<<26)|((1+\i)<<21)|((1+\i)<<16)|(4<<6)|(12<<1)
+	lbz 3+\i,1+\i(27)
+	.endr
+	stw 7,17176(26)
+	stw 8,17184(26)
+	addi 9,26,2328
+	mtctr 31
+	.irp i,0,1,2
+	mulli 6+\i,3+\i,56
+	.endr
+	/* A repeated index takes the coordinates of its last occurrence. */
+	.irp i,0,1,2
+	add 6+\i,6+\i,9
+	.long (60<<26)|((1+\i)<<21)|((6+\i)<<16)
+	.endr
+	addi 27,27,16
+	bctrl
+	addic. 28,28,-1
+	bne .Ldma
+	lwz 0,52(1)
+	lmw 26,8(1)
+	mtlr 0
+	addi 1,1,48
+	blr
+	.size ag_dma_triangles,.-ag_dma_triangles
 #endif

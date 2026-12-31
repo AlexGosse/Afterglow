@@ -434,6 +434,26 @@ static int romSize = 0x2000000;
 
 static inline int CPUUpdateTicks()
 {
+#ifdef AG_VBA_PPC
+	// Cascaded timers advance on the preceding timer's overflow. They
+	// never schedule their own event. Skip inactive deadlines entirely.
+	const auto earlier = [](int current, int other) {
+		__asm__("cmpw %0,%1\n\t"
+		        "ble 1f\n\t"
+		        "mr %0,%1\n\t"
+		        "1:"
+		        : "+r"(current) : "r"(other) : "cr0");
+		return current;
+	};
+	int next = earlier(lcdTicks, soundTicks);
+	if (timer0On) next = earlier(next, timer0Ticks);
+	if (timer1On && !(TM1CNT & 4)) next = earlier(next, timer1Ticks);
+	if (timer2On && !(TM2CNT & 4)) next = earlier(next, timer2Ticks);
+	if (timer3On && !(TM3CNT & 4)) next = earlier(next, timer3Ticks);
+	if (SWITicks) next = earlier(next, SWITicks);
+	if (IRQTicks) next = earlier(next, IRQTicks);
+	return next;
+#else
 	int cpuLoopTicks = lcdTicks;
 
 	// Branchless minimum macro mapping to Broadway's dual integer pipeline
@@ -462,6 +482,7 @@ static inline int CPUUpdateTicks()
 
 	#undef B_MIN
 	return cpuLoopTicks;
+#endif
 }
 
 void CPUUpdateWindow0()
@@ -1528,6 +1549,11 @@ void doDMA(u32 &s, u32 &d, u32 si, u32 di, u32 c, int transfer32)
 template <int channel>
 static inline void CPUCheckDMA_T(int reason, int dmamask, u16& cnt_h, u16 cnt_l, u32& src, u32& dst, u16 dad_h, u16 dad_l) {
 
+#ifdef AG_VBA_PPC
+  // Usually most channels are disabled at the HBlank/VBlank check.
+  if (!(cnt_h & 0x8000) || !(dmamask & (1 << channel)) || ((cnt_h >> 12) & 3) != reason)
+    return;
+#else
   // 1-Cycle Bitwise Validation Mask: Bypasses sequential short-circuit branching overhead.
   // 1. Is DMA enabled? (cnt_h & 0x8000)
   // 2. Is channel triggered in mask? -> shifted to 0x8000
@@ -1536,6 +1562,7 @@ static inline void CPUCheckDMA_T(int reason, int dmamask, u16& cnt_h, u16 cnt_l,
 
   // Fast-fail natively with a single predictable branch
   if (!valid) return;
+#endif
 
   u32 ctrlSrc = (cnt_h >> 7) & 3;
   u32 ctrlDst = (cnt_h >> 5) & 3;
@@ -2701,6 +2728,15 @@ static inline void CPUTimerUpdate_T(int clockTicks, int& timerTicks, int& timerR
 
     // Check if the preceding timer triggered an overflow
     if (timerOverflow & (1 << (channel - 1))) {
+#ifdef AG_VBA_PPC
+      // The low halfword wraps to zero exactly on overflow.
+      u32 nextD = timerD;
+      __asm__("addi %0,%0,1\n\t"
+              "clrlwi %0,%0,16"
+              : "+b"(nextD));
+      const bool overflowed = nextD == 0;
+      timerD = overflowed ? timerReload : nextD;
+#else
       // 1-cycle addition
       u32 nextD = timerD + 1;
 
@@ -2709,6 +2745,7 @@ static inline void CPUTimerUpdate_T(int clockTicks, int& timerTicks, int& timerR
 
       // Branchless reload using 0xFFFFFFFF or 0x00000000 mask
       timerD = (u16)(nextD + (timerReload & -overflowed));
+#endif
 
       if (overflowed) {
         timerOverflow |= (1 << channel);
@@ -2741,8 +2778,18 @@ static inline void CPUTimerUpdate_T(int clockTicks, int& timerTicks, int& timerR
       }
     }
 
+#ifdef AG_VBA_PPC
+    // Preserve the arithmetic right shift if the current tick budget
+    // overshot the reload period. Only the low halfword reaches TMxD.
+    unsigned value;
+    __asm__("sraw %0,%1,%2\n\t"
+            "not %0,%0"
+            : "=r"(value) : "r"(timerTicks), "r"(timerClockReload) : "xer");
+    timerD = value;
+#else
     // 1-cycle shift and subtract
     timerD = (u16)(0xFFFF - (timerTicks >> timerClockReload));
+#endif
     WriteReg16(0x100 + (channel * 4), timerD);
   }
 }

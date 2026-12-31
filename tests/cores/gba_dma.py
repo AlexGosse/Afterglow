@@ -8,10 +8,10 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC
 from gba_gb_render import GBA, GUARD, INPUT, OUT, STACK, STOP, build_renderer
 
 
-def build(folder):
+def dma_source():
     core = (GBA / "vba/gba/GBA.cpp").read_text()
     mem = (GBA / "vba/gba/GBAinline.h").read_text()
-    code = """
+    return """
 #include <stddef.h>
 #include "vba/common/Port.h"
 #include "broadway.h"
@@ -31,11 +31,12 @@ struct GBAReadPageTable { u8 *readPages[256]; u32 readMasks[256]; };
 struct { u32 I; } reg[16];
 bool cpuDmaHack, cpuSramEnabled, cpuFlashEnabled, cpuEEPROMEnabled, cpuEEPROMSensorEnabled;
 bool eepromInUse, timer0On, timer1On, timer2On, timer3On;
-u32 cpuDmaLast, RomIdCode, cpuDmaCount, cpuDmaTicksToUpdate, cpuTotalTicks;
-u32 timer0Ticks, timer1Ticks, timer2Ticks, timer3Ticks;
-u32 timer0ClockReload, timer1ClockReload, timer2ClockReload, timer3ClockReload;
-u32 TM1CNT, TM2CNT, TM3CNT, DISPCNT;
-u8 memoryWait[16], memoryWait32[16], memoryWaitSeq[16], memoryWaitSeq32[16];
+u32 cpuDmaLast, RomIdCode;
+int cpuDmaCount, cpuDmaTicksToUpdate, cpuTotalTicks;
+int timer0Ticks, timer1Ticks, timer2Ticks, timer3Ticks;
+int timer0ClockReload, timer1ClockReload, timer2ClockReload, timer3ClockReload;
+u16 TM1CNT, TM2CNT, TM3CNT, DISPCNT;
+""" + core[core.index("u8 memoryWait[16]"):core.index("// The videoMemoryWait constants")] + """
 u16 rtcRead(u32 a) { ++hooks; return a ^ 0xdead; }
 bool rtcWrite(u32, u32) { ++hooks; return true; }
 void CPUUpdateRegister(u32 a, u32 v) { hooks = hooks*17 + a + v; }
@@ -49,7 +50,11 @@ void (*cpuSaveGameFunc)(u32,u8);
 """ + mem[mem.index("static inline u32 CPUReadMemory("):mem.index("static inline s16 CPUReadHalfWordSigned")] + """
 """ + mem[mem.index("static inline void CPUWriteMemory("):mem.index("static inline void CPUWriteByte(")] + """
 """ + core[core.index("#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)", core.index("void CPUCompareVCOUNT()")):
-           core.index("// WII OPTIMIZATION: Template unrolling for CPUCheckDMA")] + """
+           core.index("// WII OPTIMIZATION: Template unrolling for CPUCheckDMA")]
+
+
+def build(folder):
+    code = dma_source() + """
 extern "C" void PREF_init() {
     GBA_InitMemoryPages();
     for (unsigned i=0;i<16;++i) {

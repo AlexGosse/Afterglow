@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run in a fresh devkitPro PPC container from the Afterglow checkout.
 set -euo pipefail
+# Make's wii_rules adds this path only inside make, not for direct tools.
+export PATH="${DEVKITPPC:-${DEVKITPRO:-/opt/devkitpro}/devkitPPC}/bin:$PATH"
 root=$PWD
 # Reference builds retain the original C paths for differential testing.
 # Select the same architecture guards with devkitPPC and Clang.

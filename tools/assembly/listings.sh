@@ -2,6 +2,8 @@
 # Run after build-menu.sh in the devkitPPC container. Keep generated code
 # separate from hand-written sources, the SD card and signed releases.
 set -euo pipefail
+# Make's wii_rules adds this path only inside make, not for direct tools.
+export PATH="${DEVKITPPC:-${DEVKITPRO:-/opt/devkitpro}/devkitPPC}/bin:$PATH"
 out=out/assembly
 mkdir -p "$out"
 listing() {

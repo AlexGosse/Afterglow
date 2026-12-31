@@ -380,6 +380,26 @@ def check_rdp(state, rng):
     print("PASS N64", 29*len(cases), "RDP commands, integer and floating-point ABI")
 
 
+def original_projection():
+    """Encode the GEKKO inline transform as a callable leaf for the callback benchmark."""
+    source = (GFX / "3DMath.h").read_text()
+    code = source[source.index("#elif defined(GEKKO)", source.index("inline void TransformVertex")):]
+    words = []
+    for op, args in re.findall(r'"(ps\w+)\s+([^\\]+)\\n"', code[:code.index("::")]):
+        vals = list(map(int, re.findall(r"\d+", args)))
+        if op in ("psq_l", "psq_st"):
+            d, disp, base, one, quant = vals
+            assert base in (0, 1) and quant == 0
+            words.append(((56 if op == "psq_l" else 60)<<26) | d<<21 | (3+base)<<16 | one<<15 | disp)
+        else:
+            d, a, x, *tail = vals
+            xo = {"ps_muls0":12, "ps_madds0":14, "ps_add":21}[op]
+            b, c = (x, 0) if op == "ps_add" else (tail[0] if tail else 0, x)
+            words.append(4<<26 | d<<21 | a<<16 | b<<11 | c<<6 | xo<<1)
+    assert len(words) == 21
+    return ".text\n.globl old_project\nold_project:\n" + "".join(f".long {w}\n" for w in words) + "blr\n"
+
+
 def vertex_wrapper():
     gsp = (GFX / "gSP.cpp").read_text()
     head = (GFX / "gSP.h").read_text()
@@ -414,15 +434,29 @@ static u8 *RDRAM;
 static u32 RDRAMSize;
 static u32 *trace;
 static f32 GXcastu8f32(u8 v) { return (f32)v / 256.0f; }
+extern "C" void old_project(float *v, float *m);
 static inline float madd(float a, float b, float c) {
     float v;
     asm("fmadds %0,%1,%2,%3" : "=f"(v) : "f"(a),"f"(b),"f"(c));
     return v;
 }
 static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
+    // Model the matrix update at the original callback boundary. Include
+    // decoded coordinates and index in the trace to detect early flushes.
+    if ((gSP.geometryMode & 0x10000000) && (gSP.changed & CHANGED_MATRIX)) {
+        *trace = *trace*257 + i + (int)gSP.vertices[i].x;
+        gSP.matrix.combined[3][0] += 2.0f;
+        gSP.changed &= ~CHANGED_MATRIX;
+    }
     // Mirror TransformVertex's f32 operation order, independently per axis.
     if ((gSP.geometryMode & 0x10000000) && !gSP.matrix.billboard && !(gSP.changed & CHANGED_MATRIX)) {
         SPVertex &v=gSP.vertices[i];
+        if (gSP.geometryMode & 0x20000000) {
+            old_project(&v.x, &gSP.matrix.combined[0][0]);
+            if (!(gSP.geometryMode&1)) v.z=-v.w;
+            OGL.GXnumVtxMP++;
+            return;
+        }
         float out[4];
         for (int j=0; j<4; ++j) {
             auto m=gSP.matrix.combined;
@@ -459,6 +493,18 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
     gSP.textureCoordScale[0]=params[0];
     gSP.textureCoordScale[1]=params[1];
     gSP.textureCoordScaleOrg=params[2];
+#ifdef AG_GX_VERTICES
+    // Valid ranges only. Force the pre-batching callback for the benchmark.
+    if (lighting & 0x20000000) {
+        GXVertexBatch *load = mode==0 ? ag_vtx : mode==1 ? ag_vtx_am :
+                              mode==2 ? ag_vtx_ni : mode==3 ? ag_vtx_ci : ag_vtx_dma;
+        const void *aux = mode==1 ? (void*)gSP.textureCoordScale :
+                          mode==2 || mode==3 ? (void*)(RDRAM+4096) : NULL;
+        load(RDRAM+addr+(mode==4 ? 10 : 0), gSP.vertices+start, count, start,
+             lighting, gSPProcessVertex, aux, NULL);
+        return;
+    }
+#endif
     switch (mode) {
     case 0: gSPVertex(addr,count,start); break;
     case 1: gSPF3DAMVertex(addr,count,start); break;
@@ -484,7 +530,7 @@ def model_paired_transfers(state, kernels=None):
         assert f"CAST_SetGQR{gqr}(GQR_TYPE_{kind}, {shift})" in source
     ops = {}
     lane = {}
-    for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma"):
+    for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma", "old_project"):
         addr = symbols[kernel]
         for pc in range(addr, addr+1024, 4):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
@@ -549,7 +595,7 @@ def check_vertices(state, rng):
     assert DST == 0x280020 and SRC == 0x200020
     state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
     model_paired_transfers(state)
-    count = 0
+    count = measured = vertices = prior = optimized = 0
     for mode in range(5):
         for lighting in (0, 0x20000, 0x10000000, 0x10000001, 0x10000002, 0x10000004):
             for case in range(18):
@@ -566,24 +612,29 @@ def check_vertices(state, rng):
                         matrix = [float(j%5 == 0) for j in range(16)]
                     buffers[COEF] += struct.pack(">16f", *matrix)
                 args = (mode, addr, n, start, lighting, COEF)
-                measure = lighting in (0x10000000,0x10000001) and n == 32 and case == 5
+                measure = lighting in (0x10000000,0x10000001,0x10000002) and (
+                    case == 5 or (case >= 7 and 3 <= n <= 32 and n+start < 256))
                 a, b = [invoke(state, prefix+"_vtx", args, buffers, measure)
                         for prefix in ("ref", "native")]
                 if a[0] != b[0]:
                     pos = next(i for i, (x,y) in enumerate(zip(a[0][DST], b[0][DST])) if x != y)
                     raise AssertionError((args, pos//56, pos%56, a[0][DST][pos:pos+8], b[0][DST][pos:pos+8]))
                 if measure:
-                    # Replay the callback loader with only bookkeeping. Add the
-                    # 21 instructions in GEKKO TransformVertex per vertex.
-                    # This models the old projection cost, excluding checks
-                    # for lighting, billboard offsets and forced depth.
-                    slow = (mode, addr, n, start, lighting|2, COEF)
-                    _, base = invoke(state, "native_vtx", slow, buffers, True)
-                    estimate = base + 21*n
-                    print("32 vertices, mode", mode, "depth", lighting&1,
-                          "scalar / estimated paired callback / batched", a[1], estimate, b[1])
-                    assert b[1] < estimate < a[1]
+                    slow = (mode, addr, n, start, lighting|0x20000000, COEF)
+                    old, base = invoke(state, "native_vtx", slow, buffers, True)
+                    assert old == a[0]
+                    if case == 5:
+                        print("32 vertices, mode", mode, "flags", lighting&3,
+                              "scalar / paired callback / batched", a[1], base, b[1])
+                        assert b[1] < base < a[1]
+                    measured += 1
+                    vertices += n
+                    prior += base
+                    optimized += b[1]
                 count += 1
+    assert optimized < prior
+    print("Mixed projection batches", measured, "vertices", vertices,
+          "modeled callback / batched instructions", prior, optimized)
     print("PASS N64", count, "vertex batches (modeled PSQ and projection), callback order and ABI")
 
 
@@ -634,12 +685,15 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
                         f"-DRDP_NS={name}_commands", f"-DRDPTEST={name}_rdp",
                         f"-DVTX_NS={name}_vertices", f"-DVTXTEST={name}_vtx",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
+    (tmp / "original.S").write_text(original_projection())
+    subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
+                    "original.S", "-o", "original.o"], cwd=tmp, check=True)
     for asm in ["tmem", "depth", "display_list", "rdp", "vertices"]:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                         GFX / (asm+".S"), "-o", asm+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_tile",
                     "ref.o", "native.o", "tmem.o", "depth.o", "display_list.o", "rdp.o",
-                    "vertices.o", "-o", "test.elf"], cwd=tmp, check=True)
+                    "vertices.o", "original.o", "-o", "test.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (tmp / "test.elf").open("rb") as f:

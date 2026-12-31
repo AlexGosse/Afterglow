@@ -715,6 +715,22 @@ typedef void GXVertexBatch(const void *, SPVertex *, u32, u32, u32, void (*)(u32
 extern "C" {
     extern GXVertexBatch ag_vtx, ag_vtx_am, ag_vtx_ni, ag_vtx_ci, ag_vtx_dma;
 }
+
+static inline void ag_submit(GXVertexBatch *load, const void *src, u32 stride,
+                             u32 n, u32 v0, const void *aux)
+{
+	// Combining matrices can draw pending triangles. Preserve the first
+	// decoded vertex at the flush, then recheck state for the remainder.
+	if (n > 2 && (gSP.changed & CHANGED_MATRIX) &&
+	    !(gSP.geometryMode & G_LIGHTING) && !gSP.matrix.billboard)
+	{
+		load(src, &gSP.vertices[v0], 1, v0, gSP.geometryMode, gSPProcessVertex, aux, NULL);
+		src = static_cast<const u8 *>(src) + stride;
+		++v0;
+		--n;
+	}
+	load(src, &gSP.vertices[v0], n, v0, gSP.geometryMode, gSPProcessVertex, aux, ag_projection(n));
+}
 #endif
 
 void gSPVertex( u32 v, u32 n, u32 v0 )
@@ -737,8 +753,7 @@ void gSPVertex( u32 v, u32 n, u32 v0 )
 	{
 #ifdef AG_GX_VERTICES
 		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
-			ag_vtx(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode,
-				gSPProcessVertex, NULL, ag_projection(n));
+			ag_submit(ag_vtx, vertex, sizeof(Vertex), n, v0, NULL);
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
@@ -832,8 +847,7 @@ void gSPF3DAMVertex( u32 v, u32 n, u32 v0 )
 	{
 #ifdef AG_GX_VERTICES
 		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
-			ag_vtx_am(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode,
-				gSPProcessVertex, gSP.textureCoordScale, ag_projection(n));
+			ag_submit(ag_vtx_am, vertex, sizeof(Vertex), n, v0, gSP.textureCoordScale);
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
@@ -885,8 +899,7 @@ void gSPNIVertex( u32 v, u32 n, u32 v0 )
 	{
 #ifdef AG_GX_VERTICES
 		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
-			ag_vtx_ni(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode,
-				gSPProcessVertex, RDRAM + gSP.vertexColorBase, ag_projection(n));
+			ag_submit(ag_vtx_ni, vertex, sizeof(Vertex), n, v0, RDRAM + gSP.vertexColorBase);
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
@@ -949,8 +962,7 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 	{
 #ifdef AG_GX_VERTICES
 		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
-			ag_vtx_ci(vertex, &gSP.vertices[v0], n, v0, gSP.geometryMode,
-				gSPProcessVertex, RDRAM + gSP.vertexColorBase, ag_projection(n));
+			ag_submit(ag_vtx_ci, vertex, sizeof(PDVertex), n, v0, RDRAM + gSP.vertexColorBase);
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
@@ -1030,8 +1042,7 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 	{
 #ifdef AG_GX_VERTICES
 		if (n && v0 < SP_VERTEX_COUNT && n < SP_VERTEX_COUNT - v0)
-			ag_vtx_dma(RDRAM + address, &gSP.vertices[v0], n, v0, gSP.geometryMode,
-				gSPProcessVertex, NULL, ag_projection(n));
+			ag_submit(ag_vtx_dma, RDRAM + address, 10, n, v0, NULL);
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{

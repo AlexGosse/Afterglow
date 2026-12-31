@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1501 @@
+@@ -0,0 +1,1511 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4163,15 +4163,25 @@ index 00000000..cc8449fa
 +	quad(x, y, w, h, 0, 0, 1, 1, (Color){ 255, 255, 255, (u8)(alpha * 255.f) });
 +}
 +/* one of the 64x64 images stretched to any size; b is the border kept in proportion on the screen */
++#ifdef AG_GAME_GRID_PPC
++extern "C" void ag_nine_grid(volatile void *, u32, int, const float *, const float *, const float *, const float *, int, float, float);
++#endif
 +static void nine(const TexData &t, float x, float y, float w, float h, float b, Color c)
 +{
 +	if(t.data == NULL)
 +		return;
 +	const float e = 24.f / 64.f, p[4] = { 0, b, w - b, w }, q[4] = { 0, b, h - b, h }, u[4] = { 0, e, 1 - e, 1 };
 +	bind(t);
++#ifdef AG_GAME_GRID_PPC
++	const u32 rgba = (u32)c.r << 24 | (u32)c.g << 16 | (u32)c.b << 8 | (u8)(c.a * ga);
++	GX_Begin(GX_QUADS, GX_VTXFMT0, 36);
++	ag_nine_grid(wgPipe, rgba, 0, p, q, u, u, tvWide(), x, y);
++	GX_End();
++#else
 +	for(int i = 0; i < 3; ++i)
 +		for(int j = 0; j < 3; ++j)
 +			quad(x + p[i], y + q[j], p[i + 1] - p[i], q[j + 1] - q[j], u[i], u[j], u[i + 1], u[j + 1], c);
++#endif
 +}
 +static volatile int spinStep = 2;
 +/* the loading circle; colors and place match ui_circle() of the power-on screen */

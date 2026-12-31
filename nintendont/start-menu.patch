@@ -51110,7 +51110,7 @@ index 0000000..8f66b97
 +
 +#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 +#define AG_NINE_PPC
-+extern void ag_nine_grid(volatile void *, u32, int, const float *, const float *, const float *, const float *, float, float);
++extern void ag_nine_grid(volatile void *, u32, int, const float *, const float *, const float *, const float *, int, float, float);
 +#endif
 +
 +/* one of the 64x64 images stretched to any size, with b as the border */
@@ -51122,7 +51122,7 @@ index 0000000..8f66b97
 +	beginQuads(t->data, t->w, t->h, GX_TF_RGBA8);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, hollow ? 32 : 36);
 +#ifdef AG_NINE_PPC
-+	ag_nine_grid(wgPipe, color, hollow, p, q, u, u, x, y);
++	ag_nine_grid(wgPipe, color, hollow, p, q, u, u, 0, x, y);
 +#else
 +	int i, j;
 +	for (i = 0; i < 3; i++)
@@ -51191,7 +51191,7 @@ index 0000000..8f66b97
 +	const float um = (RING_X + RING * .5f) / symbols->w, vm = (RING_Y + RING * .5f) / symbols->h;
 +	const float us[4] = { u0, um, um, (float)(RING_X + RING) / symbols->w };
 +	const float vs[4] = { v0, vm, vm, (float)(RING_Y + RING) / symbols->h };
-+	ag_nine_grid(wgPipe, color, 1, p, q, us, vs, x, y);
++	ag_nine_grid(wgPipe, color, 1, p, q, us, vs, 0, x, y);
 +#else
 +	int i, j;
 +	const float u[4] = { 0, .5f, .5f, 1 };

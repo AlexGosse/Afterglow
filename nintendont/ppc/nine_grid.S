@@ -1,6 +1,10 @@
 /* GPLv2. Nine-slice menu art and focus rings. r3 FIFO, r4 color,
  * r5 skip center, r6/r7 local positions, r8/r9 texture coordinates,
- * f1/f2 screen origin. Preserve C rounding: right = left + (p1-p0). */
+ * r10 widescreen correction, f1/f2 screen origin. Preserve C rounding: right = left + (p1-p0). */
+.section .rodata
+.balign 4
+.Lwide:
+    .float 320.0,0.75
 .text
 .balign 4
 .macro vertex x,y,u,v
@@ -24,6 +28,13 @@
 .globl ag_nine_grid
 .type ag_nine_grid,@function
 ag_nine_grid:
+    cmpwi 1,10,0
+    beq 1,.Lnormal
+    lis 11,.Lwide@ha
+    addi 11,11,.Lwide@l
+    lfs 0,0(11)
+    lfs 13,4(11)
+.Lnormal:
     lfs 9,0(7)
     lfs 10,4(7)
     lfs 11,8(7)
@@ -52,6 +63,12 @@ ag_nine_grid:
     cmpwi 7,2
     fmr 11,12
     fadds 10,9,10
+    beq 1,.Ldraw
+    fsubs 9,9,0
+    fsubs 10,10,0
+    fmadds 9,9,13,0
+    fmadds 10,10,13,0
+.Ldraw:
     row 0,3,4
     bne .Lmiddle
     cmpwi 5,0

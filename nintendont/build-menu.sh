@@ -30,8 +30,8 @@ git init -q "$root/build-menu/flow"
   # Share the launcher geometry with WiiFlow. Keep the original reference header.
   if [[ -z $ag_flags ]]; then
     cp "$root/build-menu/menu/loader/include/"{pipes,sky}.h source/menu/
-    cp "$root"/nintendont/ppc/text_{metrics,emit}.S source/gui/
-    sed -i '/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += -DAG_GAME_TEXT_PPC' Makefile.main
+    cp "$root"/nintendont/ppc/{text_metrics,text_emit,nine_grid}.S source/gui/
+    sed -i '/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += -DAG_GAME_TEXT_PPC -DAG_GAME_GRID_PPC' Makefile.main
     cp "$root"/nintendont/ppc/pipe_{ring,project,emit}.S "$root"/nintendont/ppc/sky_{strip,row}.S source/gui/
   fi
   if [[ -n $ag_flags ]]; then

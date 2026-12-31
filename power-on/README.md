@@ -11,3 +11,11 @@ Optional `/bootmii/games.cfg`:
     autostart=5
 
 Channel IDs are four characters or eight hex digits. `autostart` starts Games after that many seconds (1 to 60) unless a button is pressed. It is off by default.
+
+## Switching startup in Afterglow
+
+First check that you can launch Afterglow manually from the Homebrew Channel. Keep a copy of the SD card's bootmii folder on your computer. The switch is under **Settings → Startup → Open Afterglow**. Review with A, then confirm with A or cancel with B. Keep the Wii on and the SD card inserted until the operation finishes.
+
+Off activates a checked copy of the original `ppcorig.elf` and parks Afterglow as `agmenu.elf`. Your previous BootMii configuration decides what opens. To turn it back on, launch Afterglow manually and use the same switch. On parks the original's copy as `agstock.elf` and reactivates Afterglow. The backup, BootMii settings, Priiloader and internal storage stay untouched. GameCube games that return by restarting the Wii also follow the selected startup.
+
+Unavailable means the program could not identify this layout, the backup is missing or a parking file conflicts. No change is made. The switch checks ELF structure and identifying strings. These checks cannot authenticate a backup. A power loss between SD-card renames may leave the active slot empty. If Afterglow shows Recover, review and confirm to restore the original. Otherwise restore the saved bootmii folder from your computer. Undoing a menu update does not undo startup changes.

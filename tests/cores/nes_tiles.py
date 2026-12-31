@@ -315,6 +315,14 @@ def main():
                 count = rng.randrange(8, 35-first)
                 check(first, count, offset, (rng.randrange(1024) << 5) | x,
                       rng.randrange(8) | (rng.randrange(2) << 12))
+        saved_rng = rng.getstate()
+        for offset in range(8):
+            for first in (0, 1, 2):
+                for count in range(1, 16):
+                    addr = 0x7fff - (count // 2)
+                    check(first, count, offset, addr, 0x1007)
+                    mapped(first, count, offset, addr, 0x1007, 1)
+        rng.setstate(saved_rng)
         check(0, 34, 3, 0x313, 0x1006, label="full line")
         check(0, 34, 0, 0, 0, True, "blank")
         check(6, 16, 5, 16, 7, label="16 tiles")

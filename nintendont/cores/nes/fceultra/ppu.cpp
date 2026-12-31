@@ -1171,6 +1171,37 @@ extern "C" uint8 *nes_mmc5_split(uint8 *, NesBackground *, int first, int count,
 extern "C" uint8 *nes_vrc5_background(uint8 *, NesBackground *, int first, int count,
 	const uint8 *qt, const uint8 *chr, uint32 compact, uint32 shift);
 extern uint8 mmc5ABMode;
+
+// Short spans and instrumented fetches cannot amortize the full-line
+// renderer. Read the live palette for each tile, including after a mapper
+// callback changes fine X or palette RAM. The first pixel is the low nibble.
+static INLINE void nesPartialTile(uint8 *out, const uint8 *pal, const uint32 *shift,
+                                 uint32 attr, uint32 fine)
+{
+	uint32 pixels, p0, p1;
+	__asm__ volatile(
+		"rlwnm %[a],%[lo],%[rot],22,29\n\t"
+		"rlwnm %[b],%[hi],%[rot],22,29\n\t"
+		"lwzx %[a],%[table0],%[a]\n\t"
+		"lwzx %[b],%[table1],%[b]\n\t"
+		"lwzx %[v],%[table2],%[sel]\n\t"
+		"or %[a],%[a],%[b]\n\t"
+		"or %[v],%[v],%[a]\n\t"
+		".irp off,0,2,4,6\n\t"
+		"rlwinm %[a],%[v],(32-\\off*4)%%32,28,31\n\t"
+		"rlwinm %[b],%[v],28-\\off*4,28,31\n\t"
+		"lbzx %[a],%[pal],%[a]\n\t"
+		"lbzx %[b],%[pal],%[b]\n\t"
+		"stb %[a],\\off(%[out])\n\t"
+		"stb %[b],\\off+1(%[out])\n\t"
+		".endr"
+		: [v] "=&r"(pixels), [a] "=&r"(p0), [b] "=&r"(p1),
+		  "=m"(*(uint8 (*)[8])out)
+		: [lo] "r"(shift[0]), [hi] "r"(shift[1]), [rot] "r"(fine + 26),
+		  [sel] "r"((fine | attr << 3) << 2), [pal] "b"(pal), [out] "b"(out),
+		  [table0] "b"(ppulut1), [table1] "b"(ppulut2), [table2] "b"(ppulut3),
+		  "m"(ppulut1), "m"(ppulut2), "m"(ppulut3), "m"(*(const uint8 (*)[16])pal));
+}
 #endif
 
 // lasttile is really "second to last tile."

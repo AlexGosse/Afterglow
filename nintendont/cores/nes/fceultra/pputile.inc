@@ -15,6 +15,9 @@ uint8 tmpd;
 #endif
 
 if (X1 >= 2) {
+#if NES_BROADWAY
+	nesPartialTile(P, PALRAM, pshift, atlatch, XOffset);
+#else
 	uint8 *S = PALRAM;
 	uint32 pixdata;
 
@@ -37,6 +40,7 @@ if (X1 >= 2) {
 	P[6] = S[pixdata & 0xF];
 	pixdata >>= 4;
 	P[7] = S[pixdata & 0xF];
+#endif
 	P += 8;
 }
 

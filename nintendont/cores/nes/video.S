@@ -131,7 +131,18 @@ nes_palette_pairs:
 	/* ppulut3 spans at most two adjacent tiles. Palette selectors can
 	   change once, so selectors 0,1,0 cannot match the first output. */
 	li 24,0x40
+	.if \extended != 2
+	/* Only the split plane needs X after the first two pipeline fetches.
+	   Preserve the prefix check in CR5 across tile and nametable steps. */
+	cmpwi 5,5,2
+	.endif
 	b .Lname\@
+	.if \extended != 2
+.Lprefix\@:
+	addi 5,5,1
+	cmpwi 5,5,2
+	b .Lfetch\@
+	.endif
 .Lwrap\@:
 	addi 12,12,-32
 	xori 12,12,0x400
@@ -159,8 +170,12 @@ nes_palette_pairs:
 	add 10,10,30
 	.endif
 .Ltile\@:
+	.if \extended == 2
 	cmpwi 5,2
 	blt .Lfetch\@
+	.else
+	blt 5,.Lprefix\@
+	.endif
 	rlwnm 29,21,28,22,29
 	rlwnm 30,22,28,22,29
 	slwi 31,23,5
@@ -255,7 +270,9 @@ nes_palette_pairs:
 .Lplanes\@:
 	slwi 21,21,8
 	slwi 22,22,8
+	.if \extended == 2
 	addi 5,5,1
+	.endif
 	addi 12,12,1
 	or 21,21,29
 	or 22,22,30

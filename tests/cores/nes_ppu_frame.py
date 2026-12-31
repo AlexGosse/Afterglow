@@ -32,10 +32,22 @@ extern "C" void render(uint8 *dst, uint32 *trace, uint8 *data, uint8 *chr, int f
         int y=scanline;
         PPU[1]=24 | ((y>>3)&4) | ((y<<2)&224) | ((y>>4)&1);
         uint8 *target=dst+y*256, *dtarget=target+240*256;
-        if(mode>=3) PALRAM[y&15]^=0x1f;
+        if(mode==3 || mode==4 || mode==7) PALRAM[y&15]^=0x1f;
         bool repeat=mode==1 || mode==4;
         state[3]=((y>>3)<<5) | (repeat ? 0 : y&31);
-        background(target,state,names,chr,0,34,repeat ? 0 : y&7,y&7);
+        if(mode>=5) {
+            // Mid-scanline writes force the renderer to flush short
+            // spans, including a partial span after the final write.
+            const int step=mode==5 ? 4 : mode==8 ? 2 : 8;
+            uint8 *p=target;
+            for(int x=0;x<34;x+=step) {
+                int n=34-x<step ? 34-x : step;
+                background(p,state,names,chr,x,n,(x+y)&7,y&7);
+                p+=state[4];
+            }
+        } else {
+            background(target,state,names,chr,0,34,repeat ? 0 : y&7,y&7);
+        }
         CopySprites(target);
 """ + finish + """
         sphitx=256;
@@ -59,7 +71,8 @@ def main():
         for engine in engines:
             invoke(engine, "init", [], {}, False)
         rng = random.Random(39453)
-        for mode, scene in enumerate(("scroll", "repeat", "sprites", "palette", "repeat+palette")):
+        for mode, scene in enumerate(("scroll", "repeat", "sprites", "palette", "repeat+palette",
+                                     "span4", "span8", "span8+palette", "span2")):
             names = bytes(4096) if mode in (1, 4) else rng.randbytes(4096)
             palette = bytes(rng.randrange(64) | (64 if i < 16 and i % 4 == 0 else 0)
                             for i in range(32))

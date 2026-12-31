@@ -40,15 +40,15 @@ struct FrameBufferInfo
 extern FrameBufferInfo frameBuffer;
 
 void FrameBuffer_Init();
-void FrameBuffer_Destroy();
-void FrameBuffer_RemoveBuffersOfWidth( u32 width );
+AG_MODE_API void FrameBuffer_Destroy();
+AG_MODE_API void FrameBuffer_RemoveBuffersOfWidth( u32 width );
 void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height );
 void FrameBuffer_RenderBuffer( u32 address );
 void FrameBuffer_RestoreBuffer( u32 address, u16 size, u16 width );
-void FrameBuffer_Remove( FrameBuffer *buffer );
-void FrameBuffer_RemoveIntersections( FrameBuffer *current );
-void FrameBuffer_RemoveBufferForTexture( CachedTexture *texture );
-void FrameBuffer_InvalidateBuffer( u32 address );
+AG_MODE_API void FrameBuffer_Remove( FrameBuffer *buffer );
+AG_MODE_API void FrameBuffer_RemoveIntersections( FrameBuffer *current );
+AG_MODE_API void FrameBuffer_RemoveBufferForTexture( CachedTexture *texture );
+AG_MODE_API void FrameBuffer_InvalidateBuffer( u32 address );
 AG_MODE_API FrameBuffer *FrameBuffer_FindBuffer( u32 address );
 AG_MODE_API FrameBuffer *FrameBuffer_GetBuffer( u32 startAddress );
 void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer );
@@ -72,7 +72,7 @@ AG_MODE_API BOOL FrameBuffer_IsTextureLive( const CachedTexture *texture );
 // Re-capture the EFB into this buffer's texture, at most once a frame and only
 // while it is the buffer being rendered into.
 void FrameBuffer_RefreshCurrent( FrameBuffer *buffer );
-void FrameBuffer_RemoveBottom();
+AG_MODE_API void FrameBuffer_RemoveBottom();
 AG_MODE_API void FrameBuffer_MoveToTop( FrameBuffer *newtop );
 AG_MODE_API void FrameBuffer_IncrementVIcount();
 #endif //__GX__

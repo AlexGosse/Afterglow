@@ -332,4 +332,244 @@
 	addi 1,1,32
 	blr
 	endfn FrameBuffer_RestampMarkers
+
+	/* Cache eviction. Unlink before calling the C++ texture owner, whose
+	 * release path may call back into RemoveBufferForTexture. */
+	begin FrameBuffer_Remove
+	cmpwi 3,0
+	beqlr
+.Ldetach:
+	lwz 5,0(3)
+	lwz 6,4(3)
+	lwz 4,texture(3)
+	cmpwi 5,0
+	cmpwi 1,6,0
+	li 7,0
+	beq 1f
+	stw 6,4(5)
+	b 2f
+1:	lis 8,frameBuffer@ha
+	stw 6,frameBuffer@l(8)
+2:	beq 1,3f
+	stw 5,0(6)
+	b 4f
+3:	lis 8,frameBuffer+4@ha
+	stw 5,frameBuffer+4@l(8)
+4:	stw 7,texture(3)
+	b ag_fb_release
+	endfn FrameBuffer_Remove
+
+	.macro invalidate name,key
+	begin \name
+	global 4,frameBuffer+4
+	cmpwi 4,0
+	beqlr
+1:	lwz 5,\key(4)
+	cmpw 5,3
+	beq 2f
+	lwz 4,0(4)
+	cmpwi 4,0
+	bne 1b
+	blr
+2:	mr 3,4
+	.if \key == texture
+	/* The calling texture owner is already freeing this one. */
+	li 5,0
+	stw 5,texture(3)
+	.endif
+	b .Ldetach
+	endfn \name
+	.endm
+	invalidate FrameBuffer_InvalidateBuffer,start
+	invalidate FrameBuffer_RemoveBufferForTexture,texture
+
+	begin FrameBuffer_RemoveBottom
+	global 3,frameBuffer+4
+	cmpwi 3,0
+	beqlr
+	global 4,fbUnderConstruction
+	global 5,gDP+11176
+	global 6,REG+40
+	cmpwi 6,0
+	beq 1f
+	lwz 7,0(6)
+	clrlwi 7,7,8
+1:	cmpw 3,4
+	beq 2f
+	lwz 8,start(3)
+	cmpw 8,5
+	beq 2f
+	cmpwi 6,0
+	beq .Ldetach
+	cmplw 8,7
+	bgt .Ldetach
+	lwz 9,last(3)
+	cmplw 9,7
+	blt .Ldetach
+2:	lwz 3,0(3)
+	cmpwi 3,0
+	bne 1b
+	blr
+	endfn FrameBuffer_RemoveBottom
+
+	.macro save_eviction
+	stwu 1,-32(1)
+	mflr 0
+	stw 0,36(1)
+	stmw 29,20(1)
+	.endm
+	.macro restore_eviction
+	lwz 0,36(1)
+	lmw 29,20(1)
+	mtlr 0
+	addi 1,1,32
+	blr
+	.endm
+
+	begin FrameBuffer_Destroy
+	li 5,0
+	lis 4,fbUnderConstruction@ha
+	stw 5,fbUnderConstruction@l(4)
+	global 3,frameBuffer+4
+	cmpwi 3,0
+	beqlr
+	save_eviction
+	lis 31,frameBuffer+4@ha
+1:	bl .Ldetach
+	lwz 3,frameBuffer+4@l(31)
+	cmpwi 3,0
+	bne 1b
+	restore_eviction
+	endfn FrameBuffer_Destroy
+
+	begin FrameBuffer_RemoveBuffersOfWidth
+	global 4,frameBuffer+4
+	cmpwi 4,0
+	beqlr
+	save_eviction
+	mr 31,3
+1:	lwz 5,width(4)
+	lwz 30,0(4)
+	cmplw 5,31
+	bne 2f
+	mr 3,4
+	bl .Ldetach
+2:	mr. 4,30
+	bne 1b
+	restore_eviction
+	endfn FrameBuffer_RemoveBuffersOfWidth
+
+	begin FrameBuffer_RemoveIntersections
+	cmpwi 3,0
+	beqlr
+	global 4,frameBuffer+4
+	cmpwi 4,0
+	beqlr
+	save_eviction
+	mr 29,3
+	mr 30,4
+.Lreload:
+	lwz 4,start(29)
+	lwz 5,last(29)
+.Lprobe:
+	lwz 31,0(30)
+	cmpw 30,29
+	beq .Ladvance
+	lwz 6,start(30)
+	lwz 7,last(30)
+	cmplw 1,6,4
+	bgt 1,.Llater
+	beq 1,.Lsame
+	cmplw 7,4
+	blt .Ladvance
+	cmplw 7,5
+	bge .Leviction
+	/* The older interval ends within current. */
+	subf 8,4,7
+	mr 9,30
+	b .Ltrim
+.Lsame:
+	cmplw 7,4
+	bge .Leviction
+	/* A clipped, empty interval can still share the active start. */
+.Llater:
+	cmplw 6,5
+	bgt .Ladvance
+	beq 1,.Leviction
+	cmplw 5,7
+	bge .Leviction
+	subf 8,6,5
+	mr 9,29
+.Ltrim:
+	lwz 10,width(29)
+	lwz 11,width(30)
+	cmpw 10,11
+	bne .Leviction
+	lwz 11,size(29)
+	lwz 12,size(30)
+	cmpw 11,12
+	bne .Leviction
+	slw 10,10,11
+	srwi. 10,10,1
+	beq .Leviction
+	addi 8,8,1
+	/* Power-of-two row strides need only a mask. */
+	addi 11,10,-1
+	and. 12,11,10
+	bne 1f
+	and. 12,11,8
+	bne .Leviction
+	b 2f
+1:	divwu 11,8,10
+	mullw 11,11,10
+	cmpw 11,8
+	bne .Leviction
+2:	cmpw 9,29
+	beq 3f
+	addi 7,4,-1
+	stw 7,last(30)
+	b .Ladvance
+3:	addi 5,6,-1
+	stw 5,last(29)
+	b .Ladvance
+.Leviction:
+	global 8,gDP+11176
+	cmplw 6,8
+	beq .Ladvance
+	global 8,REG+40
+	cmpwi 8,0
+	beq .Laux
+	lwz 8,0(8)
+	clrlwi 8,8,8
+	cmplw 6,8
+	bgt .Laux
+	cmplw 7,8
+	bge .Ladvance
+.Laux:
+	/* Auxiliary targets must preserve the main display surface. */
+	global 8,VI
+	lwz 9,width(30)
+	cmplw 9,8
+	bne .Levicted
+	lwz 9,size(30)
+	cmplwi 9,2
+	blt .Levicted
+	lwz 9,width(29)
+	cmplw 9,8
+	bne .Ladvance
+	lwz 9,size(29)
+	cmplwi 9,2
+	blt .Ladvance
+.Levicted:
+	mr 3,30
+	bl .Ldetach
+	mr. 30,31
+	bne .Lreload
+	b .Ldone
+.Ladvance:
+	mr. 30,31
+	bne .Lprobe
+.Ldone:
+	restore_eviction
+	endfn FrameBuffer_RemoveIntersections
 #endif

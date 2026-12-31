@@ -7,8 +7,7 @@ import tempfile
 from nes_engine import build, invoke, SRC, DST, DELTA
 from n64_triangles import test_source, GFX
 
-def source(inline=False):
-    fb=(GFX/"FrameBuffer.cpp").read_text()
+def preamble(fb):
     header=(GFX/"FrameBuffer.h").read_text()
     vi=(GFX/"VI.h").read_text()
     regs=(GFX/"N64.h").read_text()
@@ -35,6 +34,15 @@ __attribute__((noinline)) void TextureCache_MoveToTop(CachedTexture *texture){
 }
 """
     code+=fb[fb.index("static_assert(sizeof(FrameBuffer)"):fb.index("#else\n// Re-stamp")]
+    return code
+
+
+def source(inline=False):
+    fb=(GFX/"FrameBuffer.cpp").read_text()
+    code=preamble(fb)+"""
+FrameBuffer *fbUnderConstruction;
+extern "C" void ag_fb_release(FrameBuffer*, CachedTexture*) { __builtin_trap(); }
+"""
     fns=["CopyRdram","RestampMarkers","IsValid","MoveToTop","IncrementVIcount",
          "GetBuffer","FindBuffer","IsTextureLive"]
     native=""

@@ -38,7 +38,11 @@ FrameBufferInfo frameBuffer;
 extern GXRModeObj *vmode, *rmode;
 
 // The buffer FrameBuffer_SaveBuffer() is currently building
+#ifdef AG_MODES_PPC
+FrameBuffer *fbUnderConstruction = NULL;
+#else
 static FrameBuffer *fbUnderConstruction = NULL;
+#endif
 
 void glN64_FBRead( unsigned long addr )
 {
@@ -57,6 +61,7 @@ static_assert(sizeof(FrameBuffer) == 60 &&
               __builtin_offsetof(FrameBuffer, fingerprint) == 44 &&
               __builtin_offsetof(FrameBuffer, validityChecked) == 52 &&
               __builtin_offsetof(FrameBufferInfo, bottom) == 4 &&
+              __builtin_offsetof(FrameBufferInfo, numBuffers) == 12 &&
               __builtin_offsetof(CachedTexture, VIcount) == 52 &&
               __builtin_offsetof(N64Regs, VI_ORIGIN) == 40 &&
               __builtin_offsetof(gDPInfo, colorImage.address) == 11176 &&
@@ -98,12 +103,12 @@ static void _fbUpdateEndAddress( FrameBuffer *buffer )
 	buffer->endAddress = (end < RDRAMSize) ? end : (RDRAMSize - 1);
 }
 
+#ifndef AG_MODES_PPC
 static BOOL _fbIsAuxiliary( const FrameBuffer *buffer )
 {
 	return (buffer->width != VI.width || buffer->size < G_IM_SIZ_16b) ? TRUE : FALSE;
 }
 
-#ifndef AG_MODES_PPC
 void FrameBuffer_CopyRdram( FrameBuffer *buffer )
 {
 	if (buffer == NULL)
@@ -174,6 +179,17 @@ void FrameBuffer_Init()
 	fbUnderConstruction = NULL;
 }
 
+#ifdef AG_MODES_PPC
+// Stay on the engine's allocator and texture release path. The assembly
+// detaches the node and clears its texture first to avoid recursive removal.
+extern "C" void ag_fb_release(FrameBuffer *buffer, CachedTexture *texture)
+{
+	if (texture)
+		TextureCache_Remove(texture);
+	free(buffer);
+	frameBuffer.numBuffers--;
+}
+#else
 static BOOL _fbIsLive( const FrameBuffer *buffer );
 
 // Eviction for the texture cache: the least recently used buffer that is neither being
@@ -301,6 +317,8 @@ static BOOL _fbIsLive( const FrameBuffer *buffer )
 	return FALSE;
 }
 
+#endif
+
 #ifdef AG_MODES_PPC
 extern "C" FrameBuffer *ag_fb_target(u32 address, u16 size, u16 width);
 #define _fbFindTarget ag_fb_target
@@ -362,6 +380,7 @@ static FrameBuffer *_fbFindTarget( u32 address, u16 size, u16 width )
 }
 #endif
 
+#ifndef AG_MODES_PPC
 static BOOL _fbMayEvict( const FrameBuffer *victim, const FrameBuffer *current )
 {
 	if (_fbIsLive( victim ))
@@ -411,6 +430,8 @@ void FrameBuffer_RemoveIntersections( FrameBuffer *current )
 	}
 
 }
+
+#endif
 
 FrameBuffer *FrameBuffer_AddTop()
 {
@@ -480,6 +501,7 @@ void FrameBuffer_MoveToTop( FrameBuffer *newtop )
 }
 #endif
 
+#ifndef AG_MODES_PPC
 // GLideN64's FrameBufferList::removeBuffers()
 void FrameBuffer_RemoveBuffersOfWidth( u32 width )
 {
@@ -504,6 +526,8 @@ void FrameBuffer_Destroy()
 	while (frameBuffer.bottom)
 		FrameBuffer_Remove( frameBuffer.bottom );
 }
+
+#endif
 
 void FrameBuffer_RefreshCurrent( FrameBuffer *buffer )
 {

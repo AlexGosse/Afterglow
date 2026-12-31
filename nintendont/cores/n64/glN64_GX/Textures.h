@@ -23,6 +23,7 @@
 #include "../gc_memory/MEM2.h"
 #endif //HW_RVL
 #endif // __GX__
+#include "gbi_abi.h"
 #include "convert.h"
 
 struct CachedTexture
@@ -129,8 +130,8 @@ inline u32 powof( u32 dim )
 
 CachedTexture *TextureCache_AddTop();
 void TextureCache_MoveToTop( CachedTexture *newtop );
-void TextureCache_Remove( CachedTexture *texture );
-void TextureCache_RemoveBottom();
+AG_MODE_API void TextureCache_Remove( CachedTexture *texture );
+AG_MODE_API void TextureCache_RemoveBottom();
 void TextureCache_Init();
 void TextureCache_Destroy();
 void TextureCache_Update( u32 t );

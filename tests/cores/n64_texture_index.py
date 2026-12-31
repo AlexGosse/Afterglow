@@ -11,7 +11,7 @@ from nes_engine import BASE, STOP, SRC, DST, invoke
 from n64_modes import source, GFX, ZIG
 
 
-def harness():
+def harness(eviction=False):
     t = (GFX/"Textures.h").read_text()
     c = (GFX/"Textures.cpp").read_text()
     code = source()[0].split("gSPInfo gSP;")[0] + """
@@ -27,16 +27,36 @@ static void memset(void *p, int, u32 size) {
 """
     for name in ("ref", "native"):
         code += "#define AFTERGLOW_PORTABLE 1\n" if name == "ref" else "#undef AFTERGLOW_PORTABLE\n"
-        code += "namespace "+name+" {\nstatic TextureCache cache;\n"
+        code += "namespace "+name+" {\n"
+        if eviction and name=="native":
+            # Bind the real global symbols for the assembly eviction entry
+            # points while keeping the portable trace's state separate.
+            code += """
+#define AG_MODES_PPC 1
+extern "C" {
+TextureCache cache;
+CachedTexture *bgKeep[4], *pinnedTexture;
+u32 bgKeepNext;
+void TextureCache_Remove(CachedTexture*);
+void TextureCache_RemoveBottom();
+void FrameBuffer_RemoveBufferForTexture(CachedTexture*) {__builtin_trap();}
+void FrameBuffer_RemoveBottom() {__builtin_trap();}
+int FrameBuffer_IsTextureLive(CachedTexture*) {__builtin_trap();}
+}
+"""
+        else:
+            code += "static TextureCache cache;\n"
         code += c[c.index("static CachedTexture  textureSlots"):c.index("#define BG_KEEP")]
         code += """
 static void _texHeapFree(CachedTexture*) {}
+#ifndef AG_MODES_PPC
 static void FrameBuffer_RemoveBufferForTexture(CachedTexture*) {}
+#endif
 static void TextureCache_ForgetBackground(CachedTexture*) {}
 static void TextureCache_ForgetCurrent(CachedTexture*) {}
 static bool TextureCache_FreeOneTexture() {return false;}
 """
-        code += c[c.index("void TextureCache_RemoveBottom()"):c.index("void TextureCache_Destroy()")]
+        code += c[c.index("#ifdef AG_MODES_PPC\n// Preserve GX"):c.index("void TextureCache_Destroy()")]
         code += c[c.index("static inline CachedTexture *TextureCache_FindBackground"):c.index("void TextureCache_UpdateBackground()")]
         code += """
 extern "C" void PREFIX_trace(const u32 *ops, u32 n, u32 limit, u32 *out) {
@@ -95,16 +115,19 @@ extern "C" void check_index(u32 *out) {
     return code
 
 
-def build(folder,prior=False,capacity=320):
+def build(folder,prior=False,capacity=320,eviction=False):
     flags = "#define AFTERGLOW_INDEX_REFERENCE 1\n" if prior else ""
-    code = harness().replace("#define GX_MAX_TEXTURES 320",f"#define GX_MAX_TEXTURES {capacity}")
+    code = harness(eviction).replace("#define GX_MAX_TEXTURES 320",f"#define GX_MAX_TEXTURES {capacity}")
     (folder/"trace.cpp").write_text(flags+code)
-    for path in (folder/"trace.cpp", GFX/"texture_index.S"):
+    paths=[folder/"trace.cpp", GFX/"texture_index.S"]
+    if eviction:
+        paths.append(GFX/"texture_evict.S")
+    for path in paths:
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O3", "-fno-exceptions", "-fno-strict-aliasing", "-c", path,
                         "-o", path.name+".o"], cwd=folder, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "native_trace",
-                    "trace.cpp.o", "texture_index.S.o", "-o", "test.elf"], cwd=folder, check=True)
+                    *[path.name+".o" for path in paths], "-o", "test.elf"], cwd=folder, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN|UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x210000)
     with (folder/"test.elf").open("rb") as f:
@@ -120,7 +143,7 @@ def build(folder,prior=False,capacity=320):
 def full_cache():
     count = (400*1024)//176
     with tempfile.TemporaryDirectory() as tmp:
-        state = build(Path(tmp),capacity=count)
+        state = build(Path(tmp),capacity=count,eviction=True)
     # Force unique keys to fill the slot pool, then recycle its tail.
     n = count+64
     inputs = {SRC:b"".join(struct.pack(">III",4,i,0) for i in range(n)),

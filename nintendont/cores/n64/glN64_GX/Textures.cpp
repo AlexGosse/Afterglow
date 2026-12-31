@@ -671,8 +671,26 @@ static void TextureCache_FreeSlot( CachedTexture *slot )
 }
 
 #define BG_KEEP 4
+#ifdef AG_MODES_PPC
+static_assert(BG_KEEP == 4 && __builtin_offsetof(TextureCache, dummy) == 164 &&
+              __builtin_offsetof(TextureCache, current) == 8 &&
+              __builtin_offsetof(TextureCache, cachedBytes) == 20 &&
+              __builtin_offsetof(TextureCache, numCached) == 24 &&
+              __builtin_offsetof(CachedTexture, VIcount) == 52 &&
+              __builtin_offsetof(CachedTexture, textureBytes) == 156 &&
+              __builtin_offsetof(CachedTexture, lower) == 160 &&
+              __builtin_offsetof(CachedTexture, higher) == 164 &&
+              __builtin_offsetof(CachedTexture, frameBufferTexture) == 172,
+              "Broadway texture eviction layout");
+CachedTexture *bgKeep[BG_KEEP] = {};
+u32 bgKeepNext = 0;
+const CachedTexture *pinnedTexture = NULL;
+extern "C" BOOL ag_texture_evict(BOOL framebuffers, BOOL force);
+#else
 static CachedTexture *bgKeep[BG_KEEP] = { NULL, NULL, NULL, NULL };
 static u32 bgKeepNext = 0;
+static const CachedTexture *pinnedTexture = NULL;
+#endif
 
 static void TextureCache_KeepBackground( CachedTexture *tex )
 {
@@ -684,6 +702,7 @@ static void TextureCache_KeepBackground( CachedTexture *tex )
 	bgKeepNext = (bgKeepNext + 1) % BG_KEEP;
 }
 
+#ifndef AG_MODES_PPC
 static bool TextureCache_IsKeptBackground( const CachedTexture *tex )
 {
 	for (u32 i = 0; i < BG_KEEP; i++)
@@ -707,19 +726,21 @@ static void TextureCache_ForgetCurrent( const CachedTexture *tex )
 			cache.current[i] = NULL;
 }
 
-static const CachedTexture *pinnedTexture = NULL;
+#endif
 
 void TextureCache_PinTexture( const CachedTexture *tex )
 {
 	pinnedTexture = tex;
 }
 
+#ifndef AG_MODES_PPC
 static bool TextureCache_IsInUse( const CachedTexture *tex )
 {
 	return (tex == cache.current[0]) || (tex == cache.current[1]) ||
 	       (tex != NULL && tex == pinnedTexture);
 }
 
+#endif
 static void TextureCache_ForgetAllBackgrounds()
 {
 	for (u32 i = 0; i < BG_KEEP; i++)
@@ -729,6 +750,16 @@ static void TextureCache_ForgetAllBackgrounds()
 }
 
 #ifdef __GX__
+#ifdef AG_MODES_PPC
+BOOL TextureCache_FreeOneTexture()
+{
+	return ag_texture_evict(OGL.frameBufferTextures, TRUE);
+}
+void TextureCache_FreeNextTexture()
+{
+	ag_texture_evict(OGL.frameBufferTextures, FALSE);
+}
+#else
 static bool TextureCache_HasKeptBackgrounds()
 {
 	for (u32 i = 0; i < BG_KEEP; i++)
@@ -768,6 +799,7 @@ BOOL TextureCache_FreeOneTexture()
 
 	return (cache.numCached < numBefore) ? TRUE : FALSE;
 }
+#endif
 #endif // __GX__
 
 static void _texHeapDropRetired();
@@ -976,6 +1008,14 @@ static void _texHeapFree(CachedTexture *texture)
 	texture->GXtexture = NULL;
 }
 
+#ifdef AG_MODES_PPC
+// Preserve GX's deferred frees and the hash index's slot ownership rules.
+extern "C" void ag_texture_release(CachedTexture *texture)
+{
+	_texHeapFree(texture);
+	TextureCache_FreeSlot(texture);
+}
+#else
 void TextureCache_RemoveBottom()
 {
 	TextureCache_ForgetBackground( cache.bottom );
@@ -1060,6 +1100,8 @@ void TextureCache_Remove( CachedTexture *texture )
 
 	cache.numCached--;
 }
+
+#endif
 
 CachedTexture *TextureCache_AddTop()
 {
@@ -2859,7 +2901,7 @@ void TextureCache_ActivateNoise( u32 t )
 #endif // __GX__
 }
 
-#ifdef __GX__
+#if defined(__GX__) && !defined(AG_MODES_PPC)
 void TextureCache_FreeNextTexture()
 {
 	CachedTexture *current = cache.bottom;

@@ -15,6 +15,7 @@ def build(folder):
     cpp = (apu / "Gb_Oscs.cpp").read_text()
     code = """
 #include "broadway.h"
+#include "vba/apu/blargg_config.h"
 namespace PREF {
 #define private public
 #include "vba/apu/Blip_Buffer.h"
@@ -28,6 +29,9 @@ Blip_Synth_::Blip_Synth_(short *p, int w): impulses(p), width(w) {}
     code += cpp[cpp.index("inline void Gb_Osc::update_amp"):cpp.index("// Units")]
     code += cpp[cpp.index("void Gb_Square::run"):] + """
 extern "C" void PREF_draw(int kind, int mode, int phase, int delay, int end, int split, int vol, int flags) {
+    end *= Gb_Osc::clk_mul;
+    split *= Gb_Osc::clk_mul;
+    if (split && split < end) split += phase % Gb_Osc::clk_mul;
     Gb_Square square;
     Gb_Wave wave;
     Gb_Noise noise;
@@ -45,7 +49,7 @@ extern "C" void PREF_draw(int kind, int mode, int phase, int delay, int end, int
     osc->phase=phase;
     osc->mode=mode;
     osc->regs=(byte*)0x400000;
-    osc->delay=delay;
+    osc->delay=delay * Gb_Osc::clk_mul;
     Blip_Buffer out;
     out.buffer_=(blip_long*)0x300000;
     const unsigned* config=(const unsigned*)0x400040;
@@ -122,7 +126,7 @@ def main():
             split = end // 2
         args = kind, mode, phase, delay, end, split, vol, flags
         cpu.mem_write(INPUT, bytes(regs))
-        config = (500, 12345, 7) if i < 6 else (rng.randint(1, 8192), rng.randrange(65536), rng.randrange(1024))
+        config = (187, 12345, 7) if i < 6 else (rng.randint(1, 2048), rng.randrange(65536), rng.randrange(1024))
         cpu.mem_write(INPUT+64, struct.pack(">3I", *config))
         results, counts = [], []
         for variant in ("ref_draw", "ppc_draw"):

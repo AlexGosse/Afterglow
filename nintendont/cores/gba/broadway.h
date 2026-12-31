@@ -4,6 +4,7 @@
 #define AG_VBA_PPC
 #include "vba/common/Types.h"
 extern "C" {
+void ag_blip_pcm(unsigned time, const short *impulses, int delta, long *buffer);
 void ag_blip_square(unsigned edges, unsigned span, unsigned cycle, unsigned time,
                     const short *impulses, int delta, long *buffer);
 int ag_blip_wave(const unsigned char *wave, unsigned state, unsigned count, unsigned time,

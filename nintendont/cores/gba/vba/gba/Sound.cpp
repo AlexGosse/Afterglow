@@ -159,6 +159,13 @@ void Gba_Pcm::update( int dac )
 		{
 			last_amp = dac;
 
+#if defined(AG_VBA_PPC) && !BLIP_BUFFER_FAST && BLIP_PHASE_BITS == 6 && BLIP_BUFFER_ACCURACY == 16
+			unsigned period = unsigned(time - last_time);
+			unsigned filter = !soundInterpolation || period < 1024 ? 0 : period < 1536 ? 1 : 2;
+			const auto& synth = pcm_synth [filter];
+			ag_blip_pcm( time * output->factor_ + output->offset_, synth.impulses,
+					delta * synth.impl.delta_factor, output->buffer_ );
+#else
 			int filter = 0;
 			if ( soundInterpolation )
 			{
@@ -173,6 +180,7 @@ void Gba_Pcm::update( int dac )
 			}
 
 			pcm_synth [filter].offset( time, delta, output );
+#endif
 		}
 		last_time = time;
 	}

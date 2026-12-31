@@ -225,3 +225,37 @@ ag_blip_square:
 	addi 1,1,32
 	blr
 	.size ag_blip_square,.-ag_blip_square
+
+	/* Single 16-tap PCM transition. Use only volatile registers, as this
+	 * runs once per changed FIFO sample. r3 Q16 time, r4 filter bank,
+	 * r5 scaled amplitude change, r6 output ring. */
+	.macro pcm_pair row,left,right
+	lha 0,\row(7)
+	lha 9,\row-128(8)
+	lwz 10,\left(6)
+	lwz 11,\right(6)
+	mullw 0,0,5
+	mullw 9,9,5
+	add 10,10,0
+	add 11,11,9
+	stw 10,\left(6)
+	stw 11,\right(6)
+	.endm
+	.globl ag_blip_pcm
+	.type ag_blip_pcm,@function
+ag_blip_pcm:
+	rlwinm 7,3,23,25,30
+	rlwinm 12,3,18,14,29
+	add 8,4,7
+	add 6,6,12
+	subf 7,7,4
+	pcm_pair 128,0,60
+	pcm_pair 256,4,56
+	pcm_pair 384,8,52
+	pcm_pair 512,12,48
+	pcm_pair 640,16,44
+	pcm_pair 768,20,40
+	pcm_pair 896,24,36
+	pcm_pair 1024,28,32
+	blr
+	.size ag_blip_pcm,.-ag_blip_pcm

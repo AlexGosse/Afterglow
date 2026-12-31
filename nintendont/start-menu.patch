@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,357 @@
+@@ -0,0 +1,383 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33339,16 +33339,42 @@ index 0000000..ad1d1e3
 +	}
 +}
 +
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_SKY_GEOMETRY_PPC
++#ifdef __cplusplus
++extern "C"
++#endif
++void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
++#endif
++
 +/* a round light that fades out; squeeze below 1 makes it flat */
 +static inline void Sky_Glow(float x, float y, float size, float squeeze, SkyColor c, float alpha)
 +{
 +	int i;
++#ifdef AG_SKY_GEOMETRY_PPC
++	static float rim[42];
++	static int ready;
++	if (!ready)
++	{
++		for (i = 0; i <= 20; i++)
++		{
++			const float w = i * 6.2831853f / 20;
++			rim[2*i] = Sky_Cos(w);
++			rim[2*i+1] = Sky_Sin(w);
++		}
++		ready = sky_sine[SKY_SINES / 4] != 0;
++	}
++	Sky_At(x, y, c, alpha);
++	ag_sky_glow(&sky_c[sky_n-1], rim, x, y, size * sky_round, size * squeeze);
++	sky_n += 41;
++#else
 +	for (i = 0; i <= 20; i++)
 +	{
 +		const float w = i * 6.2831853f / 20;
 +		Sky_At(x, y, c, alpha);
 +		Sky_At(x + size * sky_round * Sky_Cos(w), y + size * squeeze * Sky_Sin(w), c, 0);
 +	}
++#endif
 +	Sky_End(true);
 +}
 +

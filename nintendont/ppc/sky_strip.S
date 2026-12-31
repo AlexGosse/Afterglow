@@ -129,3 +129,55 @@ ag_sky_preview:
     bdnz .Lpreview
     blr
     .size ag_sky_preview,.-ag_sky_preview
+
+    /* Emit 21 center/rim pairs. r3 points at a clipped, colored center.
+     * r4 points at cached cosine/sine pairs. f1,f2 are the raw center,
+     * f3,f4 radii. Keep the original clipping after the fused transform. */
+    .section .rodata
+    .balign 4
+.LskyBounds:
+    .float -300.0,940.0,780.0
+    .text
+    .balign 4
+    .globl ag_sky_glow
+    .type ag_sky_glow,@function
+ag_sky_glow:
+    lis 5,.LskyBounds@ha
+    addi 5,5,.LskyBounds@l
+    lfs 5,0(5)
+    lfs 6,4(5)
+    lfs 7,8(5)
+    lwz 6,0(3)
+    lwz 7,4(3)
+    lwz 8,8(3)
+    clrrwi 9,8,8
+    li 0,21
+    mtctr 0
+.Lglow:
+    lfs 8,0(4)
+    lfs 9,4(4)
+    stw 6,0(3)
+    stw 7,4(3)
+    fmadds 8,3,8,1
+    fmadds 9,4,9,2
+    stw 8,8(3)
+    stw 9,20(3)
+    fcmpu 0,8,5
+    fcmpu 1,9,5
+    fcmpu 6,8,6
+    fcmpu 7,9,7
+    bge 0,1f
+    fmr 8,5
+1:  bge 1,2f
+    fmr 9,5
+2:  ble 6,3f
+    fmr 8,6
+3:  ble 7,4f
+    fmr 9,7
+4:  stfs 8,12(3)
+    stfs 9,16(3)
+    addi 4,4,8
+    addi 3,3,24
+    bdnz .Lglow
+    blr
+    .size ag_sky_glow,.-ag_sky_glow

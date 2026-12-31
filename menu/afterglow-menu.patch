@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1461 @@
+@@ -0,0 +1,1469 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4110,15 +4110,23 @@ index 00000000..cc8449fa
 +	guMtxTransApply(m, m, 320 - 320 * size + x * size, 240 - 240 * size + y * size, 0);
 +	GX_LoadPosMtxImm(m, GX_PNMTX0);
 +}
++#ifdef AG_SKY_GEOMETRY_PPC
++static_assert(sizeof(SkyCorner) == 12 && __builtin_offsetof(SkyCorner, r) == 8, "sky_strip.S layout");
++extern "C" void ag_sky_emit(const SkyCorner *, int, u32, volatile void *);
++#endif
 +static void strip(const SkyCorner *c, int n, bool add)
 +{
 +	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, add ? GX_BL_ONE : GX_BL_INVSRCALPHA, GX_LO_CLEAR);
 +	GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, n);
++#ifdef AG_SKY_GEOMETRY_PPC
++	ag_sky_emit(c, n, 256, wgPipe);
++#else
 +	for(int i = 0; i < n; ++i, ++c)
 +	{
 +		GX_Position3f32(c->x, c->y, 0);
 +		GX_Color4u8(c->r, c->g, c->b, c->a);
 +	}
++#endif
 +	GX_End();
 +}
 +/* the same moving sky as on the start menu */

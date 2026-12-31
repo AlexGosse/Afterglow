@@ -71,8 +71,13 @@ IDLE_IMPL(Cpu *c, const U8 *from, const U8 *to, U32 d, U32 db, U32 fs, bool m8, 
 /* where such a loop may begin */
 INLINE bool idleFirst(U8 op)
 {
+#ifdef PPC_IDLE_POLL
+	/* Only A4..A6 and AC..AF are legal. Exclude A7's indirect load. */
+	return (op & 0xF4) == 0xA4 && op != 0xA7;
+#else
 	static const U32 t[8] = { 0, 0, 0, 0, 0, 0x0000F070 /* A4-A6 AC-AF */, 0, 0 };
 	return t[op >> 5] >> (op & 31) & 1;
+#endif
 }
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)

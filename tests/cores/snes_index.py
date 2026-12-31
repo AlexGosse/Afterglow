@@ -32,7 +32,7 @@ def main():
     with TemporaryDirectory() as folder:
         tmp = Path(folder)
         ops = (SNES / "cpuops.h").read_text()
-        targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "CA 88 E8 C8 1A 3A D0 10 30 DB EA 54 44".split())
+        targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "CA 88 E8 C8 1A 3A D0 10 30 DB EA 54 44 E0 C0".split())
         start = ops.index("{ A16(0)")
         (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
         sys = (SNES / "sys.c").read_text()
@@ -42,6 +42,23 @@ def main():
         kernels = [build_ppu(tmp, portable, WRAPPER, "cpu_fast.S", ("execute",), "ag_snes_move")
                    for portable in (True, False)]
     cases = 0
+    # Two index steps may wrap before CPX/CPY. Stop on both sides of
+    # every instruction, with and without a compare or countdown.
+    for mode, op, fs in product((0, 16, 32, 48, 304), (0xca, 0x88, 0xe8, 0xc8), (6, 8)):
+        width = 1 if mode & 16 else 2
+        mask = (1 << (8*width)) - 1
+        step = fs + 6
+        compare = 0xe0 if op in (0xca, 0xe8) else 0xc0
+        for value, count in product((0, 1, mask, mask-1, mask//2), (1, 2)):
+            for tail in (b"", bytes([compare]) + value.to_bytes(width, "little"),
+                         bytes([compare]) + bytes(width) + bytes([0xd0, 253-count-width])):
+                data = bytes(253) + bytes([op])*count + tail + bytes([0xdb]) + bytes(16)
+                for stop in (step, step * 2, step * count + (width+1)*fs):
+                    for left in (stop-1, stop, stop+1, 536):
+                        args = mode | 0xc5, value, value, left, 253, fs
+                        ref, fast = [run(k, "execute", args, data, (), False) for k in kernels]
+                        assert ref[0] == fast[0], (op, args, tail, ref[0][:28], fast[0][:28])
+                        cases += 1
     for flags, op, pc, fs in product((0, 16, 32, 48, 304), (0xca, 0x88, 0xe8, 0xc8), (252, 253), (6, 8)):
         data = bytearray(512)
         data[pc:pc+4] = bytes((op, 0xd0, 0xfd, 0xdb))

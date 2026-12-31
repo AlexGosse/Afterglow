@@ -48,7 +48,15 @@ int step(U8 *state, int action) {
 """
 
 
-def cartridge(depth=0):
+WORKLOADS = {
+    "bytes": "49 a5",                   # EOR 8-bit immediate
+    "copy": "",                         # copy input to output
+    "blend": "18 7d 00 24",            # CLC / ADC $2400,X
+    "palette": "29 1f 7c 49 1f 00",    # AND / EOR 16-bit colour
+}
+
+
+def cartridge(depth=0, workload=None):
     rom = bytearray(32768)
     rom[0x7fd5] = 0x20
     rom[0x7ffd] = 0x80
@@ -94,8 +102,26 @@ def cartridge(depth=0):
     write(0x2e, 1)
     write(0x2c, 17)
     write(0, 15)
-    # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000, STP.
-    code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00 db"))
+    # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000.
+    code.extend(bytes.fromhex("c2 30 a2 00 90 a0 00 20 a9 ff 01 54 7e 00"))
+    if workload:
+        # Keep DB at $7e. Scan 256 words repeatedly, incrementing a
+        # pass counter at $2600 to verify progress across frame boundaries.
+        if workload == "bytes":
+            code.extend((0xe2, 0x20))  # SEP, 8-bit A and 16-bit X/Y
+        restart = len(code)
+        code.extend(bytes.fromhex("a2 00 00"))
+        loop = len(code)
+        code.extend(bytes.fromhex("bd 00 20 " + WORKLOADS[workload]))
+        code.extend(bytes.fromhex("9d 00 24 e8"))
+        if workload != "bytes":
+            code.append(0xe8)
+        code.extend(bytes.fromhex("e0 00 02"))
+        code.extend((0xd0, (loop-len(code)-2) & 255))
+        code.extend(bytes.fromhex("ee 00 26"))
+        code.extend((0x80, (restart-len(code)-2) & 255))
+    else:
+        code.append(0xdb)
     rom[:len(code)] = code
     rom[4096:4608] = bytes(range(256)) * 2
     rom[0x1400:0x1410] = b"\xaa\x00" * 8
@@ -106,7 +132,8 @@ def replay(tmp, portable, profiles, *, roundtrip=False):
     # Only the opcodes in this cartridge need dispatch targets. Keeping the
     # full indirect branch graph takes minutes per build in LLVM.
     ops = (SNES / "cpuops.h").read_text()
-    targets = ", ".join(f"[0x{op}] = &&L{op}" for op in "78 18 FB A9 8D C2 A2 A0 54 DB".split())
+    opcodes = "78 18 FB A9 8D C2 A2 A0 54 DB BD 9D E8 E0 D0 EE 80 7D 29 49 E2"
+    targets = ", ".join(f"[0x{op}] = &&L{op}" for op in opcodes.split())
     start = ops.index("{ A16(0)")
     (tmp / "cpuops.h").write_text(ops[:start] + "{ " + targets + " }" + ops[ops.index(";", start):])
     for file in ("engine.c", "cpu.c"):
@@ -133,12 +160,14 @@ def replay(tmp, portable, profiles, *, roundtrip=False):
     return scenes
 
 
-def play(tmp, kernel, depth, profile):
+def play(tmp, kernel, scene, profile):
     cpu, names, (rom, wram, info, pixels, audio) = kernel
-    data = cartridge(depth)
+    depth, workload = scene if isinstance(scene, tuple) else (scene, None)
+    data = cartridge(depth, workload)
     cpu.mem_write(rom, data)
     state = 0x380000
     frames = []
+    passes = []
     for action in (0, 1, 2, 3):
         if action == 1 and profile is not None:
             # Count a steady frame after setup. Serialization belongs to the
@@ -173,6 +202,13 @@ def play(tmp, kernel, depth, profile):
                 profile[functions[bisect_right(starts, pc) - 1][1]] += instructions
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0 + 3)
         assert cpu.mem_read(wram + 0x2000, 512) == data[4096:4608]
+        if workload:
+            counter_bytes = 1 if workload == "bytes" else 2
+            passes.append(int.from_bytes(cpu.mem_read(wram + 0x2600, counter_bytes), "little"))
+            if workload == "copy":
+                assert cpu.mem_read(wram + 0x2400, 512) == data[4096:4608]
+            if workload == "bytes":
+                assert cpu.mem_read(wram + 0x2400, 512) == bytes(v ^ 0xa5 for v in data[4096:4608])
         w, h, n, size = unpack(">4I", cpu.mem_read(info, 16))
         assert (w, h) == (256, 224) and 0 < n < 1024 and 0 < size <= 0x80000
         frames.append((bytes(cpu.mem_read(pixels, h * 1024)), bytes(cpu.mem_read(audio, n * 4)),
@@ -181,15 +217,19 @@ def play(tmp, kernel, depth, profile):
     if depth:
         assert len(set(frames[1][0])) > 8
     assert frames[1] == frames[2]
+    if workload:
+        delta = (passes[1] - passes[0]) % (1 << (8*counter_bytes))
+        assert 0 < delta < 100 and passes[1] == passes[2], passes
     return frames
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
-        counts = [{d: Counter() for d in (0, 2, 4, 8)} for _ in range(2)]
+        scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"))
+        counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:
-            scene = f"varied {depth} bpp" if depth else "striped"
+            scene = depth[1] if isinstance(depth, tuple) else f"varied {depth} bpp" if depth else "striped"
             for label, profiles in zip(("C", "PPC"), counts):
                 profile = profiles[depth]
                 print(f"{scene} {label} steady frame {sum(profile.values()):,} instructions",

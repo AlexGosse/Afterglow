@@ -290,6 +290,22 @@
 	OP(dx) DPI(x); RDAZ(v, ea); IDLE; F(v); RMWWZ(ea, v); NEXT; \
 	OP(ax) ABI(x, 1); RDA(v, ea); IDLE; F(v); RMWW(ea, v); NEXT;
 #ifdef PPC_INDEX_LOOP
+/* Word-stride loops commonly step an index twice, then compare it.
+ * Charge each instruction separately before peeking at the next one.
+ * The PPC step masks at the selected width and the ordinary CPX/CPY
+ * handler computes flags even if the event falls before the branch. */
+#define INDEX_STEP(op, reg, delta, cmp, check) do { \
+	COUNT(fs + 6); \
+	if (left > 0 && *p == (op)) { \
+		p++; COUNT(fs + 6); STEP_REG(reg, 2 * (delta), X8); \
+	} else STEP_REG(reg, delta, X8); \
+	if (left > 0 && *p == (cmp)) { \
+		p++; IMMX(v); check(v); \
+		if (left <= 0) goto over; \
+		v = *p++; if (v == 0xD0) goto LD0; goto *tab[v]; \
+	} \
+	NZX(reg); NEXT; \
+} while (0)
 #define INDEX_LOOP(n) do { \
 	if ((0x##n == 0xD0 || 0x##n == 0x10 || 0x##n == 0x30) && _o == -3 && left > 0) { \
 		const U32 _op = *p; \
@@ -310,6 +326,7 @@
 	} \
 } while (0)
 #else
+#define INDEX_STEP(op, reg, delta, cmp, check) do { COUNT(fs + 6); STEP_REG(reg, delta, X8); NZX(reg); NEXT; } while (0)
 #define INDEX_LOOP(n) ((void)0)
 #endif
 #define BRANCH(n, yes) OP(n) COUNT(fs * 2); if (yes) { const I32 _o = (I8)*p++; const U8 *const _e = p; IDLE; \
@@ -420,10 +437,10 @@ shifted:
 	OP(C4) DP(); RDXZ(v, ea); CPY(v); NEXT;
 	OP(CC) ABS(); RDX(v, ea); CPY(v); NEXT;
 
-	OP(E8) COUNT(fs + 6); STEP_REG(x, 1, X8); NZX(x); NEXT;
-	OP(CA) COUNT(fs + 6); STEP_REG(x, -1, X8); NZX(x); NEXT;
-	OP(C8) COUNT(fs + 6); STEP_REG(y, 1, X8); NZX(y); NEXT;
-	OP(88) COUNT(fs + 6); STEP_REG(y, -1, X8); NZX(y); NEXT;
+	OP(E8) INDEX_STEP(0xe8, x, 1, 0xe0, CPX);
+	OP(CA) INDEX_STEP(0xca, x, -1, 0xe0, CPX);
+	OP(C8) INDEX_STEP(0xc8, y, 1, 0xc0, CPY);
+	OP(88) INDEX_STEP(0x88, y, -1, 0xc0, CPY);
 	OP(AA) COUNT(fs + 6); x = (M8 ? b | a : a) & XMASK; NZX(x); NEXT;
 	OP(A8) COUNT(fs + 6); y = (M8 ? b | a : a) & XMASK; NZX(y); NEXT;
 	OP(8A) COUNT(fs + 6); a = x & AMASK; NZA(a); NEXT;

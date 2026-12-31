@@ -204,7 +204,15 @@ def main():
         cpu.mem_write(RAM, struct.pack(">960I", *raw))
         cpu.mem_write(PALETTE, struct.pack(">240I", *(layer(True) for _ in range(240))))
         compare("mix0", [DST, RAM, PALETTE, 0x30001234, 0, 0, 0, REGS], measure=i==228)
-    print("PASS 1024 affine lines, 4864 mixed lines, coordinates, guards and ABI")
+        # Exercise ties, all-transparent columns and the backdrop as either
+        # target. Include a semi-transparent sprite in half the columns.
+        objs = [(0x80000000 if x % 4 == 0 else (x & 6) << 24 | (x & 1) << 16 | x)
+                for x in range(240)]
+        cpu.mem_write(PALETTE, struct.pack(">240I", *objs))
+        control = 0x40 | (i & 63) | (((i*13+i//64) & 63) << 8)
+        for mode in (0,1,2):
+            compare(f"fx{mode}", [DST, RAM, PALETTE, 0x30001234, control, (i*0x101)&65535, 0, REGS])
+    print("PASS 1024 affine lines, 5632 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

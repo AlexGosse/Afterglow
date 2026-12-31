@@ -1,4 +1,4 @@
-"""Run two Mode 0 frames with real tiled backgrounds, sprites and optional DMA."""
+"""Run two frames of tiled modes 0–2 with sprites, alpha blending and DMA."""
 from pathlib import Path
 import random
 import struct
@@ -15,6 +15,7 @@ def build(folder):
     mode = (GBA / "vba/gba/Mode0.cpp").read_text()
     tiled = """
 u16 BG0CNT=0x1803, BG1CNT=0x1980, BG3CNT=0x1b81;
+u16 BG3X_L, BG3X_H, BG3Y_L, BG3Y_H, BG3PA=224, BG3PB=32, BG3PC=48, BG3PD=192;
 u16 BG0HOFS=3, BG1HOFS=511, BG2HOFS=0, BG3HOFS=188;
 u16 BG0VOFS=6, BG1VOFS=129, BG2VOFS=14, BG3VOFS=27;
 static inline void memcpy(u32 *to, const u32 *from, unsigned bytes) {
@@ -24,18 +25,28 @@ static inline void memcpy(u32 *to, const u32 *from, unsigned bytes) {
 """ + mode[mode.index("static inline bool mode0CheckBlanking"):mode.index("template <int EFFECT>\nstatic inline void mode0RenderLineAll")] + """
 void (*renderLine)() = mode0RenderLine_Impl<0>;
 """
+    for i in (1,2):
+        source = (GBA / f"vba/gba/Mode{i}.cpp").read_text()
+        tiled += source[source.index(f"static inline bool mode{i}CheckBlanking"):
+                        source.index(f"template <int EFFECT>\nstatic inline void mode{i}RenderLineAll")]
     init = """
     BG2CNT=0x1a02;
     for (int x=0; x<240; ++x) line0[x]=line1[x]=line2[x]=line3[x]=0x80000000;
-    if (draw == 2) {
+    if (draw==2 || draw==4 || draw==5) {
         BLDMOD=0x3f7f;
         COLEV=0x0808;
         renderLine=mode0RenderLineNoWindow_Impl<1>;
+        if (draw==4 || draw==5) {
+            BG2CNT |= 0x2000;
+            BG3CNT |= 0x2000;
+            renderLine=draw==4 ? mode1RenderLineNoWindow_Impl<1> : mode2RenderLineNoWindow_Impl<1>;
+        }
     }
 """
     code = frame_source(init=init)
     code = code.replace("void (*renderLine)() = mode3RenderLine_Impl<0>;", tiled)
-    code = code.replace("DISPCNT = 0x403", "DISPCNT = (draw==3 ? 0x100 : 0xf00)")
+    code = code.replace("DISPCNT = 0x403",
+                        "DISPCNT = (draw==3 ? 0x100 : draw==4 ? 0x701 : draw==5 ? 0xc02 : 0xf00)")
     return build_renderer(folder, code, "video affine objects tiles")
 
 
@@ -58,6 +69,7 @@ def main():
     cpu.hook_add(UC_HOOK_BLOCK, block)
     for label, args in (("one", (3,0,0,0)), ("four", (1,0,0,0)),
                         ("sprites+DMA", (1,1,1,1)), ("blend+DMA", (2,1,1,1)),
+                        ("mode1+blend+DMA", (4,1,1,1)), ("mode2+blend+DMA", (5,1,1,1)),
                         ("sparse", (1,0,1,1))):
         if label == "sparse":
             # Force empty tile rows while retaining nonempty map entries.

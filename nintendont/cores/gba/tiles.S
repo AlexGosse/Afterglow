@@ -94,6 +94,84 @@ ag_gba_tiled0_plain:
 	.endif
 	.endm
 
+	/* Non-windowed alpha uses both front pixels. Keep (color, mask)
+	 * in r12/r23 and r11/r29 rather than searching all layers again.
+	 * The first two BGs arrive in tie-break order. */
+	.macro alpha_pair first,second,firstbit,secondbit
+	lwzx 12,\first,22
+	lwzx 11,\second,22
+	li 23,\firstbit
+	li 29,\secondbit
+	rlwinm 30,12,0,0,7
+	cmplw 11,30
+	bge 1f
+	mr 30,12
+	mr 12,11
+	mr 11,30
+	li 23,\secondbit
+	li 29,\firstbit
+1:
+	.endm
+
+	.macro alpha_insert base,bit
+	lwzx 18,\base,22
+	rlwinm 30,11,0,0,7
+	cmplw 18,30
+	bge 2f
+	rlwinm 30,12,0,0,7
+	cmplw 18,30
+	bge 1f
+	mr 11,12
+	mr 29,23
+	mr 12,18
+	li 23,\bit
+	b 2f
+1:
+	mr 11,18
+	li 29,\bit
+2:
+	.endm
+
+	.macro alpha_line mode,id
+	srwi 19,7,8
+.Lpair_pixel\id:
+	.if \mode == 2
+	alpha_pair 16,17,4,8
+	.else
+	alpha_pair 14,15,1,2
+	alpha_insert 16,4
+	.if \mode == 0
+	alpha_insert 17,8
+	.endif
+	.endif
+	alpha_insert 5,16
+	/* Resolve transparent candidates to the backdrop only after
+	 * selecting the two lowest priorities. A semitransparent OBJ
+	 * bypasses the first target test, never the second. */
+	cmpwi 12,0
+	bge 1f
+	mr 12,6
+	li 23,32
+1:
+	andis. 30,12,1
+	bne 2f
+	and. 30,23,7
+	beq .Lopaque\id
+2:
+	cmpwi 11,0
+	bge 3f
+	mr 11,6
+	li 29,32
+3:
+	and. 30,29,19
+	beq .Lopaque\id
+	blend_pixels \id,1
+.Lstore_mix\id:
+	stwx 11,3,22
+	addi 22,22,4
+	bdnz .Lpair_pixel\id
+	.endm
+
 	.macro tiled name, mode, fx
 	.globl \name
 	.type \name,@function
@@ -123,6 +201,12 @@ ag_gba_tiled0_plain:
 	li 22,0
 	li 11,240
 	mtctr 11
+	.if \fx == 1
+	cmpwi 27,0x40
+	bne .Lpixel\@
+	alpha_line \mode,pair\@
+	b .Ldone\@
+	.endif
 .Lpixel\@:
 	.if \mode != 2
 	lwzx 18,14,22
@@ -208,15 +292,14 @@ ag_gba_tiled0_plain:
 	bgt .Lbrightness\@
 	/* Re-evaluate only for alpha blending. Exclude the winning
 	 * layer and retain the window mask for the second target. */
-	.if \fx == 1
-	li 31,31
-	.endif
+	.if \fx == 2
 	andc 31,31,29
 	backgrounds \mode,1
 	candidate 0,16,1
 	srwi 30,7,8
 	and. 30,30,29
 	beq .Lopaque\@
+	.endif
 	.else
 	b .Lstore_mix\@
 	.endif
@@ -225,6 +308,7 @@ ag_gba_tiled0_plain:
 	stwx 11,3,22
 	addi 22,22,4
 	bdnz .Lpixel\@
+.Ldone\@:
 	lmw 14,16(1)
 	addi 1,1,96
 	blr

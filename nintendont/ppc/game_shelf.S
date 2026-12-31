@@ -149,3 +149,86 @@ ag_game_point:
     mr 3,8
     blr
 .size ag_game_point,.-ag_game_point
+
+.section .rodata
+.balign 4
+.Lease:
+    .float 0,1,0.002,0.3
+.text
+.balign 4
+.globl ag_game_animate
+.type ag_game_animate,@function
+ag_game_animate:
+    /* r3 first pop, r4 stride, r5 selected index, r6 active indices,
+     * r7 active count. Decay previous selections in place and compact.
+     * The caller reserves one extra slot for the selected item. */
+    lis 8,.Lease@ha
+    addi 8,8,.Lease@l
+    lfs 0,0(8)
+    lfs 1,4(8)
+    lfs 2,8(8)
+    lfs 3,12(8)
+    mr 9,6
+    mr 10,6
+    cmpwi 7,0
+    beq .Lselect
+    mtctr 7
+.Lfade:
+    lwz 8,0(9)
+    addi 9,9,4
+    cmpw 8,5
+    beq .Lskip
+    mullw 11,8,4
+    lfsx 4,3,11
+    fcmpu 0,4,2
+    blt .Lsettled
+    fsubs 5,0,4
+    fmadds 4,5,3,4
+    stw 8,0(10)
+    addi 10,10,4
+    stfsx 4,3,11
+    b .Lskip
+.Lsettled:
+    stfsx 0,3,11
+.Lskip:
+    bdnz .Lfade
+.Lselect:
+    mullw 11,5,4
+    lfsx 4,3,11
+    fsubs 5,1,4
+    stw 5,0(10)
+    fcmpu 0,5,2
+    blt .Lfull
+    fmadds 1,5,3,4
+.Lfull:
+    stfsx 1,3,11
+    subf 3,6,10
+    srwi 3,3,2
+    addi 3,3,1
+    blr
+.size ag_game_animate,.-ag_game_animate
+
+.globl ag_game_first
+.type ag_game_first,@function
+ag_game_first:
+    /* First cover satisfying offset + y + height > clip. Section
+     * headings have a stricter lower edge and cannot precede it. */
+    mr 6,3
+    li 3,0
+.Lfind:
+    cmplw 3,4
+    bgelr
+    add 7,3,4
+    srwi 7,7,1
+    mullw 8,7,5
+    lfsx 4,6,8
+    fadds 4,1,4
+    fadds 4,4,2
+    fcmpu 0,4,3
+    bgt .Lbefore
+    addi 3,7,1
+    b .Lfind
+.Lbefore:
+    mr 4,7
+    b .Lfind
+.size ag_game_first,.-ag_game_first

@@ -16,6 +16,9 @@ def build(tmp):
     flags=flags[:flags.index("#endif")+6]
     start=patch.index("if(hand && moved && handY > TOP && handY < BOTTOM)")
     pointer=patch[start:patch.index("/* pointing at the top or bottom edge scrolls */",start)]
+    start=patch.index("int sys = -1;",patch.index("static void drawShelf(void)"))
+    draw=patch[start:patch.index("GX_SetScissor(0, 0",start)]
+    ease=next(line for line in patch.splitlines() if line.startswith("static float ease("))
     code="""
 #ifndef AFTERGLOW_PORTABLE
 #define AG_GAME_SHELF_PPC
@@ -40,12 +43,43 @@ static struct {
     bool empty() const {return n==0;}
     Item &operator[](u32 i){return p[i];}
 } items;
-""" + grid + """
+""" + grid + ease + """
+static float scroll;
+static u32 *trace;
+static const int SOFT=0,sysName[7]={0,1,2,3,4,5,6};
+static void text(int,int sys,float x,float y,int){
+    *trace++=sys; *trace++=__builtin_bit_cast(u32,x); *trace++=__builtin_bit_cast(u32,y);
+}
+static void drawCover(const Item &t,float x,float y,float w,float h,bool selected){
+    *trace++=(&t-items.p)*2+selected;
+    *trace++=__builtin_bit_cast(u32,x); *trace++=__builtin_bit_cast(u32,y);
+    *trace++=__builtin_bit_cast(u32,w); *trace++=__builtin_bit_cast(u32,h);
+}
+static void frame(){
+""" + draw + """
+}
+
 extern "C" void entry(Item *p,u32 n,int compact,int first,int count,int mode){
     items.p=p;
     items.n=n;
     small=compact;
     u32 *out=(u32 *)(p+n);
+    if(mode==4 || mode==5){
+        layout();
+        for(int i=0;i<count;++i){
+            if(mode==4 && i==23){
+                small=!small;
+                layout();
+            }
+            sel=out[0]; scroll=__builtin_bit_cast(float,out[1]);
+            trace=out+2;
+            frame();
+            out+=320;
+            if(mode==4)
+                for(u32 j=0;j<n;j++) *out++=__builtin_bit_cast(u32,p[j].pop);
+        }
+        return;
+    }
     if(mode==3){
         const bool hand=true,moved=true;
         for(int i=0;i<count;i++){
@@ -87,7 +121,7 @@ def main():
         state=build(Path(folder))
         def compare(systems,compact,mode=0):
             n=len(systems)
-            data=b"".join(b"Q"*513+bytes([v])+b"M"*194+b"?"*16 for v in systems)
+            data=b"".join(b"Q"*513+bytes([v])+b"M"*194+b"?"*8+bytes(4)+b"?"*4 for v in systems)
             data+=bytes(32+n*16)
             first,count=(n//2,4) if mode==2 else (0,n)
             if mode==2:
@@ -102,7 +136,7 @@ def main():
                 print("WiiFlow",n,"compact",compact,"layout" if mode==1 else "8 row moves",old,new)
                 assert new<old
         def point(n,compact,measure=False):
-            data=b"".join(b"Q"*513+bytes([i*7//n])+b"M"*194+b"?"*16 for i in range(n))
+            data=b"".join(b"Q"*513+bytes([i*7//n])+b"M"*194+b"?"*8+bytes(4)+b"?"*4 for i in range(n))
             data=run(state,"portable",(SRC,n,compact,0,0,1),data+bytes(32),len(data)+32,SRC)[0][:-32]
             w,h=(58,81) if compact else (84,117)
             samples=[]
@@ -129,7 +163,25 @@ def main():
                 print("WiiFlow pointer",n,"compact",compact,old,new)
                 assert new<old
             return len(samples)
-        cases=points=0
+        def frames(n,compact,busy=False,measure=False):
+            count=8 if measure else 76
+            data=b"".join(b"Q"*513+bytes([i*7//n])+b"M"*194+struct.pack(">4f",0,0,
+                            rng.random() if busy else 0,0) for i in range(n))
+            for i in range(count):
+                at=(rng.randrange(n) if i<40 else 0) if n else 0
+                scroll=[0,54,114,117,151,164,280,311,0.001,34.5][i%10] if i<30 else rng.uniform(0,n*20)
+                data+=struct.pack(">If",at,scroll)+bytes(318*4+(0 if measure else n*4))
+            args=(SRC,n,compact,0,count,5 if measure else 4)
+            a,old=run(state,"portable",args,data,len(data),SRC,measure)
+            b,new=run(state,"native",args,data,len(data),SRC,measure)
+            if a!=b:
+                i=next(i for i in range(len(a)) if a[i]!=b[i])
+                raise AssertionError((compact,n,i,divmod(i-n*724,1280+n*4),a[i:i+8],b[i:i+8]))
+            if measure:
+                print("WiiFlow layout and 8 frames, mocked draws",n,compact,old,new)
+                assert new<old
+            return count
+        cases=points=draws=0
         for compact in (0,1):
             for n in (*range(21),35,58,100,219):
                 for systems in ([2]*n,sorted(rng.randrange(7) for _ in range(n)),[i//5%7 for i in range(n)]):
@@ -137,9 +189,13 @@ def main():
                     cases+=n*4
             for n in (1,7,18,117,1400):
                 points+=point(n,compact,n==1400)
+            for n in (0,1,13,68,200):
+                draws+=frames(n,compact)
+            draws+=frames(100,compact,True)
+            draws+=frames(1400,compact,measure=True)
             for mode in (1,2):
                 compare([i//200 for i in range(1400)],compact,mode)
-        print("PASS",points,"pointer cases,",cases,"WiiFlow selections and grid metadata")
+        print("PASS",draws,"frames,",points,"pointer cases,",cases,"WiiFlow selections and grid metadata")
 
 
 if __name__=="__main__":

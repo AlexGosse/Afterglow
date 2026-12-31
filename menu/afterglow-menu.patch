@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1557 @@
+@@ -0,0 +1,1595 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4305,6 +4305,10 @@ index 00000000..cc8449fa
 +static_assert(__builtin_offsetof(Item,y) == __builtin_offsetof(Item,x)+4 &&
 +              __builtin_offsetof(Item,row) == __builtin_offsetof(Item,x)+12, "game_shelf.S layout");
 +static bool shelfSystems[SYS_COUNT];
++// One selection per frame. A deselected cover settles in at most 19 frames.
++static int animating[32], activeCount;
++extern "C" int ag_game_animate(float *, u32, int, int *, int);
++extern "C" u32 ag_game_first(const float *, u32, u32, float, float, float);
 +static_assert(sizeof(bool) == 1, "system flags");
 +extern "C" float ag_game_layout(float *, const u8 *, u32, u32, int, int, bool *, float, float, float, float, float);
 +extern "C" int ag_game_point(const float *, u32, u32, int, float, float, float, float, float, float);
@@ -4318,6 +4322,11 @@ index 00000000..cc8449fa
 +	const float left = (640.f - cols * coverW() - (cols - 1) * gx) / 2.f;
 +	float y = small ? 6.f : 0.f;
 +#ifdef AG_GAME_SHELF_PPC
++	// Rebuild after sorting or resizing the grid, preserving in-flight fades.
++	activeCount = 0;
++	for(u32 i = 0; i < items.size() && activeCount < 32; ++i)
++		if(items[i].pop != 0)
++			animating[activeCount++] = i;
 +	for(int s = 0; s < SYS_COUNT; ++s)
 +		shelfSystems[s] = false;
 +	if(!items.empty())
@@ -4961,10 +4970,39 @@ index 00000000..cc8449fa
 +	GX_SetScissor(0, (u32)((240 + (TOP + 1 + calm.dy - 240) * zoom()) * k), m_vid.width(), (u32)((BOTTOM - TOP - 1) * zoom() * k));
 +	int sys = -1;
 +	const float w = coverW(), h = coverH(), o = TOP - scroll;
++#ifdef AG_GAME_SHELF_PPC
++	u32 first = 0;
++	if(!items.empty())
++	{
++		if(activeCount < 32)
++			activeCount = ag_game_animate(&items[0].pop, sizeof(Item), sel, animating, activeCount);
++		else
++		{
++			// Defensive recovery for a library with unusually many active covers.
++			activeCount = 0;
++			for(u32 i = 0; i < items.size(); ++i)
++			{
++				Item &t = items[i];
++				t.pop = ease(t.pop, (int)i == sel ? 1.f : 0.f, .3f);
++				if(t.pop != 0 && activeCount < 32)
++					animating[activeCount++] = i;
++			}
++		}
++		first = ag_game_first(&items[0].y, items.size(), sizeof(Item), o, h, TOP - 20);
++		if(first)
++			sys = items[first - 1].sys;
++	}
++	for(u32 i = first; i < items.size(); ++i)
++	{
++		Item &t = items[i];
++		if(o + t.y >= BOTTOM + 40)
++			break;
++#else
 +	for(u32 i = 0; i < items.size(); ++i)
 +	{
 +		Item &t = items[i];
 +		t.pop = ease(t.pop, (int)i == sel ? 1.f : 0.f, .3f);
++#endif
 +		if(!small && t.sys != sys)
 +		{
 +			sys = t.sys;

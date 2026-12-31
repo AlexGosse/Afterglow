@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1776 @@
+@@ -0,0 +1,1810 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -5039,6 +5039,10 @@ index 00000000..cc8449fa
 +		image(nameTex, 320.f - w / 2, 276, w, nameTex.height, alpha);
 +	}
 +}
++#ifdef AG_GAME_TEXT_PPC
++extern "C" int ag_game_words(const Glyph *, const char *, int, char *, int *, u8 *);
++static_assert(sizeof(Item::title) == 64, "game_words.S input size");
++#endif
 +static void drawCover(const Item &t, float x, float y, float w, float h, bool on)
 +{
 +	if(on)
@@ -5053,6 +5057,35 @@ index 00000000..cc8449fa
 +	nine(pillTex, x, y, w, h, 9, (Color){ 92, 58, 112, 255 });
 +	if(t.thumb == 2 || t.tex.data == NULL) // no picture: the name instead
 +	{
++#ifdef AG_GAME_TEXT_PPC
++		if(fontTex.data == NULL)
++			return;
++		// At most 32 words, each with room for three dots and a terminator.
++		char words[64 + 4 * 32];
++		int widths[32];
++		u8 lengths[33];
++		const int lines = ag_game_words(glyphs[0], t.title, (int)((w - 8) * 64), words, widths, lengths);
++		float ty = y + std::max(8.f, (h - lines * 19) / 2.f);
++		int glyphCount = 0;
++		for(int i = 0; lengths[i] && ty < y + h - 18; ++i, ty += 19)
++			glyphCount += lengths[i];
++		if(!glyphCount)
++			return;
++		const u32 rgba = (u32)SOFT.r << 24 | (u32)SOFT.g << 16 | (u32)SOFT.b << 8 | (u8)(SOFT.a * ga);
++		const int narrow = tvWide();
++		ty = y + std::max(8.f, (h - lines * 19) / 2.f);
++		bind(fontTex);
++		GX_Begin(GX_QUADS, GX_VTXFMT0, glyphCount * 4);
++		const char *s = words;
++		for(int i = 0; glyphCount; ++i, ty += 19)
++		{
++			const float left = floorf(x + w / 2 - widths[i] / 128.f + .5f);
++			ag_text_emit(wgPipe, glyphs[0], s, rgba, (int)left, fontH[0], narrow, ty);
++			glyphCount -= lengths[i];
++			s += lengths[i] + 1;
++		}
++		GX_End();
++#else
 +		char word[64];
 +		int lines = 1;
 +		for(const char *c = t.title; *c != 0; ++c)
@@ -5061,6 +5094,7 @@ index 00000000..cc8449fa
 +		float ty = y + std::max(8.f, (h - lines * 19) / 2.f);
 +		for(char *save = NULL, *s = strtok_r(word, " ", &save); s != NULL && ty < y + h - 18; s = strtok_r(NULL, " ", &save), ty += 19)
 +			text(0, fit(0, s, w - 8), x + w / 2, ty, SOFT, .5f);
++#endif
 +	}
 +}
 +static void drawFavorite(void)

@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3058 @@
+@@ -0,0 +1,3087 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50701,13 +50701,30 @@ index 0000000..8f66b97
 +}
 +
 +/* ------------------------------------------------------------ the screen */
++static inline unsigned menuGlyph(unsigned char c)
++{
++	return c >= 32 && c < 32 + GLYPHS ? c - 32 : '?' - 32;
++}
++
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++#define AG_TEXT_PPC
++_Static_assert(sizeof(Glyph) == 8 && __builtin_offsetof(Glyph, adv) == 6 && GLYPHS == 97, "text_metrics.S glyphs");
++extern int ag_text_measure(const Glyph *, const char *, int *);
++extern void ag_text_fit(const Glyph *, const char *, char *, int);
++static float textWidth(int f, const char *s)
++{
++	return ag_text_measure(glyphs[f], s, NULL) / 64.f;
++}
++#else
 +static float textWidth(int f, const char *s)
 +{
 +	float w = 0;
 +	for (; *s; s++)
-+		w += glyphs[f][*s - 32].adv / 64.f;
++		w += glyphs[f][menuGlyph(*s)].adv / 64.f;
 +	return w;
 +}
++
++#endif
 +
 +static void beginQuads(void *data, int w, int h, u8 format);
 +static void endQuads(void);
@@ -50724,11 +50741,17 @@ index 0000000..8f66b97
 +/* centered; only ASCII and the e at 127 are used here */
 +static void textAt(int f, const char *s, float cx, float y, u32 color)
 +{
++#ifdef AG_TEXT_PPC
++	int n;
++	const float xWidth = ag_text_measure(glyphs[f], s, &n) / 64.f;
++	float x = floorf(cx + .5f - xWidth / 2);
++#else
 +	float x = floorf(cx + .5f - textWidth(f, s) / 2);
 +	const char *c;
 +	int n = 0;
 +	for (c = s; *c; c++)
 +		n += *c != ' ';
++#endif
 +	if (n == 0 || (color & 0xFF) == 0 || font == NULL)
 +		return;
 +	// all letters at once: each on its own takes the graphics chip and the processor many times as long
@@ -50736,7 +50759,7 @@ index 0000000..8f66b97
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, n * 4);
 +	for (; *s; s++)
 +	{
-+		const Glyph *g = &glyphs[f][*s - 32];
++		const Glyph *g = &glyphs[f][menuGlyph(*s)];
 +		if (*s != ' ')
 +			corners(floorf(x + .5f) - 1, y, g->w, fontH[f], (float)g->x / font->w, (float)g->y / font->h,
 +				(float)(g->x + g->w) / font->w, (float)(g->y + fontH[f]) / font->h, color);
@@ -50764,6 +50787,11 @@ index 0000000..8f66b97
 +const char *Draw_Fit(int f, const char *s, float width)
 +{
 +	static char b[96];
++#ifdef AG_TEXT_PPC
++	/* Glyph advances are in 1/64 pixels. A 92-byte title is below 2^24 units. */
++	const int limit = !(width >= 0) ? -1 : width >= 262144.f ? 16777216 : (int)(width * 64.f);
++	ag_text_fit(glyphs[f], s, b, limit);
++#else
 +	int n;
 +	snprintf(b, sizeof(b) - 3, "%s", s);
 +	if (textWidth(f, b) <= width)
@@ -50777,6 +50805,7 @@ index 0000000..8f66b97
 +			break;
 +	}
 +	strcat(b, "...");
++#endif
 +	return b;
 +}
 +

@@ -356,18 +356,40 @@ ag_spc_delay:
 	blr
 	.size ag_spc_delay,.-ag_spc_delay
 
+/* The previous voice contributes a signed fraction of the original
+ * pitch. Cap the resulting phase without changing the refill test in CR0. */
+	.macro modulate_pitch
+	lha 12,0(10)
+	addi 10,10,2
+	srawi 12,12,5
+	mullw 12,12,5
+	srawi 12,12,10
+	add 4,4,12
+	cmplwi 1,4,0x7fff
+	ble 1,.LphaseOk\@
+	li 4,0x7fff
+.LphaseOk\@:
+	.endm
+
 /* Gaussian interpolation until the next BRR refill or envelope step.
  * r3 ring cursor, r4 phase, r5 pitch, r6 initial envelope, r7 curve,
  * r8 output, r9 positive span, r10 envelope for subsequent samples.
+ * Modulated: r10 previous voice, r6 high half is the next envelope.
  * Return frames emitted in r3 and next phase + refill bit 16 in r4. */
-	.globl ag_snes_gauss
-	.type ag_snes_gauss,@function
-ag_snes_gauss:
+	.macro gaussian_run name,modulated
+	.globl \name
+	.type \name,@function
+\name:
 	stwu 1,-32(1)
 	stmw 28,16(1)
+	.if \modulated
+	stw 27,12(1)
+	srwi 27,6,16
+	clrlwi 6,6,16
+	.endif
 	mtctr 9
 	mr 9,8
-.Lgauss:
+.Lgauss\@:
 	rlwinm 11,4,21,28,30
 	rlwinm 28,4,29,23,30
 	add 11,3,11
@@ -399,53 +421,71 @@ ag_snes_gauss:
 	mullw 29,29,6
 	cmplwi 4,0x4000
 	clrlwi 4,4,18
+	.if \modulated
+	mr 6,27
+	.else
 	mr 6,10
+	.endif
 	srawi 29,29,11
 	add 4,4,5
+	.if \modulated
+	modulate_pitch
+	.endif
 	clrrwi 29,29,1
 	sth 29,0(8)
 	addi 8,8,2
-	bge .Lrefill
-	bdnz .Lgauss
-	b .LgaussEnd
-.Lrefill:
+	bdnzt 0,.Lgauss\@
+	blt .LgaussEnd\@
 	oris 4,4,1
-.LgaussEnd:
+.LgaussEnd\@:
 	subf 3,9,8
 	srwi 3,3,1
+	.if \modulated
+	lwz 27,12(1)
+	.endif
 	lmw 28,16(1)
 	addi 1,1,32
 	blr
-	.size ag_snes_gauss,.-ag_snes_gauss
+	.size \name,.-\name
+	.endm
+	gaussian_run ag_snes_gauss,0
+	gaussian_run ag_snes_gauss_mod,1
 
 /* S-DSP noise, same refill boundary and return convention as Gaussian runs.
  * r3 noise samples, r4 phase, r5 pitch, r6 initial envelope, r7 output,
- * r8 positive span, r9 envelope after the first sample. */
-	.globl ag_snes_noise
-	.type ag_snes_noise,@function
-ag_snes_noise:
+ * r8 positive span, r9 envelope after the first sample, optional r10 previous voice. */
+	.macro noise_run name,modulated
+	.globl \name
+	.type \name,@function
+\name:
 	mtctr 8
 	li 8,0
-.LnoiseSample:
-	lhzx 10,3,8
+.LnoiseSample\@:
+	lhzx 11,3,8
 	cmplwi 4,0x4000
 	clrlwi 4,4,18
-	slwi 10,10,1
+	slwi 11,11,1
 	add 4,4,5
-	extsh 10,10
-	mullw 10,10,6
+	extsh 11,11
+	mullw 11,11,6
+	.if \modulated
+	modulate_pitch
+	.endif
 	mr 6,9
-	srawi 10,10,11
-	clrrwi 10,10,1
-	sthx 10,7,8
+	srawi 11,11,11
+	clrrwi 11,11,1
+	sthx 11,7,8
 	addi 8,8,2
-	bdnzt 0,.LnoiseSample
-	blt .LnoiseEnd
+	bdnzt 0,.LnoiseSample\@
+	blt .LnoiseEnd\@
 	oris 4,4,1
-.LnoiseEnd:
+.LnoiseEnd\@:
 	srwi 3,8,1
 	blr
-	.size ag_snes_noise,.-ag_snes_noise
+	.size \name,.-\name
+	.endm
+	noise_run ag_snes_noise,0
+	noise_run ag_snes_noise_mod,1
 
 /* Prepare one batch. r3/r4 aligned 256-byte stereo accumulators,
  * r5 output, r6 count, r7 LFSR, r8 first tick, r9 tick period.

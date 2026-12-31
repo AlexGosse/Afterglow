@@ -49,10 +49,18 @@ int step(U8 *state, int action) {
         A.dsp[0x5d] = 0x20;
         A.ram[0x2003] = 0x40;
         A.ram[0x4000] = 3;
+        if (rom[0x1ffe]) {
+            /* The first noise voice drives the Gaussian voices. The
+               mixed case alternates noise and BRR down the chain. */
+            A.dsp[0x2d] = 0xfe;
+            A.dsp[0x3d] = rom[0x1ffe];
+            A.ram[0x4000] = 0xb3;
+            for (int i=1; i<9; ++i) A.ram[0x4000+i] = 31*i;
+        }
         for (int n=rom[0x1fff]; n<8; ++n) A.v[n].state = RELEASE;
         for (int n=0; n<rom[0x1fff]; ++n) {
             A.v[n].state = SUSTAIN;
-            A.v[n].pitch = n & 1 ? 2048 : 0;
+            A.v[n].pitch = rom[0x1ffe] ? 1536+n*160 : (n & 1 ? 2048 : 0);
             A.v[n].env = 1536;
             A.v[n].block = 0x4000;
             A.v[n].at = 1;
@@ -184,9 +192,11 @@ def replay(tmp, portable, profiles, *, roundtrip=False):
 def play(tmp, kernel, scene, profile):
     cpu, names, (rom, wram, info, pixels, audio) = kernel
     depth, workload = scene[:2] if isinstance(scene, tuple) else (scene, None)
-    voices = scene[2] if isinstance(scene, tuple) and len(scene) == 3 else 0
+    voices = scene[2] if isinstance(scene, tuple) and len(scene) >= 3 else 0
+    modulated = scene[3] if isinstance(scene, tuple) and len(scene) == 4 else 0
     data = bytearray(cartridge(depth, workload))
     data[0x1fff] = voices
+    data[0x1ffe] = modulated
     data = bytes(data)
     cpu.mem_write(rom, data)
     state = 0x380000
@@ -252,13 +262,13 @@ def play(tmp, kernel, scene, profile):
 if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
-                  (0, None, 1), (0, None, 8))
+                  (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:
             scene = depth[1] if isinstance(depth, tuple) else f"varied {depth} bpp" if depth else "striped"
             if scene is None:
-                scene = f"{depth[2]} noise voices"
+                scene = f"modulation mask {depth[3]:02x}" if len(depth) == 4 else f"noise voices {depth[2]}"
             for label, profiles in zip(("C", "PPC"), counts):
                 profile = profiles[depth]
                 print(f"{scene} {label} steady frame {sum(profile.values()):,} instructions",

@@ -81,15 +81,18 @@ def check_gauss(kernels):
                      0, 0, 0, phase % 3 * 4, 0)
         history = (b"\x80\x00" * 12, b"\x7f\xff" * 12, rng.randbytes(24))[phase % 3]
         voice += history * 2
-        inputs = (bytes(ram), bytes(dsp), voice, rng.randbytes(64), bytes(64), bytes(256), bytes(256))
+        # Extreme signed modulation exercises zero pitch and phase saturation.
+        previous = (b"\x80\x00"*32, b"\x7f\xff"*32, rng.randbytes(64),
+                    b"\x7f\xff\x80\x00"*16)[phase % 4]
+        inputs = (bytes(ram), bytes(dsp), voice, rng.randbytes(64), previous, bytes(256), bytes(256))
         count = 32 if phase & 1 else rng.randint(2, 32)
         measure = mode == "sustain" and phase == 99
-        for noise in (0, 1):
-            ref, asm = [run(k, "render_voice", (count, noise, 0), b"\xcd" * 64, inputs, measure,
+        for noise, mod in product((0, 1), repeat=2):
+            ref, asm = [run(k, "render_voice", (count, noise, mod), b"\xcd" * 64, inputs, measure,
                             mutable=(1, 2, 5, 6)) for k in kernels]
-            assert ref[0] == asm[0], (phase, mode, pitch, count, noise)
+            assert ref[0] == asm[0], (phase, mode, pitch, count, noise, mod)
             if measure:
-                print(f"ADSR sustain 32 frames noise={noise}: C {ref[1]}, PPC {asm[1]} instructions")
+                print(f"ADSR sustain 32 frames noise={noise} mod={mod}: C {ref[1]}, PPC {asm[1]} instructions")
             cases += 1
     print(f"PASS {cases} SNES Gaussian and noise runs, all phases, pitch extremes, looping and release")
 

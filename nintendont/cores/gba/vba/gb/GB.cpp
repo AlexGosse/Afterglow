@@ -3870,6 +3870,21 @@ bool gbUpdateSizes() {
 }
 
 int gbGetNextEvent(int _clockTicks) {
+#ifdef AG_VBA_PPC
+	if (gbInterruptWait || _clockTicks <= 1)
+		return 1;
+	int next = gbEarlierPpc(_clockTicks, gbLcdLYIncrementTicks);
+	if (register_LCDC & 0x80) {
+		next = gbEarlierPpc(next, gbLcdTicks);
+		next = gbEarlierPpc(next, gbLcdTicksDelayed);
+		next = gbEarlierPpc(next, gbLcdLYIncrementTicksDelayed);
+	}
+	if (gbSerialOn)
+		next = gbEarlierPpc(next, gbSerialTicks);
+	if (gbTimerOn)
+		next = gbEarlierPpc(next, (gbInternalTimer & gbTimerMask[gbTimerMode]) + 1);
+	return next > 0 ? next : 1;
+#else
 	if (register_LCDC & 0x80) {
 		if (gbLcdTicks < _clockTicks)
 			_clockTicks = gbLcdTicks;
@@ -3897,7 +3912,19 @@ int gbGetNextEvent(int _clockTicks) {
 		_clockTicks = 1;
 
 	return _clockTicks;
+#endif
 }
+
+#ifdef AG_VBA_PPC
+static inline void gbTakeDmaSlicePpc()
+{
+	// One extra machine cycle (taken branch) cannot cross an earlier event.
+	// An interrupt or a longer DMA may need to stop at a device deadline.
+	const int slice = gbDmaTicks <= 1 ? gbDmaTicks : gbGetNextEvent(gbDmaTicks);
+	__asm__("subf %0,%1,%0" : "+r"(gbDmaTicks) : "r"(slice));
+	clockTicks = slice;
+}
+#endif
 
 void gbDrawLine() {
 	u16 *dest = (u16*) pix + (gbBorderLineSkip + 2) * (register_LY + gbBorderRowSkip) + gbBorderColumnSkip;
@@ -4196,11 +4223,15 @@ void gbEmulate(int ticksToStop) {
 		ticksToStop -= clockTicks;
 
 		// DIV register emulation
+#ifdef AG_VBA_PPC
+		gbAdvanceDividerPpc(clockTicks);
+#else
 		gbDivTicks -= clockTicks;
 		while (gbDivTicks <= 0) {
 			gbMemory[0xff04] = ++register_DIV;
 			gbDivTicks += GBDIV_CLOCK_TICKS;
 		}
+#endif
 
 		if (register_LCDC & 0x80) {
 			// LCD stuff
@@ -4772,6 +4803,9 @@ void gbEmulate(int ticksToStop) {
 		// timer emulation
 
 		if (gbTimerOn) {
+#ifdef AG_VBA_PPC
+			gbAdvanceTimerPpc(clockTicks);
+#else
 			gbTimerTicks = ((gbInternalTimer) & gbTimerMask[gbTimerMode]) + 1 - clockTicks;
 
 			while (gbTimerTicks <= 0) {
@@ -4790,6 +4824,7 @@ void gbEmulate(int ticksToStop) {
 
 			gbMemory[0xff05] = register_TIMA;
 
+#endif
 		}
 
 #ifdef AG_VBA_PPC
@@ -4808,8 +4843,12 @@ void gbEmulate(int ticksToStop) {
 
 		if (gbIntBreak == 1) {
 			gbIntBreak = 0;
+#ifdef AG_VBA_PPC
+			if (execute && gbCancelFetchPpc()) {
+#else
 			if ((register_IE & register_IF & gbInterruptLaunched & 0x3) && ((IFF & 0x81) == 1) && (!gbInterruptWait)
 					&& (execute)) {
+#endif
 				gbIntBreak = 2;
 				PC.W = oldPCW;
 				execute = false;
@@ -4851,6 +4890,9 @@ void gbEmulate(int ticksToStop) {
 		}
 
 		if (gbDmaTicks) {
+#ifdef AG_VBA_PPC
+			gbTakeDmaSlicePpc();
+#else
 			clockTicks = gbGetNextEvent(gbDmaTicks);
 
 			if (clockTicks <= gbDmaTicks)
@@ -4859,6 +4901,7 @@ void gbEmulate(int ticksToStop) {
 				clockTicks = gbDmaTicks;
 				gbDmaTicks = 0;
 			}
+#endif
 
 			goto gbRedoLoop;
 		}
@@ -4903,6 +4946,9 @@ void gbEmulate(int ticksToStop) {
 #endif
 		// Used to apply the interrupt's execution time.
 		if (gbDmaTicks) {
+#ifdef AG_VBA_PPC
+			gbTakeDmaSlicePpc();
+#else
 			clockTicks = gbGetNextEvent(gbDmaTicks);
 
 			if (clockTicks <= gbDmaTicks)
@@ -4911,6 +4957,7 @@ void gbEmulate(int ticksToStop) {
 				clockTicks = gbDmaTicks;
 				gbDmaTicks = 0;
 			}
+#endif
 			goto gbRedoLoop;
 		}
 

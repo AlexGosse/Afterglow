@@ -97,3 +97,84 @@ static inline void gbScheduleInterruptPpc()
 	if (IFF & 8)
 		IFF &= ~0x79;
 }
+
+// Only a newly launched VBlank or STAT request can cancel an opcode
+// after its fetch. Most fetches do not need to read IE, IF or the IME.
+static inline bool gbCancelFetchPpc()
+{
+	if (!(gbInterruptLaunched & 3))
+		return false;
+	unsigned pending;
+	__asm__("and %0,%1,%2\n\t"
+	        "and %0,%0,%3\n\t"
+	        "andi. %0,%0,3\n\t"
+	        "andi. 0,%4,129\n\t"
+	        "cmpwi 0,1\n\t"
+	        "beq 1f\n\t"
+	        "li %0,0\n\t"
+	        "1:"
+	        : "=&r"(pending)
+	        : "r"(gbInterruptLaunched), "r"(u32(register_IE)),
+	          "r"(u32(register_IF)), "r"(u32(IFF))
+	        : "r0", "cr0");
+	return pending && !gbInterruptWait;
+}
+
+static inline void gbAdvanceDividerPpc(int ticks)
+{
+	gbDivTicks -= ticks;
+	if (gbDivTicks <= 0) {
+		// Use the active divider period, including values from save states.
+		unsigned div = register_DIV;
+		__asm__("1: addi %1,%1,1\n\t"
+		        "add. %0,%0,%2\n\t"
+		        "ble 1b"
+		        : "+&r"(gbDivTicks), "+&b"(div)
+		        : "r"(GBDIV_CLOCK_TICKS) : "cr0");
+		gbMemory[0xff04] = register_DIV = div;
+	}
+}
+
+static inline void gbAdvanceTimerPpc(int ticks)
+{
+	int remaining;
+	__asm__("and %0,%1,%2\n\t"
+	        "addi %0,%0,1\n\t"
+	        "subf %0,%3,%0"
+	        : "=&b"(remaining)
+	        : "r"(gbInternalTimer), "r"(u32(gbTimerMask[gbTimerMode])), "r"(ticks));
+	unsigned timer = register_TIMA;
+	if (remaining <= 0) {
+		// A HALT or DMA chunk may span more than one TIMA overflow.
+		// The memory mirror has no callbacks, so publish IF once at exit.
+		unsigned irq;
+		__asm__("li %2,0\n\t"
+		        "1: addi %1,%1,1\n\t"
+		        "cmplwi %1,256\n\t"
+		        "bne 2f\n\t"
+		        "mr %1,%4\n\t"
+		        "li %2,4\n\t"
+		        "2: add. %0,%0,%3\n\t"
+		        "ble 1b"
+		        : "+&r"(remaining), "+&b"(timer), "=&r"(irq)
+		        : "r"(gbTimerClockTicks), "r"(u32(register_TMA)) : "cr0");
+		if (irq)
+			gbMemory[0xff0f] = register_IF |= irq;
+		register_TIMA = timer;
+	}
+	gbTimerTicks = remaining;
+	gbTimerOnChange = false;
+	gbTimerModeChange = false;
+	gbMemory[0xff05] = timer;
+}
+
+// Signed comparisons matter when a delayed LCD event is already overdue.
+static inline int gbEarlierPpc(int limit, int deadline)
+{
+	__asm__("cmpw %0,%1\n\t"
+	        "ble 1f\n\t"
+	        "mr %0,%1\n\t"
+	        "1:"
+	        : "+r"(limit) : "r"(deadline) : "cr0");
+	return limit;
+}

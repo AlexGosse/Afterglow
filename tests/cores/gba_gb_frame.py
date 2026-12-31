@@ -24,6 +24,11 @@ def build(folder):
     delay = loop[loop.index("// Used for the EI/DI"):loop.index("if (register_LCDCBusy)")]
     schedule = loop[loop.rindex("#ifdef AG_VBA_PPC", 0, loop.index("if (IFF & 0xc9)")):
                     loop.index("// Used to apply the interrupt")]
+    divider = loop[loop.index("// DIV register emulation"):loop.index("// LCD stuff")]
+    divider = divider[:divider.index("if (register_LCDC")]
+    timer = loop[loop.index("// timer emulation"):loop.index("if (gbIntBreak == 1)")]
+    cancel = loop[loop.index("if (gbIntBreak == 1)"):loop.index("// Perform the read of a read-modify")]
+    dma = loop[loop.index("if (gbDmaTicks)"):loop.index("goto gbRedoLoop;", loop.index("if (gbDmaTicks)"))]
     code = """
 #include <stddef.h>
 #include "broadway.h"
@@ -148,6 +153,61 @@ extern "C" void PREF_timing() {
         *out++ = register_IF;
         *out++ = gbDmaTicks | (gbIntBreak << 8);
     }
+    for (unsigned i = 0; i < 8192; ++i) {
+        const u16 oldPCW = 0x4567;
+        PC.W = 0x4569;
+        bool execute = (i >> 9) & 1;
+        register_IE = 0xfc | (i & 3);
+        register_IF = 0xfc | ((i >> 2) & 3);
+        gbInterruptLaunched = (i >> 4) & 3;
+        IFF = ((i >> 6) & 1) | (i & 128);
+        gbInterruptWait = (i >> 8) & 1;
+        gbOldClockTicks = (i >> 10) & 3;
+        gbIntBreak = 1 + (i >> 12);
+        clockTicks = 0;
+""" + cancel + """
+        gbRedoLoop:
+        *out++ = PC.W;
+        *out++ = gbIntBreak | (execute << 8) | (clockTicks << 16) | (gbOldClockTicks << 24);
+    }
+    const int elapsed[] = {0, 1, 2, 3, 4, 7, 15, 16, 63, 64, 65, 114, 255, 256, 1000, 2280};
+    for (unsigned i = 0; i < 8192; ++i) {
+        clockTicks = elapsed[i & 15];
+        gbTimerMode = (i >> 4) & 3;
+        gbTimerClockTicks = 1 + gbTimerMask[gbTimerMode];
+        gbTimerOn = (i & 64) != 0;
+        gbTimerOnChange = gbTimerModeChange = true;
+        gbTimerTicks = 19;
+        gbInternalTimer = (i * 23) & 255;
+        gbDivTicks = 1 + (i * 19) % 64;
+        GBDIV_CLOCK_TICKS = (i & 128) ? 64 : 32;
+        register_DIV = i;
+        register_TIMA = (i & 256) ? 255 : i;
+        register_TMA = (i & 512) ? 255 : i >> 5;
+        register_IF = 0x80;
+        gbMemory[0xff04] = gbMemory[0xff05] = gbMemory[0xff0f] = 0xaa;
+        gbInterruptWait = (i >> 10) & 1;
+        register_LCDC = (i >> 4) & 128;
+        gbSerialOn = i >> 12;
+        gbSerialTicks = int(i % 13) - 2;
+        gbLcdTicks = int(i % 89) - 1;
+        gbLcdTicksDelayed = 1 + (i * 17) % 97;
+        gbLcdLYIncrementTicks = int(i % 113) - 1;
+        gbLcdLYIncrementTicksDelayed = int(i % 117) - 2;
+        *out++ = gbGetNextEvent(clockTicks);
+""" + divider + timer + """
+        *out++ = gbTimerTicks;
+        *out++ = gbDivTicks;
+        *out++ = gbInternalTimer;
+        *out++ = (register_DIV << 16) | (register_TIMA << 8) | register_IF;
+        *out++ = (gbMemory[0xff04] << 16) | (gbMemory[0xff05] << 8) | gbMemory[0xff0f];
+        *out++ = gbTimerOnChange | (gbTimerModeChange << 1);
+        gbDmaTicks = elapsed[i & 15];
+""" + dma + """
+        }
+        *out++ = clockTicks;
+        *out++ = gbDmaTicks;
+    }
 }
 extern "C" void PREF_edges() {
     gbMemory = (u8*)0x400000;
@@ -237,7 +297,7 @@ def test_edges(cpu, symbols):
         cpu.reg_write(UC_PPC_REG_LR, STOP)
         cpu.emu_start(symbols[variant], STOP, timeout=5000000)
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP
-        result = cpu.mem_read(OUT, (8192 * 10 + 2048) * 4)
+        result = cpu.mem_read(OUT, (8192 * 21 + 2048) * 4)
         if variant == "ref_timing":
             expected = result
             cpu.mem_write(OUT, bytes(len(result)))
@@ -245,6 +305,7 @@ def test_edges(cpu, symbols):
             assert expected == result, next(i for i, pair in enumerate(zip(expected, result))
                                             if pair[0] != pair[1])
     print("PASS 8192 LCD edges, 2048 EI/DI delays, 8192 interrupt schedules")
+    print("PASS 8192 fetch cancellation cases and 8192 divider, timer, DMA and deadline cases")
     writes = []
 
     def stack_write(cpu, access, addr, size, value, data):

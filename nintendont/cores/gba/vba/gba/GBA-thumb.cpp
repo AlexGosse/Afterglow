@@ -1801,6 +1801,35 @@ static insnfunc_t thumbInsnTable[1024] = {
   thumbF8,thumbF8,thumbF8,thumbF8,thumbF8,thumbF8,thumbF8,thumbF8,
 };
 
+#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
+extern "C" int ag_thumb_run(const void*, int);
+
+// The pointer block is read by one lmw at the start of each interpreter
+// slice. Keep the PC and prefetch buffer live in memory across handlers:
+// MMIO, DMA, exceptions and branches can all change the next instruction.
+static const struct ThumbContext {
+	u32 *pipeline, *queue;
+	bool *prefetch;
+	u32 *pc, *r15;
+	memoryMap *pages;
+	int *ticks;
+	insnfunc_t *handlers;
+	int *total, *limit;
+	bool *arm, *hold;
+	int *swi;
+	u8 *sequential, *first;
+	bool *cheats;
+	void (*masterCheck)();
+	u32 initialPC;
+} thumbContext = {
+	cpuPrefetch, &busPrefetchCount, &busPrefetch, &armNextPC, &reg[15].I,
+	map, &clockTicks, thumbInsnTable, &cpuTotalTicks, &cpuNextEvent, &armState,
+	&holdState, &SWITicks, memoryWaitSeq, memoryWait, &cheatsEnabled, cpuMasterCodeCheck, 0
+};
+static_assert(sizeof(ThumbContext) == 72 && sizeof(memoryMap) == 8 && sizeof(bool) == 1,
+              "Broadway Thumb dispatch context layout");
+#endif
+
 // -------------------------------------------------------------------------
 // HYBRID TRACE-JIT / C++ EXECUTION ENGINE
 // -------------------------------------------------------------------------
@@ -1934,6 +1963,16 @@ int thumbExecute() {
 		// ========================================================================
 		// LEGACY C++ FALLBACK PATH
 		// ========================================================================
+#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
+#if VBA_JIT
+		int result = ag_thumb_run(&thumbContext, EmuSettings.dynamicRecompilation);
+		if (result != 2) return result;
+		// Only a discontinuity in the guest PC resumes trace lookup.
+		useJIT = allowCompile = true;
+#else
+		return ag_thumb_run(&thumbContext, 0);
+#endif
+#else
 		PROFILER_START_TIMER(execFallbackStart);
 
 		if (cheatsEnabled) cpuMasterCodeCheck();
@@ -1985,6 +2024,7 @@ int thumbExecute() {
 				allowCompile = true;
 			}
 		}
+#endif
 #endif
     } while (cpuTotalTicks < cpuNextEvent && !armState && !holdState && !SWITicks);
 

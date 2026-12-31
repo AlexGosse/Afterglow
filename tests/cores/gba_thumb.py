@@ -39,7 +39,7 @@ bool busPrefetch, busPrefetchEnable, cheatsEnabled;
 const u32 objTilesAddress[] = {0x10000,0x14000,0x14000};
 CPUFlags gbaFlags;
 memoryMap map[256];
-void cpuMasterCodeCheck() { __builtin_trap(); }
+void cpuMasterCodeCheck() { hooks = hooks * 31 + armNextPC; cpuTotalTicks += 3; }
 void CPUSoftwareInterrupt(int) { __builtin_trap(); }
 void CPUUndefinedException() { __builtin_trap(); }
 void soundEvent(u32 a,u8 b) { hooks=hooks*31+a+b; }
@@ -59,6 +59,50 @@ void CPUSwitchMode(int,bool) { ++modeSwitches; }
 """ + header[header.index("#define R13_USR"):header.index("\n", header.index("#define R12_FIQ"))] + "\n"
     source += guest[guest.index("static int clockTicks;"):]
     source += arm_test or """
+extern "C" void PREF_pipeline(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    for (unsigned i=0;i<256;++i) map[i]={rom+i*256,255};
+    for (unsigned i=0;i<16;++i) {
+        memoryWait[i]=i+1;
+        memoryWaitSeq[i]=i+3;
+    }
+    const unsigned queues[]={0,1,2,3,0xff,0x100,0x101,0x1ff,0x200,0x12345678,0xfffffffe,0xffffffff};
+    for (unsigned page=0;page<16;++page)
+    for (unsigned pos=0;pos<4;++pos)
+    for (unsigned q: queues) {
+        armState=holdState=false;
+        SWITicks=cpuTotalTicks=hooks=0;
+        cpuNextEvent=1;
+        armNextPC=(page<<24) | (0xfffff8+2*pos);
+        const u32 oldPC=armNextPC;
+        reg[15].I=oldPC+2;
+        reg[0].I=seed*77;
+        cpuPrefetch[0]=(seed&1)?0x30a7:0xe001;
+        cpuPrefetch[1]=0x2142;
+        cheatsEnabled=seed&2;
+        busPrefetchCount=q;
+        busPrefetch=true;
+        const bool jit=seed&4;
+#ifdef AG_VBA_PPC
+        int result=ag_thumb_run(&thumbContext,jit);
+#else
+        int result=thumbExecute();
+        if (jit && armNextPC!=oldPC+2) result=2;
+#endif
+        *p++=result;
+        *p++=reg[0].I;
+        *p++=reg[15].I;
+        *p++=armNextPC;
+        *p++=cpuPrefetch[0];
+        *p++=cpuPrefetch[1];
+        *p++=busPrefetchCount;
+        *p++=busPrefetch;
+        *p++=clockTicks;
+        *p++=cpuTotalTicks;
+        *p++=hooks;
+    }
+}
+
 extern "C" void PREF_block(u32 seed) {
     u32 *p=(u32*)0x300000;
     GBA_InitMemoryPages();
@@ -211,7 +255,7 @@ extern "C" void PREF_alu(u32 seed) {
     types = header[header.index("typedef struct {"):header.index("extern memoryMap map")]
     types = types[:types.index("typedef struct __attribute__")] + types[types.index("typedef union"):]
     code = code.replace("struct { u32 I; } reg[16];", types + " reg_pair reg[45];")
-    return build_renderer(folder, code, "video affine objects", STOP)
+    return build_renderer(folder, code, "video affine objects thumb", STOP)
 
 
 def run_interpreter(cases, programs, arm_test=None):
@@ -271,6 +315,26 @@ def run_interpreter(cases, programs, arm_test=None):
                              if pair[0] != pair[1]) // 28
                     raise AssertionError((seed, i//1024, (i>>8)&3, i&255))
         print("PASS 131072 ARM register shifts including PC, all counts and carry")
+    if not arm_test:
+        size = 16 * 4 * 12 * 11 * 4
+        cpu.mem_write(0x500000, random.Random(177).randbytes(65536))
+        for seed in range(8):
+            for variant in ("ref_pipeline", "ppc_pipeline"):
+                cpu.mem_write(CODE, image)
+                cpu.mem_write(OUT, bytes(size) + GUARD)
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, size)
+                assert cpu.mem_read(OUT+size, 32) == GUARD
+                if variant == "ref_pipeline":
+                    expected = result
+                elif result != expected:
+                    i = next(i for i, pair in enumerate(zip(result, expected)) if pair[0]!=pair[1]) // 44
+                    raise AssertionError((seed, i, result[i*44:i*44+44].hex(), expected[i*44:i*44+44].hex()))
+        print("PASS 6144 Thumb dispatches, queue states, page crossings, cheat hooks and JIT return codes")
     memory = bytearray(rng.randbytes(0x81000))
     for i in range(128):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,

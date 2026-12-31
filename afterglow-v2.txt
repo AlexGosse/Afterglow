@@ -1,12 +1,12 @@
 AFTERGLOW 1
-update 38
+update 39
 needs 29
-news Afterglow menu update 38
-file 1110848 3161935e17a47bf77069dbb92fc877b04ba11fcfb426c8dd4cacb639092827fd nes.core /apps/wiiflow/cores/nes.core
-file 557664 d51cf03f0430645b3f9cec48d811f5a17aff4f082c057a1c4b2489831df8d02b snes.core /apps/wiiflow/cores/snes.core
-file 917216 6bc8c03aa5db2df0b5e6428919b7257ee1d2ef3555b48df0236cb6939ef59dfc gba.core /apps/wiiflow/cores/gba.core
-file 499232 9431f34d53cdcc38bc33976feba65d17f6707bbfac49d6bd7840310d56e88f74 n64.core /apps/wiiflow/cores/n64.core
-file 283264 26f827d012248ebf9805c30b9680305a7e0a33945e0913090816f55aedff4928 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
-file 5184640 554eaab2aa46617c6f16e7af75d84ce5e7041363eed7c9013787e00f7135a242 games.dol /apps/wiiflow/games.dol
-file 3267264 fb625c645a7d1ffe93de676ea2fa65d4c35290f097d068f41d6c8b8487496426 start-menu.dol /apps/wiiflow/boot.dol
-sign MEQCIGaCFMtgU+uuNk/Mk8x9TlJ83xQtt4nESDLg9ndH0HFWAiBjduobq5XJI+H1TJtP9zVWqJRt9Dn0dVYmY2ylz8vYZw==
+news Afterglow menu update 39
+file 1110848 9f14efbaee9f13a2e00bf33d21d4e732a36127bc750f91a77eb88f67bb06421a nes.core /apps/wiiflow/cores/nes.core
+file 557664 b9598f60df8c47586471240981994520ea928dc1e7e2a873b2b9043f20502d3d snes.core /apps/wiiflow/cores/snes.core
+file 917216 d40fd5454ca9101628b9893163b288dbfd932170cf6e004c0f85b9cdf9acff48 gba.core /apps/wiiflow/cores/gba.core
+file 499232 9c8e97098982d11cb2afad0f406fda45b59e96fff7d573ee35a2cca008029486 n64.core /apps/wiiflow/cores/n64.core
+file 283968 ec7523a9f609232b24b66d850094c3aebebd003d3bd28116d3d2320e69bca499 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
+file 5185376 e2d2c3f00cb12ab0e7d832208a62b2497651b789b9d68d3becb86ab8d57eb26c games.dol /apps/wiiflow/games.dol
+file 3277664 2ae0d776d8a352c56ec1947c1e9eaffdb808c9520382df2949e4e7eb1de89c02 start-menu.dol /apps/wiiflow/boot.dol
+sign MEQCIGAjpMKJmpvMKiBydOBxBjESNPfqii2DsKOSGLiXykWpAiB00HjJOWrOTBEj1uDmGUcbiXYSz2DMMjuye2EziY4Mqw==

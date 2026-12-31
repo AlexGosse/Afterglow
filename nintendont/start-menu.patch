@@ -50433,7 +50433,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3087 @@
+@@ -0,0 +1,3097 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -50757,13 +50757,23 @@ index 0000000..8f66b97
 +	// all letters at once: each on its own takes the graphics chip and the processor many times as long
 +	beginQuads(font->data, font->w, font->h, GX_TF_RGBA8);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, n * 4);
-+	for (; *s; s++)
++#ifdef AG_TEXT_PPC
++	if (font->w == 512 && font->h == 512 && x >= -65536 && x <= 65536 && xWidth <= 65536)
 +	{
-+		const Glyph *g = &glyphs[f][menuGlyph(*s)];
-+		if (*s != ' ')
-+			corners(floorf(x + .5f) - 1, y, g->w, fontH[f], (float)g->x / font->w, (float)g->y / font->h,
-+				(float)(g->x + g->w) / font->w, (float)(g->y + fontH[f]) / font->h, color);
-+		x += g->adv / 64.f;
++		extern void ag_text_emit(volatile void *, const Glyph *, const char *, u32, int, int, float);
++		ag_text_emit(wgPipe, glyphs[f], s, color, (int)x, fontH[f], y);
++	}
++	else
++#endif
++	{
++		for (; *s; s++)
++		{
++			const Glyph *g = &glyphs[f][menuGlyph(*s)];
++			if (*s != ' ')
++				corners(floorf(x + .5f) - 1, y, g->w, fontH[f], (float)g->x / font->w, (float)g->y / font->h,
++					(float)(g->x + g->w) / font->w, (float)(g->y + fontH[f]) / font->h, color);
++			x += g->adv / 64.f;
++		}
 +	}
 +	GX_End();
 +	endQuads();

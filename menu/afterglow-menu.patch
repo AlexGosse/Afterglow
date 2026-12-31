@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1656 @@
+@@ -0,0 +1,1734 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4410,9 +4410,50 @@ index 00000000..cc8449fa
 +
 +/* ---------------------------------------------------------------- controllers */
 +static bool otherHeld = false, otherPicked = false; // Z: start a Wii game the other way
++#ifdef AG_GAME_INPUT_PPC
++struct GamePadFrame { u32 pad, remote; int x, y; };
++struct RepeatState { int wait; float two; };
++static_assert(sizeof(GamePadFrame)==16 && sizeof(RepeatState)==8 && UP==1 && DOWN==2 &&
++	LEFT==4 && RIGHT==8 && PREV==256 && NEXT==512 && ZOOM==128 && FAV==1024 && TWO==2048,
++	"game_input.S input layout");
++extern "C" u32 ag_game_held(const void *, const GamePadFrame *);
++static_assert(CALM_MOVED == 12.f, "game_input.S movement threshold");
++static bool irMoved;
++extern "C" int ag_game_ir(float *, float *, float *, int, float, float, float, float, float, float, float);
++extern "C" u32 ag_game_pressed(u32, u32 *, RepeatState *, int *, int, int, float);
++#endif
 +static u32 held(bool &gc, bool &wii)
 +{
++#ifdef AG_GAME_INPUT_PPC
++	static constexpr u32 map[][3] = {
++		{PAD_BUTTON_UP, WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP, UP},
++		{PAD_BUTTON_DOWN, WPAD_BUTTON_DOWN | WPAD_CLASSIC_BUTTON_DOWN, DOWN},
++		{PAD_BUTTON_LEFT, WPAD_BUTTON_LEFT | WPAD_CLASSIC_BUTTON_LEFT, LEFT},
++		{PAD_BUTTON_RIGHT, WPAD_BUTTON_RIGHT | WPAD_CLASSIC_BUTTON_RIGHT, RIGHT},
++		{PAD_BUTTON_A, WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A, OK},
++		{PAD_BUTTON_B, WPAD_BUTTON_B | WPAD_CLASSIC_BUTTON_B | WPAD_BUTTON_HOME | WPAD_CLASSIC_BUTTON_HOME, BACK},
++		{PAD_BUTTON_X, WPAD_BUTTON_1 | WPAD_CLASSIC_BUTTON_X, OPT},
++		{PAD_TRIGGER_L, WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L, PREV},
++		{PAD_TRIGGER_R, WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R, NEXT},
++		{PAD_BUTTON_Y, 0, ZOOM}, {PAD_BUTTON_START, 0, FAV},
++		{0, WPAD_BUTTON_2 | WPAD_CLASSIC_BUTTON_Y, TWO}
++	};
++	// Index by leading-zero count so an active button costs one lookup.
++	struct KeyMap { unsigned short bits[2][32]; };
++	static constexpr KeyMap keys = [] {
++		KeyMap table = {};
++		for(const auto &row : map)
++			for(int device = 0; device < 2; ++device)
++				for(int bit = 0; bit < 32; ++bit)
++					if(row[device] & (0x80000000u >> bit))
++						table.bits[device][bit] |= row[2] | (0x1000u << device);
++		return table;
++	}();
++	static_assert(sizeof(keys)==128, "game_input.S button table");
++	GamePadFrame pads[4];
++#else
 +	u32 r = 0;
++#endif
 +	otherHeld = false;
 +	PAD_ScanPads();
 +	WPAD_ScanPads();
@@ -4420,6 +4461,10 @@ index 00000000..cc8449fa
 +	for(int i = 0; i < 4; ++i)
 +	{
 +		const u32 g = PAD_ButtonsHeld(i);
++#ifdef AG_GAME_INPUT_PPC
++		pads[i] = {g, 0, PAD_StickX(i), PAD_StickY(i)};
++		if(g & PAD_TRIGGER_Z) otherHeld = true;
++#else
 +		u32 a = 0;
 +		if(g & PAD_BUTTON_UP || PAD_StickY(i) > 45) a |= UP;
 +		if(g & PAD_BUTTON_DOWN || PAD_StickY(i) < -45) a |= DOWN;
@@ -4436,10 +4481,15 @@ index 00000000..cc8449fa
 +		if(a) gc = true;
 +		r |= a;
 +
++#endif
 +		const WPADData *d = WPAD_Data(i);
 +		if(d == NULL || d->err != WPAD_ERR_NONE)
 +			continue;
 +		const u32 w = WPAD_ButtonsHeld(i);
++#ifdef AG_GAME_INPUT_PPC
++		pads[i].remote = w;
++		if(d->exp.type == WPAD_EXP_NUNCHUK && w & WPAD_NUNCHUK_BUTTON_Z) otherHeld = true;
++#else
 +		a = 0;
 +		if(d->exp.type == WPAD_EXP_NUNCHUK && w & WPAD_NUNCHUK_BUTTON_Z) otherHeld = true;
 +		if(w & (WPAD_BUTTON_UP | WPAD_CLASSIC_BUTTON_UP)) a |= UP;
@@ -4453,9 +4503,15 @@ index 00000000..cc8449fa
 +		if(w & (WPAD_BUTTON_2 | WPAD_CLASSIC_BUTTON_Y)) a |= TWO;// see pressed()
 +		if(w & (WPAD_BUTTON_MINUS | WPAD_CLASSIC_BUTTON_FULL_L)) a |= PREV;
 +		if(w & (WPAD_BUTTON_PLUS | WPAD_CLASSIC_BUTTON_FULL_R)) a |= NEXT;
++#endif
 +		if(d->ir.valid && d->ir.vres[0] && d->ir.vres[1] && !hand)
 +		{
 +			hand = true;
++#ifdef AG_GAME_INPUT_PPC
++			static float history[2] = {-1000.f, -1000.f};
++			irMoved = ag_game_ir(&handX, &handY, history, tvWide(), d->ir.x, d->ir.y,
++			                    d->ir.vres[0], d->ir.vres[1], zoom(), calm.dx, calm.dy);
++#else
 +			handX = d->ir.x * 640.f / d->ir.vres[0];
 +			handY = d->ir.y * 480.f / d->ir.vres[1];
 +			if(tvWide())
@@ -4464,21 +4520,42 @@ index 00000000..cc8449fa
 +			handY = 240.f + (handY - 240.f) / zoom();
 +			handX -= calm.dx; // the layout has moved, the hand has not
 +			handY -= calm.dy;
++#endif
 +			wii = true;
 +		}
++#ifndef AG_GAME_INPUT_PPC
 +		if(a) wii = true;
 +		r |= a;
++#endif
 +	}
++#ifdef AG_GAME_INPUT_PPC
++	const u32 r = ag_game_held(&keys, pads);
++	if(r & 0x1000) gc = true;
++	if(r & 0x2000) wii = true;
++	return r & 0xfff;
++#else
 +	return r;
++#endif
 +}
 +static u32 pressed(void) // new presses, plus repeats for directions
 +{
++#ifndef AG_GAME_INPUT_PPC
 +	static int wait = 0;
++#endif
 +	bool gc = false, wii = false;
 +	const u32 h = held(gc, wii);
++#ifdef AG_GAME_INPUT_PPC
++	const bool moved = hand && irMoved;
++#else
 +	static float hx = -1000, hy = -1000; // a hand that holds a Wii Remote still moves it less
 +	const bool moved = hand && (fabsf(handX + calm.dx - hx) > CALM_MOVED || fabsf(handY + calm.dy - hy) > CALM_MOVED);
 +	if(moved) { hx = handX + calm.dx; hy = handY + calm.dy; }
++#endif
++#ifdef AG_GAME_INPUT_PPC
++	static RepeatState repeat = {0, -1.f};
++	const bool wake = Calm_Step(&calm, dt, h || otherHeld || moved || !ready);
++	return ag_game_pressed(h, &before, &repeat, &lastPad, gc | (wii << 1), wake, dt);
++#else
 +	if(Calm_Step(&calm, dt, h || otherHeld || moved || !ready)) // the first press only wakes the screen
 +	{
 +		before = h;
@@ -4520,6 +4597,7 @@ index 00000000..cc8449fa
 +	p &= ~TWO;
 +	before = h;
 +	return p;
++#endif
 +}
 +static void pick(Action a, int i = 0)
 +{

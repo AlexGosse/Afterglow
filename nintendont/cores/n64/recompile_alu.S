@@ -174,11 +174,11 @@ ag_convert_\op:
 	shift SRL,srw
 	shift SRA,sraw
 
-	.macro both_known
+	.macro both_known second=24
 	cmpwi 28,0
 	beq 1f
-	addic 6,24,-1
-	subfe 28,6,24
+	addic 6,\second,-1
+	subfe 28,6,\second
 1:
 	.endm
 
@@ -351,4 +351,84 @@ ag_convert_\op:
 	mr 3,10
 	bl ag_emit_pair
 	finish DADDIU
+
+	/* Keep the converter's word comparisons and allocation order.
+	 * SLT reserves a temporary before the sources, SLTI after the
+	 * destination. Unsigned comparisons instead use the carry bit. */
+	.macro compare op,imm,unsigned
+	entry \op
+	.if !\imm && !\unsigned
+	bl mapRegisterTemp
+	mr 24,3
+	.endif
+	source 21,29,30,28
+	.if \imm
+	assign 16,0
+	.if \unsigned
+	clrlwi 23,31,16
+	.else
+	extsh 23,31
+	.endif
+	.else
+	source 16,26,23,27
+	both_known 27
+	assign 11,0
+	.endif
+	.if \unsigned
+	cmplw 30,23
+	.else
+	cmpw 30,23
+	.endif
+	mfcr 6
+	srwi 6,6,31
+	li 7,0
+	stw 6,28(27)
+	stw 7,24(27)
+	.if \unsigned
+	/* NOT r0,rs then ADDC/ADDIC and ADDZE rd,r31. */
+	lis 5,0x7c1f
+	ori 5,5,0x194
+	rlwimi 5,3,21,6,10
+	lis 3,0x7c00
+	ori 3,3,0x0f8
+	rlwimi 3,29,21,6,10
+	rlwimi 3,29,11,16,20
+	.if \imm
+	lis 4,0x3000
+	rlwimi 4,31,0,16,31
+	.else
+	lis 4,0x7c00
+	ori 4,4,0x014
+	rlwimi 4,26,11,16,20
+	.endif
+	bl ag_emit_triple
+	.else
+	mr 28,3
+	.if \imm
+	bl mapRegisterTemp
+	mr 24,3
+	lis 3,0x2c00
+	rlwimi 3,31,0,16,31
+	.else
+	lis 3,0x7c00
+	rlwimi 3,26,11,16,20
+	.endif
+	rlwimi 3,29,16,11,15
+	lis 4,0x7c00
+	ori 4,4,0x026
+	rlwimi 4,24,21,6,10
+	lis 5,0x5400
+	ori 5,5,0x0ffe
+	rlwimi 5,24,21,6,10
+	rlwimi 5,28,16,11,15
+	bl ag_emit_triple
+	mr 3,24
+	bl unmapRegisterTemp
+	.endif
+	finish \op
+	.endm
+	compare SLT,0,0
+	compare SLTU,0,1
+	compare SLTI,1,0
+	compare SLTIU,1,1
 #endif

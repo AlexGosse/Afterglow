@@ -848,6 +848,9 @@ static int ADDI(MIPS_instr mips){
 }
 #endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_SLTI)
+extern int SLTI(MIPS_instr) __asm__("ag_convert_SLTI");
+#else
 static int SLTI(MIPS_instr mips){
 #ifdef INTERPRET_SLTI
 	genCallInterp(mips);
@@ -868,7 +871,11 @@ static int SLTI(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_SLTIU)
+extern int SLTIU(MIPS_instr) __asm__("ag_convert_SLTIU");
+#else
 static int SLTIU(MIPS_instr mips){
 #ifdef INTERPRET_SLTIU
 	genCallInterp(mips);
@@ -889,6 +896,7 @@ static int SLTIU(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 #ifdef AG_ALU_PPC
 extern int ANDI(MIPS_instr) __asm__("ag_convert_ANDI");
@@ -2926,6 +2934,9 @@ static int NOR(MIPS_instr mips){
 }
 #endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_SLT)
+extern int SLT(MIPS_instr) __asm__("ag_convert_SLT");
+#else
 static int SLT(MIPS_instr mips){
 #ifdef INTERPRET_SLT
 	genCallInterp(mips);
@@ -2948,7 +2959,11 @@ static int SLT(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_SLTU)
+extern int SLTU(MIPS_instr) __asm__("ag_convert_SLTU");
+#else
 static int SLTU(MIPS_instr mips){
 #ifdef INTERPRET_SLTU
 	genCallInterp(mips);
@@ -2969,6 +2984,7 @@ static int SLTU(MIPS_instr mips){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 static int TEQ(MIPS_instr mips){
 #ifdef INTERPRET_TRAPS

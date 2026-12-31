@@ -8,7 +8,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 from n64_register_pool import setup, CORE, PPC, build
 
 
-OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU".split()
+OPS="ADDIU ADDI ANDI ORI XORI LUI SLL SRL SRA SLLV SRLV SRAV ADDU ADD SUBU SUB AND OR XOR NOR DADDIU DADDI DADD DADDU DSUB DSUBU SLT SLTU SLTI SLTIU".split()
 
 
 def compile_handlers(tmp,portable,prior):
@@ -17,7 +17,8 @@ def compile_handlers(tmp,portable,prior):
     compiler=(PPC/"MIPS-to-PPC.c").read_text()
     functions=""
     groups=[("ADDIU","ADDI"),("ANDI","LUI"),("SLL","SRAV"),("ADDU","SUB"),
-            ("AND","NOR"),("DADDIU","DADDI"),("DADDU","DADD"),("DSUBU","DSUB")]
+            ("AND","NOR"),("DADDIU","DADDI"),("DADDU","DADD"),("DSUBU","DSUB"),
+            ("SLT","SLT"),("SLTU","SLTU"),("SLTI","SLTI"),("SLTIU","SLTIU")]
     for name,end in groups:
         begin=compiler.index("static int "+name+"(")
         last=compiler.index("static int "+end+"(",begin)
@@ -27,7 +28,8 @@ def compile_handlers(tmp,portable,prior):
         functions=functions.replace("#if defined(__powerpc__)","#if 0")
     code=replay.read_text().split("void replay(")[0]+"""
 #include "ppc/MIPS-to-PPC.h"
-"""+functions+"""
+"""+next(line for line in (PPC/"Wrappers.h").read_text().splitlines()
+         if line.startswith("#define DYNAREG_ZERO"))+"\n"+functions+"""
 static int (*const handlers[])(MIPS_instr)={"""+",".join(OPS)+"""};
 void replay(const unsigned *ops,unsigned n){
     unsigned *out=(unsigned*)0x280020;
@@ -60,6 +62,7 @@ def main():
     rng=random.Random(1064)
     for label,indices in [("immediate",range(6)),("shift",range(6,12)),("add/sub",range(12,16)),
                           ("logic64",range(16,20)),("math64",range(20,26)),
+                          ("compare",range(26,30)),
                           ("mixed",range(len(OPS))),("reuse",range(len(OPS)))]:
         tally=[0]*3
         for i in range(32):
@@ -72,7 +75,7 @@ def main():
                 elif i==1:
                     rs=0
                 imm=rng.choice([0,0xffff,0x8000,0x7fff,rng.randrange(65536)])
-                word=rs<<21|rt<<16|(imm if op<6 or op in (20,21) else rd<<11|(j%32)<<6)
+                word=rs<<21|rt<<16|(imm if op<6 or op in (20,21,28,29) else rd<<11|(j%32)<<6)
                 ops.append(struct.pack(">II",op,word))
             data={SRC:b"".join(ops),DST:bytes(65536),DELTA:bytes(3344)}
             for k,m in enumerate(machines):

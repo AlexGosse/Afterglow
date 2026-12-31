@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1616 @@
+@@ -0,0 +1,1641 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4565,6 +4565,15 @@ index 00000000..cc8449fa
 +static volatile bool favDirty = false, wantFav = false;
 +
 +/* how well a game in the list fits: its file and name, only its file, or only its ID when the file was moved */
++#ifdef AG_GAME_TITLES_PPC
++static_assert(__builtin_offsetof(Item,hdr) == 0 && __builtin_offsetof(dir_discHdr,id) == 0 &&
++              __builtin_offsetof(dir_discHdr,path) == 7 && __builtin_offsetof(Fav,path) == 0 &&
++              __builtin_offsetof(Fav,title) == 256 && __builtin_offsetof(Fav,id) == 320 &&
++              __builtin_offsetof(Fav,sys) == 1160, "game_titles.S favorite layout");
++typedef int (*PathCompare)(const char *, const char *);
++extern "C" int ag_game_favorite(const Item *, u32, u32, const Fav *, u32, u32, u32, PathCompare);
++extern "C" int ag_game_restore(const char *, u32, u32, const char *, const char *, int, PathCompare);
++#else
 +static int favFits(const Item &t)
 +{
 +	if(t.sys != fav.sys)
@@ -4573,6 +4582,7 @@ index 00000000..cc8449fa
 +		return strcmp(fav.title, t.title) == 0 ? 3 : 2; // Brawl and Project M share a file
 +	return fav.id[0] != 0 && (t.hdr.type == TYPE_GC_GAME || t.hdr.type == TYPE_WII_GAME) && memcmp(t.hdr.id, fav.id, 6) == 0 ? 1 : 0;
 +}
++#endif
 +static bool readFavorite(FILE *f)
 +{
 +	static char line[1408];
@@ -4711,12 +4721,22 @@ index 00000000..cc8449fa
 +static void matchFavorite(void) // after the list was loaded or sorted
 +{
 +	int best = 0, found = -1;
++#ifdef AG_GAME_TITLES_PPC
++	const int result = ag_game_favorite(items.data(), items.size(), sizeof(Item), &fav, __builtin_offsetof(Item,sys),
++		__builtin_offsetof(dir_discHdr,type), (TYPE_GC_GAME << 8) | TYPE_WII_GAME, strcasecmp);
++	if(result >= 0)
++	{
++		best = result & 3;
++		found = result >> 2;
++	}
++#else
 +	for(u32 i = 0; i < items.size(); ++i)
 +		if(favFits(items[i]) > best)
 +		{
 +			best = favFits(items[i]);
 +			found = i;
 +		}
++#endif
 +	fav.item = found;
 +	if(best == 1 || best == 2) // take over what the list says, so it fits the next time as well
 +	{
@@ -5471,12 +5491,17 @@ index 00000000..cc8449fa
 +void itemsReady(const char *path)
 +{
 +	std::sort(items.begin(), items.end(), sooner);
++#ifdef AG_GAME_TITLES_PPC
++	if(!items.empty())
++		sel = ag_game_restore(items[0].hdr.path, items.size(), sizeof(Item), path, selectIt, sel, strcasecmp);
++#else
 +	for(u32 i = 0; i < items.size(); ++i)
 +		if(path[0] != 0 && strcmp(items[i].hdr.path, path) == 0)
 +			sel = i;
 +	for(u32 i = 0; i < items.size(); ++i)
 +		if(selectIt[0] != 0 && strcasecmp(items[i].hdr.path, selectIt) == 0)
 +			sel = i;
++#endif
 +	if(alive)
 +	{
 +		relayout = true;

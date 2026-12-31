@@ -10,8 +10,8 @@ from check import DST
 
 def build(tmp):
     patch="\n".join(line[1:] for line in (ROOT/"menu/afterglow-menu.patch").read_text().splitlines())
-    a=patch.index("#ifdef AG_GAME_TITLES_PPC")
-    b=patch.index("void addItem(",a)
+    b=patch.index("void addItem(const dir_discHdr &hdr, u8 sys)\n{")
+    a=patch.rindex("#ifdef AG_GAME_TITLES_PPC",0,b)
     c=patch.index("#ifdef AG_GAME_TITLES_PPC",b)
     d=patch.index("items.push_back(t);",c)
     e=patch.index("#ifdef AG_GAME_TITLES_PPC",d)

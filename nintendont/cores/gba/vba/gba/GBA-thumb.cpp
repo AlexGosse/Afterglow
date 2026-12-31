@@ -1282,6 +1282,77 @@ static INSN_REGPARM void thumbB0(u32 opcode) {
 
 // Push and pop ///////////////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+// Batch only contiguous WRAM/IRAM transfers. The scalar handlers below
+// retain MMIO, mirrored boundary crossings, and empty-list behavior.
+template<bool load, bool stack, bool extra>
+static inline bool thumbBlockPpc(u32 opcode)
+{
+	const unsigned rn = stack ? 13 : (opcode >> 8) & 7;
+	const u32 base = reg[rn].I;
+	const unsigned words = cpuBitsSet[opcode & 255] + extra;
+	const u32 finalBase = stack && !load ? base - words * 4 : base + words * 4;
+	u32 address = (stack && !load ? finalBase : base) & ~3u;
+	const unsigned page = address >> 24;
+	if (page - 2u >= 2u || !words) return false;
+	const u32 mask = gbaReadTable.readMasks[page];
+	const u32 offset = address & mask;
+	if (offset + words * 4 - 1 > mask) return false;
+	u8 *ram = load ? gbaReadTable.readPages[page] : gbaWritePagePtrs[page];
+	if (!ram) return false;
+	UPDATE_BUS_PREFETCH
+	ram += offset;
+	// STM writes back immediately after each store. If Rn is itself
+	// in the list, the value stored depends on whether it was first.
+#define THUMB_WORD(bit,r) do { \
+	if (opcode & (bit)) { \
+		if (load) { \
+			__asm__("lwbrx %0,0,%1" : "=r"(reg[r].I) : "r"(ram) : "memory"); \
+		} else { \
+			const u32 value = reg[r].I; \
+			JIT_RECORD_MEMORY_WRITE(address, value, 4); \
+			JIT_SMC_GUARD(address, page); \
+			__asm__ volatile("stwbrx %0,0,%1" : : "r"(value), "r"(ram) : "memory"); \
+			if (!stack) reg[rn].I = finalBase; \
+		} \
+		address += 4; \
+		ram += 4; \
+	} \
+} while (0)
+	THUMB_WORD(1,0);
+	THUMB_WORD(2,1);
+	THUMB_WORD(4,2);
+	THUMB_WORD(8,3);
+	THUMB_WORD(16,4);
+	THUMB_WORD(32,5);
+	THUMB_WORD(64,6);
+	THUMB_WORD(128,7);
+	if (extra) THUMB_WORD(256,load ? 15 : 14);
+#undef THUMB_WORD
+
+	if (stack || (load && !(opcode & (1u << rn)))) reg[rn].I = finalBase;
+	const unsigned first = memoryWait32[page], seq = memoryWaitSeq32[page];
+	clockTicks += words + first + (words - 1) * seq;
+	if (load && extra) {
+		// POP PC discards the queue before the first instruction fetch.
+		const u32 pc = reg[15].I & ~1u;
+		thumbRefillPpc<false>(pc);
+		busPrefetchCount = 0;
+		const unsigned region = (pc >> 24) & 15;
+		clockTicks += 3 + memoryWait[region] + memoryWaitSeq[region];
+	} else {
+		if (busPrefetch) {
+			// Repeated ((q+1)<<wait)-1 is one shift by the sum of
+			// the individual waits. Saturate before PPC slw wraps at 64.
+			const unsigned shift = (first ? first : 1) + (words - 1) * (seq ? seq : 1);
+			busPrefetchCount = prefetchFillPpc(busPrefetchCount, shift < 32 ? shift : 32);
+		}
+		clockTicks += (load ? 2 : 1) + codeTicksAccess16(armNextPC);
+	}
+	return true;
+}
+#endif
+
 #define PUSH_REG(val, r) \
   if (opcode & (val)) { \
     CPUWriteMemory(address, reg[(r)].I); \
@@ -1308,6 +1379,9 @@ static INSN_REGPARM void thumbB0(u32 opcode) {
 
 // PUSH {Rlist}
 static INSN_REGPARM void thumbB4(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<false, true, false>(opcode)) return;
+#endif
 	UPDATE_BUS_PREFETCH
 	int count = 0;
 	u32 temp = reg[13].I - 4 * cpuBitsSet[opcode & 0xff];
@@ -1326,6 +1400,9 @@ static INSN_REGPARM void thumbB4(u32 opcode) {
 
 // PUSH {Rlist, LR}
 static INSN_REGPARM void thumbB5(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<false, true, true>(opcode)) return;
+#endif
 	UPDATE_BUS_PREFETCH
 	int count = 0;
 	u32 temp = reg[13].I - 4 - 4 * cpuBitsSet[opcode & 0xff];
@@ -1345,6 +1422,9 @@ static INSN_REGPARM void thumbB5(u32 opcode) {
 
 // POP {Rlist}
 static INSN_REGPARM void thumbBC(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<true, true, false>(opcode)) return;
+#endif
 	UPDATE_BUS_PREFETCH
 	int count = 0;
 	u32 address = reg[13].I & 0xFFFFFFFC;
@@ -1363,6 +1443,9 @@ static INSN_REGPARM void thumbBC(u32 opcode) {
 
 // POP {Rlist, PC}
 static INSN_REGPARM void thumbBD(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<true, true, true>(opcode)) return;
+#endif
 	UPDATE_BUS_PREFETCH
 	int count = 0;
 	u32 address = reg[13].I & 0xFFFFFFFC;
@@ -1423,6 +1506,9 @@ static INSN_REGPARM void thumbBD(u32 opcode) {
 
 // STM R0~7!, {Rlist}
 static INSN_REGPARM void thumbC0(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<false, false, false>(opcode)) return;
+#endif
 	u8 regist = (opcode >> 8) & 7;
 	UPDATE_BUS_PREFETCH
 	u32 address = reg[regist].I & 0xFFFFFFFC;
@@ -1442,6 +1528,9 @@ static INSN_REGPARM void thumbC0(u32 opcode) {
 
 // LDM R0~R7!, {Rlist}
 static INSN_REGPARM void thumbC8(u32 opcode) {
+#ifdef AG_VBA_PPC
+	if (thumbBlockPpc<true, false, false>(opcode)) return;
+#endif
 	u8 regist = (opcode >> 8) & 7;
 	UPDATE_BUS_PREFETCH
 	u32 address = reg[regist].I & 0xFFFFFFFC;

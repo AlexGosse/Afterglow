@@ -59,6 +59,34 @@ void CPUSwitchMode(int,bool) { ++modeSwitches; }
 """ + header[header.index("#define R13_USR"):header.index("\n", header.index("#define R12_FIQ"))] + "\n"
     source += guest[guest.index("static int clockTicks;"):]
     source += arm_test or """
+extern "C" void PREF_block(u32 seed) {
+    u32 *p=(u32*)0x300000;
+    GBA_InitMemoryPages();
+    ioMem=(u8*)0x3e0000;
+    for (unsigned i=0; i<1024; ++i) ioReadable[i]=1;
+    for (unsigned i=0; i<256; ++i) {
+        map[i]={workRAM + ((i*2048)&0x3ffff), (i&1) ? 0x7ffu : 0x3ffu};
+        cpuBitsSet[i]=__builtin_popcount(i);
+    }
+    const u32 bases[] = {0x02010001,0x03000102,0x02fffff4,0x03007ffb,
+                         0x04000040,0x06000360,0x02040004,0x03000020};
+    for (unsigned op=0xb400; op<0xd000; ++op) {
+        if (op>=0xb600 && op<0xbc00) continue;
+        if (op>=0xbe00 && op<0xc000) continue;
+        for (u32 r=0; r<16; ++r) reg[r].I=op*0x19ad83u+r*0x8731beu;
+        reg[op<0xc000 ? 13 : ((op>>8)&7)].I=bases[seed&7];
+        armNextPC=0x08000004;
+        busPrefetchCount=seed<16 ? 0 : 0x103;
+        busPrefetchEnable=seed>=8;
+        cpuPrefetch[0]=0x123456; cpuPrefetch[1]=0x654321;
+        clockTicks=0;
+        thumbInsnTable[op>>6](op);
+        for (int r=0;r<16;++r) *p++=reg[r].I;
+        *p++=armNextPC; *p++=clockTicks; *p++=busPrefetch; *p++=busPrefetchCount;
+        *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1]; *p++=smc; *p++=hooks;
+    }
+}
+
 extern "C" void PREF_branch(u32 seed) {
     u32 *p=(u32*)0x300000;
     // Distinct mapped pages and masks expose both local and region wrap.
@@ -213,6 +241,27 @@ def run_interpreter(cases, programs, arm_test=None):
                          0x4000 | (i*13 % 240), 512 + (i*4 % 480), 0)
     cpu.mem_write(0x600000, rng.randbytes(0x20000))
     if not arm_test:
+        size = 5120 * 24 * 4
+        for seed in range(24):
+            for variant in ("ref_block", "ppc_block"):
+                cpu.mem_write(INPUT, bytes(memory))
+                cpu.mem_write(0x3e0000, bytes(1024))
+                cpu.mem_write(CODE, image)
+                cpu.mem_write(OUT, bytes(size) + GUARD)
+                cpu.reg_write(UC_PPC_REG_0+1, STACK)
+                cpu.reg_write(UC_PPC_REG_0+3, seed)
+                cpu.reg_write(UC_PPC_REG_LR, STOP)
+                cpu.emu_start(symbols[variant], STOP, timeout=5000000)
+                assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+                result = cpu.mem_read(OUT, size) + cpu.mem_read(INPUT, len(memory))
+                assert cpu.mem_read(OUT + size, 32) == GUARD
+                if variant == "ref_block":
+                    expected = result
+                elif result != expected:
+                    i = next(i for i, pair in enumerate(zip(result, expected))
+                             if pair[0] != pair[1]) // 4
+                    raise AssertionError((seed, i//24, i%24))
+        print("PASS 122880 Thumb stack and multi-register cases, timing and hooks")
         size = 10304 * 23 * 4
         for seed in range(16):
             cpu.mem_write(INPUT, bytes(memory))
@@ -307,7 +356,9 @@ if __name__ == "__main__":
     # The unconditional branch skips the subroutine on return.
     branch = [0x4698, 0x4643, 0x3301, 0x2b00, 0xd000, 0x3401,
               0xf000, 0xf801, 0xe001, 0x3501, 0x4770]
-    programs = (("branch", branch, (0,0,0,0)), ("memory", mem, (1,0,0,0)), ("bits", bits, (0,0,0,0)),
+    # Preserve base across STM/LDM pairs by moving through r8.
+    block = [0x4690, 0xc2fb, 0x4642, 0xcafb, 0x4642]
+    programs = (("block", block, (1,1,1,1)), ("branch", branch, (0,0,0,0)), ("memory", mem, (1,0,0,0)), ("bits", bits, (0,0,0,0)),
                 ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
     run_interpreter(0x4500, programs)

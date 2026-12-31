@@ -232,4 +232,123 @@ ag_convert_\op:
 	.endm
 	arithmetic ADDU
 	arithmetic SUBU
+
+	/* Save the mapped halves and the source descriptor. The guest zero
+	 * register has a virtual constant zero even after discard writes. */
+	.macro input64 shift,hi,lo,ptr,known
+	rlwinm 3,31,(32-\shift),27,31
+	li 4,0
+	bl ag_map64
+	mr \hi,3
+	mr \lo,4
+	rlwinm. \ptr,31,(37-\shift),22,26
+	li \known,1
+	beq 1f
+	add \ptr,\ptr,25
+	lwz \known,20(\ptr)
+1:
+	.endm
+
+	.macro value64 ptr,hi,lo
+	cmpwi \ptr,0
+	beq 1f
+	lwz \hi,24(\ptr)
+	lwz \lo,28(\ptr)
+	b 2f
+1:	li \hi,0
+	li \lo,0
+2:
+	.endm
+
+	/* ag_map64 invalidates a destination's constant flag, leaving its
+	 * value intact. Capture source flags first so rd can alias rs or rt. */
+	.macro dest64 shift
+	rlwinm 3,31,(32-\shift),27,31
+	li 4,1
+	bl ag_map64
+	rlwinm 12,31,(37-\shift),22,26
+	add 12,12,25
+	stw 28,20(12)
+	.endm
+
+	.macro binary64 op,logic=none,func=0
+	entry \op
+	input64 21,29,30,27,28
+	input64 16,26,23,11,24
+	both_known
+	mr 24,11
+	dest64 11
+	value64 27,6,7
+	value64 24,8,9
+	lis 10,0x7c00
+	.ifnc \logic,none
+	\logic 6,6,8
+	\logic 7,7,9
+	ori 10,10,\func
+	mr 11,10
+	rlwimi 10,29,21,6,10
+	rlwimi 11,30,21,6,10
+	rlwimi 10,3,16,11,15
+	rlwimi 11,4,16,11,15
+	rlwimi 10,26,11,16,20
+	rlwimi 11,23,11,16,20
+	.else
+	/* Addition/subtraction emits the carry producer (low half) first. */
+	ori 11,10,(\func+0x100)
+	ori 10,10,\func
+	rlwimi 10,4,21,6,10
+	rlwimi 11,3,21,6,10
+	.ifc \op,DADDU
+	addc 7,7,9
+	adde 6,6,8
+	rlwimi 10,30,16,11,15
+	rlwimi 11,29,16,11,15
+	rlwimi 10,23,11,16,20
+	rlwimi 11,26,11,16,20
+	.else
+	subfc 7,9,7
+	subfe 6,8,6
+	rlwimi 10,23,16,11,15
+	rlwimi 11,26,16,11,15
+	rlwimi 10,30,11,16,20
+	rlwimi 11,29,11,16,20
+	.endif
+	.endif
+	stw 6,24(12)
+	stw 7,28(12)
+	mr 3,10
+	mr 4,11
+	bl ag_emit_pair
+	finish \op
+	.endm
+	binary64 AND,and,0x038
+	binary64 OR,or,0x378
+	binary64 XOR,xor,0x278
+	binary64 NOR,nor,0x0f8
+	binary64 DADDU,none,0x014
+	binary64 DSUBU,none,0x010
+
+	entry DADDIU
+	input64 21,29,30,27,28
+	dest64 16
+	value64 27,6,7
+	extsh 8,31
+	srawi 9,8,31
+	addc 7,7,8
+	adde 6,6,9
+	stw 6,24(12)
+	stw 7,28(12)
+	lis 10,0x3000
+	rlwimi 10,4,21,6,10
+	rlwimi 10,30,16,11,15
+	rlwimi 10,31,0,16,31
+	/* ADDZE or ADDME selected by the sign of the immediate. */
+	lis 4,0x7c00
+	ori 4,4,0x194
+	rlwimi 4,9,0,25,25
+	rlwimi 4,3,21,6,10
+	rlwimi 4,29,16,11,15
+	mr 3,10
+	bl ag_emit_pair
+	finish DADDIU
 #endif

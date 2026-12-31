@@ -994,6 +994,10 @@ static int BGTZL(MIPS_instr mips){
 	return branch(MIPS_GET_IMMED(mips), GT, 0, 1);
 }
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DADDIU)
+extern int DADDIU(MIPS_instr) __asm__("ag_convert_DADDIU");
+extern int DADDI(MIPS_instr) __asm__("ag_convert_DADDIU");
+#else
 static int DADDIU(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DADDIU)
 	genCallInterp(mips);
@@ -1022,6 +1026,7 @@ static int DADDIU(MIPS_instr mips){
 static int DADDI(MIPS_instr mips){
 	return DADDIU(mips);
 }
+#endif
 
 static int LDL(MIPS_instr mips){
 #ifdef INTERPRET_LDL
@@ -2623,6 +2628,10 @@ static int DDIVU(MIPS_instr mips){
 #endif
 }
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DADDU)
+extern int DADDU(MIPS_instr) __asm__("ag_convert_DADDU");
+extern int DADD(MIPS_instr) __asm__("ag_convert_DADDU");
+#else
 static int DADDU(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DADDU)
 	genCallInterp(mips);
@@ -2645,7 +2654,12 @@ static int DADDU(MIPS_instr mips){
 static int DADD(MIPS_instr mips){
 	return DADDU(mips);
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DSUBU)
+extern int DSUBU(MIPS_instr) __asm__("ag_convert_DSUBU");
+extern int DSUB(MIPS_instr) __asm__("ag_convert_DSUBU");
+#else
 static int DSUBU(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSUBU)
 	genCallInterp(mips);
@@ -2668,6 +2682,7 @@ static int DSUBU(MIPS_instr mips){
 static int DSUB(MIPS_instr mips){
 	return DSUBU(mips);
 }
+#endif
 
 static int DSLL(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DSLL)
@@ -2852,6 +2867,12 @@ static int SUB(MIPS_instr mips){
 }
 #endif
 
+#if defined(AG_ALU_PPC)
+extern int AND(MIPS_instr) __asm__("ag_convert_AND");
+extern int OR(MIPS_instr) __asm__("ag_convert_OR");
+extern int XOR(MIPS_instr) __asm__("ag_convert_XOR");
+extern int NOR(MIPS_instr) __asm__("ag_convert_NOR");
+#else
 static int AND(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2903,6 +2924,7 @@ static int NOR(MIPS_instr mips){
 	GEN_NOR(rd.lo, rs.lo, rt.lo);
 	return CONVERT_SUCCESS;
 }
+#endif
 
 static int SLT(MIPS_instr mips){
 #ifdef INTERPRET_SLT

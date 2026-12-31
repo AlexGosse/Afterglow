@@ -12,6 +12,7 @@
 #ifndef FRAMEBUFFER_H
 #define FRAMEBUFFER_H
 
+#include "gbi_abi.h"
 #include "Types.h"
 #include "Textures.h"
 
@@ -48,8 +49,8 @@ void FrameBuffer_Remove( FrameBuffer *buffer );
 void FrameBuffer_RemoveIntersections( FrameBuffer *current );
 void FrameBuffer_RemoveBufferForTexture( CachedTexture *texture );
 void FrameBuffer_InvalidateBuffer( u32 address );
-FrameBuffer *FrameBuffer_FindBuffer( u32 address );
-FrameBuffer *FrameBuffer_GetBuffer( u32 startAddress );
+AG_MODE_API FrameBuffer *FrameBuffer_FindBuffer( u32 address );
+AG_MODE_API FrameBuffer *FrameBuffer_GetBuffer( u32 startAddress );
 void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer );
 void FrameBuffer_ActivateBufferTextureBG( s16 t, FrameBuffer *buffer );
 #ifdef __GX__
@@ -57,23 +58,23 @@ void FrameBuffer_ActivateBufferTextureBG( s16 t, FrameBuffer *buffer );
 // pixels, an auxiliary buffer gets four words of our own stamped over its start and
 // is later asked only whether they survived. Which is what makes it immune to the
 // game rewriting its own frame buffer, as OoT's pause filter seems to.
-void FrameBuffer_CopyRdram( FrameBuffer *buffer );
+AG_MODE_API void FrameBuffer_CopyRdram( FrameBuffer *buffer );
 void FrameBuffer_CopyToRDRAM( u32 sourceAddress, u32 address, u32 width, u32 height );
-BOOL FrameBuffer_IsValid( FrameBuffer *buffer );
+AG_MODE_API BOOL FrameBuffer_IsValid( FrameBuffer *buffer );
 // Display list counter, bumped in gDPFullSync(). Upstream has dwnd().getBuffersSwapCount()
 extern u32 FB_frame;
 // Restamp any buffer starting in [start,end] after deliberately rewriting RDRAM
 // underneath it (upstream does the same after copyWhiteToRDRAM()).
-void FrameBuffer_RestampMarkers( u32 start, u32 end );
+AG_MODE_API void FrameBuffer_RestampMarkers( u32 start, u32 end );
 // TRUE while this texture's buffer is being scanned out or rendered into. The
 // texture cache asks before its eviction of last resort takes a frame buffer.
-BOOL FrameBuffer_IsTextureLive( const CachedTexture *texture );
+AG_MODE_API BOOL FrameBuffer_IsTextureLive( const CachedTexture *texture );
 // Re-capture the EFB into this buffer's texture, at most once a frame and only
 // while it is the buffer being rendered into.
 void FrameBuffer_RefreshCurrent( FrameBuffer *buffer );
 void FrameBuffer_RemoveBottom();
-void FrameBuffer_MoveToTop( FrameBuffer *newtop );
-void FrameBuffer_IncrementVIcount();
+AG_MODE_API void FrameBuffer_MoveToTop( FrameBuffer *newtop );
+AG_MODE_API void FrameBuffer_IncrementVIcount();
 #endif //__GX__
 
 #endif

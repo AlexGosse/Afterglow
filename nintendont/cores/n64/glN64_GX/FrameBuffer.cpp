@@ -49,6 +49,24 @@ void glN64_FBRead( unsigned long addr )
 extern heap_cntrl* GXtexCache;
 #endif //__GX__
 
+#ifdef AG_MODES_PPC
+static_assert(sizeof(FrameBuffer) == 60 &&
+              __builtin_offsetof(FrameBuffer, texture) == 8 &&
+              __builtin_offsetof(FrameBuffer, startAddress) == 12 &&
+              __builtin_offsetof(FrameBuffer, width) == 24 &&
+              __builtin_offsetof(FrameBuffer, fingerprint) == 44 &&
+              __builtin_offsetof(FrameBuffer, validityChecked) == 52 &&
+              __builtin_offsetof(FrameBufferInfo, bottom) == 4 &&
+              __builtin_offsetof(CachedTexture, VIcount) == 52 &&
+              __builtin_offsetof(N64Regs, VI_ORIGIN) == 40 &&
+              __builtin_offsetof(gDPInfo, colorImage.address) == 11176 &&
+              __builtin_offsetof(VIInfo, width) == 0 &&
+              G_IM_SIZ_16b == 2, "Broadway framebuffer layout");
+extern "C" void ag_fb_texture_top(CachedTexture *texture)
+{
+	TextureCache_MoveToTop(texture);
+}
+#else
 // Re-stamp the fingerprint of every buffer starting in [start,end].
 // GLideN64 does this after copyWhiteToRDRAM().
 void FrameBuffer_RestampMarkers( u32 start, u32 end )
@@ -62,9 +80,12 @@ void FrameBuffer_RestampMarkers( u32 start, u32 end )
 		current = current->lower;
 	}
 }
+#endif
 
 // GLideN64 uses this, has it named fingerprint instead.
+#ifndef AG_MODES_PPC
 static const u32 fbFingerprint[4] = { 2, 6, 4, 3 };
+#endif
 
 u32 FB_frame = 0;
 
@@ -82,6 +103,7 @@ static BOOL _fbIsAuxiliary( const FrameBuffer *buffer )
 	return (buffer->width != VI.width || buffer->size < G_IM_SIZ_16b) ? TRUE : FALSE;
 }
 
+#ifndef AG_MODES_PPC
 void FrameBuffer_CopyRdram( FrameBuffer *buffer )
 {
 	if (buffer == NULL)
@@ -90,11 +112,11 @@ void FrameBuffer_CopyRdram( FrameBuffer *buffer )
 	buffer->fingerprint = FALSE;
 
 	const u32 stride = buffer->width << buffer->size >> 1;
-	if (stride == 0 || buffer->startAddress >= RDRAMSize)
+	if (stride == 0 || RDRAMSize < 16 || buffer->startAddress > RDRAMSize - 16)
 		return;
 
 	u32 height = buffer->height ? buffer->height : 1;
-	if ((buffer->startAddress + stride * height) > RDRAMSize)
+	if (height > (RDRAMSize - buffer->startAddress) / stride)
 		height = (RDRAMSize - buffer->startAddress) / stride;
 	if (height == 0)
 		return;
@@ -131,6 +153,9 @@ BOOL FrameBuffer_IsValid( FrameBuffer *buffer )
 	if (!buffer->fingerprint)
 		return TRUE;
 
+	if (RDRAMSize < 16 || buffer->startAddress > RDRAMSize - 16)
+		return FALSE;
+
 	const u32 *src = (const u32*)&RDRAM[buffer->startAddress];
 	for (u32 i = 0; i < 4; i++)
 		if ((src[i] & 0xFFFEFFFE) != (fbFingerprint[i] & 0xFFFEFFFE))
@@ -138,6 +163,7 @@ BOOL FrameBuffer_IsValid( FrameBuffer *buffer )
 
 	return TRUE;
 }
+#endif
 
 void FrameBuffer_Init()
 {
@@ -275,6 +301,10 @@ static BOOL _fbIsLive( const FrameBuffer *buffer )
 	return FALSE;
 }
 
+#ifdef AG_MODES_PPC
+extern "C" FrameBuffer *ag_fb_target(u32 address, u16 size, u16 width);
+#define _fbFindTarget ag_fb_target
+#else
 BOOL FrameBuffer_IsTextureLive( const CachedTexture *texture )
 {
 	FrameBuffer *current = frameBuffer.top;
@@ -330,6 +360,7 @@ static FrameBuffer *_fbFindTarget( u32 address, u16 size, u16 width )
 
 	return _fbFindSubBuffer( address, size, width );
 }
+#endif
 
 static BOOL _fbMayEvict( const FrameBuffer *victim, const FrameBuffer *current )
 {
@@ -419,6 +450,7 @@ FrameBuffer *FrameBuffer_AddTop()
 	return newtop;
 }
 
+#ifndef AG_MODES_PPC
 void FrameBuffer_MoveToTop( FrameBuffer *newtop )
 {
 #ifdef __GX__
@@ -446,6 +478,7 @@ void FrameBuffer_MoveToTop( FrameBuffer *newtop )
 
 	TextureCache_MoveToTop( newtop->texture );	// VIcount already reset above
 }
+#endif
 
 // GLideN64's FrameBufferList::removeBuffers()
 void FrameBuffer_RemoveBuffersOfWidth( u32 width )
@@ -981,6 +1014,7 @@ void FrameBuffer_RestoreBuffer( u32 address, u16 size, u16 width )
 }
 
 // GLideN64's getBuffer(): exact start-address match.
+#ifndef AG_MODES_PPC
 FrameBuffer *FrameBuffer_GetBuffer( u32 startAddress )
 {
 	FrameBuffer *current = frameBuffer.top;
@@ -1011,6 +1045,7 @@ FrameBuffer *FrameBuffer_FindBuffer( u32 address )
 
 	return best;
 }
+#endif
 
 // GLideN64's FrameBuffer::getTextureBG(). A BG rect covers the buffer as a whole and
 // takes its origin from gSP.bgImage, so none of the load tile shift and offset work
@@ -1163,6 +1198,7 @@ void FrameBuffer_CopyToRDRAM( u32 sourceAddress, u32 address, u32 width, u32 hei
 		written->changed = FALSE;
 }
 
+#ifndef AG_MODES_PPC
 void FrameBuffer_IncrementVIcount()
 {
 	FrameBuffer *buffer = frameBuffer.top;
@@ -1172,4 +1208,5 @@ void FrameBuffer_IncrementVIcount()
 		buffer = buffer->lower;
 	}
 }
+#endif
 #endif //__GX__

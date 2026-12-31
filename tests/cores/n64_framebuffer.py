@@ -20,7 +20,7 @@ def source():
     clip = dp[dp.index("static void _gDPFillRDRAM"):dp.index("void gDPFillRectangle(")]
     fb=(GFX/"FrameBuffer.cpp").read_text()
     read=fb[fb.index("#if defined(__powerpc__)",fb.index("void FrameBuffer_ActivateBufferTexture(")):
-            fb.index("void FrameBuffer_IncrementVIcount(")]
+            fb.index("#ifndef AG_MODES_PPC\nvoid FrameBuffer_IncrementVIcount(")]
     code = r"""
 typedef unsigned char u8;
 typedef unsigned short u16;

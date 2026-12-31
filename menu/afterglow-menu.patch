@@ -3370,8 +3370,13 @@ diff --git a/source/loader/sys.c b/source/loader/sys.c
 index 0df2b19f..2b6161eb 100644
 --- a/source/loader/sys.c
 +++ b/source/loader/sys.c
-@@ -30,13 +30,14 @@ void __Wpad_PowerCallback()
- 	shutdown = 1;
+@@ -27,16 +27,17 @@
+ 
+-void __Wpad_PowerCallback()
++static void __Wpad_PowerCallback(s32 channel)
+ {
+-	shutdown = 1;
++	(void)channel; // libogc has already disconnected just this remote.
  }
  
 -void Open_Inputs(void)

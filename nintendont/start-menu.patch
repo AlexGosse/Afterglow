@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"38"
++#define UPDATE_NUMBER	"39"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -32241,7 +32241,7 @@ new file mode 100644
 index 0000000..ee0eaff
 --- /dev/null
 +++ b/loader/include/launch.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,50 @@
 +#ifndef __LAUNCH_H__
 +#define __LAUNCH_H__
 +#include <gctypes.h>
@@ -32275,6 +32275,7 @@ index 0000000..ee0eaff
 +int Launch_Hold(const s16 *place, u32 from);
 +void Launch_KernelImage(const s16 *place, const s16 *rise);
 +void Launch_KernelFrame(void);
++void Launch_SkyWait(bool begin);
 +
 +void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS);
 +
@@ -32962,7 +32963,7 @@ index 0000000..247d518
 +void Draw_Shape(float shape, float tall, bool full, float *w, float *h);	/* the size of a game's picture, of 640 x 480 */
 +/* The main thread hangs in a drive: this game in the usual emulator, without that thread. Comes back if it can't be. */
 +void Quick_WithoutMain(lwp_t main, const Favorite *f);
-+void Draw_Game(void *texture, int w, int h, int texW, int texH, float shape, float tall, bool full, bool smooth, u8 light);
++void Draw_Game(void *texture, int w, int h, int texW, int texH, float shape, float tall, bool full, bool smooth, u8 light, bool screenCopy);
 +#endif
 diff --git a/loader/include/power.h b/loader/include/power.h
 new file mode 100644
@@ -33071,7 +33072,7 @@ new file mode 100644
 index 0000000..7cc4439
 --- /dev/null
 +++ b/loader/include/settings.h
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,107 @@
 +/* What the Settings page changes, and where it is kept. GPLv2. */
 +#ifndef __SETTINGS_H__
 +#define __SETTINGS_H__
@@ -33097,7 +33098,9 @@ index 0000000..7cc4439
 +	int gameSmooth;	/* 1: soft edges between their pixels */
 +	int covers;	/* 1: missing covers are loaded over Wi-Fi */
 +	int autoWifi;	/* connect on menu startup, independent of on-demand access */
++	int gameInset; // percent removed from the full dimensions, shared by built-in cores
 +} Settings;
++#define GAME_INSET_MAX 50
 +
 +/* The drawing thread writes and reads it; the main thread only reads it once drawing goes on. */
 +extern Settings settings;
@@ -33814,7 +33817,7 @@ new file mode 100644
 index 0000000..e156221
 --- /dev/null
 +++ b/loader/include/waitdots.h
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,214 @@
 +/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
 + * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
 + * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
@@ -33857,6 +33860,9 @@ index 0000000..e156221
 +	u32 from;	// when the game was picked, ms
 +	// Each little light has a separate strip of sky. Only touch its luma.
 +	struct { u8 *row; u8 saved[48]; } light[32];
++	// Narrow strips outside the cover, title and dots. Preserve chroma and
++	// original luma across the three programs; no frame allocation in VI.
++	struct { u8 *row; u8 saved[5][112]; } drift[8];
 +	u8 below[DOTS_H][DOTS_W * 2];
 +} dots;
 +
@@ -33888,6 +33894,28 @@ index 0000000..e156221
 +			row[2*x] = level > 235 ? 235 : level;
 +		}
 +		DCFlushRangeNoSync(row, 96);
++	}
++	// Moving highlights in the sky and on the water. Each soft crest
++	// traverses its own strip and fades at both ends before wrapping.
++	for (i = 0; i < 8; ++i)
++	{
++		const unsigned phase = ((now >> (i < 4 ? 4 : 3)) + i * 97u) & 255;
++		const int pos = (i & 1 ? 255 - phase : phase) - 72;
++		const int width = i < 4 ? 48 : 32;
++		for (y = 0; y < 5; ++y)
++		{
++			u8 *row = dots.drift[i].row + y * 1280;
++			const int gain = (y < 3 ? y + 1 : 5 - y) * (i < 4 ? 3 : 6);
++			for (x = 0; x < 112; ++x)
++			{
++				const int dist = x > pos ? x - pos : pos - x;
++				const int edge = x < 16 ? x : x > 95 ? 111 - x : 16;
++				const int glow = dist < width ? ((width - dist) * gain * edge) >> 8 : 0;
++				const int base = dots.drift[i].saved[y][x];
++				row[2*x] = base + glow > 255 ? 255 : base + glow;
++			}
++			DCFlushRangeNoSync(row, 224);
++		}
 +	}
 +	for (y = 0; y < dots.h; y++)
 +	{
@@ -33951,6 +33979,18 @@ index 0000000..e156221
 +		for (j = 0; j < 48; ++j)
 +			dots.light[y].saved[j] = dots.light[y].row[2*j];
 +	}
++	for (y = 0; y < 8; ++y)
++	{
++		// Keep clear of the star strips (x = 16..207 and 424..615)
++		// by placing cloud rows between their scanlines.
++		static const int rows[8] = { 54, 107, 132, 152, 352, 366, 388, 401 };
++		int py = rows[y] * height / 480, j, x;
++		u8 *row = picture + py * 1280 + (y & 1 ? 480 : 48) * 2;
++		dots.drift[y].row = row;
++		for (j = 0; j < 5; ++j)
++			for (x = 0; x < 112; ++x)
++				dots.drift[y].saved[j][x] = row[j*1280 + 2*x];
++	}
 +	for (y = 0; y < dots.h; y++)
 +		memcpy(dots.below[y], picture + (dots.top + y) * 1280 + dots.left * 2, dots.w * 2);
 +	__sync_synchronize();
@@ -33974,6 +34014,15 @@ index 0000000..e156221
 +		return;
 +	VIDEO_SetPostRetraceCallback(NULL);
 +	dots.at = NULL;
++	for (i = 0; i < 8; ++i)
++		for (j = 0; j < 5; ++j)
++		{
++			int x;
++			u8 *row = dots.drift[i].row + j*1280;
++			for (x = 0; x < 112; ++x)
++				row[2*x] = dots.drift[i].saved[j][x];
++			DCFlushRangeNoSync(row, 224);
++		}
 +	for (i = 0; i < 32; ++i)
 +	{
 +		for (j = 0; j < 48; ++j)
@@ -44276,7 +44325,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,470 @@
+@@ -0,0 +1,501 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44292,6 +44341,7 @@ index 0000000..25d11f7
 +#include "grrlib.h"
 +#include "ff_utf8.h"
 +#include "launch.h"
++#include "quickmenu.h"
 +#include "tap.h"
 +#include "power.h"
 +#include "booter_bin.h"
@@ -44674,6 +44724,29 @@ index 0000000..25d11f7
 +	__sync_synchronize();
 +}
 +
++// Framebuffer ownership remains with the menu throughout each wait.
++void Launch_SkyWait(bool begin)
++{
++	if (!begin)
++	{
++		Dots_End();
++		return;
++	}
++	if (kernelXfb && VIDEO_GetCurrentFramebuffer() == kernelXfb &&
++		VIDEO_GetNextFramebuffer() == kernelXfb)
++	{
++		u8 *image = MEM_K1_TO_K0(kernelXfb);
++		DCInvalidateRange(image, kernelHeight * 1280);
++		Dots_Prime(image, kernelHeight, kernelPlace, (u32)ticks_to_millisecs(gettime()));
++		if (dots.at)
++		{
++			memcpy(dots.rise, kernelRise, sizeof(kernelRise));
++			__sync_synchronize();
++			VIDEO_SetPostRetraceCallback(Dots_Draw);
++		}
++	}
++}
++
 +int Launch_Hold(const s16 *place, u32 from)
 +{
 +	const u32 size = rmode->fbWidth * 2 * rmode->xfbHeight;
@@ -44703,7 +44776,14 @@ index 0000000..25d11f7
 +		argsSize = 0;
 +	Power_Change(path, DOL_ADDR, loaded);
 +	Power_Late();
++	if (sameIOS)
++		Launch_SkyWait(true);
 +	closeAll();
++	if (sameIOS)
++	{
++		Launch_SkyWait(false);
++		Quick_BlackExit();
++	}
 +	Tap_Alone(200);	// nothing is written from here on
 +
 +	// malloc()'s pieces lie there as well (big.c), and closing the drives gave some back
@@ -44720,7 +44800,7 @@ index 0000000..25d11f7
 +	DCFlushRange(BOOTER_ADDR, booter_bin_size);
 +	ICInvalidateRange(BOOTER_ADDR, booter_bin_size);
 +
-+	if (!holding)
++	if (!holding && !sameIOS)
 +	{
 +		VIDEO_SetBlack(TRUE);
 +		VIDEO_Flush();
@@ -45329,6 +45409,15 @@ diff --git a/loader/source/menu.c b/loader/source/menu.c
 index cb74d93..1b7aeea 100644
 --- a/loader/source/menu.c
 +++ b/loader/source/menu.c
+@@ -214,7 +214,7 @@
+ 
+ u32 Shutdown = 0;
+ void SetShutdown(void) { Shutdown = 1; }
+-void HandleWiiMoteEvent(s32 chan) { SetShutdown(); }
++void HandleWiiMoteEvent(s32 chan) { (void)chan; } // Remote disconnected. Physical power goes through Tap_Start.
+ 
+ int compare_names(const void *a, const void *b)
+ {
 @@ -1823,6 +1823,9 @@ bool Menu_DeviceSelection(void)
   */
  void ShowMessageScreen(const char *msg)
@@ -48391,7 +48480,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2210 @@
+@@ -0,0 +1,2243 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -48735,14 +48824,14 @@ index 0000000..7362e23
 +static void showPicture(void)
 +{
 +	if (picW > 0)
-+		Draw_Game(texture, picW, picH, texW, texH, shape, tall, own || settings.gameSize == GAME_FULL, own || settings.gameSmooth, 255);
++		Draw_Game(texture, picW, picH, texW, texH, shape, tall, own || settings.gameSize == GAME_FULL, own || settings.gameSmooth, 255, own);
 +	if (picW <= 0 || shown <= .02f)
 +		blurW = 0;
 +	else
 +	{
 +		if (blurW == 0)
 +			blur();
-+		Draw_Game(blurred, blurW * picW / texW, blurH * picH / texH, blurW, blurH, shape, tall, true, true, shown * 255.f);	/* over the whole screen, also beside the game */
++		Draw_Game(blurred, blurW * picW / texW, blurH * picH / texH, blurW, blurH, shape, tall, true, true, shown * 255.f, true);	/* over the whole screen, also beside the game */
 +	}
 +}
 +
@@ -49103,7 +49192,7 @@ index 0000000..7362e23
 +}
 +
 +/* ------------------------------------------------------------ playing */
-+static bool paused = false, resting = false;	/* resting: a button that closed the menu is still held */
++static bool paused = false;
 +static float due = 0, hint = 0;
 +static u32 lastRetrace = 0, frames = 0;
 +static bool usedRemote = false;
@@ -49134,13 +49223,15 @@ index 0000000..7362e23
 +static bool ordered = false;
 +static s8 chosen[DEVICES];		/* the player, -1: none was chosen */
 +
++static bool deviceThere(int device);
++
 +static int playerOf(int device)
 +{
 +	int i;
 +	if (!ordered || chosen[device] >= 0)
 +		return ordered ? chosen[device] : device & 3;
 +	for (i = 0; i < DEVICES; i++)
-+		if (chosen[i] == (device & 3))
++		if (chosen[i] == (device & 3) && (i < 4 || deviceThere(i)))
 +			return -1;
 +	return device & 3;
 +}
@@ -49156,23 +49247,33 @@ index 0000000..7362e23
 +	return device < 4 ? PAD_ButtonsHeld(device) : WPAD_ButtonsHeld(device - 4);
 +}
 +
++/* Suppress only buttons carried over from launch/resume. A held button
++ * on another controller must never mute the GameCube analog stick. */
++static u32 carried[DEVICES];
++static bool firstSample;
++static u32 gameHeld(int device)
++{
++	const u32 h = device >= 4 && !deviceThere(device) ? 0 : deviceHeld(device);
++	carried[device] = firstSample ? h : carried[device] & h;
++	return h & ~carried[device];
++}
++
 +#ifdef DOLPHIN_TEST
 +static u32 padsNow[4];
 +#endif
 +#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 +extern u32 ag_buttons(const Button *buttons, u32 heldMask, int column);
 +#endif
-+static u32 readSticks(CorePad pad[4], bool *menu)
++static void readSticks(CorePad pad[4], bool *menu)
 +{
 +	float x[4] = { 0 }, y[4] = { 0 };
-+	u32 any = 0;
 +	int i;
 +	*menu = false;
 +	memset(pad, 0, 4 * sizeof(pad[0]));
 +	for (i = 0; i < DEVICES; i++)
 +	{
 +		const int to = playerOf(i);
-+		const u32 h = deviceHeld(i);
++		const u32 h = gameHeld(i);
 +		const WPADData *const d = i < 4 ? NULL : WPAD_Data(i - 4);
 +		const int kind = d != NULL && d->err == WPAD_ERR_NONE ? d->exp.type : -1;
 +		const bool classic = kind == WPAD_EXP_CLASSIC;
@@ -49208,7 +49309,6 @@ index 0000000..7362e23
 +		if (i < 4 ? (h & (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START)) == (PAD_TRIGGER_L | PAD_TRIGGER_R | PAD_BUTTON_START) :
 +			(h & (WPAD_BUTTON_HOME | (classic ? WPAD_CLASSIC_BUTTON_HOME : 0))) != 0)
 +			*menu = true;
-+		any |= h;
 +		if (to < 0)
 +			continue;
 +		pad[to].held |= r;
@@ -49224,7 +49324,6 @@ index 0000000..7362e23
 +		pad[i].x = stick(x[i]);
 +		pad[i].y = stick(y[i]);
 +	}
-+	return any;
 +}
 +
 +static bool rumble = true;
@@ -49248,16 +49347,15 @@ index 0000000..7362e23
 +	now = to;
 +}
 +
-+static u32 readPads(u32 pad[4], bool *menu)
++static void readPads(u32 pad[4], bool *menu)
 +{
-+	u32 any = 0;
 +	int i;
 +	*menu = false;
 +	memset(pad, 0, 4 * sizeof(pad[0]));
 +	for (i = 0; i < DEVICES; i++)
 +	{
 +		const int to = playerOf(i);
-+		const u32 h = deviceHeld(i);
++		const u32 h = gameHeld(i);
 +#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 +		u32 r = ag_buttons(systems[sysAt].buttons, h, i < 4 ? 0 : 12);
 +#else
@@ -49284,12 +49382,10 @@ index 0000000..7362e23
 +			*menu = true;
 +		if (to >= 0)
 +			pad[to] |= r & 0xFFFF;
-+		any |= h;
 +	}
 +#ifdef DOLPHIN_TEST
 +	memcpy(padsNow, pad, sizeof(padsNow));
 +#endif
-+	return any;
 +}
 +
 +static bool menuBefore = true;
@@ -49461,17 +49557,16 @@ index 0000000..7362e23
 +	bool menu;
 +	int n, i;
 +	CoreFrame f;
-+	const u32 any = readSticks(pad, &menu);
-+	if (menu && !menuBefore && !resting && !wantPause)
++	readSticks(pad, &menu);
++	firstSample = false;
++	if (menu && !menuBefore && !wantPause)
 +	{
 +		wantPause = true;
 +		since = frames;
 +	}
 +	menuBefore = menu;
-+	if (resting || wantPause)
++	if (wantPause)
 +	{
-+		if (any == 0)
-+			resting = false;
 +		for (i = 0; i < 4; i++)
 +			pad[i].held = pad[i].x = pad[i].y = 0;
 +	}
@@ -49529,12 +49624,13 @@ index 0000000..7362e23
 +{
 +	const u32 now = retraces;
 +	const float tv = rmode->viTVMode >> 2 == VI_PAL ? 50.f : 59.94f, by = core->rate() / tv;
-+	u32 pad[4], any;
++	u32 pad[4];
 +	bool menu;
 +	int n, i;
 +	CoreFrame f;
-+	any = readPads(pad, &menu);
-+	if (menu && !menuBefore && !resting)
++	readPads(pad, &menu);
++	firstSample = false;
++	if (menu && !menuBefore)
 +	{
 +		menuBefore = true;
 +		paused = true;
@@ -49543,12 +49639,6 @@ index 0000000..7362e23
 +		return;
 +	}
 +	menuBefore = menu;
-+	if (resting)
-+	{
-+		if (any == 0)
-+			resting = false;
-+		memset(pad, 0, sizeof(pad));
-+	}
 +	/* one of the game for one of the TV when they are nearly as fast, else as many as it takes */
 +	due += (now - lastRetrace) * (by > .98f && by < 1.02f ? 1 : by);
 +	lastRetrace = now;
@@ -49579,7 +49669,7 @@ index 0000000..7362e23
 +static void goOn(void)
 +{
 +	paused = false;
-+	resting = true;
++	firstSample = true;
 +	menuBefore = true;
 +	due = 0;
 +	VIDEO_SetPostRetraceCallback(retrace);
@@ -49588,8 +49678,8 @@ index 0000000..7362e23
 +}
 +
 +/* ------------------------------------------------------------ the pause menu */
-+enum { ROW_CONTINUE, ROW_SAVE, ROW_LOAD, ROW_PICTURE, ROW_EDGES, ROW_BUTTONS, ROW_PLAYERS, ROW_RESTART, ROW_LEAVE, ROWS };
-+static const char *const rowName[ROWS] = { "Continue", "Save state", "Load state", "Size", "Edges", "Buttons", "Players", "Restart", "Back to Afterglow" };
++enum { ROW_CONTINUE, ROW_SAVE, ROW_LOAD, ROW_PICTURE, ROW_SCALE, ROW_EDGES, ROW_BUTTONS, ROW_PLAYERS, ROW_RESTART, ROW_LEAVE, ROWS };
++static const char *const rowName[ROWS] = { "Continue", "Save state", "Load state", "Shape", "Size", "Edges", "Buttons", "Players", "Restart", "Back to Afterglow" };
 +static int row = 0, card = 0;
 +static enum { LIST, SAVING, LOADING_STATE, BUTTONS, PLAYERS, SURE } where = LIST;
 +static float noteFor = 0, glowAt[ROWS], barAt = 0, cardsIn = 0, stamp = 0, turning = 0;
@@ -49625,7 +49715,7 @@ index 0000000..7362e23
 +#define LIST_X	56
 +#define LIST_Y	118
 +#define LIST_W	250
-+#define ROW_H	34
++#define ROW_H	30
 +#define CARD_X	338
 +#define CARD_Y	118
 +#define CARD_W	118
@@ -49868,7 +49958,13 @@ index 0000000..7362e23
 +static const char *valueOf(int r)
 +{
 +	if (r == ROW_PICTURE)
-+		return settings.gameSize == GAME_FULL ? "Whole screen" : "True shape";
++		return settings.gameSize == GAME_FULL ? "Fill" : "Original";
++	if (r == ROW_SCALE)
++	{
++		static char percent[12];
++		snprintf(percent, sizeof(percent), "%d%%", 100 - settings.gameInset);
++		return percent;
++	}
 +	if (r == ROW_EDGES && own)
 +		return rumble ? "On" : "Off";
 +	if (r == ROW_EDGES)
@@ -49879,7 +49975,7 @@ index 0000000..7362e23
 +/* a small picture before each line; the chosen one moves a little */
 +static void drawSign(int r, float x, float y, float on, float a)
 +{
-+	static const u8 sign[ROWS] = { ICON_PLAY, ICON_ARROW, ICON_UP, ICON_SIZE, ICON_EDGES, ICON_PAD, ICON_STAR, ICON_AGAIN, ICON_SUN };
++	static const u8 sign[ROWS] = { ICON_PLAY, ICON_ARROW, ICON_UP, ICON_SIZE, ICON_SIZE, ICON_EDGES, ICON_PAD, ICON_STAR, ICON_AGAIN, ICON_SUN };
 +	const float go = on * wave(5);
 +	const u32 c = fade(on > .5f ? (where == LIST ? INK : CREAM) : 0xFFB48CFF, a);
 +	switch (r)
@@ -49926,7 +50022,23 @@ index 0000000..7362e23
 +		if (v != NULL)
 +			Draw_Text(0, v, x + LIST_W - 24, y + 2, fade(on && where == LIST ? INK : on ? CREAM : DIM, a), 1);
 +	}
-+	if (withCards)
++	if (where == LIST && (row == ROW_SCALE || row == ROW_PICTURE))
++	{
++		float w, h;
++		const float cx = CARD_X + 124, cy = CARD_Y + 112;
++		Draw_Shape(own ? 4 / 3.f : shape, own ? 1 : tall, settings.gameSize == GAME_FULL, &w, &h);
++		glass(CARD_X, CARD_Y, 248, 270, 14, 0, a);
++		Draw_Text(0, "Game area", cx, CARD_Y + 12, fade(CREAM, a), .5f);
++		Draw_Tile(cx - 104, cy - 66, 208, 132, 6, fade(INK, a), fade(INK, a));
++		w *= 204.f / 640;
++		h *= 128.f / 480;
++		Draw_Tile(cx - w/2, cy - h/2, w, h, 3, fade(WARM, a), fade(ROSE, a));
++		Draw_Text(0, valueOf(ROW_SCALE), cx, cy - 11, fade(INK, a), .5f);
++		Draw_Text(0, row == ROW_SCALE ? "Left / Right to resize" : "Left / Right to change", cx, CARD_Y + 192, fade(CREAM, a), .5f);
++		Draw_Text(0, row == ROW_SCALE ? "A resets to 100%" : "Fill stretches the game", cx, CARD_Y + 216, fade(SOFT, a), .5f);
++		Draw_Text(0, "B to continue", cx, CARD_Y + 240, fade(SOFT, a), .5f);
++	}
++	else if (withCards)
 +		drawCards(where != LIST);
 +	else if (where == BUTTONS)
 +		drawButtons();
@@ -49945,20 +50057,27 @@ index 0000000..7362e23
 +		Draw_Text(0, "What it saved itself stays.", CARD_X + 124, CARD_Y + 42, fade(SOFT, a), .5f);
 +		Draw_Text(0, "A Yes      B No", CARD_X + 124, CARD_Y + 72, fade(SOFT, a), .5f);
 +	}
-+	Draw_Text(0, where == LIST ? "A Choose   B Continue" : where == PLAYERS ? "B Back" : "A Choose   B Back", LIST_X - 10, 436, fade(SOFT, a), 0);
++	Draw_Text(0, where == LIST && row == ROW_SCALE ? "Left / Right   A Reset   B Continue" : where == LIST ? "A Choose   B Continue" : where == PLAYERS ? "B Back" : "A Choose   B Back", LIST_X - 10, 436, fade(SOFT, a), 0);
 +}
 +
 +static void change(int by)
 +{
 +	if (row == ROW_PICTURE)
 +		settings.gameSize = !settings.gameSize;
++	else if (row == ROW_SCALE)
++	{
++		int next = by ? settings.gameInset - by * 2 : 0;
++		next = next < 0 ? 0 : next > GAME_INSET_MAX ? GAME_INSET_MAX : next;
++		if (next == settings.gameInset)
++			return;
++		settings.gameInset = next;
++	}
 +	else if (row == ROW_EDGES && own)
 +		rumble = !rumble;
 +	else if (row == ROW_EDGES)
 +		settings.gameSmooth = !settings.gameSmooth;
 +	else
 +		return;
-+	(void)by;
 +	Settings_Changed();
 +	Page_Sound(PAGE_SND_MOVE);
 +}
@@ -50034,11 +50153,12 @@ index 0000000..7362e23
 +		}
 +		else if (p & (IN_A | IN_START))
 +		{
-+			if (row != ROW_PICTURE && row != ROW_EDGES)
++			if (row != ROW_PICTURE && row != ROW_SCALE && row != ROW_EDGES)
 +				Page_Sound(PAGE_SND_PICK);
 +			switch (row)
 +			{
 +				case ROW_CONTINUE: goOn(); break;
++				case ROW_SCALE: change(0); break;
 +				case ROW_SAVE: where = SAVING; card = card >= SLOTS ? 0 : card; break;
 +				case ROW_LOAD:
 +					where = LOADING_STATE;
@@ -50548,6 +50668,8 @@ index 0000000..7362e23
 +		state = OFF;
 +		return PLAY_CANT;
 +	}
++	// Once per successful launch. Keep WPAD running so players can reconnect.
++	Remotes_Off();
 +	AgSound_MusicLevel(0, 250);
 +	paused = false;
 +	where = LIST;
@@ -50750,7 +50872,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3215 @@
+@@ -0,0 +1,3235 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51507,8 +51629,9 @@ index 0000000..8f66b97
 +			x = 640;
 +		}
 +	}
-+	*w = x;
-+	*h = y;
++	const float scale = (100 - settings.gameInset) / 100.f;
++	*w = x * scale;
++	*h = y * scale;
 +}
 +
 +void Draw_Again(void)
@@ -51517,13 +51640,21 @@ index 0000000..8f66b97
 +	setPlain();
 +}
 +
-+void Draw_Game(void *texture, int w, int h, int texW, int texH, float shape, float tall, bool full, bool smooth, u8 light)
++void Draw_Game(void *texture, int w, int h, int texW, int texH, float shape, float tall, bool full, bool smooth, u8 light, bool screenCopy)
 +{
 +	const bool was = spread, alone = view.w == 640 && view.h == 480;
 +	float x, y;
 +	GXTexObj o;
 +	Mtx m;
-+	Draw_Shape(shape, tall, full, &x, &y);
++	// A captured N64 framebuffer already includes its margins. The blur
++	// behind the pause menu also covers the entire screen.
++	if (screenCopy)
++	{
++		x = 640;
++		y = 480;
++	}
++	else
++		Draw_Shape(shape, tall, full, &x, &y);
 +	setSpread(true);
 +	if (alone)	// without the drift against burn-in: a game moves by itself
 +	{
@@ -52979,8 +53110,18 @@ index 0000000..8f66b97
 +		return;
 +	quit = true;
 +	LWP_JoinThread(thread, NULL);
++	// Keep drawing through potentially blocking page and network shutdown.
++	if (keepMusic && started >= 1 && calm.dark <= 0 && !Tap_Seen())
++	{
++		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16,
++			24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
++		Launch_KernelImage(place, cubePose ? cubeRise : (const s16[3]){0,0,0});
++		Launch_SkyWait(true);
++	}
 +	Host_Stop();	// the pages' threads, sockets and memory
-+	if (!keepMusic)
++	if (keepMusic)
++		Launch_SkyWait(false);
++	else
 +		stopMusic();
 +	running = false;
 +	GX_SetCurrentGXThread();
@@ -53198,9 +53339,7 @@ index 0000000..8f66b97
 +		else
 +			GRRLIB_Exit();	// no replacement scanout was installed
 +	}
-+	else if (sameIOS)
-+		Quick_BlackExit();
-+	else
++	else if (!sameIOS)
 +		GRRLIB_Exit();
 +	Launch_SetReturn();
 +	if (keepMusic)
@@ -53219,6 +53358,7 @@ index 0000000..8f66b97
 +		LWP_ResumeThread(main);
 +		return;
 +	}
++	Remotes_Off();
 +	Back_Leaving(false);
 +	Launch_AheadDrop();
 +	AgSound_Stop();
@@ -53937,6 +54077,8 @@ index 0000000..8f66b97
 +	{
 +		if (!program)
 +			openGames(false, picked == LISTED ? Shelf_Line(listed) : NULL);
++		if (!isProgram() && strcmp(fav.sys, "WII") != 0)
++			Remotes_Off();
 +		if (gamecube)
 +		{
 +			const bool ahead = Read_Finish();
@@ -54275,7 +54417,7 @@ new file mode 100644
 index 0000000..94e3bb0
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,445 @@
+@@ -0,0 +1,446 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -54305,6 +54447,7 @@ index 0000000..94e3bb0
 +	{ "opening", &settings.opening, 1, { "off", "on" } },
 +	{ "background", &settings.sky, 1, { "coast", "lights" } },
 +	{ "game_size", &settings.gameSize, 1, { "true", "full" } },
++	{ "game_inset", &settings.gameInset, GAME_INSET_MAX, { NULL } },
 +	{ "game_smooth", &settings.gameSmooth, 1, { "off", "on" } },
 +	{ "covers", &settings.covers, 1, { "off", "on" } },
 +	{ "wifi_auto", &settings.autoWifi, 1, { "off", "on" } } };

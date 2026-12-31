@@ -27,7 +27,11 @@ enum {HOST_PLAY=1, MUSIC_PLAYS=2, MUSIC_NONE=3, TILES=6, DOTS_PLACE=5};
 static GRRLIB_texImg *bg,*font,*glow,*shadow,*pill,*saver,*word,*symbols,*hand[4],*on[TILES];
 static int running,quit,thread,musicState,page,started,pickedAt,layoutW,layoutH;
 static void *picture,*old;
-static struct {int dx,dy;} calm;
+static struct {int dx,dy,dark;} calm;
+static int cubePose=1;
+static s16 cubeRise[3];
+#define Launch_KernelImage(...) logEvent('K')
+#define Launch_SkyWait(start) logEvent((start) ? '>' : '<')
 static int holdOK, height;
 volatile char trace[64];
 static u32 pos;
@@ -91,6 +95,10 @@ def source():
     assert "if (BlackBoot)\n+\t\tQuick_BlackExit();" in main
     shutdown = quick[quick.index("static void stopMusic(void)"):quick.index("/* ---", quick.index("void Quick_BlackExit(void)"))]
     launch = quick[quick.index("static void start(const char *program"):quick.index("/* DRAWING THREAD, see play.h.")]
+    handoff = patch.split("+++ b/loader/source/launch.c\n")[1].split("\ndiff --git")[0]
+    handoff = handoff[handoff.index("void Launch_Run("):]
+    assert handoff.index("Launch_SkyWait(true)") < handoff.index("closeAll();") < handoff.index("Launch_SkyWait(false)") < handoff.index("Quick_BlackExit();")
+    assert "if (!holding && !sameIOS)" in handoff
     return STUBS + shutdown + launch + RUN
 
 
@@ -121,13 +129,13 @@ def main():
     # U installs the return stub, A/D stop DMA and release the music, and
     # Z hands control to Launch_Run. A/D must occur exactly once before Z.
     for i, (route, expected) in enumerate((
-        ("GC", "SRPMJHGBFVLUADZ"),
+        ("GC", "SRPMJK>H<GUADZ"),
         ("ordinary program", "SRPJHADGXUZ"),
-        ("held Wii", "SRPMJHGCTLUADZ"),
-        ("Wii without hold", "SRPMJHGXUADZ"),
-        ("failed capture", "SRPMJHGCXUADZ"),
+        ("held Wii", "SRPMJK>H<GCTLUADZ"),
+        ("Wii without hold", "SRPMJK>H<GXUADZ"),
+        ("failed capture", "SRPMJK>H<GCXUADZ"),
         ("emulator fallback", "SRPMJHADGXUZ"),
-        ("Wii before expansion", "SRPMJHGXUADZ"),
+        ("Wii before expansion", "SRPMJH<GXUADZ"),
         ("repeated shutdown", "JHADG"),
     )):
         cpu.reg_write(UC_PPC_REG_LR, END)

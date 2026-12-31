@@ -32241,7 +32241,7 @@ new file mode 100644
 index 0000000..ee0eaff
 --- /dev/null
 +++ b/loader/include/launch.h
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,49 @@
 +#ifndef __LAUNCH_H__
 +#define __LAUNCH_H__
 +#include <gctypes.h>
@@ -32273,6 +32273,8 @@ index 0000000..ee0eaff
 +/* What is on the screen stays there until the next program has set up its own picture, with the dots (waitdots.h)
 + * in it. Returns its lines. The drawing thread must be gone, and GRRLIB_ExitLight() has to follow. */
 +int Launch_Hold(const s16 *place, u32 from);
++void Launch_KernelImage(const s16 *place, const s16 *rise);
++void Launch_KernelFrame(void);
 +
 +void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS);
 +
@@ -33812,7 +33814,7 @@ new file mode 100644
 index 0000000..e156221
 --- /dev/null
 +++ b/loader/include/waitdots.h
-@@ -0,0 +1,159 @@
+@@ -0,0 +1,168 @@
 +/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
 + * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
 + * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
@@ -33851,6 +33853,7 @@ index 0000000..e156221
 +	u8 *at;		// top left of the part that changes
 +	int left, top, w, h, height;
 +	s16 place[DOTS_PLACE];
++	s16 rise[3];	// the GameCube cover's last moving dots, zero between Wii programs
 +	u32 from;	// when the game was picked, ms
 +	// Each little light has a separate strip of sky. Only touch its luma.
 +	struct { u8 *row; u8 saved[48]; } light[32];
@@ -33893,7 +33896,7 @@ index 0000000..e156221
 +		for (i = 0; i < 3; i++)
 +		{
 +			const int cx = dots.place[DOTS_X] + (i - 1) * dots.place[DOTS_STEP], rx = dots.place[DOTS_RX], ry = dots.place[DOTS_RY];
-+			const int dy = (py - dots.place[DOTS_Y]) * 96 / ry;
++			const int dy = (py - dots.place[DOTS_Y] + dots.rise[i]) * 96 / ry;
 +			int first = ((cx - rx) >> 4) - 1 - dots.left, last = ((cx + rx) >> 4) + 1 - dots.left;
 +			if (dy < -110 || dy > 110)
 +				continue;
@@ -33921,7 +33924,7 @@ index 0000000..e156221
 +}
 +
 +/* picture: cached framebuffer, possibly handed over with dots */
-+__attribute__((unused)) static void Dots_Begin(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
++__attribute__((unused)) static void Dots_Prime(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
 +{
 +	const int rx = place[DOTS_RX], ry = place[DOTS_RY];
 +	int y, bottom;
@@ -33929,6 +33932,7 @@ index 0000000..e156221
 +	if (rx < 16 || ry < 16 || height < 240 || height > 576)
 +		return;
 +	memcpy(dots.place, place, sizeof(dots.place));
++	memset(dots.rise, 0, sizeof(dots.rise));
 +	dots.left = (((place[DOTS_X] - place[DOTS_STEP] - rx) >> 4) - 2) & ~1;
 +	dots.w = (((place[DOTS_X] + place[DOTS_STEP] + rx) >> 4) + 4 - dots.left) & ~1;
 +	dots.top = ((place[DOTS_Y] - ry * 5 / 2) >> 4) * height / 480 - 2;
@@ -33951,6 +33955,13 @@ index 0000000..e156221
 +		memcpy(dots.below[y], picture + (dots.top + y) * 1280 + dots.left * 2, dots.w * 2);
 +	__sync_synchronize();
 +	dots.at = picture + dots.top * 1280 + dots.left * 2;
++}
++
++__attribute__((unused)) static void Dots_Begin(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
++{
++	Dots_Prime(picture, height, place, from);
++	if (!dots.at)
++		return;
 +	Dots_Draw(0);
 +	VIDEO_SetPostRetraceCallback(Dots_Draw);
 +}
@@ -44265,7 +44276,7 @@ new file mode 100644
 index 0000000..25d11f7
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,470 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44607,6 +44618,61 @@ index 0000000..25d11f7
 +}
 +
 +static bool holding = false;
++
++/* Melee stays in this executable. Poll the existing XFB only after the
++ * last render and only while waiting for the kernel. Never register a
++ * callback here: the error UI or GX teardown can take over at any poll. */
++static void *kernelXfb;
++static s16 kernelPlace[DOTS_PLACE], kernelRise[3];
++static u32 kernelLine, kernelHeight;
++
++void Launch_KernelImage(const s16 *place, const s16 *rise)
++{
++	kernelXfb = NULL;
++	if (!rmode || rmode->fbWidth != 640 || rmode->xfbHeight < 240 || rmode->xfbHeight > 576 ||
++		fb > 1 || !xfb[fb] || ((u32)xfb[fb] & 31) || VIDEO_GetCurrentFramebuffer() != xfb[fb] ||
++		VIDEO_GetNextFramebuffer() != xfb[fb])
++		return;
++	memcpy(kernelPlace, place, sizeof(kernelPlace));
++	memcpy(kernelRise, rise, sizeof(kernelRise));
++	kernelLine = VIDEO_GetCurrentLine();
++	kernelHeight = rmode->xfbHeight;
++	dots.at = NULL;
++	kernelXfb = xfb[fb];
++}
++
++void Launch_KernelFrame(void)
++{
++	if (!kernelXfb)
++		return;
++	if (!rmode || rmode->fbWidth != 640 || rmode->xfbHeight != kernelHeight ||
++		fb > 1 || xfb[fb] != kernelXfb || VIDEO_GetCurrentFramebuffer() != kernelXfb ||
++		VIDEO_GetNextFramebuffer() != kernelXfb)
++	{
++		kernelXfb = NULL;
++		return;
++	}
++	const u32 last = kernelLine;
++	kernelLine = VIDEO_GetCurrentLine();
++	if (kernelLine >= last)
++		return;
++	if (!dots.at)
++	{
++		// A new field is showing the same completed XFB. The loader
++		// just reset its clock, so start the pulse on this timebase.
++		u8 *image = MEM_K1_TO_K0(kernelXfb);
++		DCInvalidateRange(image, kernelHeight * 1280);
++		Dots_Prime(image, kernelHeight, kernelPlace, (u32)ticks_to_millisecs(gettime()));
++		if (!dots.at)
++		{
++			kernelXfb = NULL;
++			return;
++		}
++		memcpy(dots.rise, kernelRise, sizeof(kernelRise));
++	}
++	Dots_Draw(0);
++	__sync_synchronize();
++}
 +
 +int Launch_Hold(const s16 *place, u32 from)
 +{
@@ -45162,7 +45228,7 @@ index 0058bad..e8525e1 100644
  
  	WPAD_Disconnect(0);
  	WPAD_Disconnect(1);
-@@ -1058,15 +1210,30 @@ int main(int argc, char **argv)
+@@ -1058,15 +1210,31 @@ int main(int argc, char **argv)
  	//hand over approx time passed since 1970
  	*(vu32*)0xD3003424 = (cur_time+946684800);
  
@@ -45187,14 +45253,15 @@ index 0058bad..e8525e1 100644
 +
 +		if(BlackBoot)
 +		{
-+			usleep(1000);	// no render pending, kernel readiness is independent of VI
++			Launch_KernelFrame();	// at most once a field, no retrace wait
++			usleep(1000);
 +			continue;
 +		}
 +		else
  		{
  			PrintBuildInfo();
  
-@@ -1151,7 +1318,7 @@ int main(int argc, char **argv)
+@@ -1151,7 +1319,7 @@ int main(int argc, char **argv)
  		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
  				; //do nothing wait for shutdown
  	}
@@ -45203,7 +45270,7 @@ index 0058bad..e8525e1 100644
  	{
  		DrawBuffer(); // Draw all status messages
  		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
-@@ -1159,9 +1326,10 @@ int main(int argc, char **argv)
+@@ -1159,9 +1327,10 @@ int main(int argc, char **argv)
  		DrawBuffer(); // Draw all status messages
  	}
  //	memcpy( (void*)0x80000000, (void*)0x90140000, 0x1200000 );
@@ -45218,7 +45285,7 @@ index 0058bad..e8525e1 100644
 +		GRRLIB_Exit();
  
  	gprintf("GameRegion:");
-@@ -1280,8 +1448,14 @@ int main(int argc, char **argv)
+@@ -1280,8 +1449,14 @@ int main(int argc, char **argv)
  		while(!__SYS_SyncSram());
  	}
  
@@ -45234,7 +45301,7 @@ index 0058bad..e8525e1 100644
  	VIDEO_Flush();
  	VIDEO_WaitVSync();
  	if(vmode->viTVMode & VI_NON_INTERLACE)
-@@ -1332,13 +1506,22 @@ int main(int argc, char **argv)
+@@ -1332,13 +1507,22 @@ int main(int argc, char **argv)
  	memset((void*)0x930031E0, 0, 0x20); //clears tgc stuff
  	DCFlushRange((void*)0x93003000, 0x200);
  
@@ -50683,7 +50750,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3202 @@
+@@ -0,0 +1,3215 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52227,6 +52294,8 @@ index 0000000..8f66b97
 +static float moved = 1, started = 0;	// how far, 0 to 1
 +static float startWait = 0;		// seconds since something was picked
 +static bool startDots = false;
++static bool cubePose;
++static s16 cubeRise[3];
 +static Rect tileFrom, startFrom;
 +
 +static float ease(float t)
@@ -52371,10 +52440,13 @@ index 0000000..8f66b97
 +	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
 +		: now == LISTED && listedBack)
 +		text(0, "Tap the Wii's power button to come back to Afterglow", 416, SOFT);
++	cubePose = cube && game && started >= 1;
 +	if (startDots || (cube && started >= 1))
 +		for (i = 0; i < 3; i++)
 +		{
 +			const float up = game && !cube ? 0.f : sinf(startWait * 5.f - i * .8f);
++			if (cubePose)
++				cubeRise[i] = (s16)((up > 0 ? up * 9 : 0) * layoutH * 16);
 +			nine(pill, 320 - 6 + (i - 1) * 24, (game ? 384 : 274) - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
 +		}
 +}
@@ -52687,6 +52759,7 @@ index 0000000..8f66b97
 +			continue;
 +		}
 +		Play_Back();
++		cubePose = false;
 +		drawPages(tile, &in);
 +		drawPicked(tile, in.dt, ending || (picked == FAVORITE && meleeReady && !Host_Online()));
 +		drawPointer();
@@ -53882,8 +53955,15 @@ index 0000000..8f66b97
 +	Back_Leaving(true);
 +	Launch_AheadDrop();
 +	Launch_SetReturn();
-+	// Its last picture stays up until the game takes over.
 +	Quick_Stop();
++	// The draw thread has joined. Keep its exact pose, even if it quit
++	// without an extra render. Skip obscured covers and the power overlay.
++	if (cubePose && calm.dark <= 0 && !Tap_Seen())
++	{
++		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16,
++			24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
++		Launch_KernelImage(place, cubeRise);
++	}
 +	return true;
 +}
 diff --git a/loader/source/readahead.c b/loader/source/readahead.c

@@ -86,19 +86,20 @@ def source():
     assert "if (startDots || (cube && started >= 1))" in quick
     assert "game && !cube ? 0.f : sinf(" in quick
     main = patch.split("+++ b/loader/source/main.c\n")[1].split("\ndiff --git")[0]
-    assert "if(BlackBoot)\n+\t\t{\n+\t\t\tusleep(1000);" in main
+    assert "if(BlackBoot)\n+\t\t{\n+\t\t\tLaunch_KernelFrame();" in main
+    assert "usleep(1000);\n+\t\t\tcontinue;" in main
     assert "if (BlackBoot)\n+\t\tQuick_BlackExit();" in main
     shutdown = quick[quick.index("static void stopMusic(void)"):quick.index("/* ---", quick.index("void Quick_BlackExit(void)"))]
     launch = quick[quick.index("static void start(const char *program"):quick.index("/* DRAWING THREAD, see play.h.")]
     return STUBS + shutdown + launch + RUN
 
 
-def main():
+def build(code):
     zig = os.environ.get("ZIG", "zig")
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.mem_map(BASE, 0x100000)
     with tempfile.TemporaryDirectory() as tmp:
-        Path(tmp, "launch.c").write_text(source())
+        Path(tmp, "launch.c").write_text(code)
         subprocess.run([zig, "cc", "-target", "powerpc-freestanding-eabi", "-ffreestanding",
                         "-O2", "-c", "launch.c", "-o", "launch.o"], cwd=tmp, check=True)
         subprocess.run([zig, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "run",
@@ -110,6 +111,11 @@ def main():
                     cpu.mem_write(sec["sh_addr"], sec.data())
             symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
 
+    return cpu, symbols
+
+
+def main():
+    cpu, symbols = build(source())
     # J/H/G join the draw thread, stop pages and reclaim GX. B/F/V blank
     # VI before light exit (L). C/T capture and publish a held image.
     # U installs the return stub, A/D stop DMA and release the music, and

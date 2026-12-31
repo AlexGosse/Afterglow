@@ -95,6 +95,10 @@ void set_next_dst(PowerPC_instr i){ *(ppc_dst++) = i; ++code_length; }
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
 // Like set_next_dst, but account for each batch once. Keep the code cursor
 // private to this module so the pass-two jump offsets stay in sync.
+void ag_emit_pair(PowerPC_instr first, PowerPC_instr second){
+	set_next_dst(first);
+	set_next_dst(second);
+}
 extern PowerPC_instr *ag_reg_flush(const RegCacheState *, PowerPC_instr *);
 extern PowerPC_instr *ag_reg_reload(const RegCacheState *, PowerPC_instr *);
 void emitFlushOf(const RegCacheState *s){

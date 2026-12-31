@@ -1,7 +1,7 @@
 /* Wii64 register allocator and block boundaries, after Register-Cache.c
  * Copyright (C) 2009, 2010 Mike Slegeir. GPL-2.0-or-later.
- * Assembly updates compiler metadata only. Store emission stays with the
- * original compiler so both Status.FR modes use identical FPR addresses. */
+ * Store emission follows the original compiler for both Status.FR modes.
+ * FPR mappings and individual spill callbacks are in register_fp.S. */
 #ifndef AFTERGLOW_PORTABLE
 	.text
 	.globl ag_take_register

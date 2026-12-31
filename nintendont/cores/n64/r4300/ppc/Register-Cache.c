@@ -35,11 +35,9 @@ _Static_assert(sizeof(RegState) == 32 && offsetof(RegState, map.lo) == 4 &&
                offsetof(FPRState, lru) == 12, "Broadway register pool layout");
 extern int ag_take_register(char *);
 extern int ag_gpr_lru(const RegState *);
-extern int ag_fpr_lru(const FPRState *);
 extern void ag_clear_constants(RegState *);
 extern void ag_reset_registers(RegState *, FPRState *, int);
 #define _flushRegister ag_store_gpr
-#define _flushFPR ag_store_fpr
 #define AG_EMITTER
 #else
 #define AG_EMITTER static
@@ -351,9 +349,19 @@ void setRegisterConstant64(int gpr, long long value){
 }
 
 // -- FPR mappings --
+#ifdef AG_REGISTER_POOL
+struct AGFPRCache {
+	FPRState slots[32];
+	int next;
+	char available[32];
+};
+struct AGFPRCache ag_fpr_cache;
+_Static_assert(offsetof(struct AGFPRCache, next) == 512 &&
+               offsetof(struct AGFPRCache, available) == 516, "Broadway FPR cache layout");
+#else
 static FPRState fprMap[32];
-
 static int nextLRUValFPR;
+#endif
 static char availableFPRsDefault[32] = {
 	0, /* Volatile: used as a temp */
 	1,1,1,1,1,1,1,1, /* Volatile argument registers */
@@ -361,7 +369,8 @@ static char availableFPRsDefault[32] = {
 	/* Non-volatile registers: using might be too costly */
 	0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 	};
-static char availableFPRs[32] __attribute__((aligned(4)));
+#ifndef AG_REGISTER_POOL
+static char availableFPRs[32];
 
 // Actually perform the store for a dirty register mapping
 // Where an FPR is, in code that works in either Status FR mode. The FPR data never moves (as in
@@ -416,15 +425,12 @@ static void genFprStore(int hwfpr, int fpr, int dbl){
 	}
 }
 
-AG_EMITTER void _flushFPR(int reg){
+static void _flushFPR(int reg){
 	// Store the register to memory
 	genFprStore(fprMap[reg].map, reg, fprMap[reg].dbl);
 }
 // Find an available HW reg or -1 for none
 static int getAvailableFPR(void){
-#ifdef AG_REGISTER_POOL
-	return ag_take_register(availableFPRs);
-#else
 	int i;
 	// Iterate over the HW registers and find one that's available
 	for(i=0; i<32; ++i){
@@ -434,20 +440,15 @@ static int getAvailableFPR(void){
 		}
 	}
 	return -1;
-#endif
 }
 
 static int flushLRUFPR(void){
-#ifdef AG_REGISTER_POOL
-	int lru_i = ag_fpr_lru(fprMap);
-#else
 	int i, lru_i = 0, lru_v = 0x7fffffff;
 	for(i=0; i<32; ++i){
 		if(fprMap[i].map >= 0 && fprMap[i].lru < lru_v){
 			lru_i = i; lru_v = fprMap[i].lru;
 		}
 	}
-#endif
 	int map = fprMap[lru_i].map;
 	// Flush the register if its dirty
 	if(fprMap[lru_i].dirty) _flushFPR(lru_i);
@@ -516,13 +517,15 @@ void flushFPR(int fpr){
 }
 
 
+#endif
+
 // Unmapping registers
 void flushRegisters(void){
 #ifdef AG_REGISTER_POOL
-	ag_reset_registers(regMap, fprMap, 1);
+	ag_reset_registers(regMap, ag_fpr_cache.slots, 1);
 	memcpy(availableRegs, availableRegsDefault, 32);
-	memcpy(availableFPRs, availableFPRsDefault, 32);
-	nextLRUVal = nextLRUValFPR = 0;
+	memcpy(ag_fpr_cache.available, availableFPRsDefault, 32);
+	nextLRUVal = ag_fpr_cache.next = 0;
 #else
 	int i;
 	// Flush GPRs
@@ -538,10 +541,10 @@ void flushRegisters(void){
 
 void invalidateRegisters(void){
 #ifdef AG_REGISTER_POOL
-	ag_reset_registers(regMap, fprMap, 0);
+	ag_reset_registers(regMap, ag_fpr_cache.slots, 0);
 	memcpy(availableRegs, availableRegsDefault, 32);
-	memcpy(availableFPRs, availableFPRsDefault, 32);
-	nextLRUVal = nextLRUValFPR = 0;
+	memcpy(ag_fpr_cache.available, availableFPRsDefault, 32);
+	nextLRUVal = ag_fpr_cache.next = 0;
 #else
 	int i;
 	// Invalidate GPRs
@@ -569,6 +572,7 @@ void unmapRegisterTemp(int reg){
 	availableRegs[reg] = 1;
 }
 
+#ifndef AG_REGISTER_POOL
 int mapFPRTemp(void){
 	// Try to find an already available FPR
 	int available = getAvailableFPR();
@@ -582,6 +586,8 @@ int mapFPRTemp(void){
 void unmapFPRTemp(int fpr){
 	availableFPRs[fpr] = 1;
 }
+
+#endif
 
 // Register-cache snapshots let a conditionally-taken helper call keep its hot path flushRegisters free
 // like in dyna_mem stuff.
@@ -600,15 +606,15 @@ _Static_assert(offsetof(R4300, gpr) == 8 && offsetof(R4300, fpr_data) == 424 &&
 extern void ag_save_reg_state(RegCacheState *, const RegState *, const FPRState *, const char *, const char *);
 extern void ag_restore_reg_state(const RegCacheState *, RegState *, FPRState *, char *, char *);
 void snapshotRegisters(RegCacheState* s){
-	ag_save_reg_state(s, regMap, fprMap, availableRegs, availableFPRs);
+	ag_save_reg_state(s, regMap, ag_fpr_cache.slots, availableRegs, ag_fpr_cache.available);
 	s->nextLRUVal = nextLRUVal;
-	s->nextLRUValFPR = nextLRUValFPR;
+	s->nextLRUValFPR = ag_fpr_cache.next;
 }
 
 void restoreRegisters(const RegCacheState* s){
-	ag_restore_reg_state(s, regMap, fprMap, availableRegs, availableFPRs);
+	ag_restore_reg_state(s, regMap, ag_fpr_cache.slots, availableRegs, ag_fpr_cache.available);
 	nextLRUVal = s->nextLRUVal;
-	nextLRUValFPR = s->nextLRUValFPR;
+	ag_fpr_cache.next = s->nextLRUValFPR;
 }
 #else
 void snapshotRegisters(RegCacheState* s){

@@ -5,7 +5,7 @@ from pathlib import Path
 import random
 import struct
 import tempfile
-from n64_dynacache import build, PPC, CPU
+from n64_dynacache import build, PPC, CPU, CORE
 from nes_engine import invoke, SRC, DST, DELTA
 from unicorn.ppc_const import UC_PPC_REG_MSR
 
@@ -81,6 +81,13 @@ void replay(const unsigned *ops, unsigned n){
         case 17:snapshotRegisters(states+1);break;
         case 18:restoreRegisters(states+1);break;
         case 19:emitFlushOf(states+1);emitReloadOf(states+1);break;
+        case 23: {
+            int base=0x12345678;
+            *out++=fprOffset(a,b,&base);
+            *out++=base;
+            genFprAddress((i*13)&31,a,b);
+            break;
+        }
         case 20: {
             RegCacheState *s=states+1;
             snapshotRegisters(s);
@@ -181,13 +188,38 @@ def spill_tests(machines):
         assert tally[1]<tally[0],tally
 
 
+def fp_checks(machines):
+    for label,ops in (
+        ("FPR addresses",[(23,i,d) for d in [0,1] for i in range(32)]*8),
+        ("paired modes",[(k,i,d) for i in range(32) for d in [0,1,0,1]
+                         for k in [6,5,5,8,5,10]]),
+        ("temporary",[(16,0,0)]*512),
+        ("reuse",[(k,2*(i%4),1) for i in range(192) for k in [6,5,5]]),
+        ("double spills",[(6,i%32,1) for i in range(512)])):
+        data={SRC:b"".join(struct.pack(">III",*op) for op in ops),DST:bytes(65536),DELTA:bytes(5200)}
+        counts=[]
+        for machine in machines:
+            out,steps=invoke(machine,"replay",(SRC,len(ops)),data,True)
+            if counts:
+                assert ref==out,label
+            else:
+                ref=out
+            # Remove the snapshot and test setup overhead from this comparison.
+            baseline={**data,SRC:bytes(12)}
+            _,setup=invoke(machine,"replay",(SRC,0),baseline,True)
+            counts.append(steps-setup)
+        assert counts[1]<counts[0],(label,counts)
+        print("PASS",label,len(ops),"operations, C / PPC excluding setup",counts)
+
+
 def main():
     with tempfile.TemporaryDirectory() as folder:
         tmp=Path(folder)
         setup(tmp)
-        machines=[build(tmp,p,assembly="register_pool.S") for p in (True,False)]
+        machines=[build(tmp,p,assembly="register_pool.S",extra=(CORE/"register_fp.S",)) for p in (True,False)]
     for cpu,_ in machines:
         cpu.reg_write(UC_PPC_REG_MSR,cpu.reg_read(UC_PPC_REG_MSR)|0x2000)
+    fp_checks(machines)
     spill_tests(machines)
     for pos in range(33):
         for value in (1,0x80,0xff,0x80000001):

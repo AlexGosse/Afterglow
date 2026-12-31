@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1810 @@
+@@ -0,0 +1,1834 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4146,6 +4146,29 @@ index 00000000..cc8449fa
 +static void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1, Color c)
 +{
 +	u8 a = (u8)(c.a * ga);
++#ifdef AG_GAME_GRID_PPC
++	static_assert(sizeof(Color) == sizeof(u32), "quad color layout");
++	u32 rgba;
++	__builtin_memcpy(&rgba, &c, sizeof(rgba));
++	rgba = (rgba & 0xffffff00u) | a;
++	// Inline Broadway FIFO writes so constant texture coordinates and the
++	// pipe address can stay in registers across consecutive rectangles.
++	float x2, y2;
++	asm("fadds %0,%2,%3\n\tfadds %1,%4,%5"
++	    : "=&f"(x2), "=&f"(y2) : "f"(x), "f"(w), "f"(y), "f"(h));
++	if(tvWide())
++		asm("fsubs %0,%0,%2\n\tfsubs %1,%1,%2\n\tfmadds %0,%0,%3,%2\n\tfmadds %1,%1,%3,%2"
++		    : "+&f"(x), "+&f"(x2) : "f"(320.f), "f"(.75f));
++	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
++#define AG_QUAD_VERTEX(X,Y,U,V) \
++	"stfs %" #X ",0(%0)\n\tstfs %" #Y ",0(%0)\n\tstw %1,0(%0)\n\tstw %2,0(%0)\n\t" \
++	"stfs %" #U ",0(%0)\n\tstfs %" #V ",0(%0)\n\t"
++	asm volatile(AG_QUAD_VERTEX(3,4,7,8) AG_QUAD_VERTEX(5,4,9,8)
++	             AG_QUAD_VERTEX(5,6,9,10) AG_QUAD_VERTEX(3,6,7,10)
++	             : : "b"(wgPipe), "r"(0), "r"(rgba), "f"(x), "f"(y), "f"(x2), "f"(y2),
++	                 "f"(u0), "f"(v0), "f"(u1), "f"(v1) : "memory");
++#undef AG_QUAD_VERTEX
++#else
 +	float x2 = wx(x + w);
 +	x = wx(x);
 +	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
@@ -4153,6 +4176,7 @@ index 00000000..cc8449fa
 +	GX_Position3f32(x2, y, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u1, v0);
 +	GX_Position3f32(x2, y + h, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u1, v1);
 +	GX_Position3f32(x, y + h, 0); GX_Color4u8(c.r, c.g, c.b, a); GX_TexCoord2f32(u0, v1);
++#endif
 +	GX_End();
 +}
 +static void image(const TexData &t, float x, float y, float w, float h, float alpha = 1.f)

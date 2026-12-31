@@ -18,7 +18,7 @@ def build(tmp):
     quad=patch[start:patch.index("static void image(",start)]
     start=patch.index("#ifdef AG_GAME_TEXT_PPC")
     labels=patch[start:patch.index("/* ---------------------------------------------------------------- shelf layout",start)]
-    start=patch.index("#ifdef AG_GAME_GRID_PPC")
+    start=patch.rindex("#ifdef AG_GAME_GRID_PPC",0,patch.index("static void nine(const TexData"))
     grid=patch[start:patch.index("/* one plain color",start)]
     a=patch.rindex("#ifdef AG_GAME_TEXT_PPC",0,patch.index("static void drawCover("))
     cover=patch[a:patch.index("static void drawFavorite(",a)]
@@ -77,6 +77,12 @@ struct Result {float width;char title[96];};
 extern "C" void entry(Row *p,int n,Result *out) {
     while(n--) {
         ga=p->fade;wide=p->wide;fontTex.data=p->have?p->s:nullptr;
+        if(p->have==5){
+            if(p->f==1) quad(p->x,p->y,p->align,p->limit,0,0,1,1,p->c);
+            else if(p->f==2) quad(p->x,p->y,p->align,p->limit,.5f,.5f,.5f,.5f,p->c);
+            else quad(p->x,p->y,p->align,p->limit,.25f,.125f,.625f,.875f,p->c);
+            p++;out++;continue;
+        }
         if(p->have==4){
             Item t;
             strlcpy(t.title,p->s,64);
@@ -122,7 +128,7 @@ def main():
 
         def compare(rows,measure=False):
             data=b"".join(struct.pack(">5f4I128s",*row) for row in rows)
-            expected=sum(8 if row[-2]==3 else 9 if row[-2]==2 else len(row[-1].replace(b" ",b"")) for row in rows if row[-2])
+            expected=sum(1 if row[-2]==5 else 8 if row[-2]==3 else 9 if row[-2]==2 else len(row[-1].replace(b" ",b"")) for row in rows if row[-2])
             results=[]
             for name in ("portable","native"):
                 stream.clear()
@@ -149,7 +155,7 @@ def main():
             assert len(b)==len(d),(len(b),len(d),rows)
             assert b==d, (next(i for i in range(len(b)) if b[i]!=d[i]),rows[0])
             if measure:
-                print("Missing cover labels" if rows[0][-2]==4 else "Loading dots" if rows[0][-2]==3 else "WiiFlow panels" if rows[0][-2]==2 else "WiiFlow labels with test libc", "C++/PPC",before,after)
+                print("Textured rectangles" if rows[0][-2]==5 else "Missing cover labels" if rows[0][-2]==4 else "Loading dots" if rows[0][-2]==3 else "WiiFlow panels" if rows[0][-2]==2 else "WiiFlow labels with test libc", "C++/PPC",before,after)
                 assert after<before
 
         titles=[b"",b" ",b"    ",b"a",b"   ABC    ",b"A  B C",b"\xff\x80\x01",
@@ -190,6 +196,13 @@ def main():
             compare(covers[i:i+4])
         for wide in (0,1):
             compare([(70*i,12,58,1,81,0,0,wide,4,b"Wii Sports Resort") for i in range(6)],True)
+        quads=[(x,y,w,fade,h,c,0,wide,5,b"") for x,y,w,fade,h,c,f,wide,kind,name in panels]
+        for i in range(0,len(quads),6):
+            compare(quads[i:i+6],i==0)
+        for wide in (0,1):
+            compare([(72*i,20,58,1,81,0xffffffff,1,wide,5,b"") for i in range(6)],True)
+            compare([(-240,30*i,1120,.25,30,0xff0012ef,2,wide,5,b"") for i in range(6)],True)
+        print("PASS",len(quads)+24,"textured rectangles")
         print("PASS",len(covers),"missing covers")
         print("PASS",len(dots),"loading circles")
         print("PASS",len(rows),"WiiFlow labels and bounded titles,",len(panels),"panels")

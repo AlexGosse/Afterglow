@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "Sound.h"
+#include "broadway.h"
 
 #include "GBA.h"
 #include "Globals.h"
@@ -382,54 +383,69 @@ void flush_samples(Multi_Buffer * buffer)
 		if (soundDriver->canWrite())
 		{
 			u16* target_buf = soundDriver->getWriteBuffer();
-
-			// Extract required input frames from Blip_Buffer
-			buffer->read_samples(temp_buf, read_samples);
-
-			// Resampling Loop (16.16 Fixed Point DDA)
-			u32 step = (read_frames << 16) / out_frames;
-			u32 pos = 0;
-			s16* out = (s16*)target_buf;
-
-			for (int i = 0; i < out_frames; i++)
+#ifdef AG_VBA_PPC
+			bool const leftFirst = soundDriver->wantsLeftFirst();
+			if (read_frames == out_frames && leftFirst)
 			{
-				u32 idx = pos >> 16;
-				u32 frac = pos & 0xFFFF; // Fractional phase
-
-				if (frac == 0)
-				{
-					// Exact hit
-					out[i * 2]     = temp_buf[idx * 2];
-					out[i * 2 + 1] = temp_buf[idx * 2 + 1];
-				}
-				else
-				{
-					// Linear interpolation
-					int idx2 = idx + 1;
-					if (idx2 >= read_frames) idx2 = idx; // Clamp safely
-
-					// Left Channel
-					s32 L1 = temp_buf[idx * 2];
-					s32 L2 = temp_buf[idx2 * 2];
-					out[i * 2] = L1 + ((frac * (L2 - L1)) >> 16);
-
-					// Right Channel
-					s32 R1 = temp_buf[idx * 2 + 1];
-					s32 R2 = temp_buf[idx2 * 2 + 1];
-					out[i * 2 + 1] = R1 + ((frac * (R2 - R1)) >> 16);
-				}
-				pos += step;
+				// The Broadway mixer can write this entire piece in final order.
+				buffer->read_samples((blip_sample_t*)target_buf, read_samples);
 			}
-
-			#if defined(HW_RVL) || defined(HW_DOL)
-			// Align & Swap L/R Channels via 32-bit packed frame operations
-			u32* wave32 = (u32*)target_buf;
-			for (int i = 0; i < out_frames; i++)
+			else
+#endif
 			{
-				u32 frame = wave32[i];
-				wave32[i] = (frame << 16) | (frame >> 16);
+				// Extract required input frames from Blip_Buffer
+				buffer->read_samples(temp_buf, read_samples);
+
+				// Resampling Loop (16.16 Fixed Point DDA)
+				u32 step = (read_frames << 16) / out_frames;
+				u32 pos = 0;
+				s16* out = (s16*)target_buf;
+
+				for (int i = 0; i < out_frames; i++)
+				{
+					u32 idx = pos >> 16;
+					u32 frac = pos & 0xFFFF; // Fractional phase
+
+					if (frac == 0)
+					{
+						// Exact hit
+						out[i * 2]     = temp_buf[idx * 2];
+						out[i * 2 + 1] = temp_buf[idx * 2 + 1];
+					}
+					else
+					{
+						// Linear interpolation
+						int idx2 = idx + 1;
+						if (idx2 >= read_frames) idx2 = idx; // Clamp safely
+
+						// Left Channel
+						s32 L1 = temp_buf[idx * 2];
+						s32 L2 = temp_buf[idx2 * 2];
+						out[i * 2] = L1 + ((frac * (L2 - L1)) >> 16);
+
+						// Right Channel
+						s32 R1 = temp_buf[idx * 2 + 1];
+						s32 R2 = temp_buf[idx2 * 2 + 1];
+						out[i * 2 + 1] = R1 + ((frac * (R2 - R1)) >> 16);
+					}
+					pos += step;
+				}
+
+				#if defined(HW_RVL) || defined(HW_DOL)
+				// Align & Swap L/R Channels via 32-bit packed frame operations
+				#ifdef AG_VBA_PPC
+				if (!leftFirst)
+				#endif
+				{
+					u32* wave32 = (u32*)target_buf;
+					for (int i = 0; i < out_frames; i++)
+					{
+						u32 frame = wave32[i];
+						wave32[i] = (frame << 16) | (frame >> 16);
+					}
+				}
+				#endif
 			}
-			#endif
 
 			soundDriver->commitWrite();
 		}

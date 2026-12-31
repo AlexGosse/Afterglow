@@ -37,6 +37,9 @@ class EmulatorAudioDriver
 		//! The next ring slot the core should mix samples into.
 		virtual u16* getWriteBuffer() = 0;
 
+		//! Accept the mixer's left/right order directly, before Wii DMA formatting.
+		virtual bool wantsLeftFirst() const { return false; }
+
 		//! Publishes the buffer returned by getWriteBuffer() for playback.
 		virtual void commitWrite() = 0;
 };

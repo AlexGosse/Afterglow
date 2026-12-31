@@ -9,9 +9,9 @@ from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR, UC_PPC
 from gba_gb_render import GBA, GUARD, STACK, STOP, OUT, INPUT, build_renderer
 
 
-def build(folder):
+def mixer_source():
     cpp = (GBA / "vba/apu/Multi_Buffer.cpp").read_text()
-    code = """
+    return """
 #include "vba/apu/Blip_Buffer.h"
 namespace PREF {
 typedef blip_long blargg_long;
@@ -30,7 +30,11 @@ struct Stereo_Mixer {
     void mix_mono(blip_sample_t*, int);
     void mix_stereo(blip_sample_t*, int);
 };
-""" + cpp[cpp.index("void Stereo_Mixer::read_pairs"):] + """
+""" + cpp[cpp.index("void Stereo_Mixer::read_pairs"):]
+
+
+def build(folder):
+    code = mixer_source() + """
 extern "C" void PREF_draw(int active, int count, int start, int bass, int align, int split) {
     blip_long* state = (blip_long*)0x310000;
     Buffer buffers[3];

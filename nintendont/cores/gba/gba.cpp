@@ -104,11 +104,18 @@ class Collect : public EmulatorAudioDriver
 		double getDynamicRate() override { return 1.0; }	/* play.c does that */
 		bool canWrite() override { return pieces < PIECES; }
 		u16 *getWriteBuffer() override { return (u16*)sound + pieces * PIECE * 2; }
+#ifdef AG_VBA_PPC
+		// play.c takes the mixer's native left/right order. Avoid converting
+		// to Wii DMA order in flush_samples only to swap the channels back.
+		bool wantsLeftFirst() const override { return true; }
+		void commitWrite() override { ++pieces; }
+#else
 		void commitWrite() override	/* it has them the way the Wii's sound chip wants them, right first */
 		{
 			u32 *p = (u32*)(sound + pieces++ * PIECE * 2);
 			ag_gba_stereo(p, PIECE);
 		}
+#endif
 };
 static Collect collect;
 EmulatorAudioDriver *vbaAudio = &collect;

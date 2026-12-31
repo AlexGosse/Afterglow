@@ -25,16 +25,16 @@ ag_blip_mono:
 	cmpwi 4,0
 	ble .Lmono_end
 	mtctr 4
+	addi 3,3,-2
 	addi 6,6,-4
 .Lmono:
 	lwzu 8,4(6)
 	sraw 9,7,5
 	sample 10,7,11
 	subf 8,9,8
-	sth 10,0(3)
-	add 7,7,8
 	sth 10,2(3)
-	addi 3,3,4
+	add 7,7,8
+	sthu 10,4(3)
 	bdnz .Lmono
 .Lmono_end:
 	mr 3,7
@@ -52,6 +52,7 @@ ag_blip_stereo:
 	stwu 1,-32(1)
 	stmw 28,16(1)
 	mtctr 4
+	addi 3,3,-2
 	lwz 10,0(9)
 	lwz 11,4(9)
 	lwz 12,8(9)
@@ -74,10 +75,9 @@ ag_blip_stereo:
 	sample 28,28,4
 	subf 30,31,30
 	add 12,12,30
-	sth 28,0(3)
+	sth 28,2(3)
 	sample 29,29,4
-	sth 29,2(3)
-	addi 3,3,4
+	sthu 29,4(3)
 	bdnz .Lstereo
 	stw 10,0(9)
 	stw 11,4(9)

@@ -9,15 +9,24 @@
  
  /* pointers */
  static u8 *appldr = (u8*)0x81200000;
-@@ -53,6 +53,7 @@
+@@ -53,6 +53,8 @@
  	s32 padding;// [7] 4 bytes
  } apploader_hdr ATTRIBUTE_ALIGN(32);// 16+4+4+4+4=32 bytes
  
++extern void BeforeGameRead(void *dst, int len);
 +bool homeInstalled = false;
  bool usesMEM2 = false;	/* the game brought something along for the second memory */
  u32 Apploader_Run(u8 vidMode, GXRModeObj *vmode, bool vipatch, bool countryString, u8 patchVidModes, int aspectRatio, u32 returnTo, 
  					bool patchregion , u8 private_server, const char *server_addr, u8 videoWidth, bool patchFix480p, u8 deflicker, bool SD_card, u8 bootType)
-@@ -149,7 +150,7 @@
+@@ -102,6 +104,7 @@
+ 	while(appldr_main(&dst, &len, &offset))
+ 	{
+ 		/* Read data from DVD */
++		BeforeGameRead(dst, len);
+ 		WDVD_Read(dst, len, offset);
+ 		if(((u32)dst & 0x3FFFFFFF) + len > 0x10000000)
+ 			usesMEM2 = true;
+@@ -149,7 +152,7 @@
  	}
  
  	if(homeMenu)
@@ -282,12 +291,38 @@
  	memcpy(t->id, normalCFG.gameID, 4);
  	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
  	t->ms[6] = mine;
-@@ -72,13 +73,52 @@
+@@ -72,13 +73,78 @@
  	t->check = sum;
  }
  
 -/* The pictures that were on the TV while the game started: some games show their memory before they have drawn anything */
 -static void blacken(u8 *picture)
++/* A title can load into the displayed XFB before the final handoff.
++ * Compare physical addresses so cached and uncached aliases agree. */
++static bool blackRoom = true, retired = false;
++extern "C" void BeforeGameRead(void *dst, int len)
++{
++	if (len <= 0)
++		return;
++	const u32 start = (u32)dst & 0x3fffffff;
++	const u32 end = start + (u32)len;
++	if (start < 0x01600000 + 1280 * 576 && end > 0x01600000)
++		blackRoom = false;
++	if (!normalCFG.picture || normalCFG.pictureLines < 240 || normalCFG.pictureLines > 576)
++		return;
++	const u32 scan = (u32)normalCFG.picture & 0x3fffffff;
++	if (start < scan + 1280 * normalCFG.pictureLines && end > scan)
++	{
++		// Relinquish both the interrupt writer and the display before DMA.
++		VIDEO_SetPostRetraceCallback(NULL);
++		VIDEO_SetBlack(TRUE);
++		VIDEO_Flush();
++		VIDEO_WaitVSync();
++		normalCFG.picture = NULL;
++		retired = true;
++	}
++}
++
 +#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 +extern "C" void agFadePixels(u32 *dst, const u32 *src, u32 blocks, u32 k, u32 y, u32 c);
 +#else
@@ -339,7 +374,7 @@
  }
  
  int main()
-@@ -174,12 +214,23 @@
+@@ -174,12 +240,23 @@
  	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
  
  	/* Set an appropriate video mode */
@@ -357,11 +392,11 @@
 +		VIDEO_SetPostRetraceCallback(NULL); // freeze the dots in their last position for the fade
 +		faded = fadeLoading(normalCFG.picture, normalCFG.pictureLines);
 +	}
-+	else if (!usesMEM2)
++	else if (!usesMEM2 && !retired)
 +		Dots_End();
 +	else
 +		VIDEO_SetPostRetraceCallback(NULL);
-+	Disc_SetVMode(vmode, vmode_reg, faded);
++	Disc_SetVMode(vmode, vmode_reg, faded || retired, blackRoom);
 +	if(held)
 +	{
 +		blacken(HELD_PICTURE, HELD_SIZE);
@@ -376,29 +411,36 @@
  
  GXRModeObj *Disc_SelectVMode(u8 videoselected, u32 *rmode_reg);
 -void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg);
-+void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg, bool faded);
++void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg, bool faded, bool blackRoom);
  
  //just for frag copy
  void copy_frag_list(FragList *src);
 --- a/source/disc.c
 +++ b/source/disc.c
-@@ -185,16 +185,19 @@
+@@ -185,16 +185,23 @@
  	return rmode;
  }
  
 -void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg)
-+void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg, bool faded)
++void Disc_SetVMode(GXRModeObj *rmode, u32 rmode_reg, bool faded, bool blackRoom)
  {
  	/* Black in the game's own picture size, from here until the game shows something */
- 	u32 *const black = (u32*)0x81600000;
+-	u32 *const black = (u32*)0x81600000;
 -	for(int i = 0; i < 320 * 574; ++i)
-+	for(int i = 0; i < 320 * 576; ++i)
- 		black[i] = 0x10801080;
+-		black[i] = 0x10801080;
 -	DCFlushRange(black, 320 * 574 * 4);
-+	DCFlushRange(black, 320 * 576 * 4);
- 	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(black));
+-	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(black));
 -	VIDEO_Flush();
 -	VIDEO_WaitVSync();
++	if (blackRoom)
++	{
++		u32 *const black = (u32*)0x81600000;
++		for(int i = 0; i < 320 * 576; ++i)
++			black[i] = 0x10801080;
++		DCFlushRange(black, 320 * 576 * 4);
++		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(black));
++	}
++	VIDEO_SetBlack(TRUE);
 +	if (!faded)
 +	{
 +		VIDEO_Flush();
@@ -407,6 +449,31 @@
  
  	/* Set video mode register */
  	*Video_Mode = rmode_reg;
+@@ -204,20 +211,12 @@
+ 	if(rmode != 0)
+ 		VIDEO_Configure(rmode);
+-
++
+-	/* Setup video */
+-	VIDEO_SetBlack(FALSE);
+-	VIDEO_Flush();
+-	VIDEO_WaitVSync();
+-	if(rmode->viTVMode & VI_NON_INTERLACE)
+-		VIDEO_WaitVSync();
+-	else while(VIDEO_GetNextField())
+-		VIDEO_WaitVSync();
+-
+-	/* Set black and flush */
++	/* Latch the new mode while blanked. Only the game should unblank
++	 * after it has prepared its own frame. */
+ 	VIDEO_SetBlack(TRUE);
+ 	VIDEO_Flush();
+ 	VIDEO_WaitVSync();
+-	if(rmode->viTVMode & VI_NON_INTERLACE)
++	if(!rmode || (rmode->viTVMode & VI_NON_INTERLACE))
+ 		VIDEO_WaitVSync();
+ 	else while(VIDEO_GetNextField())
+ 		VIDEO_WaitVSync();
 --- /dev/null
 +++ b/source/agFade.S
 @@ -0,0 +1,52 @@

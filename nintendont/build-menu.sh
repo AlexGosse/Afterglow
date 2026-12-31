@@ -65,6 +65,17 @@ for asm in "$root"/nintendont/ppc/*.S; do
   cp "$asm" loader/source/
 done
 cp "$root"/nintendont/start-menu-data/* loader/data/
+# Keep the shipped booter for the portable comparison. The loader embeds
+# this file as data, so a change to its source needs an explicit rebuild.
+if [[ ${AFTERGLOW_PORTABLE:-0} != 1 ]]; then
+  (
+    cd loader/booter
+    powerpc-eabi-gcc -mcpu=750 -meabi -nostdlib -nostartfiles -Wl,--build-id=none \
+      -T link.ld crt0.s "$root/nintendont/booter/launch.S" -o booter.elf
+    powerpc-eabi-objcopy -O binary -j .text booter.elf ../data/booter.bin
+    test -s ../data/booter.bin
+  )
+fi
 asset() {
   curl -fsSL --retry 3 "https://raw.githubusercontent.com/Fledge68/WiiFlow_Lite/69c0d4d61984f4ed6fca51b4520320cadfac960d/data/$1" -o "loader/data/$2"
   test "$(git hash-object "loader/data/$2")" = "$3"

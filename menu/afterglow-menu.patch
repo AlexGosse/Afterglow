@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1602 @@
+@@ -0,0 +1,1616 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -5429,6 +5429,12 @@ index 00000000..cc8449fa
 +	ready = false;
 +	sel = 0;
 +}
++#ifdef AG_GAME_TITLES_PPC
++static_assert(sizeof(wchar_t) == 4 && sizeof(Item::title) == 64 &&
++              __builtin_offsetof(Item,title) == __builtin_offsetof(Item,sys)+1, "game_titles.S layout");
++extern "C" void ag_game_title(char *, const void *, int);
++extern "C" int ag_game_sooner(const u8 *, const u8 *);
++#endif
 +void addItem(const dir_discHdr &hdr, u8 sys)
 +{
 +	Item t;
@@ -5437,6 +5443,9 @@ index 00000000..cc8449fa
 +	t.thumb = hdr.type == 0xFF ? 2 : 0;
 +	t.x = t.y = t.pop = 0;
 +	t.row = 0;
++#ifdef AG_GAME_TITLES_PPC
++	ag_game_title(t.title, (const u8 *)&hdr + __builtin_offsetof(dir_discHdr,title), hdr.type == TYPE_PLUGIN);
++#else
 +	u32 n = 0;
 +	for(u32 i = 0; i < 64 && hdr.title[i] != 0 && n < sizeof(t.title) - 1; ++i)
 +	{
@@ -5451,9 +5460,14 @@ index 00000000..cc8449fa
 +	for(char *c = t.title + 1; hdr.type == TYPE_PLUGIN && c[-1] != 0 && *c != 0; ++c)
 +		if(c[0] == ' ' && (c[1] == '(' || c[1] == '['))
 +			*c = 0;
++#endif
 +	items.push_back(t);
 +}
++#ifdef AG_GAME_TITLES_PPC
++static bool sooner(const Item &a, const Item &b) { return ag_game_sooner(&a.sys, &b.sys); }
++#else
 +static bool sooner(const Item &a, const Item &b) { return a.sys != b.sys ? a.sys < b.sys : strcasecmp(a.title, b.title) < 0; }
++#endif
 +void itemsReady(const char *path)
 +{
 +	std::sort(items.begin(), items.end(), sooner);

@@ -625,12 +625,13 @@ ag_snes_sprites:
 	.size ag_snes_sprites,.-ag_snes_sprites
 
 /* Reset/restore tables. r3 normal bits, r4 reversed bits, r5 RGB555
- * palette, r6 CGRAM. Each nibble becomes four bytes containing 0 or 1.
+ * palette, r6 CGRAM, r7 paired dots. Each nibble becomes four 0/1 bytes.
  * Adding 0xfefefeff propagates carry through bytes equal to 1; masking
  * leaves the next binary pattern. stwbrx reverses each group of four. */
 	.globl ag_snes_tables
 	.type ag_snes_tables,@function
 ag_snes_tables:
+	addi 12,7,-4
 	lis 7,0x0101
 	ori 7,7,0x0101
 	neg 8,7
@@ -638,9 +639,13 @@ ag_snes_tables:
 	li 11,4
 .LhighNibble:
 	li 10,0
-	li 12,16
-	mtctr 12
+	li 0,16
+	mtctr 0
 .LlowNibble:
+	/* Pair the expanded high and low nibbles into four 2-bit dots. */
+	slwi 0,9,1
+	or 0,0,10
+	stwu 0,4(12)
 	stw 9,0(3)
 	stw 10,4(3)
 	stwbrx 10,0,4

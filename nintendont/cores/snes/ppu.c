@@ -26,6 +26,9 @@ static struct
 {
 	U16 pal[256];			/* RGB555, R on top */
 	U32 bits[256][2], flip[256][2];	/* a byte's bits, one in each byte */
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+	U32 pairs[256];	/* four 2-bit pixels from a pair of plane nibbles */
+#endif
 	bool sprites, windows;		/* must be looked at again */
 	U8 count[240], list[240][32], tooMany[240];
 	LineB win[6];			/* FF: inside */
@@ -48,7 +51,7 @@ static U16 outRoom[OUT_W * 480] __attribute__((aligned(4)));
 
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 #define SNES_COLOR_PPC 1
-extern void ag_snes_tables(U32 (*)[2], U32 (*)[2], U16 *, const U16 *);
+extern void ag_snes_tables(U32 (*)[2], U32 (*)[2], U16 *, const U16 *, U32 *);
 extern void ag_snes_dual_window(U8 *, U32, U32, U32, U32, U32, U32);
 typedef struct {
 	U32 column, big, mapRow, screenBit, y, tileBase, paletteBase;
@@ -79,6 +82,7 @@ extern void ag_snes_tiles(U8 *, U8 *, const U32 *, const U32 *, const U8 *, cons
 extern void ag_snes_flat(U32 *, U32 *, const U32 *, const U32 *, const U32 *, U32, U32, int);
 extern void ag_snes_screen(const LineB *, const void *, const void *, const U8 *, U8 *, U8 *, const U8 *, U32);
 #define SCREEN_OFFSET(field, origin) (__builtin_offsetof(__typeof__(V), field) - __builtin_offsetof(__typeof__(V), origin))
+_Static_assert(SCREEN_OFFSET(pairs, bits) == 4096, "SNES plane pair lookup follows bits and flip");
 _Static_assert(SCREEN_OFFSET(winAny, win) == 1728 && SCREEN_OFFSET(flatP, flatC) == 2304 &&
 	sizeof(V.tile[0]) == 588 && SCREEN_OFFSET(tile[0].m, tile) == 272 &&
 	SCREEN_OFFSET(tile[0].prio, tile) == 544 && SCREEN_OFFSET(tile[0].first, tile) == 580 &&
@@ -129,7 +133,7 @@ static U16 turn(U16 c)
 static void ppu_tables(void)
 {
 #if SNES_COLOR_PPC
-	ag_snes_tables(V.bits, V.flip, V.pal, P.cgram);
+	ag_snes_tables(V.bits, V.flip, V.pal, P.cgram, V.pairs);
 #else
 	int i, k;
 	for (i = 0; i < 256; i++)

@@ -27,33 +27,43 @@ ag_snes_bg:
 	cmpwi 1,15,0
 	cmpwi 9,2
 	beq .Lstart2
+	addi 27,4,4096
 	cmpwi 9,4
 	beq .Lstart4
 	b .Lstart8
 
 	/* Expand a pair of planes to two words of four pixels each.
 	 * The first plane is the low byte of a big-endian VRAM word. */
-	.macro planes pair,bit
+	.macro planes pair
 	rlwinm 9,\pair,3,21,28
 	rlwinm 10,\pair,27,21,28
 	lwzux 11,9,23
 	lwzux 12,10,23
 	lwz 9,4(9)
 	lwz 10,4(10)
-	.if \bit
-	slwi 11,11,\bit
-	slwi 9,9,\bit
-	or 25,25,11
-	or 26,26,9
-	.endif
-	slwi 12,12,\bit+1
-	slwi 10,10,\bit+1
-	.if \bit
-	or 25,25,12
-	or 26,26,10
-	.else
+	slwi 12,12,1
+	slwi 10,10,1
 	or 25,11,12
 	or 26,9,10
+	.endm
+
+	/* For 4/8 bpp, decode both planes at once. Pack each half of
+	 * the row as (plane1 nibble << 4 | plane0 nibble) * 4. */
+	.macro paired pair,bit
+	rlwinm 9,\pair,30,26,29
+	rlwinm 10,\pair,2,26,29
+	rlwimi 9,\pair,26,22,25
+	rlwimi 10,\pair,30,22,25
+	.if \bit
+	lwzx 11,27,9
+	lwzx 12,27,10
+	slwi 11,11,\bit
+	slwi 12,12,\bit
+	or 25,25,11
+	or 26,26,12
+	.else
+	lwzx 25,27,9
+	lwzx 26,27,10
 	.endif
 	.endm
 
@@ -88,6 +98,11 @@ ag_snes_bg:
 	beq .Lstore\depth
 	lwz 9,-8(7)
 	lwz 10,-4(7)
+	.if \depth != 2
+	/* The previous stores may have reversed the colour bytes. */
+	lwz 25,-8(6)
+	lwz 26,-4(6)
+	.endif
 	stw 9,0(7)
 	stw 10,4(7)
 	stw 25,0(6)
@@ -160,10 +175,15 @@ ag_snes_bg:
 	rlwimi 12,11,1,28,30
 	add 12,12,19
 	clrlwi 12,12,16
+	.if \depth == 2
 	mr 23,4
 	beq .Lnormal\depth
 	mr 23,5
 .Lnormal\depth:
+	.else
+	/* Preserve the horizontal flip test in CR6 until colour/mask stores. */
+	crmove 26,2
+	.endif
 	/* Tile data is aligned to depth * 8 bytes. Each plane pair
 	 * stays inside the same VRAM page even at the last tile. */
 	add 12,3,12
@@ -183,13 +203,15 @@ ag_snes_bg:
 	.endif
 	.endif
 	beq .Lblank\depth
-	planes 28,0
-	.if \depth >= 4
-	planes 29,2
+	.if \depth == 2
+	planes 28
+	.else
+	paired 28,0
+	paired 29,2
 	.endif
 	.if \depth == 8
-	planes 30,4
-	planes 31,6
+	paired 30,4
+	paired 31,6
 	.else
 	.if \depth == 2
 	rlwinm 11,22,24,27,29
@@ -210,22 +232,36 @@ ag_snes_bg:
 	srwi 9,0,8
 	or 9,9,0
 	.endif
-	rlwinm 27,9,3,21,28
-	lwzux 9,27,23
-	lwz 10,4(27)
+	rlwinm 12,9,3,21,28
+	.if \depth == 2
+	lwzux 9,12,23
+	.else
+	lwzux 9,12,4
+	.endif
+	lwz 10,4(12)
 	rlwinm 12,22,19,31,31
 	addi 0,12,1
 	or 21,21,0
 	mulli 9,9,255
 	mulli 10,10,255
+	.if \depth != 8
+	and 28,9,11
+	and 29,10,11
+	or 25,25,28
+	or 26,26,29
+	.endif
+	.if \depth != 2
+	beq 6,.Lforward\depth
+	li 0,4
+	stwbrx 10,0,7
+	stwbrx 9,7,0
+	stwbrx 26,0,6
+	stwbrx 25,6,0
+	b .Lstore\depth
+.Lforward\depth:
+	.endif
 	stw 9,0(7)
 	stw 10,4(7)
-	.if \depth != 8
-	and 9,9,11
-	and 10,10,11
-	or 25,25,9
-	or 26,26,10
-	.endif
 	stw 25,0(6)
 	stw 26,4(6)
 	b .Lstore\depth

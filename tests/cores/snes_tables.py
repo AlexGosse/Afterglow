@@ -7,7 +7,13 @@ from snes_color import build_ppu, run
 
 WRAPPERS = """
 #include "engine.c"
-void *inputs[] = { P.cgram, V.pal, V.bits, V.flip, V.count };
+void *inputs[] = { P.cgram, V.pal, V.bits, V.flip, V.count,
+#if SNES_COLOR_PPC
+    V.pairs
+#else
+    NULL
+#endif
+};
 void tables(U8 *out)
 {
     V.out = NULL;
@@ -31,6 +37,10 @@ def main():
         ref, asm = [run(k, "tables", (), bytes(3), inputs, high == 0, (1, 2, 3)) for k in kernels]
         assert ref[0] == asm[0] and asm[0][:3] == b"\x01" * 3, high
         if high == 0:
+            cpu, _, inputs_ppc = kernels[1]
+            expected = bytes(((i >> k) & 1) | (((i >> (k+4)) & 1) << 1)
+                             for i in range(256) for k in (3, 2, 1, 0))
+            assert cpu.mem_read(inputs_ppc[5], len(expected)) == expected
             print(f"SNES PPU tables, C {ref[1]}, PPC {asm[1]} instructions")
     print("PASS all 256 bit patterns and 65536 CGRAM values")
 

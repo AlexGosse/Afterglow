@@ -71,7 +71,7 @@ extern "C" void PREF_draw(int mode, int ly, int lcdc, int layers, int wx, int ol
     return build_renderer(folder, source, "gb_render")
 
 
-def build_renderer(folder, source, asm):
+def build_renderer(folder, source, asm, limit=STOP):
     names = ("ref", "ppc", *(asm.split() if asm else ()))
     for name in names:
         path = GBA / (name + ".S")
@@ -90,7 +90,7 @@ def build_renderer(folder, source, asm):
         elf = ELFFile(stream)
         for section in elf.iter_sections():
             if section["sh_flags"] & 2 and section.data_size:
-                assert section["sh_addr"] + section.data_size < STOP
+                assert section["sh_addr"] + section.data_size < limit
                 cpu.mem_write(section["sh_addr"], section.data())
         symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
     return cpu, symbols

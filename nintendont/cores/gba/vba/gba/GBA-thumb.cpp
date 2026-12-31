@@ -52,58 +52,19 @@ static INSN_REGPARM void thumbUnknownInsn(u32)
 		gbaFlags.V = (((a) & ~(b) & ~(c)) | (~(a) & (b) & (c))) >> 31;
 
 #ifdef AG_VBA_PPC
-// ARM C represents carry for addition and no-borrow for subtraction.
-// PowerPC CA has that same polarity. Keep CA production/consumption
-// inside one asm statement to avoid intervening XER updates.
-template<bool Subtract, bool WithCarry = false>
-static inline u32 thumbArithmeticPpc(u32 lhs, u32 rhs)
-{
-	u32 result, carry;
-	if (WithCarry) {
-		if (Subtract)
-			__asm__("addic %1,%4,-1\n\t"
-			        "subfe %0,%3,%2\n\t"
-			        "li %1,0\n\t"
-			        "addze %1,%1"
-			        : "=r"(result), "=&r"(carry)
-			        : "r"(lhs), "r"(rhs), "r"(gbaFlags.C) : "xer");
-		else
-			__asm__("addic %1,%4,-1\n\t"
-			        "adde %0,%2,%3\n\t"
-			        "li %1,0\n\t"
-			        "addze %1,%1"
-			        : "=r"(result), "=&r"(carry)
-			        : "r"(lhs), "r"(rhs), "r"(gbaFlags.C) : "xer");
-	} else {
-		if (Subtract)
-			__asm__("subfc %0,%3,%2\n\t"
-			        "li %1,0\n\t"
-			        "addze %1,%1"
-			        : "=r"(result), "=r"(carry) : "r"(lhs), "r"(rhs) : "xer");
-		else
-			__asm__("addc %0,%2,%3\n\t"
-			        "li %1,0\n\t"
-			        "addze %1,%1"
-			        : "=r"(result), "=r"(carry) : "r"(lhs), "r"(rhs) : "xer");
-	}
-	gbaFlags.C = carry;
-	gbaFlags.V = ((lhs ^ result) & (Subtract ? lhs ^ rhs : rhs ^ result)) >> 31;
-	gbaFlags.Z = result == 0;
-	gbaFlags.N = result >> 31;
-	return result;
-}
-#define ADD_RD_RS_RN(num) reg[dest].I = thumbArithmeticPpc<false>(reg[source].I, reg[num].I)
-#define ADD_RD_RS_O3(num) reg[dest].I = thumbArithmeticPpc<false>(reg[source].I, num)
+#include "vba/gba/armArithmetic.h"
+#define ADD_RD_RS_RN(num) reg[dest].I = armArithmeticPpc<false>(reg[source].I, reg[num].I)
+#define ADD_RD_RS_O3(num) reg[dest].I = armArithmeticPpc<false>(reg[source].I, num)
 #define ADD_RD_RS_O3_0 ADD_RD_RS_O3
-#define ADD_RN_O8(d) reg[d].I = thumbArithmeticPpc<false>(reg[d].I, opcode & 255)
-#define CMN_RD_RS thumbArithmeticPpc<false>(reg[dest].I, value)
-#define ADC_RD_RS reg[dest].I = thumbArithmeticPpc<false, true>(reg[dest].I, value)
-#define SUB_RD_RS_RN(num) reg[dest].I = thumbArithmeticPpc<true>(reg[source].I, reg[num].I)
-#define SUB_RD_RS_O3(num) reg[dest].I = thumbArithmeticPpc<true>(reg[source].I, num)
+#define ADD_RN_O8(d) reg[d].I = armArithmeticPpc<false>(reg[d].I, opcode & 255)
+#define CMN_RD_RS armArithmeticPpc<false>(reg[dest].I, value)
+#define ADC_RD_RS reg[dest].I = armArithmeticPpc<false, true>(reg[dest].I, value)
+#define SUB_RD_RS_RN(num) reg[dest].I = armArithmeticPpc<true>(reg[source].I, reg[num].I)
+#define SUB_RD_RS_O3(num) reg[dest].I = armArithmeticPpc<true>(reg[source].I, num)
 #define SUB_RD_RS_O3_0 SUB_RD_RS_O3
-#define SUB_RN_O8(d) reg[d].I = thumbArithmeticPpc<true>(reg[d].I, opcode & 255)
-#define CMP_RN_O8(d) thumbArithmeticPpc<true>(reg[d].I, opcode & 255)
-#define SBC_RD_RS reg[dest].I = thumbArithmeticPpc<true, true>(reg[dest].I, value)
+#define SUB_RN_O8(d) reg[d].I = armArithmeticPpc<true>(reg[d].I, opcode & 255)
+#define CMP_RN_O8(d) armArithmeticPpc<true>(reg[d].I, opcode & 255)
+#define SBC_RD_RS reg[dest].I = armArithmeticPpc<true, true>(reg[dest].I, value)
 #else
 #define ADD_RD_RS_RN(num) \
 	{\
@@ -260,8 +221,8 @@ static inline u32 thumbArithmeticPpc(u32 lhs, u32 rhs)
 		  (reg[dest].I >> value));\
 	}
 #ifdef AG_VBA_PPC
-#define NEG_RD_RS reg[dest].I = thumbArithmeticPpc<true>(0, reg[source].I)
-#define CMP_RD_RS thumbArithmeticPpc<true>(reg[dest].I, value)
+#define NEG_RD_RS reg[dest].I = armArithmeticPpc<true>(0, reg[source].I)
+#define CMP_RD_RS armArithmeticPpc<true>(reg[dest].I, value)
 #else
 #define NEG_RD_RS \
 	{\

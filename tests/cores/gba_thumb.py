@@ -11,14 +11,16 @@ from tempfile import TemporaryDirectory
 from unicorn import UC_HOOK_BLOCK
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC
 from gba_frame import frame_source
-from gba_gb_render import CODE, GBA, GUARD, INPUT, OUT, STACK, STOP, build_renderer
+from gba_gb_render import CODE, GBA, GUARD, INPUT, OUT, STACK, build_renderer
+
+STOP = OUT - 4096  # The combined ARM interpreters exceed 1 MiB.
 
 
-def build(folder):
+def build_interpreter(folder, arm_test=None):
     root = GBA / "vba/gba"
     mem = (root / "GBAinline.h").read_text()
     cpu = (root / "GBAcpu.h").read_text()
-    thumb = (root / "GBA-thumb.cpp").read_text()
+    guest = (root / ("GBA-arm.cpp" if arm_test else "GBA-thumb.cpp")).read_text()
     header = (root / "GBA.h").read_text()
     source = """
 #define VBA_JIT 0
@@ -46,7 +48,17 @@ void soundEvent(u32,u8) { __builtin_trap(); }
 """ + mem[mem.index("static inline void CPUWriteByte"):mem.rindex("#endif")] + """
 """ + cpu[cpu.index("#define GBA_DCBT"):cpu.index("extern int SWITicks")] + """
 """ + cpu[cpu.index("// Waitstates when accessing data"):cpu.index("// Emulates the Cheat System")] + """
-""" + thumb[thumb.index("static int clockTicks;"):] + """
+"""
+    if arm_test:
+        source += """
+int armMode=0x1f;
+unsigned modeSwitches;
+void CPUUpdateFlags() { __builtin_trap(); }
+void CPUUpdateCPSR() { __builtin_trap(); }
+void CPUSwitchMode(int,bool) { ++modeSwitches; }
+""" + header[header.index("#define R13_USR"):header.index("\n", header.index("#define R12_FIQ"))] + "\n"
+    source += guest[guest.index("static int clockTicks;"):]
+    source += arm_test or """
 extern "C" void PREF_alu(u32 seed) {
     static const u32 boundaries[] = {0, 1, 0x7fffffff, 0x80000000, 0xfffffffe, 0xffffffff, 32, 64};
     u32 *p = (u32*)0x300000;
@@ -99,19 +111,25 @@ extern "C" void PREF_alu(u32 seed) {
     *p++=armNextPC; *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1];
     *p++=busPrefetchCount; *p++=cpuTotalTicks; *p++=thumbOpcodeCount;
 """
-    code = frame_source(source, init, save)
+    if arm_test:
+        init = init.replace("armState=false", "armState=true").replace("armNextPC+2", "armNextPC+4")
+        init = init.replace("THUMB_PREFETCH", "ARM_PREFETCH")
+        save = save.replace("thumbOpcodeCount", "armOpcodeCount")
+        code = frame_source(init=init, save=save, arm_handler=source)
+    else:
+        code = frame_source(source, init, save)
     types = header[header.index("typedef struct {"):header.index("extern memoryMap map")]
     types = types[:types.index("typedef struct __attribute__")] + types[types.index("typedef union"):]
     code = code.replace("struct { u32 I; } reg[16];", types + " reg_pair reg[45];")
-    return build_renderer(folder, code, "video affine objects")
+    return build_renderer(folder, code, "video affine objects", STOP)
 
 
-def main():
+def run_interpreter(cases, programs, arm_test=None):
     with TemporaryDirectory() as tmp:
-        cpu, symbols = build(Path(tmp))
+        cpu, symbols = build_interpreter(Path(tmp), arm_test)
     rng = random.Random(396)
     image = bytes(cpu.mem_read(CODE, STOP - CODE))
-    cases = 0x2800 + 0x180 + 0xc0 + 0x100
+    width, fmt = (4, "I") if arm_test else (2, "H")
     for seed in range(12):
         for variant in ("ref_alu", "ppc_alu"):
             cpu.reg_write(UC_PPC_REG_0+1, STACK)
@@ -126,7 +144,7 @@ def main():
             else:
                 assert result == expected, (seed, next(i//88 for i,(x,y) in
                                                        enumerate(zip(expected,result)) if x != y))
-    print("PASS", cases * 12, "Thumb encodings and states, all shift counts, flags and cycles")
+    print("PASS", cases * 12, "ARM" if arm_test else "Thumb", "ALU cases, flags and cycles")
     memory = bytearray(rng.randbytes(0x81000))
     for i in range(128):
         struct.pack_into("<4H", memory, 0x80000 + i*8, i*11 % 160,
@@ -140,16 +158,10 @@ def main():
 
     cpu.hook_add(UC_HOOK_BLOCK, block)
     cpu.ctl_flush_tb()
-    # Read a scanline of halfwords from WRAM, accumulate color, then
-    # paint a strip in Mode 3. The 120-pixel loop branches at each edge.
-    paint = [0x5a55, 0x1964, 0x5244, 0x3102, 0x29f0, 0xd1f9, 0x2100]
-    # Exercise carry propagation, wrapping, shifts and mixed compare/update.
-    math = [0x191b, 0x415d, 0x3b01, 0x406f, 0x1aff, 0x41a5, 0x2b20, 0x3401]
-    stack = [0xb438, 0x00ec, 0x409f, 0xbc38, 0x3301, 0x3c01, 0x429c]
-    for label, body, args in (("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
-                              ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1))):
-        program = body + [0xe000 | ((-len(body)-2) & 0x7ff)]
-        cpu.mem_write(0x500000, struct.pack(f"<{len(program)}H", *program))
+    for label, body, args in programs:
+        jump = (0xea000000, 0xffffff) if arm_test else (0xe000, 0x7ff)
+        program = body + [jump[0] | ((-len(body)-2) & jump[1])]
+        cpu.mem_write(0x500000, struct.pack(f"<{len(program)}{fmt}", *program))
         for variant in ("ref_draw", "ppc_draw"):
             cpu.mem_write(CODE, image)
             cpu.mem_write(INPUT, bytes(memory))
@@ -164,7 +176,7 @@ def main():
             state = struct.unpack(">35I", cpu.mem_read(OUT+0x30000, 140))
             registers = struct.unpack(">26I", cpu.mem_read(OUT+0x31000, 104))
             assert state[:2] == (2, 2*args[0]) and registers[-1] > 0, (state, registers)
-            assert 0x08000000 <= registers[20] < 0x08000000 + 2*len(program), registers
+            assert 0x08000000 <= registers[20] < 0x08000000 + width*len(program), registers
             if label.startswith("paint"):
                 assert cpu.mem_read(INPUT+0x60000, 240) != memory[0x60000:0x600f0]
             assert cpu.mem_read(OUT-32, 32) == GUARD
@@ -177,4 +189,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Read a scanline of halfwords from WRAM, accumulate color, then
+    # paint a strip in Mode 3. The 120-pixel loop branches at each edge.
+    paint = [0x5a55, 0x1964, 0x5244, 0x3102, 0x29f0, 0xd1f9, 0x2100]
+    # Exercise carry propagation, wrapping, shifts and mixed compare/update.
+    math = [0x191b, 0x415d, 0x3b01, 0x406f, 0x1aff, 0x41a5, 0x2b20, 0x3401]
+    stack = [0xb438, 0x00ec, 0x409f, 0xbc38, 0x3301, 0x3c01, 0x429c]
+    programs = (("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
+                ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)))
+    run_interpreter(0x2800 + 0x180 + 0xc0 + 0x100, programs)

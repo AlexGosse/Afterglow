@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <string.h>
 
+#include "broadway.h"
 #include "GBA.h"
 #include "JIT.h"
 #include "GBAcpu.h"
@@ -248,7 +249,18 @@ static INSN_REGPARM void armUnknownInsn(u32)
 #define VALUE_ROR_IMM_C  VALUE_ROR_IMM(C_OUT_SET)
 #define VALUE_ROR_REG_C  VALUE_ROR_REG(C_OUT_SET)
 #define VALUE_IMM_C      VALUE_IMM(C_OUT_SET)
+#ifdef AG_VBA_PPC
+#include "vba/gba/armArithmetic.h"
+// No shifter carry is needed for these operands. A zero shift is the
+// identity for both instructions, including the common unshifted Rm.
+#define VALUE_LSL_IMM_NC \
+    __asm__("slw %0,%1,%2" : "=r"(value) : "r"(reg[opcode & 15].I), "r"((opcode >> 7) & 31));
+#define VALUE_IMM_NC \
+    __asm__("rotlw %0,%1,%2" : "=r"(value) : "r"(opcode & 255), "r"(-((opcode & 0xf00) >> 7)));
+#else
+#define VALUE_IMM_NC VALUE_IMM(C_OUT_NONE)
 #define VALUE_LSL_IMM_NC VALUE_LSL_IMM(C_OUT_NONE)
+#endif
 #define VALUE_LSL_REG_NC VALUE_LSL_REG(C_OUT_NONE)
 #define VALUE_LSR_IMM_NC VALUE_LSR_IMM(C_OUT_NONE)
 #define VALUE_LSR_REG_NC VALUE_LSR_REG(C_OUT_NONE)
@@ -256,7 +268,6 @@ static INSN_REGPARM void armUnknownInsn(u32)
 #define VALUE_ASR_REG_NC VALUE_ASR_REG(C_OUT_NONE)
 #define VALUE_ROR_IMM_NC VALUE_ROR_IMM(C_OUT_NONE)
 #define VALUE_ROR_REG_NC VALUE_ROR_REG(C_OUT_NONE)
-#define VALUE_IMM_NC     VALUE_IMM(C_OUT_NONE)
 #define C_CHECK_PC(SETCOND) if (LIKELY(dest != 15)) { SETCOND }
 
 #define OP_AND \
@@ -273,6 +284,29 @@ reg[dest].I = res;
 
 #define OP_EORS   OP_EOR C_CHECK_PC(C_SETCOND_LOGICAL)
 
+#ifdef AG_VBA_PPC
+// Flag-setting writes to PC restore the saved status in MODECHANGE_YES.
+// Preserve the input flags until then, including C for ADC/SBC/RSC.
+#define PPC_ARITH(SUB, CARRY, REVERSE, FLAGS) \
+    ALU_DEST \
+    u32 rn = reg[(opcode >> 16) & 15].I; \
+    reg[dest].I = armArithmeticPpc<SUB, CARRY, FLAGS>(REVERSE ? value : rn, REVERSE ? rn : value, \
+                                                      UNLIKELY(dest == 15));
+#define OP_SUB  PPC_ARITH(true,  false, false, false)
+#define OP_SUBS PPC_ARITH(true,  false, false, true)
+#define OP_RSB  PPC_ARITH(true,  false, true,  false)
+#define OP_RSBS PPC_ARITH(true,  false, true,  true)
+#define OP_ADD  PPC_ARITH(false, false, false, false)
+#define OP_ADDS PPC_ARITH(false, false, false, true)
+#define OP_ADC  PPC_ARITH(false, true,  false, false)
+#define OP_ADCS PPC_ARITH(false, true,  false, true)
+#define OP_SBC  PPC_ARITH(true,  true,  false, false)
+#define OP_SBCS PPC_ARITH(true,  true,  false, true)
+#define OP_RSC  PPC_ARITH(true,  true,  true,  false)
+#define OP_RSCS PPC_ARITH(true,  true,  true,  true)
+#define OP_CMP  armArithmeticPpc<true>(reg[(opcode >> 16) & 15].I, value);
+#define OP_CMN  armArithmeticPpc<false>(reg[(opcode >> 16) & 15].I, value);
+#else
 #define OP_SUB \
 ALU_DEST                                            \
 u32 lhs = reg[(opcode>>16)&15].I;                   \
@@ -327,14 +361,6 @@ reg[dest].I = res;
 
 #define OP_RSCS   OP_RSC C_CHECK_PC(C_SETCOND_SUB)
 
-#define OP_TST \
-u32 res = reg[(opcode >> 16) & 0x0F].I & value;     \
-C_SETCOND_LOGICAL;
-
-#define OP_TEQ \
-u32 res = reg[(opcode >> 16) & 0x0F].I ^ value;     \
-C_SETCOND_LOGICAL;
-
 #define OP_CMP \
 u32 lhs = reg[(opcode>>16)&15].I;                   \
 u32 rhs = value;                                    \
@@ -346,6 +372,16 @@ u32 lhs = reg[(opcode>>16)&15].I;                   \
 u32 rhs = value;                                    \
 u32 res = lhs + rhs;                                \
 C_SETCOND_ADD;
+
+#endif
+
+#define OP_TST \
+u32 res = reg[(opcode >> 16) & 0x0F].I & value;     \
+C_SETCOND_LOGICAL;
+
+#define OP_TEQ \
+u32 res = reg[(opcode >> 16) & 0x0F].I ^ value;     \
+C_SETCOND_LOGICAL;
 
 #define OP_ORR \
 ALU_DEST                                            \
@@ -398,6 +434,17 @@ reg[dest].I = res;
 
 // ALU ops (except multiply) //////////////////////////////////////////////
 
+static inline int armSequentialWait(u32 address)
+{
+#ifdef AG_VBA_PPC
+    // An empty queue always uses the sequential bus wait, including
+    // outside ROM where resetting the already-empty queue is redundant.
+    if (!busPrefetchCount)
+        return memoryWaitSeq32[(address >> 24) & 15];
+#endif
+    return codeTicksAccessSeq32(address);
+}
+
 // ALU_INIT: init code (ALU_INIT_C or ALU_INIT_NC)
 // GETVALUE: load value and shift/rotate (VALUE_XXX)
 // OP: ALU operation (OP_XXX)
@@ -408,7 +455,7 @@ reg[dest].I = res;
     ALU_INIT GETVALUE OP ALU_FINISH;                            \
     if (LIKELY((opcode & 0x0000F000) != 0x0000F000)) {          \
         clockTicks = 1 + ISREGSHIFT                             \
-                       + codeTicksAccessSeq32(armNextPC);       \
+                       + armSequentialWait(armNextPC);          \
     } else {                                                    \
         MODECHANGE;                                             \
         if (armState) {                                         \
@@ -2221,7 +2268,7 @@ int armExecute()
 			return 0;
 		}
 		if (clockTicks == 0)
-			clockTicks = 1 + codeTicksAccessSeq32(oldArmNextPC);
+			clockTicks = 1 + armSequentialWait(oldArmNextPC);
 
 		cpuTotalTicks += clockTicks;
     } while (cpuTotalTicks < cpuNextEvent && armState && !holdState && !SWITicks);

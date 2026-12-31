@@ -14,7 +14,8 @@ from gba_dma import dma_source
 from gba_gb_render import CODE, GBA, GUARD, INPUT, OUT, STACK, STOP, build_renderer
 
 
-def frame_source(thumb_handler="bool thumbExecute() { __builtin_trap(); }", init="", save=""):
+def frame_source(thumb_handler="bool thumbExecute() { __builtin_trap(); }", init="", save="",
+                 arm_handler="bool armExecute() { cpuTotalTicks += cpuNextEvent; return true; }"):
     root = GBA / "vba/gba"
     core = (root / "GBA.cpp").read_text()
     gfx = (root / "GBAGfx.cpp").read_text()
@@ -38,7 +39,7 @@ u16 *systemColorMap16 = (u16*)0x600000;
 bool frameToRender, holdState, stopState, intState, armIrqEnable=true;
 bool armState=true, turboMode, cpuBreakLoop;
 unsigned interrupts, audio, drawn, frames, sound, trace;
-bool armExecute() { cpuTotalTicks += cpuNextEvent; return true; }
+""" + arm_handler + """
 """ + thumb_handler + """
 void CPUInterrupt() { trace = trace*33 + IF; IF=0; ++interrupts; }
 void systemFrame() { ++frames; }

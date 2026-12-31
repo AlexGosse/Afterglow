@@ -75,9 +75,30 @@ def machine(tmp):
     return state
 
 
+def alpha_boundary(state):
+    # Use an independent oracle. A mistaken sizeof(Light) check in both
+    # decoders could otherwise read two bytes from the mapped guard area.
+    for remaining in (11,12,13,14,15,16):
+        addr=4096-remaining
+        ram=bytearray(4096)
+        ram[addr+8:min(4096,addr+14)]=bytes.fromhex("80007fffff00")[:remaining-8]
+        inp={SRC:bytes(ram),DST:bytes(17228),DELTA:bytes(248)}
+        for prefix in ("ref_","prev_",""):
+            output,_=invoke(state,prefix+"F3DFLX2_MoveMem",(0xdc00030a,addr),inp,False)
+            result=bytearray(17228)
+            trace=bytearray(248)
+            if remaining>=14:
+                struct.pack_into(">fff",result,17012,-128.,32767/256,-1.)
+                struct.pack_into(">I",result,17036,1)
+                struct.pack_into(">I",trace,0,DST+17012)
+            assert output[DST]==result and output[DELTA]==trace,(remaining,prefix)
+    print("PASS FLX2 alpha 11..16 bytes remaining, including truncated inputs")
+
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         state = machine(Path(tmp))
+    alpha_boundary(state)
     rng = random.Random(0x3d)
     symbols=state[1]
     for uc in UCODES:

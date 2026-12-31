@@ -323,7 +323,7 @@ def run_interpreter(cases, programs, arm_test=None):
         print("PASS 131328 ARM branches, modes and pipeline refills")
     else:
         print("PASS 164864 Thumb branches, modes, high registers and pipeline refills")
-    trace_size = 0x25000 if arm_test else 0x6900 * 32
+    trace_size = 0x25000 + 1280 * 44 if arm_test else 0x6900 * 32
     for seed in range(12 if arm_test else 16):
         for variant in ("ref_memory", "ppc_memory"):
             cpu.mem_write(CODE, image)
@@ -341,7 +341,7 @@ def run_interpreter(cases, programs, arm_test=None):
             else:
                 assert result == expected, seed
     if arm_test:
-        print("PASS 49152 ARM transfers, 6144 swaps and 2304 fetches at mapping boundaries")
+        print("PASS 64512 ARM transfers, 6144 swaps and 2304 fetches at mapping boundaries")
     else:
         print("PASS 430080 Thumb transfer and address cases, timing and hooks")
     count = 0

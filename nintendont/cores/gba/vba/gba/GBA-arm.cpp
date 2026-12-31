@@ -1085,14 +1085,28 @@ static INSN_REGPARM void arm121(u32 opcode)
 
 // Load/store /////////////////////////////////////////////////////////////
 
+#ifdef AG_VBA_PPC
+#define OFFSET_IMM \
+    u32 offset; \
+    __asm__("clrlwi %0,%1,20" : "=r"(offset) : "r"(opcode));
+#define OFFSET_IMM8 \
+    u32 offset; \
+    __asm__("rlwinm %0,%1,28,24,27\n\t" \
+            "rlwimi %0,%1,0,28,31" \
+            : "=&r"(offset) : "r"(opcode));
+#define OFFSET_LSL \
+    u32 offset; \
+    __asm__("slw %0,%1,%2" : "=r"(offset) : "r"(reg[opcode & 15].I), "r"((opcode >> 7) & 31));
+#else
 #define OFFSET_IMM \
     int offset = opcode & 0xFFF;
 #define OFFSET_IMM8 \
     int offset = ((opcode & 0x0F) | ((opcode>>4) & 0xF0));
-#define OFFSET_REG \
-    int offset = reg[opcode & 15].I;
 #define OFFSET_LSL \
     int offset = reg[opcode & 15].I << ((opcode>>7) & 31);
+#endif
+#define OFFSET_REG \
+    int offset = reg[opcode & 15].I;
 #ifdef AG_VBA_PPC
 // ARM encodes LSR/ASR #32 as zero. Convert the 5-bit field into
 // 1..32 so the PPC shift also handles zero/sign fill at 32.
@@ -1160,6 +1174,27 @@ static INSN_REGPARM void arm121(u32 opcode)
     CALC_OFFSET;                                        \
     u32 address = CALC_ADDRESS;
 
+#ifdef AG_VBA_PPC
+// Do not fold writeback across memory hooks: pre-indexed stores can
+// observe the updated base while a load into its own base suppresses it.
+#define STR(CALC_OFFSET, CALC_ADDRESS, STORE_DATA, WRITEBACK1, WRITEBACK2, SIZE) \
+    LDRSTR_INIT(CALC_OFFSET, CALC_ADDRESS); \
+    WRITEBACK1; \
+    STORE_DATA; \
+    WRITEBACK2; \
+    clockTicks = armTransferWaitPpc<true, SIZE == 32>(address, 2);
+#define LDR(CALC_OFFSET, CALC_ADDRESS, LOAD_DATA, WRITEBACK, SIZE) \
+    LDRSTR_INIT(CALC_OFFSET, CALC_ADDRESS); \
+    LOAD_DATA; \
+    if (dest != base) { WRITEBACK; } \
+    int initial = 3; \
+    if (UNLIKELY(dest == 15)) { \
+        armRefillPpc<true>(reg[15].I & ~3u); \
+        initial += 2 + dataTicksAccessSeq32(address); \
+        initial += dataTicksAccessSeq32(address); \
+    } \
+    clockTicks = armTransferWaitPpc<true, SIZE == 32>(address, initial);
+#else
 #define STR(CALC_OFFSET, CALC_ADDRESS, STORE_DATA, WRITEBACK1, WRITEBACK2, SIZE) \
     LDRSTR_INIT(CALC_OFFSET, CALC_ADDRESS);             \
     WRITEBACK1;                                         \
@@ -1185,6 +1220,7 @@ static INSN_REGPARM void arm121(u32 opcode)
     }                                                   \
     clockTicks += 3 + dataTicksAccess##SIZE(address)    \
                     + codeTicksAccess32(armNextPC);
+#endif
 #define STR_POSTDEC(CALC_OFFSET, STORE_DATA, SIZE) \
   STR(CALC_OFFSET, ADDRESS_POST, STORE_DATA, WRITEBACK_NONE, WRITEBACK_POSTDEC, SIZE)
 #define STR_POSTINC(CALC_OFFSET, STORE_DATA, SIZE) \

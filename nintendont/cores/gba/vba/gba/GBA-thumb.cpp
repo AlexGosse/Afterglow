@@ -1018,34 +1018,7 @@ static inline void thumbTransferPpc(u32 opcode)
 	const bool word = Op == 0x48 || Op == 0x50 || Op == 0x58 || Op == 0x5a ||
 	                  Op == 0x60 || Op == 0x68 || Op == 0x90 || Op == 0x98;
 	const bool store = (Op >= 0x50 && Op <= 0x54) || (Op >= 0x60 && !(Op & 8));
-	// Recheck after memory callbacks. External data accesses drain
-	// the queue, so their instruction fetch always pays the full wait.
-	const u32 region = (address >> 24) & 15;
-	const u32 data = (word ? memoryWait32 : memoryWait)[region];
-	const u32 pc = (armNextPC >> 24) & 15;
-	u32 queue = busPrefetchCount;
-	if (LIKELY((queue | (u32)busPrefetch) == 0)) {
-		clockTicks = (store ? 2 : 3) + data + memoryWait[pc];
-		return;
-	}
-	if (UNLIKELY(region - 2u >= 6u)) {
-		queue = 0;
-		busPrefetch = false;
-	} else if (busPrefetch) {
-		queue = prefetchFillPpc(queue, data);
-	}
-	int ticks = (store ? 2 : 3) + data;
-	if (!(queue & 1) || (pc - 8u) > 5u) {
-		queue = 0;
-		ticks += memoryWait[pc];
-	} else if (queue & 2) {
-		queue = prefetchConsumePpc<true>(queue);
-	} else {
-		queue = prefetchConsumePpc<false>(queue);
-		ticks += memoryWaitSeq[pc] - 1;
-	}
-	busPrefetchCount = queue;
-	clockTicks = ticks;
+	clockTicks = armTransferWaitPpc<false, word>(address, store ? 2 : 3);
 }
 
 #define THUMB_TRANSFER(op) \

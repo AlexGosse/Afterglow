@@ -119,6 +119,37 @@ extern "C" void PREF_memory(u32 seed) {
         *p++=busPrefetchCount; *p++=busPrefetch; *p++=gbaFlags.C;
         *p++=smc; *p++=hooks;
     }
+    // Immediate words/bytes and split or register halfword offsets.
+    // Test every Rd including Rn, Rm, PC and signed byte/halfword loads.
+    for (unsigned i=0; i<256; ++i)
+        map[i]={workRAM + ((i*2048)&0x3ffff), (i&1) ? 0x7ffu : 0x3ffu};
+    const u32 pages[]={2,3,4,6,8};
+    for (unsigned mode=0; mode<32; ++mode)
+        for (unsigned kind=0; kind<4; ++kind) {
+            if (kind && !(mode&16) && (mode&2)) continue;
+            if (kind>=2 && !(mode&1)) continue;
+            for (unsigned rd=0; rd<16; ++rd) {
+                const u32 opBase=0xe0010000 | (mode<<20) | (rd<<12);
+                const u32 value=(rd*0x101u+seed*0x11u)&0xfff;
+                const u32 off=!kind ? value : mode&4 ? value&255 : value*0x5aa519u;
+                const u32 op=!kind ? opBase|0x04000000|off :
+                    opBase|0x90|(kind<<5)|((mode&4) ? ((off&0xf0)<<4)|(off&15) : 2);
+                const u32 target=(pages[(rd+seed)%5]<<24) | ((rd*37+mode+seed)&255);
+                reg[rd].I=0xf1843779u + mode*rd;
+                reg[1].I=mode&16 ? (mode&8 ? target-off : target+off) : target;
+                reg[2].I=off;
+                armNextPC=((seed+mode)&15)<<24;
+                cpuPrefetch[0]=0x123456; cpuPrefetch[1]=0x654321;
+                busPrefetch=false;
+                busPrefetchEnable=seed&1;
+                busPrefetchCount=seed<8 ? 0 : (seed&3)|0x100;
+                clockTicks=0;
+                armInsnTable[((op>>16)&0xff0)|((op>>4)&15)](op);
+                *p++=reg[rd].I; *p++=reg[1].I; *p++=reg[2].I; *p++=clockTicks;
+                *p++=armNextPC; *p++=cpuPrefetch[0]; *p++=cpuPrefetch[1];
+                *p++=busPrefetchCount; *p++=busPrefetch; *p++=smc; *p++=hooks;
+            }
+        }
 }
 
 extern "C" void PREF_dispatch(u32 seed) {
@@ -278,7 +309,11 @@ if __name__ == "__main__":
     shift = [0xe3a01013, 0xe1b08415, 0xe0389537, 0xe199a453, 0xe1dab176, 0xe1b0c06b, 0xe23c5681]
     # Compare, update under mutually exclusive conditions, then repeat.
     predicated = [0xe1530004, 0x32833001, 0x82433001, 0x10277005, 0x02855003]
-    programs = (("conditional", predicated, (1,0,0,0)), ("shift", shift, (0,0,0,0)), ("shift+DMA", shift, (1,1,1,1)),
+    # Immediate word, byte and halfword addressing with mixed sign extension.
+    immediate = [0xe5923010, 0xe5d24004, 0xe1d250f6, 0xe1d270d1,
+                 0xe5803020, 0xe1c040b4, 0xe5c25010, 0xe5823000]
+    programs = (("immediate", immediate, (1,0,0,0)), ("imm+DMA", immediate, (1,1,1,1)),
+                ("conditional", predicated, (1,0,0,0)), ("shift", shift, (0,0,0,0)), ("shift+DMA", shift, (1,1,1,1)),
                 ("multiply", mul, (0,0,0,0)), ("swap", swap, (1,0,0,0)),
                 ("mul+DMA", mul, (1,1,1,1)), ("branch", branch, (0,0,0,0)), ("block", block, (1,1,1,1)), ("math", math, (0,0,0,0)), ("stack", stack, (0,0,0,0)),
                 ("paint", paint, (1,0,0,0)), ("paint+DMA", paint, (1,1,1,1)),

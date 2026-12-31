@@ -38,3 +38,39 @@ static inline void armFlushJumpPpc(u32 pc)
 	clockTicks = 3 + 2 * (wide ? memoryWaitSeq32 : memoryWaitSeq)[region]
 	               + (wide ? memoryWait32 : memoryWait)[region];
 }
+
+// Single data transfers finish with a nonsequential instruction fetch.
+// A data wait can enqueue halfwords that this fetch immediately consumes.
+template<bool arm, bool word>
+static inline int armTransferWaitPpc(u32 address, int initial)
+{
+	// Recheck after memory callbacks. External data accesses drain
+	// the queue, so their instruction fetch always pays the full wait.
+	const u8 *first = arm ? memoryWait32 : memoryWait;
+	const u8 *seq = arm ? memoryWaitSeq32 : memoryWaitSeq;
+	const u32 region = (address >> 24) & 15;
+	const u32 data = (word ? memoryWait32 : memoryWait)[region];
+	const u32 pc = (armNextPC >> 24) & 15;
+	u32 queue = busPrefetchCount;
+	if (LIKELY((queue | (u32)busPrefetch) == 0)) {
+		return initial + data + first[pc];
+	}
+	if (UNLIKELY(region - 2u >= 6u)) {
+		queue = 0;
+		busPrefetch = false;
+	} else if (busPrefetch) {
+		queue = prefetchFillPpc(queue, data);
+	}
+	int ticks = initial + data;
+	if (!(queue & 1) || (pc - 8u) > 5u) {
+		queue = 0;
+		ticks += first[pc];
+	} else if (queue & 2) {
+		queue = prefetchConsumePpc<true>(queue);
+	} else {
+		queue = prefetchConsumePpc<false>(queue);
+		ticks += seq[pc] - (arm ? 2 : 1);
+	}
+	busPrefetchCount = queue;
+	return ticks;
+}

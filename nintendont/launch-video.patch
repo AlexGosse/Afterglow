@@ -37,7 +37,15 @@
  	return (u32)appldr_final();
 --- a/homemenu/payload.c
 +++ b/homemenu/payload.c
-@@ -108,29 +108,17 @@
+@@ -21,7 +21,6 @@
+ #define SI_SEND		(*(volatile u32*)0xCD006438)
+ #define THREAD		(*(void *volatile*)0x800000E4)
+ #define FRAME		1012500		/* 1/60 s */
+-#define STEPS		3		/* pictures until it is dark */
+ 
+ static int homeKpad(int chan, u32 *buf, u32 count, void *more, int ex);
+ static u32 homePad(u8 *status);
+@@ -108,29 +107,17 @@
  	asm volatile("sync");
  }
  
@@ -78,7 +86,7 @@
  	}
  }
  
-@@ -178,7 +166,7 @@
+@@ -178,7 +165,7 @@
  		u32 *const line = at(0, y);
  		for (i = 0; i < w; i++)
  		{
@@ -87,7 +95,7 @@
  			const u32 odd = (x + i) & 1;
  			int k = 0;
  			while (k < 3 && (art_bits[bit >> 3] << (bit & 7) & 128))
-@@ -188,6 +176,7 @@
+@@ -188,6 +175,7 @@
  			v = order[v] >> 2 * k & 3;
  			if (line == 0 || v == 0)
  				continue;
@@ -95,7 +103,7 @@
  			p[odd * 2] = (p[odd * 2] * (3 - v) + light * v) / 3;
  			if (v > 1)
  			{
-@@ -205,65 +194,42 @@
+@@ -205,65 +193,42 @@
  		x += art(texts[t], x, y, color);
  }
  
@@ -187,7 +195,7 @@
  }
  
  /* ------------------------------------------------------------ the controllers */
-@@ -277,8 +243,8 @@
+@@ -277,8 +242,8 @@
  		if (s[10] != 0)
  			continue;
  		any = 1;
@@ -198,40 +206,93 @@
  		if (b & 0x100) k |= PICK;
  		if (b & 0x1200) k |= BACK;
  	}
-@@ -308,8 +274,8 @@
+@@ -292,6 +257,9 @@
+ 		*(volatile u8*)p++ = 0;
+ }
+ 
++/* KPADStatus reports signed, normalized x/y at 0x20/24. Use their sign
++ * bits for the two-by-two grid without touching the game's FPU. */
++static int hover;
+ static int keys(void)
+ {
+ 	u32 sample[64];	/* more than any KPADStatus */
+@@ -308,8 +276,10 @@
  			continue;
  		}
  		heard[i] = 30;
 -		if (sample[0] & 0x000A) k |= UP;	/* up, or right: that is up when it is held sideways */
 -		if (sample[0] & 0x0005) k |= DOWN;
++		if (((s8*)sample)[0x5e] > 0)
++			hover = (1 ^ (sample[8] >> 31)) | ((1 ^ (sample[9] >> 31)) << 1);
 +		if (sample[0] & 0x000C) k |= UP;	/* vertical */
 +		if (sample[0] & 0x0003) k |= DOWN;	/* horizontal */
  		if (sample[0] & 0x0900) k |= PICK;	/* A, 2 */
  		if (sample[0] & 0x8600) k |= BACK;	/* HOME, B, 1 */
  		if (k == 0)
-@@ -370,7 +336,7 @@
+@@ -370,9 +340,10 @@
  static void menu(void)
  {
  	const u16 sound = SOUND;
 -	u32 rumble[4], i, shown = 0, step = 0, was = 0xFF;
-+	u32 rumble[4], i, shown = 0, step = 0, was = 0xFF, idle = 0;
++	u32 rumble[4], i, shown = 0, was = 0xFF, idle = 0;
  	int row = CONTINUE, done = 0, change = 0;
- 	volatile u32 *mark = 0;
+-	volatile u32 *mark = 0;
++	int previous = -1;
++	hover = -1;
  
-@@ -391,6 +357,8 @@
+ 	open = 1;
+ 	head.stop();
+@@ -388,24 +359,20 @@
+ 	}
+ 	SI_SEND = 0x80000000;
+ 
++	/* Allow queued copies to finish before writing to the visible buffer. */
++	last = now();
++	nextFrame();
++	nextFrame();
  	while (!done)
  	{
  		const u32 is = screen();
-+		if (wide < 320 || !is || stride < wide*2 || lines < 120 || (stride & 31))
++		if (wide < 320 || !is || stride < wide*2 || lines < (half ? 180u : 360u) || (stride & 31))
 +			break;
  		u32 k, p;
- 		if (mark != 0)
- 			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
-@@ -422,6 +390,29 @@
- 
+-		if (mark != 0)
+-			asm volatile("dcbi 0,%0; sync" : : "r"(mark));
+-		int more = step < STEPS;
+-		if (is != shown || (mark != 0 && *mark != MARK))
+-		{
+-			/* the first one, or the game had another picture on its way */
+-			more = shown == 0 ? 1 : STEPS;
+-			step = more - 1;
++		if (is != shown)
++		{
+ 			shown = is;
+-		}
+-		if (more != 0)
+-		{
+-			step++;
+-			darken(more);
++			darken(1);
+ 			art(SIGN_SUN, X + 2, Y + 5, C_GOLD);
+ 			text(TEXT_PAUSED, X + 38, Y + 8, C_CREAM);
+ 			change = 1;
+@@ -416,12 +383,37 @@
+ 			store();
+ 		}
+ 		change = 0;
+-		mark = (u32*)((u32)at(X + 32, Y + 40) & ~31);
+-		*mark = MARK;
+-		asm volatile("dcbf 0,%0; sync" : : "r"(mark));
+-
  		nextFrame();
  		k = keys();
-+		if (k)
++		if (row != ROWS && hover != previous)
++		{
++			previous = hover;
++			if (has(hover))
++				row = hover, change = 1;
++		}
++		if (k || change)
 +			idle = 0;
 +		else if (++idle == 180 * 60)
 +		{
@@ -250,14 +311,14 @@
 +			store();
 +			for (i = 0; i < 4; i++)
 +				drop(i);
-+			idle = step = 0;
++			idle = shown = 0;
 +			was = 0xff;
 +			continue;
 +		}
  		if (row == ROWS)
  		{
  			const int before = place;
-@@ -434,9 +425,9 @@
+@@ -434,9 +426,9 @@
  		was = k;
  		if (p & (UP | DOWN))
  		{

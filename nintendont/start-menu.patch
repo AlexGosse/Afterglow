@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"40"
++#define UPDATE_NUMBER	"41"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -48691,7 +48691,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2244 @@
+@@ -0,0 +1,2306 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -50120,6 +50120,8 @@ index 0000000..7362e23
 +			Page_Sound(PAGE_SND_BACK);
 +			return JOIN_LEFT;	/* and everything stays as it was */
 +		}
++		if (!(p & (i < 4 ? PAD_BUTTON_A : WPAD_BUTTON_A | WPAD_CLASSIC_BUTTON_A)))
++			continue;
 +		if (joined[i] >= 0)
 +			done = true;
 +		else
@@ -50342,6 +50344,7 @@ index 0000000..7362e23
 +	}
 +	if (p & IN_LEAVE)
 +	{
++		Page_Sound(PAGE_SND_BACK);
 +		goOn();
 +		where = LIST;
 +		return true;
@@ -50397,6 +50400,7 @@ index 0000000..7362e23
 +	{
 +		if (p & IN_A)
 +		{
++			Page_Sound(PAGE_SND_PICK);
 +			core->reset();
 +			where = LIST;
 +			row = ROW_CONTINUE;
@@ -50407,7 +50411,10 @@ index 0000000..7362e23
 +	if (where == BUTTONS)
 +	{
 +		if (p & IN_A)
++		{
++			Page_Sound(PAGE_SND_BACK);
 +			where = LIST;
++		}
 +		return true;
 +	}
 +	{
@@ -50457,16 +50464,67 @@ index 0000000..7362e23
 +
 +/* ------------------------------------------------------------ the same order, set on the home screen */
 +static float setFor = 0;
++static int controlRow;
++static bool assigning;
 +
 +static void enterPlayers(void)
 +{
 +	startJoining();
++	controlRow = 0;
++	assigning = false;
 +	setFor = 0;
 +}
 +
++static int controllers(const PageInput *in)
++{
++	const u32 p = in->down;
++	const int was = controlRow;
++	int i;
++	if (p & (IN_B | IN_LEAVE))
++	{
++		Page_Sound(PAGE_SND_BACK);
++		return PAGE_HOME;
++	}
++	if (p & IN_UP) controlRow = (controlRow + 4) % 5;
++	if (p & IN_DOWN) controlRow = (controlRow + 1) % 5;
++	if (in->pointer && (in->moved || (p & IN_A)) && in->px >= 140 && in->px < 500 &&
++		in->py >= 112 && in->py < 382 && (in->py - 112) % 54 < 46)
++		controlRow = (in->py - 112) / 54;
++	if (controlRow != was)
++		Page_Sound(PAGE_SND_MOVE);
++	if (p & IN_A)
++	{
++		if (!controlRow)
++		{
++			assigning = true;
++			startJoining();
++			Page_Sound(PAGE_SND_PICK);
++		}
++		else if (deviceThere(controlRow + 3))
++		{
++			WPAD_Disconnect(controlRow - 1);
++			Page_Sound(PAGE_SND_PICK);
++		}
++		else Page_Sound(PAGE_SND_ERROR);
++	}
++	Draw_Text(1, "Controllers", 320, 55, CREAM, .5f);
++	for (i = 0; i <= 4; i++)
++	{
++		char label[56];
++		const int y = 112 + 54 * i;
++		const bool on = i == controlRow;
++		if (i)
++			snprintf(label, sizeof(label), "Wii Remote %d     %s", i, deviceThere(i + 3) ? "Turn off" : "Off");
++		Draw_Tile(140, y, 360, 46, 12, on ? WARM : 0x0C0418CC, on ? ROSE : 0x0C0418CC);
++		Draw_Text(0, i ? label : "Change player order", 320, y + 14, on ? INK : CREAM, .5f);
++	}
++	Draw_Text(0, "A selects     B or HOME closes", 320, 412, SOFT, .5f);
++	return PAGE_STAY;
++}
 +static int framePlayers(const PageInput *in)
 +{
 +	int done = JOINING;
++	if (!assigning) return controllers(in);
 +	turning += in->dt;
 +	if (turning > 628.3185f)
 +		turning = 0;
@@ -50479,7 +50537,10 @@ index 0000000..7362e23
 +	else if (in->dt > 0)
 +		done = thinkPlayers();
 +	if (done == JOIN_LEFT)
-+		return PAGE_HOME;
++	{
++		assigning = false;
++		return PAGE_STAY;
++	}
 +	if (done == JOIN_SET)
 +		setFor = 1.2f;
 +	Draw_Icon(ICON_STAR, 58, 76, 34, GOLD);
@@ -50565,6 +50626,7 @@ index 0000000..7362e23
 +			Draw_Text(0, s, 40, 20, CREAM, 0);
 +		}
 +#endif
++		if (paused && shown == 0) Page_Sound(PAGE_SND_PICK);
 +		shown += ((paused ? 1.f : 0.f) - shown) * Draw_Ease(in->dt, 24);
 +		if (noteFor > 0)
 +			noteFor -= in->dt;
@@ -51084,7 +51146,7 @@ new file mode 100644
 index 0000000..8f66b97
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3235 @@
+@@ -0,0 +1,3256 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52375,12 +52437,29 @@ index 0000000..8f66b97
 +
 +/* A game that an engine inside the menu can play grows out of its cover like a page. Held Z or minus: the emulator that
 + * was used before, this one time; the game's settings can say so for always. */
++static const char *const tips[] = {
++	"Press HOME on the main screen to manage controllers.",
++	"Pause an emulator and adjust Size with Left or Right.",
++	"Each console remembers its own picture size.",
++	"Press A on Size to reset just that console.",
++	"Use Shape in the pause menu to keep original proportions.",
++	"Press 1 on the main screen to toggle music.",
++	"Press X on the main screen to change player order.",
++	"Check Settings > Updates for new Afterglow versions."
++};
++static unsigned tipIndex;
++static void nextTip(void)
++{
++	const unsigned count = sizeof(tips) / sizeof(tips[0]);
++	tipIndex = (tipIndex + 1 + (u32)gettime() % (count - 1)) % count;
++}
 +static int playListed = -1;	// its place in the list, or -1: the favorite
 +static bool playHere(const Favorite *f, int at)
 +{
 +	if (oldWayHeld || !Play_Knows(f->sys) || OldEmu_Is(f->path) || !Play_Want(f))
 +		return false;
 +	playListed = at;
++	nextTip();
 +	AgSound_MusicLevel(0, 400);
 +	openPage(HOST_PLAY);
 +	return true;
@@ -52403,7 +52482,7 @@ index 0000000..8f66b97
 +#endif
 +	if ((p & SOUND) && haveSettings && musicState != MUSIC_NONE)
 +		toggleMusic();
-+	if (p & WHO)
++	if (p & (WHO | IN_LEAVE))
 +	{
 +		EFFECT(pick);
 +		openPage(HOST_PLAYERS);
@@ -52437,7 +52516,7 @@ index 0000000..8f66b97
 +
 +static void drawHome(int tile, u32 frame)
 +{
-+	static float alpha[TILES] = { 0, 1 };
++	static float alpha[TILES] = { [GAMES] = 1 };
 +	const u8 v = calm.tint * 255.f;
 +	const int now = picked;
 +	const char *line = now == POWEROFF ? "" : tile == FAVORITE ? favTitle : caption[tile];
@@ -52475,7 +52554,7 @@ index 0000000..8f66b97
 +		if (tile == FAVORITE && favKnown && comesBack(&fav))
 +			snprintf(s, sizeof(s), "%s      In the game, tap the Wii's power button to come back", status);
 +		else
-+			snprintf(s, sizeof(s), "%s%sX or 2: players", tile == FAVORITE ? status : !haveSettings || musicState == MUSIC_NONE ? "" :
++			snprintf(s, sizeof(s), "%s%sHOME or X: controllers", tile == FAVORITE ? status : !haveSettings || musicState == MUSIC_NONE ? "" :
 +			musicVolume ? "Y or 1: music off" : "Y or 1: music on", tile == FAVORITE || (haveSettings && musicState != MUSIC_NONE) ? "      " : "");
 +		text(0, s, 424, SOFT);
 +	}
@@ -52783,6 +52862,8 @@ index 0000000..8f66b97
 +	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
 +		: now == LISTED && listedBack)
 +		text(0, "Tap the Wii's power button to come back to Afterglow", 416, SOFT);
++	else if (now == FAVORITE || now == LISTED || now == DISC)
++		text(0, tips[tipIndex], 416, SOFT);
 +	cubePose = cube && game && started >= 1;
 +	if (startDots || (cube && started >= 1))
 +		for (i = 0; i < 3; i++)
@@ -52808,6 +52889,7 @@ index 0000000..8f66b97
 +		Draw_Cover(pixels, 245, 88, 150, 209);
 +	}
 +	textLine(playListed < 0 ? favOpening : startText, 326, CREAM);
++	if (waited < 8) text(0, tips[tipIndex], 416, SOFT);
 +	if (waited > .8f)
 +		for (i = 0; i < 3; i++)
 +		{
@@ -52925,6 +53007,7 @@ index 0000000..8f66b97
 +			at[1] + at[3] > 0 && at[1] < 480)	// not while the list still scrolls to it
 +			startFrom = onScreen(at[0], at[1], at[2], at[3]);
 +		startWait = 0;
++		if (page != HOST_PLAY) nextTip();
 +		if (!quick)
 +			takeOld();
 +	}
@@ -52957,7 +53040,7 @@ index 0000000..8f66b97
 +
 +static void *screen(void *unused)
 +{
-+	int tile = FAVORITE, wait = 0;
++	int tile = GAMES, wait = 0;
 +	u32 before = ~0u;	// a button held since before the menu doesn't count
 +	int shown = 0;	// pictures, while it comes up from black
 +	float off = 0;
@@ -57639,7 +57722,7 @@ new file mode 100644
 index 0000000..75ae457
 --- /dev/null
 +++ b/loader/source/tap.c
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,184 @@
 +/* The power button. IOS tells libogc about it, but only until Nintendont's kernel runs: that gives the button's pin to
 + * this processor ("give power button to loader", kernel/main.c), and IOS doesn't see it any more. So a timer looks at
 + * the pin itself, whatever the threads are doing. GPLv2. */
@@ -57736,12 +57819,20 @@ index 0000000..75ae457
 +		Tap_Cut();
 +}
 +
++/* A system notification alone does not identify the physical button.
++ * The polling timer also catches a short press latched by the hardware. */
++static void consolePower(void)
++{
++	const u32 pins = *PIN_IN | *ALL_IN;
++	if (!(pins & NO_PINS) && (pins & POWER))
++		tap();
++}
 +void Tap_Start(void (*seen)(void))
 +{
 +	struct timespec ms = { 0, EVERY_MS * 1000000 };
 +	tell = seen;
 +	began = gettime();
-+	SYS_SetPowerCallback(tap);
++	SYS_SetPowerCallback(consolePower);
 +	if (timer == SYS_WD_NULL && SYS_CreateAlarm(&timer) == 0)
 +		SYS_SetPeriodicAlarm(timer, &ms, &ms, every, NULL);
 +}

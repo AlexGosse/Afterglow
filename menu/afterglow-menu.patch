@@ -3964,7 +3964,7 @@ new file mode 100644
 index 00000000..cc8449fa
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1641 @@
+@@ -0,0 +1,1656 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -4583,11 +4583,21 @@ index 00000000..cc8449fa
 +	return fav.id[0] != 0 && (t.hdr.type == TYPE_GC_GAME || t.hdr.type == TYPE_WII_GAME) && memcmp(t.hdr.id, fav.id, 6) == 0 ? 1 : 0;
 +}
 +#endif
++#ifdef AG_GAME_TITLES_PPC
++static_assert(sizeof(Fav) == 1168 && __builtin_offsetof(Fav,thumb) == 328 &&
++              __builtin_offsetof(Fav,start) == 392, "game_fav_line.S layout");
++extern "C" int ag_game_line(char *, Fav *, const char *const *, int);
++extern "C" void ag_game_written(const char *, char *);
++#endif
 +static bool readFavorite(FILE *f)
 +{
 +	static char line[1408];
 +	while(fgets(line, sizeof(line), f) != NULL)
 +	{
++#ifdef AG_GAME_TITLES_PPC
++		if(ag_game_line(line, &fav, favSys, SYS_COUNT))
++			return true;
++#else
 +		line[strcspn(line, "\r\n")] = 0;
 +		if(line[0] == '#')
 +			continue;
@@ -4618,6 +4628,7 @@ index 00000000..cc8449fa
 +		if(n > 5 && strlen(part[5]) < sizeof(fav.start))
 +			strcpy(fav.start, part[5]);
 +		return true;
++#endif
 +	}
 +	return false;
 +}
@@ -4654,10 +4665,14 @@ index 00000000..cc8449fa
 +}
 +static void writtenTitle(const char *c, char *d) // the font keeps an accented e at 127, a file in UTF-8; d needs twice the room
 +{
++#ifdef AG_GAME_TITLES_PPC
++	ag_game_written(c, d);
++#else
 +	for(; *c != 0; ++c)
 +		if(*c == 127) { *d++ = (char)0xC3; *d++ = (char)0xA9; }
 +		else *d++ = *c;
 +	*d = 0;
++#endif
 +}
 +int shelfLine(int i, const char *how, char *out, u32 size)
 +{

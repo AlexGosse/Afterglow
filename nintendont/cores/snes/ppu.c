@@ -1153,13 +1153,43 @@ INLINE void paletteLine(U16 *to, const U8 *a, const U16 *pal)
 {
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
 	/* One big-endian word holds four indices. Each rotate selects a byte
-	 * and doubles it for lhzx, giving byte offsets 0..510. */
+	 * and doubles it for lhzx, giving byte offsets 0..510. Window masks
+	 * often leave whole spans at index zero. Confirm every word before
+	 * filling from the live backdrop colour, including palette changes. */
 	U32 v, p0, p1, p2, p3;
 	__asm__ volatile (
 		"mtctr %[groups]\n\t"
 		"1:\n\t"
-		".irp off,0,4,8,12\n\t"
+		"lwz %[v],0(%[src])\n\t"
+		"cmpwi %[v],0\n\t"
+		"bne 2f\n\t"
+		"lwz %[p0],4(%[src])\n\t"
+		"lwz %[p1],8(%[src])\n\t"
+		"lwz %[p2],12(%[src])\n\t"
+		"lwz %[p3],16(%[src])\n\t"
+		"or %[p0],%[p0],%[p1]\n\t"
+		"or %[p2],%[p2],%[p3]\n\t"
+		"lwz %[p1],20(%[src])\n\t"
+		"lwz %[p3],24(%[src])\n\t"
+		"or %[p0],%[p0],%[p2]\n\t"
+		"lwz %[p2],28(%[src])\n\t"
+		"or %[p1],%[p1],%[p3]\n\t"
+		"or %[p0],%[p0],%[p2]\n\t"
+		"or. %[p0],%[p0],%[p1]\n\t"
+		"bne 2f\n\t"
+		"andi. %[p0],%[dst],3\n\t"
+		"bne 2f\n\t"
+		"lhz %[p0],0(%[table])\n\t"
+		"rlwimi %[p0],%[p0],16,0,15\n\t"
+		".irp off,0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60\n\t"
+		"stw %[p0],\\off(%[dst])\n\t"
+		".endr\n\t"
+		"b 3f\n\t"
+		"2:\n\t"
+		".irp off,0,4,8,12,16,20,24,28\n\t"
+		".if \\off\n\t"
 		"lwz %[v],\\off(%[src])\n\t"
+		".endif\n\t"
 		"rlwinm %[p0],%[v],9,23,30\n\t"
 		"rlwinm %[p1],%[v],17,23,30\n\t"
 		"rlwinm %[p2],%[v],25,23,30\n\t"
@@ -1173,12 +1203,13 @@ INLINE void paletteLine(U16 *to, const U8 *a, const U16 *pal)
 		"sth %[p2],2*\\off+4(%[dst])\n\t"
 		"sth %[p3],2*\\off+6(%[dst])\n\t"
 		".endr\n\t"
-		"addi %[src],%[src],16\n\t"
-		"addi %[dst],%[dst],32\n\t"
+		"3:\n\t"
+		"addi %[src],%[src],32\n\t"
+		"addi %[dst],%[dst],64\n\t"
 		"bdnz 1b"
 		: [src] "+&b"(a), [dst] "+&b"(to), [v] "=&r"(v),
 		  [p0] "=&r"(p0), [p1] "=&r"(p1), [p2] "=&r"(p2), [p3] "=&r"(p3)
-		: [groups] "r"(16), [table] "b"(pal) : "ctr", "memory");
+		: [groups] "r"(8), [table] "b"(pal) : "ctr", "cr0", "memory");
 #else
 	for (int n = 0; n < 256; n += 4)
 	{

@@ -72,11 +72,17 @@ def main():
     assert kernels[0][0] != kernels[1][0]
     rng = Random(37)
     vectors = [bytes((i + shift) & 255 for i in range(256)) for shift in range(4)]
-    vectors += [bytes(256), b"\xff" * 256] + [rng.randbytes(256) for _ in range(16)]
+    vectors += [bytes(256), bytes(256), b"\xff" * 256] + [rng.randbytes(256) for _ in range(16)]
+    for lane in range(32):
+        # A single nonzero byte in any of the eight words prevents
+        # the entire block from being replaced by the backdrop.
+        line = bytearray(256)
+        line[lane::32] = bytes(range(1, 9))
+        vectors.extend((bytes(line), bytes(line)))
     for n, indices in enumerate(vectors):
         palette = [rng.randrange(65536) for _ in range(256)]
         counts = [run(kernel, indices, palette, (n % 2) * 2) for kernel in kernels]
-        if n == 0:
+        if n in (0, 4, 5):
             print(f"SNES 256 dots, PPC instructions per line: C {counts[0]}, assembly {counts[1]}")
     print(f"PASS: {len(vectors)} scanlines, all indices in every word lane, guards and ABI.")
 

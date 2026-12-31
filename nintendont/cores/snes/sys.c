@@ -69,12 +69,31 @@ COLD void setFlags(Cpu *c, U32 f)
 #define LINE	1364
 static const U16 phaseAt[3] = { 536, 1104, LINE };
 
+#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && BIG && !defined(AFTERGLOW_PORTABLE)
+#define PPC_SCHEDULE
+/* Schedule the earlier of the horizontal IRQ and the next video
+ * boundary. A tie belongs to the IRQ. Count from the actual clock
+ * so a DMA or a long instruction keeps its overshoot. */
+INLINE U32 nextEvent(U32 phase, U32 irq)
+{
+	U32 at;
+	__asm__("slwi %0,%1,1\n\t"
+	        "lhzx %0,%2,%0\n\t"
+	        "cmplw %3,%0\n\t"
+	        "bge 1f\n\t"
+	        "mr %0,%3\n"
+	        "1:"
+	        : "=&r"(at) : "r"(phase), "b"(phaseAt), "r"(irq), "m"(phaseAt) : "cr0");
+	return at;
+}
+#else
 static void schedule(void)
 {
 	const U32 p = phaseAt[S.phase], at = S.irqAt < p ? S.irqAt : p;
 	C.left += (I32)(at - C.at);
 	C.at = at;
 }
+#endif
 
 /* what was planned isn't right any more: have a look now */
 static void hurry(void)
@@ -184,9 +203,22 @@ static void events(void)
 	while (1)
 	{
 		const U32 t = now();
+#ifdef PPC_SCHEDULE
+		const U32 at = nextEvent(S.phase, S.irqAt);
+		if (t < at)
+		{
+			C.left = (I32)(at - t);
+			C.at = at;
+			return;
+		}
+		if (S.irqAt == at)
+			fireIrq();
+		else
+#else
 		if (S.irqAt <= t && S.irqAt <= phaseAt[S.phase])
 			fireIrq();
 		else if (t >= phaseAt[S.phase])
+#endif
 			switch (S.phase)
 			{
 			case 0:
@@ -203,10 +235,13 @@ static void events(void)
 			default:
 				newLine();
 			}
-		else
-			break;
+#ifndef PPC_SCHEDULE
+		else break;
+#endif
 	}
+#ifndef PPC_SCHEDULE
 	schedule();
+#endif
 }
 
 /* ---------------------------------------------------------------- everything that isn't plain memory */

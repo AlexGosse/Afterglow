@@ -93,6 +93,7 @@ WORKLOADS = {
     "copy": "",                         # copy input to output
     "blend": "18 7d 00 24",            # CLC / ADC $2400,X
     "palette": "29 1f 7c 49 1f 00",    # AND / EOR 16-bit colour
+    "unmasked": "",                     # copy while drawing the entire BG
 }
 
 
@@ -139,7 +140,7 @@ def cartridge(depth=0, workload=None):
     for reg, value in enumerate((24, 119, 80, 207), 0x26):
         write(reg, value)
     write(0x2a, 2)
-    write(0x2e, 1)
+    write(0x2e, 0 if workload == "unmasked" else 1)
     write(0x2c, 17)
     write(0, 15)
     # REP, LDX, LDY, LDA, MVN $00:9000 -> $7e:2000.
@@ -252,7 +253,7 @@ def play(tmp, kernel, scene, profile):
         if workload:
             counter_bytes = 1 if workload == "bytes" else 2
             passes.append(int.from_bytes(cpu.mem_read(wram + 0x2600, counter_bytes), "little"))
-            if workload == "copy":
+            if workload in ("copy", "unmasked"):
                 assert cpu.mem_read(wram + 0x2400, 512) == data[4096:4608]
             if workload == "bytes":
                 assert cpu.mem_read(wram + 0x2400, 512) == bytes(v ^ 0xa5 for v in data[4096:4608])
@@ -276,7 +277,7 @@ if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         scenes = (0, 2, 4, 8, (0, "bytes"), (2, "copy"), (4, "blend"), (8, "palette"),
                   (0, None, 1), (0, None, 8), (0, None, 8, 1), (0, None, 8, 0x55),
-                  (0, None, 8, 1, 1), (0, None, 8, 0x55, 2))
+                  (0, None, 8, 1, 1), (0, None, 8, 0x55, 2), (8, "unmasked"))
         counts = [{d: Counter() for d in scenes} for _ in range(2)]
         assert replay(Path(folder), True, counts[0]) == replay(Path(folder), False, counts[1])
         for depth in counts[0]:

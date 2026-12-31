@@ -3,7 +3,7 @@
  * BG table, OBJ, backdrop, blend control, alpha A/B and brightness
  * (or an AgGbaWindows pointer for the windowed variant).
  *
- * r14-r17 are the BG base pointers, r18-r21 the current BG pixels.
+ * r14-r17 are the BG base pointers, r18-r21 hold window or pixel state.
  * r22 is the byte offset, r23 the optional window descriptor, r31 the
  * visibility mask. r0 holds OBJ, r11/r29 the current pixel and layer.
  */
@@ -66,17 +66,59 @@ ag_gba_tiled0_plain:
 	blr
 	.size ag_gba_tiled0_plain,.-ag_gba_tiled0_plain
 
-	/* Visit layers in tie-break order. Comparing against the upper
-	 * byte only keeps the earlier layer on an equal priority. */
-	.macro candidate pixel, bit, masked
-	.if \masked
-	andi. 30,31,\bit
-	beq 1f
+	/* Resolve the horizontal flags using cached pointers and the vertical
+	 * enables latched for this scanline. Only the winning mask is loaded. */
+	.macro window_mask desc,win0,win1,active0,active1
+	srwi 11,22,2
+	lbzx 30,\win0,11
+	and. 30,30,\active0
+	bne .Lw0\@
+	lbzx 30,\win1,11
+	and. 30,30,\active1
+	bne .Lw1\@
+	lwzx 30,4,22
+	cmpwi 30,0
+	lwz 31,28(\desc)
+	blt .Lvisible\@
+	lwz 31,32(\desc)
+	b .Lvisible\@
+.Lw0\@:
+	lwz 31,20(\desc)
+	b .Lvisible\@
+.Lw1\@:
+	lwz 31,24(\desc)
+.Lvisible\@:
+	/* Keep all six enables in volatile CR6/7 while comparisons use
+	 * CR0. Each test then needs only a conditional branch. */
+	mtcrf 3,31
+	.endm
+
+	.macro hidden bit,where
+	.if \bit == 1
+	bf 31,\where
+	.elseif \bit == 2
+	bf 30,\where
+	.elseif \bit == 4
+	bf 29,\where
+	.elseif \bit == 8
+	bf 28,\where
+	.elseif \bit == 16
+	bf 27,\where
+	.else
+	.error "invalid GBA window layer"
 	.endif
+	.endm
+
+	/* Visit layers in tie-break order, skipping masked reads. */
+	.macro candidate base,bit,masked
+	.if \masked
+	hidden \bit,1f
+	.endif
+	lwzx 12,\base,22
 	rlwinm 30,11,0,0,7
-	cmplw \pixel,30
+	cmplw 12,30
 	bge 1f
-	mr 11,\pixel
+	mr 11,12
 	li 29,\bit
 1:
 	.endm
@@ -85,21 +127,30 @@ ag_gba_tiled0_plain:
 	mr 11,6
 	li 29,32
 	.if \mode != 2
-	candidate 18,1,\masked
-	candidate 19,2,\masked
+	candidate 14,1,\masked
+	candidate 15,2,\masked
 	.endif
-	candidate 20,4,\masked
+	candidate 16,4,\masked
 	.if \mode != 1
-	candidate 21,8,\masked
+	candidate 17,8,\masked
 	.endif
 	.endm
 
-	/* Non-windowed alpha uses both front pixels. Keep (color, mask)
+	.macro alpha_load dst,base,bit,masked
+	.if \masked
+	lis \dst,0x8000
+	hidden \bit,1f
+	.endif
+	lwzx \dst,\base,22
+1:
+	.endm
+
+	/* Alpha uses both front pixels. Keep (color, mask)
 	 * in r12/r23 and r11/r29 rather than searching all layers again.
 	 * The first two BGs arrive in tie-break order. */
-	.macro alpha_pair first,second,firstbit,secondbit
-	lwzx 12,\first,22
-	lwzx 11,\second,22
+	.macro alpha_pair first,second,firstbit,secondbit,masked
+	alpha_load 12,\first,\firstbit,\masked
+	alpha_load 11,\second,\secondbit,\masked
 	li 23,\firstbit
 	li 29,\secondbit
 	rlwinm 30,12,0,0,7
@@ -113,7 +164,10 @@ ag_gba_tiled0_plain:
 1:
 	.endm
 
-	.macro alpha_insert base,bit
+	.macro alpha_insert base,bit,masked
+	.if \masked
+	hidden \bit,2f
+	.endif
 	lwzx 18,\base,22
 	rlwinm 30,11,0,0,7
 	cmplw 18,30
@@ -132,19 +186,31 @@ ag_gba_tiled0_plain:
 2:
 	.endm
 
-	.macro alpha_line mode,id
+	.macro alpha_line mode,id,masked
+	.if \masked
+	/* Alpha does not consume brightness, so reuse those registers
+	 * for the descriptor and the two vertical enables. */
+	mr 10,23
+	mr 27,20
+	mr 28,21
+	mr 20,18
+	mr 21,19
+	.endif
 	srwi 19,7,8
 .Lpair_pixel\id:
+	.if \masked
+	window_mask 10,20,21,27,28
+	.endif
 	.if \mode == 2
-	alpha_pair 16,17,4,8
+	alpha_pair 16,17,4,8,\masked
 	.else
-	alpha_pair 14,15,1,2
-	alpha_insert 16,4
+	alpha_pair 14,15,1,2,\masked
+	alpha_insert 16,4,\masked
 	.if \mode == 0
-	alpha_insert 17,8
+	alpha_insert 17,8,\masked
 	.endif
 	.endif
-	alpha_insert 5,16
+	alpha_insert 5,16,\masked
 	/* Resolve transparent candidates to the backdrop only after
 	 * selecting the two lowest priorities. A semitransparent OBJ
 	 * bypasses the first target test, never the second. */
@@ -155,6 +221,9 @@ ag_gba_tiled0_plain:
 1:
 	andis. 30,12,1
 	bne 2f
+	.if \masked
+	bf 26,.Lopaque\id
+	.endif
 	and. 30,23,7
 	beq .Lopaque\id
 2:
@@ -190,6 +259,10 @@ ag_gba_tiled0_plain:
 	mr 23,10
 	lwz 4,8(23)
 	lwz 10,36(23)
+	lwz 18,0(23)
+	lwz 19,4(23)
+	lwz 20,12(23)
+	lwz 21,16(23)
 	.endif
 	lis 24,0x0400
 	ori 24,24,0x8020
@@ -201,53 +274,25 @@ ag_gba_tiled0_plain:
 	li 22,0
 	li 11,240
 	mtctr 11
-	.if \fx == 1
+	.if \fx
 	cmpwi 27,0x40
 	bne .Lpixel\@
-	alpha_line \mode,pair\@
+	.if \fx == 2
+	alpha_line \mode,pair\@,1
+	.else
+	alpha_line \mode,pair\@,0
+	.endif
 	b .Ldone\@
 	.endif
 .Lpixel\@:
-	.if \mode != 2
-	lwzx 18,14,22
-	lwzx 19,15,22
-	.endif
-	lwzx 20,16,22
-	.if \mode != 1
-	lwzx 21,17,22
-	.endif
-	lwzx 0,5,22
 	.if \fx == 2
-	/* Stop at the first active window, in WIN0, WIN1, OBJ order. */
-	srwi 11,22,2
-	lwz 30,0(23)
-	lwz 29,12(23)
-	lbzx 30,30,11
-	and. 30,30,29
-	bne .Lw0\@
-	lwz 30,4(23)
-	lwz 29,16(23)
-	lbzx 30,30,11
-	and. 30,30,29
-	bne .Lw1\@
-	lwzx 30,4,22
-	cmpwi 30,0
-	lwz 31,28(23)
-	blt .Lvisible\@
-	lwz 31,32(23)
-	b .Lvisible\@
-.Lw0\@:
-	lwz 31,20(23)
-	b .Lvisible\@
-.Lw1\@:
-	lwz 31,24(23)
-.Lvisible\@:
+	window_mask 23,18,19,20,21
 	backgrounds \mode,1
-	andi. 30,31,16
-	beq .Lbackground\@
+	bf 27,.Lbackground\@
 	.else
 	backgrounds \mode,0
 	.endif
+	lwzx 0,5,22
 	rlwinm 30,11,0,0,7
 	cmplw 0,30
 	bge .Lbackground\@
@@ -256,8 +301,7 @@ ag_gba_tiled0_plain:
 	bne .Lsemi_obj\@
 	.if \fx
 	.if \fx == 2
-	andi. 30,31,32
-	beq .Lopaque\@
+	bf 26,.Lopaque\@
 	.endif
 	cmpwi 28,0
 	beq .Lopaque\@
@@ -281,8 +325,7 @@ ag_gba_tiled0_plain:
 .Lbackground\@:
 	.if \fx
 	.if \fx == 2
-	andi. 30,31,32
-	beq .Lstore_mix\@
+	bf 26,.Lstore_mix\@
 	.endif
 	and. 30,7,29
 	beq .Lstore_mix\@
@@ -290,16 +333,6 @@ ag_gba_tiled0_plain:
 	blt .Lstore_mix\@
 	mr 12,11
 	bgt .Lbrightness\@
-	/* Re-evaluate only for alpha blending. Exclude the winning
-	 * layer and retain the window mask for the second target. */
-	.if \fx == 2
-	andc 31,31,29
-	backgrounds \mode,1
-	candidate 0,16,1
-	srwi 30,7,8
-	and. 30,30,29
-	beq .Lopaque\@
-	.endif
 	.else
 	b .Lstore_mix\@
 	.endif

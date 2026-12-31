@@ -12,7 +12,7 @@ import tempfile
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_BLOCK
-from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR
+from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_PC, UC_PPC_REG_LR, UC_PPC_REG_CR
 
 GBA = Path(__file__).resolve().parents[2] / "nintendont/cores/gba"
 ZIG = os.environ.get("ZIG", "zig")
@@ -107,6 +107,7 @@ def main():
             for i, value in {**preserved, **dict(enumerate(args, 3))}.items():
                 cpu.reg_write(UC_PPC_REG_0 + i, value)
             cpu.reg_write(UC_PPC_REG_LR, STOP)
+            cpu.reg_write(UC_PPC_REG_CR, 0x005ab000)
             total = 0
 
             def block(_cpu, _address, length, _user):
@@ -122,6 +123,7 @@ def main():
                 cpu.ctl_flush_tb()
                 counts.append(total)
             assert cpu.reg_read(UC_PPC_REG_PC) == STOP
+            assert cpu.reg_read(UC_PPC_REG_CR) & 0xfff000 == 0x5ab000
             assert all(cpu.reg_read(UC_PPC_REG_0 + i) == v for i, v in preserved.items())
             for ptr, length in ((DST, 960), (POS, 8)):
                 assert cpu.mem_read(ptr - 32, 32) == cpu.mem_read(ptr + length, 32) == GUARD
@@ -210,9 +212,18 @@ def main():
                 for x in range(240)]
         cpu.mem_write(PALETTE, struct.pack(">240I", *objs))
         control = 0x40 | (i & 63) | (((i*13+i//64) & 63) << 8)
+        # Exercise every visibility/effect mask under all four WIN0/WIN1
+        # activation combinations. WIN0 must win over WIN1 and OBJ.
+        masks = [(i + offset) & 63 for offset in (0, 27, 8, 43)]
+        windows = struct.pack(">4H", (i>>6)&1, i>>7, masks[0] | masks[1]<<8, masks[2] | masks[3]<<8)
+        windows += bytes((x>>3)&1 for x in range(240))
+        windows += bytes((x>>4)&1 for x in range(240))
+        windows += struct.pack(">240I", *(0x80000000 if x&32 else 0 for x in range(240)))
+        cpu.mem_write(REGS, windows)
         for mode in (0,1,2):
             compare(f"fx{mode}", [DST, RAM, PALETTE, 0x30001234, control, (i*0x101)&65535, 0, REGS])
-    print("PASS 1024 affine lines, 5632 mixed lines, coordinates, guards and ABI")
+            compare(f"win{mode}", [DST, RAM, PALETTE, 0x30001234, control, (i*0x101)&65535, 0, REGS])
+    print("PASS 1024 affine lines, 6400 mixed lines, coordinates, guards and ABI")
 
 
 if __name__ == "__main__":

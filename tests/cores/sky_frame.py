@@ -118,6 +118,19 @@ def check(launcher):
                     times.extend((t,light,1) for t,light in (
                         (1,0),(495,.75),(496,.5),(497,1),(687,.999),(688,.25),(689,.01),
                         (17917,.9),(90001,1.01),(265711,.45)))
+                if scene==0 and wide and not launcher:
+                    # The foreground moves 56 pixels/sec, i.e. 7/32 of
+                    # a 16-pixel cell per tick. Cover all retained lengths.
+                    cell=0
+                    times.append((0,1,1))
+                    for delta in range(44):
+                        cell+=delta
+                        tick=(cell*32+6)//7
+                        assert tick*7//32==cell
+                        times.append((tick,.75,1))
+                    for speed in (56,24,9):
+                        wrap=36000*16//speed
+                        times.extend((t,1,1) for t in (wrap-1,wrap,wrap+1,wrap-2))
                 if scene==2:
                     times.extend((t,1,1) for t in (149,150,151,799,800,801,999,1000,1001))
                 if launcher:
@@ -142,7 +155,7 @@ def check(launcher):
                         print("Launcher sky" if launcher else "Games sky",scene,"initial" if t==0 else "steady","reference/PPC with math stubs",before,after)
                         assert after<before
         print("PASS 64 launcher frames including cached redraws" if launcher else
-              "PASS 82 sky cases including reflection transitions, clipped glows and blend changes")
+              "PASS 139 sky cases including hill cache shifts, wraps, reflection transitions and clipped glows")
 
 
 if __name__=="__main__":

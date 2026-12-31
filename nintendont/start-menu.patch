@@ -33229,7 +33229,7 @@ new file mode 100644
 index 0000000..ad1d1e3
 --- /dev/null
 +++ b/loader/include/sky.h
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,488 @@
 +/* The moving background of the menus. Plain C that only calculates: Sky_Draw() hands each piece to out() as a triangle
 + * strip with a color per corner; add: it adds its light (source alpha, one) instead of covering what is behind.
 + * time in seconds; light 0 to 1 dims everything. All of it reaches at least 8 pixels beyond the 640 x 480 screen, so
@@ -33290,6 +33290,9 @@ index 0000000..ad1d1e3
 +void ag_sky_glow(SkyCorner *, const float *, float, float, float, float);
 +void ag_sky_dot(SkyCorner *, float, float, float, float);
 +void ag_sky_parameters(float *);
++void ag_sky_heights(float *, int, const float *, float, float, float, float, float);
++void ag_sky_hill_base(SkyCorner *, const float *, unsigned, unsigned, float, float);
++void ag_sky_hill_edge(SkyCorner *, unsigned, unsigned, float, float, float);
 +void ag_sky_cloud(SkyCorner *, unsigned, const float *, float, float, float, float, float, float, float, float);
 +void ag_sky_wave(SkyCorner *, unsigned, const float *, float, float, float, float, float, float, float, float);
 +void ag_sky_curtain(SkyCorner *, const float *, const float *, const float *, const float *, int, unsigned, unsigned, float);
@@ -33530,6 +33533,26 @@ index 0000000..ad1d1e3
 +	{
 +		const double way = fmod(time * hill[n].speed, 36000);
 +		const float first = floorf((float)way / 16) * 16;
++#ifdef AG_SKY_GEOMETRY_PPC
++		/* World-space samples are fixed on a 16-pixel grid. Refill after
++		 * backwards seeks, wraparound, or a jump beyond the visible range. */
++		static float heights[3][43];
++		static float previous[3] = { -65536, -65536, -65536 };
++		const int moved = (int)((first - previous[n]) / 16);
++		const int count = moved < 0 || moved >= 43 ? 43 : moved;
++		if (count)
++		{
++			ag_sky_heights(heights[n], count, sky_sine, first + (43-count)*16, (float)n,
++				hill[n].y, hill[n].size, SKY_SINES / 6.2831853f);
++			previous[n] = first;
++		}
++		ag_sky_hill_base(sky_c, heights[n], Sky_RGB(hill[n].c) | 255,
++			Sky_RGB(Sky_Mix(hill[n].c, sea, .6f)) | 255, first, (float)way);
++		sky_n = 86;
++		Sky_End(false);
++		ag_sky_hill_edge(sky_c, Sky_RGB(warm), Sky_RGB(pink), sunX, hill[n].rim * 2.4f, 5.f*n);
++		sky_n = 86;
++#else
 +		float x[43], y[43];
 +		for (i = 0; i < 43; i++)
 +		{
@@ -33549,6 +33572,7 @@ index 0000000..ad1d1e3
 +			Sky_At(x[i], y[i], warm, hill[n].rim * 2.4f * near);
 +			Sky_At(x[i], y[i] + 9 + 5 * n, pink, 0);
 +		}
++#endif
 +		Sky_End(true);
 +	}
 +	// the water in front, with light that comes nearer

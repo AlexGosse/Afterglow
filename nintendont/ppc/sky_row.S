@@ -333,3 +333,143 @@ ag_sky_cloud:
     bdnz .Lridge
     profile_end
 .size ag_sky_cloud,.-ag_sky_cloud
+
+/* Three scrolling hill layers. r3 cached heights, r4 new sample count,
+ * r5 sine table. f1 first new world coordinate, f2 layer, f3 base Y,
+ * f4 amplitude, f5 sine scale. Move retained heights to the left first. */
+.section .rodata
+.balign 4
+.Lhill:
+    .float 0.0,0.011,0.027,0.071,0.163,2.1,4.7,0.5,0.3,0.2,0.1,16.0
+    .float 12.0,400.0,260.0,2.0,1.0,255.0,9.0
+.text
+.balign 4
+.globl ag_sky_heights
+.type ag_sky_heights,@function
+ag_sky_heights:
+    cmpwi 4,0
+    beqlr
+    subfic 6,4,43
+    cmpwi 6,0
+    beq .Lnew
+    slwi 7,4,2
+    mtctr 6
+.Lretain:
+    lwzx 8,3,7
+    stw 8,0(3)
+    addi 3,3,4
+    bdnz .Lretain
+.Lnew:
+    stwu 1,-144(1)
+    .irp n,14,15,16,17,18,19,20,21,22,23,24,25,26
+    stfd \n,32+8*(\n-14)(1)
+    .endr
+    lis 6,.Lhill@ha
+    addi 6,6,.Lhill@l
+    .irp n,14,15,16,17,18,19,20,21,22,23,24,25
+    lfs \n,4*(\n-14)(6)
+    .endr
+    lis 8,0x4330
+    lis 9,0x8000
+    stw 8,8(1)
+    stw 9,12(1)
+    lfd 26,8(1)
+    fmuls 19,19,2
+    fmuls 20,20,2
+    fmr 7,5
+    mtctr 4
+.Lheight:
+    fmadds 0,1,15,19
+    interpolate
+    fmr 8,0
+    fmadds 0,1,16,20
+    interpolate
+    fmuls 9,0,22
+    fmadds 9,8,21,9
+    fmadds 0,1,17,2
+    interpolate
+    fmadds 9,0,23,9
+    fmuls 0,1,18
+    interpolate
+    fmadds 9,0,24,9
+    fadds 1,1,25
+    fnmsubs 9,4,9,3
+    stfs 9,0(3)
+    addi 3,3,4
+    bdnz .Lheight
+    .irp n,14,15,16,17,18,19,20,21,22,23,24,25,26
+    lfd \n,32+8*(\n-14)(1)
+    .endr
+    addi 1,1,144
+    blr
+.size ag_sky_heights,.-ag_sky_heights
+
+/* r3 strip, r4 heights, r5/6 opaque crest/base colors. f1 first, f2 scroll. */
+.globl ag_sky_hill_base
+.type ag_sky_hill_base,@function
+ag_sky_hill_base:
+    lis 7,.Lhill@ha
+    addi 7,7,.Lhill@l
+    lfs 3,44(7)
+    lfs 4,48(7)
+    lwz 8,52(7)
+    li 0,43
+    mtctr 0
+.Lbase:
+    fsubs 5,1,2
+    lwz 9,0(4)
+    fadds 1,1,3
+    stw 5,8(3)
+    fsubs 5,5,4
+    stw 9,4(3)
+    stw 8,16(3)
+    stw 6,20(3)
+    stfs 5,0(3)
+    stfs 5,12(3)
+    addi 4,4,4
+    addi 3,3,24
+    bdnz .Lbase
+    blr
+.size ag_sky_hill_base,.-ag_sky_hill_base
+
+/* Reuse the crest to draw the reflected sunset. r4/5 RGB0, f1 sun X,
+ * f2 peak rim intensity, f3 additional vertical offset. */
+.globl ag_sky_hill_edge
+.type ag_sky_hill_edge,@function
+ag_sky_hill_edge:
+    stwu 1,-16(1)
+    lis 6,.Lhill@ha
+    addi 6,6,.Lhill@l
+    lfs 4,56(6)
+    lfs 5,60(6)
+    lfs 6,64(6)
+    lfs 7,68(6)
+    lfs 8,28(6)
+    lfs 11,72(6)
+    li 0,43
+    mtctr 0
+.Ledge:
+    lfs 9,0(3)
+    lfs 10,4(3)
+    fsubs 9,9,1
+    fdivs 9,9,4
+    fadds 10,10,11
+    fadds 10,10,3
+    stw 5,20(3)
+    stfs 10,16(3)
+    fmuls 9,9,9
+    fmadds 9,9,5,6
+    fdivs 9,6,9
+    fmuls 9,9,2
+    fmuls 9,9,7
+    fadds 9,9,8
+    fctiwz 9,9
+    stfd 9,8(1)
+    lwz 7,12(1)
+    or 7,7,4
+    stw 7,8(3)
+    addi 3,3,24
+    bdnz .Ledge
+    addi 1,1,16
+    blr
+.size ag_sky_hill_edge,.-ag_sky_hill_edge

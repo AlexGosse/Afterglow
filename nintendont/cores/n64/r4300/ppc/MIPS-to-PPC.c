@@ -3520,6 +3520,13 @@ static int BC(MIPS_instr mips){
 }
 
 // -- Floating Point Arithmetic --
+#ifdef AG_ALU_PPC
+// Keep lazy exception handling and delay-slot bookkeeping in one place.
+void ag_genCheckFP(void){ genCheckFP(); }
+#endif
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_ADD)
+extern int ADD_FP(MIPS_instr, int) __asm__("ag_convert_ADD_FP");
+#else
 static int ADD_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_ADD)
 	genCallInterp(mips);
@@ -3536,7 +3543,11 @@ static int ADD_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_SUB)
+extern int SUB_FP(MIPS_instr, int) __asm__("ag_convert_SUB_FP");
+#else
 static int SUB_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_SUB)
 	genCallInterp(mips);
@@ -3553,7 +3564,11 @@ static int SUB_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_MUL)
+extern int MUL_FP(MIPS_instr, int) __asm__("ag_convert_MUL_FP");
+#else
 static int MUL_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_MUL)
 	genCallInterp(mips);
@@ -3570,7 +3585,11 @@ static int MUL_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_DIV)
+extern int DIV_FP(MIPS_instr, int) __asm__("ag_convert_DIV_FP");
+#else
 static int DIV_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_DIV)
 	genCallInterp(mips);
@@ -3587,6 +3606,7 @@ static int DIV_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 static int SQRT_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_SQRT)
@@ -3613,6 +3633,9 @@ static int SQRT_FP(MIPS_instr mips, int dbl){
 #endif
 }
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_ABS)
+extern int ABS_FP(MIPS_instr, int) __asm__("ag_convert_ABS_FP");
+#else
 static int ABS_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_ABS)
 	genCallInterp(mips);
@@ -3628,7 +3651,11 @@ static int ABS_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_MOV)
+extern int MOV_FP(MIPS_instr, int) __asm__("ag_convert_MOV_FP");
+#else
 static int MOV_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_MOV)
 	genCallInterp(mips);
@@ -3644,7 +3671,11 @@ static int MOV_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
+#if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_NEG)
+extern int NEG_FP(MIPS_instr, int) __asm__("ag_convert_NEG_FP");
+#else
 static int NEG_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_NEG)
 	genCallInterp(mips);
@@ -3660,6 +3691,7 @@ static int NEG_FP(MIPS_instr mips, int dbl){
 	return CONVERT_SUCCESS;
 #endif
 }
+#endif
 
 // -- Floating Point Rounding/Conversion --
 #define PPC_ROUNDING_NEAREST 0

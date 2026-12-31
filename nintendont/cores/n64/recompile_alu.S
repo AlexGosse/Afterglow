@@ -808,4 +808,62 @@ ag_convert_\op:
 	variable64 DSLLV,0,0
 	variable64 DSRLV,1,0
 	variable64 DSRAV,1,1
+
+	/* COP1 S/D conversion. fs and ft must be mapped before fd, which may
+	 * overwrite either source. MUL's second source occupies the C field. */
+	.macro fp_op op,func,binary
+	.globl ag_convert_\op
+	.type ag_convert_\op,@function
+ag_convert_\op:
+	stwu 1,-32(1)
+	mflr 0
+	stw 0,36(1)
+	stmw 28,16(1)
+	mr 31,3
+	mr 30,4
+	bl ag_genCheckFP
+	rlwinm 3,31,21,27,31
+	mr 4,30
+	bl mapFPR
+	mr 29,3
+	.if \binary
+	rlwinm 3,31,16,27,31
+	mr 4,30
+	bl mapFPR
+	mr 28,3
+	.endif
+	rlwinm 3,31,26,27,31
+	mr 4,30
+	bl mapFPRNew
+	.if \binary
+	lis 4,0xec00
+	rlwimi 4,30,28,3,3
+	rlwimi 4,29,16,11,15
+	.ifc \op,MUL_FP
+	rlwimi 4,28,6,21,25
+	.else
+	rlwimi 4,28,11,16,20
+	.endif
+	.else
+	lis 4,0xfc00
+	rlwimi 4,29,11,16,20
+	.endif
+	rlwimi 4,3,21,6,10
+	ori 3,4,(\func*2)
+	bl set_next_dst
+	lwz 0,36(1)
+	lmw 28,16(1)
+	mtlr 0
+	addi 1,1,32
+	li 3,0
+	blr
+	.size ag_convert_\op,.-ag_convert_\op
+	.endm
+	fp_op ADD_FP,21,1
+	fp_op SUB_FP,20,1
+	fp_op MUL_FP,25,1
+	fp_op DIV_FP,18,1
+	fp_op ABS_FP,264,0
+	fp_op MOV_FP,72,0
+	fp_op NEG_FP,40,0
 #endif

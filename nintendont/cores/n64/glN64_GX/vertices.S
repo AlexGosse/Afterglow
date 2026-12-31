@@ -89,12 +89,15 @@
 	lis 11,0x3d00            /* 1/32 */
 	stw 11,8(1)
 	.endif
-	/* A non-null eighth argument supplies the stable projection matrix.
+	/* A non-null eighth argument supplies the position and optional normal matrices.
 	 * Keep its first three rows in the six volatile pairs f8..f13. */
 	cmpwi 10,0
 	beq .Lvtx_loop\@
-	mr 30,10
-	andi. 29,7,1
+	lwz 30,0(10)
+	lwz 3,4(10)
+	cmpwi 1,3,0           /* CR1.eq = unlit */
+	andi. 0,7,1
+	cmpwi 5,0,0           /* CR5.eq = force z to -w */
 	qload 8,0,30,0,0
 	qload 9,8,30,0,0
 	qload 10,16,30,0,0
@@ -124,9 +127,6 @@
 	qload 3,48,30,0,0
 	qload 4,56,30,0,0
 	color_ptr \kind,\step
-	cmpwi 29,0
-	qload 1,0,10,0,2
-	qload 2,2,10,0,2
 #ifdef __clang__
 	.long (4<<26)|(5<<21)|(3<<16)|(5<<11)|(21<<1)
 	.long (4<<26)|(6<<21)|(4<<16)|(6<<11)|(21<<1)
@@ -134,9 +134,7 @@
 	ps_add 5,3,5
 	ps_add 6,4,6
 #endif
-	qstore 1,28,26
-	qstore 2,36,26
-	bne .Ldepth\@
+	bne 5,.Ldepth\@
 #ifdef __clang__
 	.long (4<<26)|(3<<21)|(6<<11)|(40<<1)
 	.long (4<<26)|(6<<21)|(3<<16)|(6<<11)|(624<<1)
@@ -147,6 +145,57 @@
 .Ldepth\@:
 	qstore 5,0,26
 	qstore 6,8,26
+	beq 1,.Lrgba\@
+	/* TransformVector: upper 3x3 of modelView. Preserve the original
+	 * XYZ rounding order, and never touch RGB via the final Z store. */
+	.ifc \kind,ni
+	slwi 11,28,1
+	add 11,31,11
+	qload 1,0,11,0,6
+	qload 2,7,25,1,6
+	addi 28,28,1
+	.else
+	qload 1,0,10,0,6
+	qload 2,2,10,1,6
+	.endif
+	qload 3,0,3,0,0
+	qload 4,8,3,1,0
+	qload 7,3,10,1,2
+#ifdef __clang__
+	.long (4<<26)|(5<<21)|(3<<16)|(1<<6)|(12<<1)
+	.long (4<<26)|(6<<21)|(4<<16)|(1<<6)|(12<<1)
+#else
+	ps_muls0 5,3,1
+	ps_muls0 6,4,1
+#endif
+	qload 3,16,3,0,0
+	qload 4,24,3,1,0
+	qstore 7,40,26,1
+#ifdef __clang__
+	.long (4<<26)|(5<<21)|(3<<16)|(5<<11)|(1<<6)|(15<<1)
+	.long (4<<26)|(6<<21)|(4<<16)|(6<<11)|(1<<6)|(15<<1)
+#else
+	ps_madds1 5,3,1,5
+	ps_madds1 6,4,1,6
+#endif
+	qload 3,32,3,0,0
+	qload 4,40,3,1,0
+#ifdef __clang__
+	.long (4<<26)|(5<<21)|(3<<16)|(5<<11)|(2<<6)|(14<<1)
+	.long (4<<26)|(6<<21)|(4<<16)|(6<<11)|(2<<6)|(14<<1)
+#else
+	ps_madds0 5,3,2,5
+	ps_madds0 6,4,2,6
+#endif
+	qstore 5,16,26
+	qstore 6,24,26,1
+	b .Ladvance\@
+.Lrgba\@:
+	qload 1,0,10,0,2
+	qload 2,2,10,0,2
+	qstore 1,28,26
+	qstore 2,36,26
+.Ladvance\@:
 	addi 25,25,\step
 	addi 26,26,56
 	addic. 27,27,-1

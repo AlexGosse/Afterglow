@@ -164,11 +164,155 @@ void gSPCombineMatrices( u32 mode )
 		_gSPCombineMatrices();
 }
 
+// Shared by gSPProcessVertex and the Broadway batch path after both
+// position and normal transforms. Point lights still use objPos.
+static inline void ag_shade_vertex(u32 v, bool bPointLighting, const f32 *objPos)
+{
+	f32 intensity, r, g, b;
+#ifndef __GX__
+	Normalize( &gSP.vertices[v].nx );
+#else //!__GX__
+	guVecNormalize((guVector*) &gSP.vertices[v].nx);
+#endif //__GX__
+
+	r = gSP.lights[gSP.numLights].r;
+	g = gSP.lights[gSP.numLights].g;
+	b = gSP.lights[gSP.numLights].b;
+
+	if (bPointLighting)
+	{
+		// Zelda OOT/MM: lights with ca != 0 are point lights, attenuated
+		// by distance using the light's la/qa coefficients rather than a
+		// plain directional dot product.
+		f32 eyePos[4] = { objPos[0], objPos[1], objPos[2], objPos[3] };
+		TransformVertex( eyePos, gSP.matrix.modelView[gSP.matrix.modelViewi] );
+
+		for (int i = 0; i < gSP.numLights; i++)
+		{
+			if (gSP.lights[i].ca != 0.0f)
+			{
+				f32 dx = gSP.lights[i].posx - eyePos[0];
+				f32 dy = gSP.lights[i].posy - eyePos[1];
+				f32 dz = gSP.lights[i].posz - eyePos[2];
+
+				f32 K = dx * dx + dy * dy + dz * dz * 2.0f;
+				f32 KS = sqrtf( K );
+
+				f32 dirx = dx, diry = dy, dirz = dz;
+				if (KS != 0.0f)
+				{
+					dirx = 4.0f * dx / KS;
+					diry = 4.0f * dy / KS;
+					dirz = 4.0f * dz / KS;
+				}
+				if (dirx < -1.0f) dirx = -1.0f; else if (dirx > 1.0f) dirx = 1.0f;
+				if (diry < -1.0f) diry = -1.0f; else if (diry > 1.0f) diry = 1.0f;
+				if (dirz < -1.0f) dirz = -1.0f; else if (dirz > 1.0f) dirz = 1.0f;
+
+				intensity = dirx * gSP.vertices[v].nx + diry * gSP.vertices[v].ny + dirz * gSP.vertices[v].nz;
+				if (intensity < -1.0f) intensity = -1.0f; else if (intensity > 1.0f) intensity = 1.0f;
+
+				f32 KSF = floorf( KS );
+				f32 D = (KSF * gSP.lights[i].la * 2.0f + KSF * KSF * gSP.lights[i].qa * 0.125f) * FIXED2FLOATRECIP16 + 1.0f;
+				intensity = (D != 0.0f) ? (intensity / D) : 0.0f;
+			}
+			else
+			{
+#ifndef __GX__
+				intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
+#else //!__GX__
+				intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
+#endif //__GX__
+			}
+
+			if (intensity > 0.0f)
+			{
+				r += gSP.lights[i].r * intensity;
+				g += gSP.lights[i].g * intensity;
+				b += gSP.lights[i].b * intensity;
+			}
+		}
+	}
+	else
+	{
+		for (int i = 0; i < gSP.numLights; i++)
+		{
+#ifndef __GX__
+			intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
+#else //!__GX__
+			intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
+#endif //__GX__
+
+			if (intensity < 0.0f) intensity = 0.0f;
+
+			r += gSP.lights[i].r * intensity;
+			g += gSP.lights[i].g * intensity;
+			b += gSP.lights[i].b * intensity;
+		}
+	}
+
+#ifdef GLN64_SDLOG
+	sprintf(txtbuffer,"gSPProcVert%d: Vert RGBA = %.2f, %.2f, %.2f, %.2f, Vert N_XYZ = %.2f, %.2f, %.2f, lighting RGB = %.2f, %.2f, %.2f, numLghts = %d\n", v, gSP.vertices[v].r, gSP.vertices[v].g, gSP.vertices[v].b, gSP.vertices[v].a, r, g, b, gSP.numLights);
+	DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
+#endif // GLN64_SDLOG
+
+	gSP.vertices[v].r = min(1.0f, r);
+	gSP.vertices[v].g = min(1.0f, g);
+	gSP.vertices[v].b = min(1.0f, b);
+
+	if (gSP.geometryMode & G_TEXTURE_GEN)
+	{
+		if ((GBI.current != NULL) && (GBI.current->type == F3DFLX2))
+		{
+			f32 intensity = (gSP.vertices[v].nx * gSP.lookat.xyz[0][0] +
+							  gSP.vertices[v].ny * gSP.lookat.xyz[0][1] +
+							  gSP.vertices[v].nz * gSP.lookat.xyz[0][2]) * 128.0f;
+			s16 index = (s16)intensity;
+#ifndef _BIG_ENDIAN
+			gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 3] * 0.0039215689f;
+#else // !_BIG_ENDIAN
+			gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 0] * 0.0039215689f;
+#endif // _BIG_ENDIAN
+		}
+		else
+		{
+			f32 x, y;
+
+			if (gSP.lookat.enable)
+			{
+				x = gSP.vertices[v].nx * gSP.lookat.xyz[0][0] +
+					gSP.vertices[v].ny * gSP.lookat.xyz[0][1] +
+					gSP.vertices[v].nz * gSP.lookat.xyz[0][2];
+				y = gSP.vertices[v].nx * gSP.lookat.xyz[1][0] +
+					gSP.vertices[v].ny * gSP.lookat.xyz[1][1] +
+					gSP.vertices[v].nz * gSP.lookat.xyz[1][2];
+			}
+			else
+			{
+				x = gSP.vertices[v].nx;
+				y = gSP.vertices[v].ny;
+			}
+
+			if (gSP.geometryMode & G_TEXTURE_GEN_LINEAR)
+			{
+				if (x < -1.0f) x = -1.0f;
+				if (x >  1.0f) x =  1.0f;
+				if (y < -1.0f) y = -1.0f;
+				if (y >  1.0f) y =  1.0f;
+				gSP.vertices[v].s = acosf(-x) * 325.94931f;
+				gSP.vertices[v].t = acosf(-y) * 325.94931f;
+			}
+			else // G_TEXTURE_GEN
+			{
+				gSP.vertices[v].s = (x + 1.0f) * 512.0f;
+				gSP.vertices[v].t = (y + 1.0f) * 512.0f;
+			}
+		}
+	}
+}
+
 void gSPProcessVertex( u32 v )
 {
-	f32 intensity;
-	f32 r, g, b;
-
 	if (gSP.changed & CHANGED_MATRIX)
 		_gSPCombineMatrices();
 
@@ -215,146 +359,7 @@ void gSPProcessVertex( u32 v )
 	if (gSP.geometryMode & G_LIGHTING)
 	{
 		TransformVector( &gSP.vertices[v].nx, gSP.matrix.modelView[gSP.matrix.modelViewi] );
-#ifndef __GX__
-		Normalize( &gSP.vertices[v].nx );
-#else //!__GX__
-		guVecNormalize((guVector*) &gSP.vertices[v].nx);
-#endif //__GX__
-
-		r = gSP.lights[gSP.numLights].r;
-		g = gSP.lights[gSP.numLights].g;
-		b = gSP.lights[gSP.numLights].b;
-
-		if (bPointLighting)
-		{
-			// Zelda OOT/MM: lights with ca != 0 are point lights, attenuated
-			// by distance using the light's la/qa coefficients rather than a
-			// plain directional dot product.
-			f32 eyePos[4] = { objPos[0], objPos[1], objPos[2], objPos[3] };
-			TransformVertex( eyePos, gSP.matrix.modelView[gSP.matrix.modelViewi] );
-
-			for (int i = 0; i < gSP.numLights; i++)
-			{
-				if (gSP.lights[i].ca != 0.0f)
-				{
-					f32 dx = gSP.lights[i].posx - eyePos[0];
-					f32 dy = gSP.lights[i].posy - eyePos[1];
-					f32 dz = gSP.lights[i].posz - eyePos[2];
-
-					f32 K = dx * dx + dy * dy + dz * dz * 2.0f;
-					f32 KS = sqrtf( K );
-
-					f32 dirx = dx, diry = dy, dirz = dz;
-					if (KS != 0.0f)
-					{
-						dirx = 4.0f * dx / KS;
-						diry = 4.0f * dy / KS;
-						dirz = 4.0f * dz / KS;
-					}
-					if (dirx < -1.0f) dirx = -1.0f; else if (dirx > 1.0f) dirx = 1.0f;
-					if (diry < -1.0f) diry = -1.0f; else if (diry > 1.0f) diry = 1.0f;
-					if (dirz < -1.0f) dirz = -1.0f; else if (dirz > 1.0f) dirz = 1.0f;
-
-					intensity = dirx * gSP.vertices[v].nx + diry * gSP.vertices[v].ny + dirz * gSP.vertices[v].nz;
-					if (intensity < -1.0f) intensity = -1.0f; else if (intensity > 1.0f) intensity = 1.0f;
-
-					f32 KSF = floorf( KS );
-					f32 D = (KSF * gSP.lights[i].la * 2.0f + KSF * KSF * gSP.lights[i].qa * 0.125f) * FIXED2FLOATRECIP16 + 1.0f;
-					intensity = (D != 0.0f) ? (intensity / D) : 0.0f;
-				}
-				else
-				{
-#ifndef __GX__
-					intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
-#else //!__GX__
-					intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
-#endif //__GX__
-				}
-
-				if (intensity > 0.0f)
-				{
-					r += gSP.lights[i].r * intensity;
-					g += gSP.lights[i].g * intensity;
-					b += gSP.lights[i].b * intensity;
-				}
-			}
-		}
-		else
-		{
-			for (int i = 0; i < gSP.numLights; i++)
-			{
-#ifndef __GX__
-				intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
-#else //!__GX__
-				intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
-#endif //__GX__
-
-				if (intensity < 0.0f) intensity = 0.0f;
-
-				r += gSP.lights[i].r * intensity;
-				g += gSP.lights[i].g * intensity;
-				b += gSP.lights[i].b * intensity;
-			}
-		}
-
-#ifdef GLN64_SDLOG
-		sprintf(txtbuffer,"gSPProcVert%d: Vert RGBA = %.2f, %.2f, %.2f, %.2f, Vert N_XYZ = %.2f, %.2f, %.2f, lighting RGB = %.2f, %.2f, %.2f, numLghts = %d\n", v, gSP.vertices[v].r, gSP.vertices[v].g, gSP.vertices[v].b, gSP.vertices[v].a, r, g, b, gSP.numLights);
-		DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
-
-		gSP.vertices[v].r = min(1.0f, r);
-		gSP.vertices[v].g = min(1.0f, g);
-		gSP.vertices[v].b = min(1.0f, b);
-
-		if (gSP.geometryMode & G_TEXTURE_GEN)
-		{
-			if ((GBI.current != NULL) && (GBI.current->type == F3DFLX2))
-			{
-				f32 intensity = (gSP.vertices[v].nx * gSP.lookat.xyz[0][0] +
-								  gSP.vertices[v].ny * gSP.lookat.xyz[0][1] +
-								  gSP.vertices[v].nz * gSP.lookat.xyz[0][2]) * 128.0f;
-				s16 index = (s16)intensity;
-#ifndef _BIG_ENDIAN
-				gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 3] * 0.0039215689f;
-#else // !_BIG_ENDIAN
-				gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 0] * 0.0039215689f;
-#endif // _BIG_ENDIAN
-			}
-			else
-			{
-				f32 x, y;
-
-				if (gSP.lookat.enable)
-				{
-					x = gSP.vertices[v].nx * gSP.lookat.xyz[0][0] +
-						gSP.vertices[v].ny * gSP.lookat.xyz[0][1] +
-						gSP.vertices[v].nz * gSP.lookat.xyz[0][2];
-					y = gSP.vertices[v].nx * gSP.lookat.xyz[1][0] +
-						gSP.vertices[v].ny * gSP.lookat.xyz[1][1] +
-						gSP.vertices[v].nz * gSP.lookat.xyz[1][2];
-				}
-				else
-				{
-					x = gSP.vertices[v].nx;
-					y = gSP.vertices[v].ny;
-				}
-
-				if (gSP.geometryMode & G_TEXTURE_GEN_LINEAR)
-				{
-					if (x < -1.0f) x = -1.0f;
-					if (x >  1.0f) x =  1.0f;
-					if (y < -1.0f) y = -1.0f;
-					if (y >  1.0f) y =  1.0f;
-					gSP.vertices[v].s = acosf(-x) * 325.94931f;
-					gSP.vertices[v].t = acosf(-y) * 325.94931f;
-				}
-				else // G_TEXTURE_GEN
-				{
-					gSP.vertices[v].s = (x + 1.0f) * 512.0f;
-					gSP.vertices[v].t = (y + 1.0f) * 512.0f;
-				}
-			}
-		}
+		ag_shade_vertex(v, bPointLighting, objPos);
 	}
 }
 
@@ -699,19 +704,13 @@ typedef char VertexLayoutCheck[
     __builtin_offsetof(SPVertex, flag) == 52 &&
     __builtin_offsetof(gSPInfo, textureCoordScaleOrg) == __builtin_offsetof(gSPInfo, textureCoordScale) + 8
     ? 1 : -1];
-// For unlit vertices with a stable transform gSPProcessVertex only
-// projects the position, optionally forces z = -w and bumps the GX count.
-// Keep its full callback when a matrix update may flush previous draws.
-static const f32 *ag_projection(u32 n)
-{
-	if (n < 2 || (gSP.geometryMode & G_LIGHTING) || (gSP.changed & CHANGED_MATRIX) ||
-	    gSP.matrix.billboard)
-		return NULL;
-	OGL.GXnumVtxMP += n;
-	return &gSP.matrix.combined[0][0];
-}
+struct GXTransform {
+	const f32 *position;
+	const f32 *normal;
+};
+static_assert(sizeof(GXTransform) == 8, "Broadway matrix pointers");
 static_assert(G_LIGHTING == 0x20000 && G_ZBUFFER == 1, "Broadway geometry flags");
-typedef void GXVertexBatch(const void *, SPVertex *, u32, u32, u32, void (*)(u32), const void *, const f32 *);
+typedef void GXVertexBatch(const void *, SPVertex *, u32, u32, u32, void (*)(u32), const void *, const GXTransform *);
 extern "C" {
     extern GXVertexBatch ag_vtx, ag_vtx_am, ag_vtx_ni, ag_vtx_ci, ag_vtx_dma;
 }
@@ -721,15 +720,42 @@ static inline void ag_submit(GXVertexBatch *load, const void *src, u32 stride,
 {
 	// Combining matrices can draw pending triangles. Preserve the first
 	// decoded vertex at the flush, then recheck state for the remainder.
-	if (n > 2 && (gSP.changed & CHANGED_MATRIX) &&
-	    !(gSP.geometryMode & G_LIGHTING) && !gSP.matrix.billboard)
+	if (n > 2 && (gSP.changed & CHANGED_MATRIX) && !gSP.matrix.billboard &&
+	    !(gSP.geometryMode & G_POINT_LIGHTING))
 	{
 		load(src, &gSP.vertices[v0], 1, v0, gSP.geometryMode, gSPProcessVertex, aux, NULL);
 		src = static_cast<const u8 *>(src) + stride;
 		++v0;
 		--n;
 	}
-	load(src, &gSP.vertices[v0], n, v0, gSP.geometryMode, gSPProcessVertex, aux, ag_projection(n));
+	const bool lit = (gSP.geometryMode & G_LIGHTING) != 0;
+	if (n < 2 || gSP.matrix.billboard || (gSP.changed & CHANGED_MATRIX) ||
+	    (lit && (gSP.geometryMode & G_POINT_LIGHTING)))
+	{
+		load(src, &gSP.vertices[v0], n, v0, gSP.geometryMode, gSPProcessVertex, aux, NULL);
+		return;
+	}
+	GXTransform matrices = {
+		&gSP.matrix.combined[0][0],
+		lit ? &gSP.matrix.modelView[gSP.matrix.modelViewi][0][0] : NULL
+	};
+	OGL.GXnumVtxMP += n;
+	load(src, &gSP.vertices[v0], n, v0, gSP.geometryMode, gSPProcessVertex, aux, &matrices);
+	if (lit)
+	{
+		const Vertex *colors = load == ag_vtx_ni ? static_cast<const Vertex *>(src) : NULL;
+		for (u32 i = 0; i < n; ++i)
+		{
+			ag_shade_vertex(v0 + i, false, NULL);
+			if (colors)
+			{
+				SPVertex &v = gSP.vertices[v0 + i];
+				v.r *= GXcastu8f32(colors[i].color.r);
+				v.g *= GXcastu8f32(colors[i].color.g);
+				v.b *= GXcastu8f32(colors[i].color.b);
+			}
+		}
+	}
 }
 #endif
 

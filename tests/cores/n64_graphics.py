@@ -380,10 +380,11 @@ def check_rdp(state, rng):
     print("PASS N64", 29*len(cases), "RDP commands, integer and floating-point ABI")
 
 
-def original_projection():
+def original_projection(normal=False):
     """Encode the GEKKO inline transform as a callable leaf for the callback benchmark."""
     source = (GFX / "3DMath.h").read_text()
-    code = source[source.index("#elif defined(GEKKO)", source.index("inline void TransformVertex")):]
+    kind = "TransformVector" if normal else "TransformVertex"
+    code = source[source.index("#elif defined(GEKKO)", source.index("inline void " + kind)):]
     words = []
     for op, args in re.findall(r'"(ps\w+)\s+([^\\]+)\\n"', code[:code.index("::")]):
         vals = list(map(int, re.findall(r"\d+", args)))
@@ -396,8 +397,9 @@ def original_projection():
             xo = {"ps_muls0":12, "ps_madds0":14, "ps_add":21}[op]
             b, c = (x, 0) if op == "ps_add" else (tail[0] if tail else 0, x)
             words.append(4<<26 | d<<21 | a<<16 | b<<11 | c<<6 | xo<<1)
-    assert len(words) == 21
-    return ".text\n.globl old_project\nold_project:\n" + "".join(f".long {w}\n" for w in words) + "blr\n"
+    assert len(words) == (17 if normal else 21)
+    label = "old_normal" if normal else "old_project"
+    return f".text\n.globl {label}\n{label}:\n" + "".join(f".long {w}\n" for w in words) + "blr\n"
 
 
 def vertex_wrapper():
@@ -406,11 +408,16 @@ def vertex_wrapper():
     gbi = (GFX / "GBI.h").read_text()
     layout = head[head.index("struct SPVertex"):head.index("struct gSPInfo")]
     wire = gbi[gbi.rindex("typedef struct", 0, gbi.index("} Vertex;")):gbi.index("} PDVertex;")+11]
+    shading = gsp[gsp.index("static inline void ag_shade_vertex"):gsp.index("void gSPProcessVertex(")]
+    directional = (shading[:shading.index("if (bPointLighting)")] +
+                   shading[shading.index("for (int i", shading.index("if (intensity > 0.0f)")):shading.index("\n\t}\n\n#ifdef GLN64_SDLOG")] +
+                   shading[shading.index("gSP.vertices[v].r = min"):shading.index("if (gSP.geometryMode & G_TEXTURE_GEN)")] + "}")
     loaders = gsp[gsp.index("#if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN)"):
                   gsp.index("#ifdef AG_FLOW_PPC")]
     return """
 #define GEKKO 1
 #define G_LIGHTING 0x20000
+#define G_POINT_LIGHTING 0x400000
 #undef RSP_SegmentToPhysical
 #define RSP_SegmentToPhysical(v) (v)
 #define G_ZBUFFER 1
@@ -426,7 +433,9 @@ struct gSPInfo {
     SPVertex *vertices;
     u32 textureCoordScale[2], textureCoordScaleOrg;
     u32 geometryMode, vertexColorBase, changed;
-    struct { u32 billboard; f32 combined[4][4]; } matrix;
+    struct { u32 billboard, modelViewi; f32 combined[4][4], modelView[2][4][4]; } matrix;
+    struct { f32 r,g,b,x,y,z; } lights[3];
+    int numLights;
     struct { u32 vtx; } DMAOffsets;
 };
 static gSPInfo gSP;
@@ -434,11 +443,36 @@ static u8 *RDRAM;
 static u32 RDRAMSize;
 static u32 *trace;
 static f32 GXcastu8f32(u8 v) { return (f32)v / 256.0f; }
+// libogc isn't linked. Preserve normal components for exact comparison,
+// and use a deterministic scale at the external dot-product boundary.
+typedef float guVector;
+static void guVecNormalize(float *) {}
+static float guVecDotProduct(float *a, float *b) {
+    return (a[0]*b[0]+a[1]*b[1]+a[2]*b[2]) * (1.0f/128);
+}
+
+""" + directional + """
+extern "C" void old_normal(float *v, float *m);
 extern "C" void old_project(float *v, float *m);
 static inline float madd(float a, float b, float c) {
     float v;
     asm("fmadds %0,%1,%2,%3" : "=f"(v) : "f"(a),"f"(b),"f"(c));
     return v;
+}
+static void process_normal(u32 i) {
+    SPVertex &v=gSP.vertices[i];
+    auto m=gSP.matrix.modelView[gSP.matrix.modelViewi];
+    if (gSP.geometryMode & G_POINT_LIGHTING)
+        *trace = *trace*257 + i;
+    if (gSP.geometryMode & 0x20000000)
+        old_normal(&v.nx,&m[0][0]);
+    else {
+        float out[3];
+        for (int j=0; j<3; ++j)
+            out[j]=madd(m[2][j],v.nz,madd(m[1][j],v.ny,m[0][j]*v.nx));
+        v.nx=out[0]; v.ny=out[1]; v.nz=out[2];
+    }
+    ag_shade_vertex(i,false,NULL);
 }
 static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
     // Model the matrix update at the original callback boundary. Include
@@ -455,6 +489,7 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
             old_project(&v.x, &gSP.matrix.combined[0][0]);
             if (!(gSP.geometryMode&1)) v.z=-v.w;
             OGL.GXnumVtxMP++;
+            if (gSP.geometryMode&G_LIGHTING) process_normal(i);
             return;
         }
         float out[4];
@@ -467,6 +502,7 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
         }
         v.x=out[0]; v.y=out[1]; v.z=(gSP.geometryMode&1)?out[2]:-out[3]; v.w=out[3];
         OGL.GXnumVtxMP++;
+        if (gSP.geometryMode&G_LIGHTING) process_normal(i);
         return;
     }
     *trace = (*trace * 257) + i + 1;
@@ -486,8 +522,17 @@ extern "C" void VTXTEST(u32 mode, u32 addr, u32 count, u32 start, u32 lighting, 
     gSP.geometryMode = lighting;
     gSP.changed = lighting & 0x10000000 ? lighting & CHANGED_MATRIX : CHANGED_MATRIX;
     gSP.matrix.billboard = lighting & 4;
-    if (lighting & 0x10000000)
+    if (lighting & 0x10000000) {
         memcpy(gSP.matrix.combined, params+3, 64);
+        if (lighting & G_LIGHTING) {
+            gSP.matrix.modelViewi=1;
+            memcpy(gSP.matrix.modelView[1], params+19, 64);
+            gSP.numLights=2;
+            gSP.lights[0]={0.625f,0.125f,0.25f,0.6f,-0.8f,0};
+            gSP.lights[1]={0.125f,0.5f,0.25f,0,0,1.0f};
+            gSP.lights[2]={0.125f,0.125f,0.25f,0,0,0};
+        }
+    }
     gSP.vertexColorBase = 4096;
     gSP.DMAOffsets.vtx = 10;
     gSP.textureCoordScale[0]=params[0];
@@ -530,7 +575,7 @@ def model_paired_transfers(state, kernels=None):
         assert f"CAST_SetGQR{gqr}(GQR_TYPE_{kind}, {shift})" in source
     ops = {}
     lane = {}
-    for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma", "old_project"):
+    for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma", "old_project", "old_normal"):
         addr = symbols[kernel]
         for pc in range(addr, addr+1024, 4):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
@@ -595,9 +640,11 @@ def check_vertices(state, rng):
     assert DST == 0x280020 and SRC == 0x200020
     state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
     model_paired_transfers(state)
-    count = measured = vertices = prior = optimized = 0
+    count = 0
+    totals = {"unlit": [0,0,0,0], "directional": [0,0,0,0]}
     for mode in range(5):
-        for lighting in (0, 0x20000, 0x10000000, 0x10000001, 0x10000002, 0x10000004):
+        for lighting in (0, 0x20000, 0x10000000, 0x10000001, 0x10000002, 0x10000004,
+                         0x10020000, 0x10020001, 0x10020002, 0x10420000):
             for case in range(18):
                 addr, n, start = [(0, 0, 0), (0, 1, 254), (16, 8, 248), (8176, 1, 0),
                                   (8190, 5, 0), (8, 32, 0), (2, 255, 0)][case] if case < 7 else (
@@ -611,8 +658,10 @@ def check_vertices(state, rng):
                     if case == 5:
                         matrix = [float(j%5 == 0) for j in range(16)]
                     buffers[COEF] += struct.pack(">16f", *matrix)
+                    if lighting & 0x20000:
+                        buffers[COEF] += struct.pack(">16f", *(rng.uniform(-1,1) for _ in range(16)))
                 args = (mode, addr, n, start, lighting, COEF)
-                measure = lighting in (0x10000000,0x10000001,0x10000002) and (
+                measure = (lighting & ~0x20000) in (0x10000000,0x10000001,0x10000002) and (
                     case == 5 or (case >= 7 and 3 <= n <= 32 and n+start < 256))
                 a, b = [invoke(state, prefix+"_vtx", args, buffers, measure)
                         for prefix in ("ref", "native")]
@@ -624,17 +673,17 @@ def check_vertices(state, rng):
                     old, base = invoke(state, "native_vtx", slow, buffers, True)
                     assert old == a[0]
                     if case == 5:
-                        print("32 vertices, mode", mode, "flags", lighting&3,
+                        print("32 vertices, mode", mode, "flags", hex(lighting&0x20003),
                               "scalar / paired callback / batched", a[1], base, b[1])
                         assert b[1] < base < a[1]
-                    measured += 1
-                    vertices += n
-                    prior += base
-                    optimized += b[1]
+                    row = totals["directional" if lighting & 0x20000 else "unlit"]
+                    for j, delta in enumerate((1, n, base, b[1])):
+                        row[j] += delta
                 count += 1
-    assert optimized < prior
-    print("Mixed projection batches", measured, "vertices", vertices,
-          "modeled callback / batched instructions", prior, optimized)
+    for name, (measured, vertices, prior, optimized) in totals.items():
+        assert optimized < prior
+        print(name, "projection batches", measured, "vertices", vertices,
+              "modeled callback / batched instructions", prior, optimized)
     print("PASS N64", count, "vertex batches (modeled PSQ and projection), callback order and ABI")
 
 
@@ -685,7 +734,7 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
                         f"-DRDP_NS={name}_commands", f"-DRDPTEST={name}_rdp",
                         f"-DVTX_NS={name}_vertices", f"-DVTXTEST={name}_vtx",
                         "-c", "wrapper.cpp", "-o", name+".o"], cwd=tmp, check=True)
-    (tmp / "original.S").write_text(original_projection())
+    (tmp / "original.S").write_text(original_projection()+original_projection(True))
     subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi", "-c",
                     "original.S", "-o", "original.o"], cwd=tmp, check=True)
     for asm in ["tmem", "depth", "display_list", "rdp", "vertices"]:

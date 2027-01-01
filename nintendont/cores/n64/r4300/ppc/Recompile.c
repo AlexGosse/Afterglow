@@ -43,17 +43,27 @@
 
 #include "../../gui/DEBUG.h"
 
-static MIPS_instr*    src;
-static PowerPC_instr* ppc_dst;
-static MIPS_instr*    src_last;
-static MIPS_instr*    src_first;
-static unsigned int   code_length;
-static unsigned int   addr_first;
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+// Shared with the recompile_*.S converters.
+#define AG_CURSOR(type, name) type name __asm__("ag_" #name)
+#else
+#define AG_CURSOR(type, name) static type name
+#endif
+AG_CURSOR(MIPS_instr*, src);
+AG_CURSOR(PowerPC_instr*, ppc_dst);
+AG_CURSOR(MIPS_instr*, src_last);
+AG_CURSOR(MIPS_instr*, src_first);
+AG_CURSOR(unsigned int, code_length);
+AG_CURSOR(unsigned int, addr_first);
 static unsigned int   addr_last;
 static jump_node    jump_table[MAX_JUMPS];
 static unsigned int current_jump;
 static PowerPC_instr** code_addr;
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+unsigned char isJmpDst[1024] __asm__("ag_jump_dst");
+#else
 static unsigned char isJmpDst[1024];
+#endif
 
 static PowerPC_instr code_buffer[1024*32];
 static PowerPC_instr* code_addr_buffer[1024];

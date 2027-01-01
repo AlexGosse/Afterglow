@@ -1,0 +1,1150 @@
+/* Wii64 opcode dispatch, branches, jumps and COP0 after MIPS-to-PPC.c
+ * Copyright (C) 2007-2010 Mike Slegeir. GPL-2.0-or-later.
+ * Delay slots are converted ahead of their branch and again in place if
+ * something else branches to them. Emitted words match the C converter. */
+#ifndef AFTERGLOW_PORTABLE
+#include "recompile.inc"
+
+	.macro row a,b,c,d,e,f,g,h
+	.irp x,\a,\b,\c,\d,\e,\f,\g,\h
+	.long ag_convert_\x
+	.endr
+	.endm
+	.section .rodata
+	.balign 4
+.Lprimary:
+	row SPECIAL,REGIMM,J,JAL,BEQ,BNE,BLEZ,BGTZ
+	row ADDIU,ADDIU,SLTI,SLTIU,ANDI,ORI,XORI,LUI
+	row COP0,COP1,NI,NI,BEQL,BNEL,BLEZL,BGTZL
+	row DADDIU,DADDIU,LDL,LDR,NI,NI,NI,NI
+	row LB,LH,LWL,LW,LBU,LHU,LWR,LWU
+	row SB,SH,SWL,SW,SDL,SDR,SWR,NI
+	row LL,LWC1,NI,NI,NI,LDC1,NI,LD
+	row SC,SWC1,NI,NI,NI,SDC1,NI,SD
+.Lspecial:
+	row SLL,NI,SRL,SRA,SLLV,NI,SRLV,SRAV
+	row JR,JALR,NI,NI,interp,interp,NI,SYNC
+	row MFHI,MTHI,MFLO,MTLO,DSLLV,NI,DSRLV,DSRAV
+	row MULT,MULTU,DIV,DIVU,interp,interp,DDIV,DDIVU
+	row ADDU,ADDU,SUBU,SUBU,AND,OR,XOR,NOR
+	row NI,NI,SLT,SLTU,DADDU,DADDU,DSUBU,DSUBU
+	row NI,NI,NI,NI,interp,NI,NI,NI
+	row DSLL,NI,DSRL,DSRA,DSLL32,NI,DSRL32,DSRA32
+.Lcop1:
+	row MFC1,DMFC1,CFC1,NI,MTC1,DMTC1,CTC1,NI
+	row BC,NI,NI,NI,NI,NI,NI,NI
+	row S,D,NI,NI,W,L,NI,NI
+	row NI,NI,NI,NI,NI,NI,NI,NI
+.Lfloat:
+	row ADD_FP,SUB_FP,MUL_FP,DIV_FP,SQRT_FP,ABS_FP,MOV_FP,NEG_FP
+	row ROUND_L_FP,TRUNC_L_FP,CEIL_L_FP,FLOOR_L_FP,ROUND_W_FP,TRUNC_W_FP,CEIL_W_FP,FLOOR_W_FP
+	row NI,NI,NI,NI,NI,NI,NI,NI
+	row NI,NI,NI,NI,NI,NI,NI,NI
+	row CVT_S_FP,CVT_D_FP,NI,NI,CVT_W_FP,CVT_L_FP,NI,NI
+	row NI,NI,NI,NI,NI,NI,NI,NI
+	.rept 2
+	row compare_FP,compare_FP,compare_FP,compare_FP,compare_FP,compare_FP,compare_FP,compare_FP
+	.endr
+
+	/* BC words that skip the taken path: NONE is not used. */
+	.set EQ,0
+	.set NE,4
+	.set LT,8
+	.set GT,12
+	.set LE,16
+	.set GE,20
+.Lunless:
+	.long 0x40920000,0x41920000	/* bne, beq cr4 */
+	.long 0x40900000,0x40910000	/* bge, ble */
+	.long 0x41910000,0x41900000	/* bgt, blt */
+	.text
+
+	.macro select table,shift,bits
+	rlwinm 5,3,\shift,\bits,29
+	addis 5,5,\table@ha
+	lwz 5,\table@l(5)
+	mtctr 5
+	bctr
+	.endm
+	begin ag_convert_SPECIAL
+	select .Lspecial,2,24
+	finish ag_convert_SPECIAL
+	begin ag_convert_COP1
+	select .Lcop1,13,25
+	finish ag_convert_COP1
+	begin ag_convert_S
+	li 4,0
+	select .Lfloat,2,24
+	finish ag_convert_S
+	begin ag_convert_D
+	li 4,1
+	select .Lfloat,2,24
+	finish ag_convert_D
+	/* Only CVT.S and CVT.D exist for the integer formats. */
+	.macro integer op,body
+	begin ag_convert_\op
+	clrlwi 5,3,26
+	cmplwi 5,33
+	clrlwi 4,3,31
+	bgt ag_convert_NI
+	cmplwi 5,32
+	blt ag_convert_NI
+	b ag_convert_\body
+	finish ag_convert_\op
+	.endm
+	integer W,CVT_FP_W
+	integer L,CVT_FP_L
+	begin ag_convert_NI
+	li 3,-1
+	blr
+	finish ag_convert_NI
+
+	/* Read and convert one guest instruction. */
+	begin convert
+	lis 6,ag_delay_next@ha
+	lis 7,ag_src@ha
+	lwz 8,ag_delay_next@l(6)
+	lwz 9,ag_src@l(7)
+	li 0,0
+	lwz 3,0(9)
+	addi 9,9,4
+	stw 0,ag_delay_next@l(6)
+	xori 10,8,1
+	stw 9,ag_src@l(7)
+	cntlzw 10,10
+	rlwinm 5,3,8,24,29
+	srwi 10,10,5
+	lis 7,ag_delay_slot@ha
+	stw 10,ag_delay_slot@l(7)
+	addis 5,5,.Lprimary@ha
+	lwz 5,.Lprimary@l(5)
+	cmpwi 8,0
+	mtctr 5
+	beqctr
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bctrl
+	stw 3,8(1)
+	bl flushRegisters
+	lwz 0,20(1)
+	lwz 3,8(1)
+	mtlr 0
+	addi 1,1,16
+	blr
+	finish convert
+
+	/* r3 becomes 1 for an instruction with a delay slot. */
+	begin ag_is_jump
+	srwi 4,3,26
+	cmplwi 4,23
+	bgt 1f
+	lis 5,0x00f0			/* opcodes 1 to 7 and 20 to 23 */
+	ori 5,5,0x00fe
+	srw 5,5,4
+	andi. 0,5,1
+	bne 2f
+	cmpwi 4,0
+	beq 3f
+	cmpwi 4,17
+	bne 1f
+	rlwinm 4,3,11,27,31		/* BC1 */
+	cmpwi 4,8
+	beq 2f
+1:	li 3,0
+	blr
+3:	rlwinm 4,3,0,26,30		/* JR and JALR */
+	cmpwi 4,8
+	bne 1b
+2:	li 3,1
+	blr
+	finish ag_is_jump
+
+	begin start_new_block
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl invalidateRegisters
+	get 3,ag_src
+	lwz 3,-4(3)
+	bl ag_is_jump
+	/* The first word belongs to a branch on the page before. */
+	slwi 3,3,1
+	lis 4,ag_delay_next@ha
+	stw 3,ag_delay_next@l(4)
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	blr
+	finish start_new_block
+
+	begin start_new_mapping
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl flushRegisters
+	li 3,1
+	lis 4,ag_fp_check@ha
+	stw 3,ag_fp_check@l(4)
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b reset_code_addr
+	finish start_new_mapping
+
+	/* r3 a C function. Pass two fills in the distance. */
+	begin ag_emit_call
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	li 4,1
+	li 5,1
+	bl add_jump
+	lis 4,0x4800
+	ori 4,4,1
+	rlwimi 4,3,2,6,29
+	lwz 0,20(1)
+	mr 3,4
+	mtlr 0
+	addi 1,1,16
+	b set_next_dst
+	finish ag_emit_call
+
+	/* r3 distance or target, r4 whether it is absolute. */
+.Lemit_jump:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	li 5,0
+	bl add_jump
+	lis 4,0x4800
+	rlwimi 4,3,2,6,29
+	lwz 0,20(1)
+	mr 3,4
+	mtlr 0
+	addi 1,1,16
+	b set_next_dst
+
+	/* Convert the delay slot ahead of the branch. Returns the number of
+	 * words it took. MIPS uses zero as its NOP. */
+.Ldelay:
+	stwu 1,-16(1)
+	mflr 0
+	get 5,ag_ppc_dst
+	stw 0,20(1)
+	stw 5,8(1)
+	lis 4,ag_src@ha
+	lwz 5,ag_src@l(4)
+	lwz 3,0(5)
+	cmpwi 3,0
+	bne 1f
+	addi 5,5,4
+	stw 5,ag_src@l(4)
+	b 2f
+1:	bl ag_is_jump
+	cmpwi 3,0
+	bne 2f
+	li 3,1
+	lis 4,ag_delay_next@ha
+	stw 3,ag_delay_next@l(4)
+	bl convert
+2:	get 5,ag_ppc_dst
+	lwz 3,8(1)
+	lwz 0,20(1)
+	subf 3,3,5
+	mtlr 0
+	srawi 3,3,2
+	addi 1,1,16
+	blr
+
+	/* Whether the instruction read last is branched to. */
+	.macro is_target reg,t1,t2
+	srcpc \reg,\t1,\t2
+	rlwinm \reg,\reg,30,22,31
+	addis \reg,\reg,ag_jump_dst@ha
+	lbz \reg,ag_jump_dst@l(\reg)
+	.endm
+	.macro reread_delay
+	lis 4,ag_src@ha
+	lwz 5,ag_src@l(4)
+	li 6,2
+	addi 5,5,-4
+	stw 5,ag_src@l(4)
+	lis 4,ag_delay_next@ha
+	stw 6,ag_delay_next@l(4)
+	.endm
+	/* After an unconditional jump: r26 is the size of its delay slot. */
+	.macro delay_in_place result
+	cmpwi 26,0
+	bne 1f
+	bl nop_ignored
+	b 2f
+1:	is_target 3,4,5
+	cmpwi 3,0
+	beq 2f
+	reread_delay
+2:	done \result
+	.endm
+
+	/* The delay slot is on the next page, which may be mapped anywhere. */
+	.macro interp_if_split
+	srcpc 5,6,7
+	clrlwi 6,5,20
+	cmpwi 6,0xffc
+	bne 1f
+	srwi 6,5,30
+	cmpwi 6,2
+	bne ag_convert_interp
+1:
+	.endm
+
+	/* Add the instructions since last_pc to Count. r3: 0 leaves it at
+	 * that, 1 also compares with the next interrupt in cr3, 2 does so but
+	 * leaves last_pc to the caller. */
+.Lcount:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	stw 3,8(1)
+	bl mapRegisterTemp
+	srcpc 6,7,8
+	addi 6,6,4
+	lwz 12,8(1)
+	get 11,count_per_op
+	address 7,8,6,0
+	rlwimi 7,3,21,6,10
+	rlwimi 8,3,21,6,10
+	rlwimi 8,3,16,11,15
+	openv 5
+	stwu 7,4(5)
+	const32 9,(0x801c0000+PC_LAST)	/* lwz r0,last_pc */
+	stwu 9,4(5)
+	stwu 8,4(5)
+	cmpwi 12,2
+	beq 1f
+	const32 9,(0x901c0000+PC_LAST)
+	rlwimi 9,3,21,6,10
+	stwu 9,4(5)
+1:	const32 9,0x7c000050		/* subf r0,r0,tmp */
+	rlwimi 9,3,11,16,20
+	stwu 9,4(5)
+	const32 10,(0x801c0000+COUNT)
+	rlwimi 10,3,21,6,10
+	stwu 10,4(5)
+	cmpwi 11,2
+	const32 9,0x5400f0be		/* srwi r0,r0,2 */
+	bne 2f
+	const32 9,0x5400f87e		/* srwi r0,r0,1 */
+2:	stwu 9,4(5)
+	cmplwi 11,2
+	beq 3f
+	cmplwi 11,1
+	beq 3f
+	lis 9,0x1c00			/* mulli r0,r0,count_per_op */
+	rlwimi 9,11,0,16,31
+	stwu 9,4(5)
+3:	const32 9,0x7c000214		/* add r0,r0,tmp */
+	rlwimi 9,3,11,16,20
+	stwu 9,4(5)
+	cmpwi 12,0
+	beq 4f
+	const32 9,(0x801c0000+NEXT_INTERRUPT)
+	rlwimi 9,3,21,6,10
+	stwu 9,4(5)
+4:	const32 9,(0x901c0000+COUNT)
+	stwu 9,4(5)
+	beq 5f
+	const32 9,0x7c000050		/* subf tmp,tmp,r0 */
+	rlwimi 9,3,21,6,10
+	rlwimi 9,3,16,11,15
+	stwu 9,4(5)
+	lis 9,0x2d80			/* cmpwi cr3,tmp,0 */
+	rlwimi 9,3,16,11,15
+	stwu 9,4(5)
+5:	closev 5,6,7,8
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b unmapRegisterTemp
+
+	/* COP1 may be off. Check once per mapping, and always in a delay
+	 * slot, where the check is skipped by branches to what follows. */
+	begin ag_genCheckFP
+	get 4,ag_delay_slot
+	lis 5,ag_fp_check@ha
+	lwz 6,ag_fp_check@l(5)
+	or. 0,4,6
+	stw 4,ag_fp_check@l(5)
+	beqlr
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl flushRegisters
+	get 4,ag_delay_slot
+	cmpwi 4,0
+	bne 1f
+	bl reset_code_addr
+1:	srcpc 6,7,8
+	get 12,ag_delay_slot
+	address 7,8,6,3
+	open 3
+	const32 4,(0x801c0000+STATUS)
+	const32 5,0x74002000		/* andis. r0,r0,0x2000 */
+	const32 6,0x40820020		/* bne +8 */
+	oris 12,12,0x3880		/* li r4,delay slot */
+	put 3,4
+	put 3,5
+	put 3,6
+	put 3,7
+	put 3,12
+	put 3,8
+	close 3,4,5
+	addr 3,dyna_check_cop1_unusable
+	bl ag_emit_call
+	const32 3,(0x80010000+LR_SLOT)
+	const32 4,0x7c0803a6
+	const32 5,0x4e800020
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b ag_emit_triple
+	finish ag_genCheckFP
+
+	/* Leave the function for guest address r3, through a branch that the
+	 * trampoline can link once the target is compiled. */
+.Lleave:
+	address 7,8,3,3
+	open 3
+	lis 4,0x6000			/* room for the linked function */
+	const32 5,(0x807c0000+NEXT_LRU)
+	const32 6,(0x907e0000+FUNC_LRU)	/* this function was used last */
+	const32 9,0x38030001		/* addi r0,r3,1 */
+	const32 10,(0x901c0000+NEXT_LRU)
+	const32 11,0x4c8c0020		/* bgelr cr3 */
+	const32 12,(0x907c0000+PC_LAST)
+	put 3,4
+	put 3,4
+	put 3,5
+	put 3,6
+	put 3,9
+	put 3,10
+	put 3,7
+	put 3,8
+	put 3,11
+	put 3,12
+	const32 4,0x4e800021		/* blrl */
+	put 3,4
+	close 3,5,6
+	blr
+	.set LEAVE_SIZE,11
+
+	/* Leave for the address saved by JR and JALR. */
+.Lleave_register:
+	const32 3,(0x807c0000+LOCAL_RS)
+	const32 4,0x4e800020
+	b ag_emit_pair
+
+	/* r3 guest address: store it in last_pc and return on an interrupt. */
+.Lset_pc:
+	address 7,8,3,3
+	open 3
+	const32 9,(0x907c0000+PC_LAST)
+	const32 10,0x4c8c0020
+	put 3,7
+	put 3,8
+	put 3,9
+	put 3,10
+	close 3,5,6
+	blr
+
+	/* r3 host register for the guest's, holding the PC plus r4. */
+.Lset_link:
+	srcpc 5,6,7
+	add 5,5,4
+	address 7,8,5,0
+	rlwimi 7,3,21,6,10
+	rlwimi 8,3,21,6,10
+	rlwimi 8,3,16,11,15
+	mr 3,7
+	mr 4,8
+	b ag_emit_pair
+
+	/* r3 distance in instructions, r4 condition, r5 link, r6 likely. */
+.Lbranch:
+	frame
+	mr 31,3
+	addis 4,4,.Lunless@ha
+	lwz 30,.Lunless@l(4)
+	mr 29,5
+	mr 28,6
+	bl flushRegisters
+	cmpwi 29,0
+	beq 1f
+	li 3,31
+	bl mapRegisterNew
+	li 4,8
+	bl .Lset_link
+	bl flushRegisters
+1:	cmpwi 28,0
+	beq 2f
+	li 3,0
+	bl add_jump_special
+	mr 27,3
+	mr 4,30
+	rlwimi 4,3,2,16,29
+	mr 3,4
+	bl set_next_dst
+2:	bl .Ldelay
+	mr 26,3
+	cmpwi 28,0
+	beq 3f
+	/* Constants set in a skipped delay slot are not known after it. */
+	bl clearRegisterConstants
+	mr 3,27
+	addi 4,26,1
+	bl set_jump_special
+3:	mr 3,31
+	li 4,0
+	bl is_j_out
+	mr 29,3
+	cntlzw 3,3
+	srwi 3,3,5
+	addi 3,3,1
+	bl .Lcount
+	cmpwi 29,0
+	beq .Lnear
+	addi 3,30,((LEAVE_SIZE+1)*4)
+	bl set_next_dst
+	srcpc 3,4,5
+	slwi 6,31,2
+	add 3,3,6
+	bl .Lleave
+	srcpc 6,4,5
+	addi 6,6,4
+	address 3,4,6,3
+	const32 5,0x4c8c0020
+	bl ag_emit_triple
+	b .Lslot
+.Lnear:
+	/* Each path stores its own last_pc and checks for an interrupt. */
+	addi 3,30,(6*4)
+	bl set_next_dst
+	srcpc 3,4,5
+	slwi 6,31,2
+	add 3,3,6
+	bl .Lset_pc
+	mr 3,31
+	li 4,0
+	bl .Lemit_jump
+	srcpc 3,4,5
+	addi 3,3,4
+	bl .Lset_pc
+.Lslot:
+	cmpwi 26,0
+	beq 4f
+	is_target 3,4,5
+	cmpwi 3,0
+	beq 5f
+	li 3,0
+	li 4,0
+	bl is_j_out
+	cmpwi 3,0
+	bne 5f
+	/* The slot has run already if the branch was not taken. */
+	addi 4,26,1
+	lis 3,0x4800
+	rlwimi 3,4,2,6,29
+	bl set_next_dst
+	reread_delay
+	b 5f
+4:	bl nop_ignored
+5:	done
+
+	/* Compare in cr4 as the registers are mapped now. If either is known
+	 * to hold 32 bits, only those are compared. r31 is the MIPS word. */
+	.macro mapped64 shift,cr
+	rlwinm 4,31,(37-\shift),22,26
+	addis 4,4,ag_gpr_cache@ha
+	addi 4,4,ag_gpr_cache@l
+	lwz 5,0(4)
+	lwz 4,4(4)
+	cmpwi \cr,5,0
+	cmpwi cr7,4,0
+	/* 32 bits: the upper half is not mapped and the lower half is. */
+	crandc (4*\cr+2),(4*\cr+0),28
+	.endm
+.Lcompare:
+	frame
+	mr 31,3
+	mapped64 21,1
+	mapped64 16,6
+	cror 2,6,26
+	bne 1f
+	rlwinm 3,31,11,27,31
+	bl mapRegister
+	mr 30,3
+	rlwinm 3,31,16,27,31
+	bl mapRegister
+	lis 4,0x7e00			/* cmpw cr4,ra,rb */
+	rlwimi 4,30,16,11,15
+	rlwimi 4,3,11,16,20
+	mr 3,4
+	bl set_next_dst
+	b 2f
+1:	rlwinm 3,31,11,27,31
+	li 4,0
+	bl ag_map64
+	mr 30,3
+	mr 29,4
+	rlwinm 3,31,16,27,31
+	li 4,0
+	bl ag_map64
+	mr 6,4
+	lis 7,0x7e00
+	rlwimi 7,30,16,11,15
+	rlwimi 7,3,11,16,20
+	const32 4,0x40920008		/* bne cr4,+2 */
+	const32 5,0x7e000040		/* cmplw cr4 */
+	rlwimi 5,29,16,11,15
+	rlwimi 5,6,11,16,20
+	mr 3,7
+	bl ag_emit_triple
+2:	mr 3,31
+	unframe
+	blr
+.Lcompare_zero:
+	frame
+	mr 31,3
+	mapped64 21,0
+	bne 1f
+	rlwinm 3,31,11,27,31
+	bl mapRegister
+	lis 4,0x2e00			/* cmpwi cr4,ra,0 */
+	rlwimi 4,3,16,11,15
+	mr 3,4
+	bl set_next_dst
+	b 2f
+1:	rlwinm 3,31,11,27,31
+	li 4,0
+	bl ag_map64
+	lis 7,0x2e00
+	rlwimi 7,3,16,11,15
+	lis 5,0x2a00			/* cmplwi cr4,ra.lo,0 */
+	rlwimi 5,4,16,11,15
+	const32 4,0x40920008
+	mr 3,7
+	bl ag_emit_triple
+2:	mr 3,31
+	unframe
+	blr
+
+	.macro conditional op,compare,cond,likely
+	begin ag_convert_\op
+	.ifc \op,BEQ
+	/* A branch to itself on equal registers waits for an interrupt. */
+	clrlwi 4,3,16
+	cmplwi 4,0xffff
+	rlwinm 5,3,11,27,31
+	rlwinm 6,3,16,27,31
+	bne 2f
+	cmpw 5,6
+	beq ag_convert_interp
+2:
+	.endif
+	interp_if_split
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl \compare
+	extsh 3,3
+	li 4,\cond
+	li 5,0
+	li 6,\likely
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b .Lbranch
+	finish ag_convert_\op
+	.endm
+	conditional BEQ,.Lcompare,EQ,0
+	conditional BNE,.Lcompare,NE,0
+	conditional BLEZ,.Lcompare_zero,LE,0
+	conditional BGTZ,.Lcompare_zero,GT,0
+	conditional BEQL,.Lcompare,EQ,1
+	conditional BNEL,.Lcompare,NE,1
+	conditional BLEZL,.Lcompare_zero,LE,1
+	conditional BGTZL,.Lcompare_zero,GT,1
+
+	/* BLTZ, BGEZ and their linking and likely forms. */
+	begin ag_convert_REGIMM
+	clrlwi 4,3,16
+	cmplwi 4,0xffff
+	beq ag_convert_interp
+	interp_if_split
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl .Lcompare_zero
+	andis. 7,3,1
+	li 4,LT
+	beq 1f
+	li 4,GE
+1:	rlwinm 5,3,0,11,11
+	rlwinm 6,3,0,14,14
+	extsh 3,3
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b .Lbranch
+	finish ag_convert_REGIMM
+
+	begin ag_convert_BC
+	interp_if_split
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	stw 3,8(1)
+	bl ag_genCheckFP
+	const32 3,(0x801c0000+FCR31)
+	const32 4,0x54004ffe		/* rlwinm r0,r0,9,31,31 */
+	lis 5,0x2e00			/* cmpwi cr4,r0,0 */
+	bl ag_emit_triple
+	lwz 3,8(1)
+	rlwinm 4,3,18,29,29		/* true: NE */
+	rlwinm 6,3,0,14,14
+	extsh 3,3
+	li 5,0
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b .Lbranch
+	finish ag_convert_BC
+
+	/* r31 the MIPS word and r30 the target. */
+	.macro jump op,link
+	begin ag_convert_\op
+	interp_if_split
+	addi 6,5,4
+	rlwinm 4,3,2,4,29
+	rlwimi 4,6,0,0,3
+	.if !\link
+	cmpw 4,5
+	beq ag_convert_interp
+	.endif
+	frame
+	mr 31,3
+	mr 30,4
+	bl flushRegisters
+	bl reset_code_addr
+	bl .Ldelay
+	mr 26,3
+	li 3,1
+	bl .Lcount
+	.if \link
+	li 3,31
+	bl mapRegisterNew
+	li 4,4
+	bl .Lset_link
+	bl flushRegisters
+	.endif
+	clrlwi 3,31,6
+	li 4,1
+	bl is_j_out
+	cmpwi 3,0
+	beq 3f
+	/* The upper bits come from the PC after the delay slot. */
+	srcpc 4,5,6
+	rlwinm 3,31,2,4,29
+	rlwimi 3,4,0,0,3
+	bl .Lleave
+	b 4f
+3:	mr 3,30
+	bl .Lset_pc
+	clrlwi 3,31,6
+	li 4,1
+	bl .Lemit_jump
+4:	delay_in_place 0
+	finish ag_convert_\op
+	.endm
+	jump J,0
+	jump JAL,1
+
+	/* The target is saved before the delay slot can change it. */
+	.macro jump_register op,link
+	begin ag_convert_\op
+	interp_if_split
+	frame
+	mr 31,3
+	bl flushRegisters
+	bl reset_code_addr
+	rlwinm 3,31,11,27,31
+	bl mapRegister
+	const32 4,(0x901c0000+LOCAL_RS)
+	rlwimi 4,3,21,6,10
+	mr 3,4
+	bl set_next_dst
+	bl .Ldelay
+	mr 26,3
+	li 3,0
+	bl .Lcount
+	.if \link
+	rlwinm 3,31,21,27,31
+	bl mapRegisterNew
+	li 4,4
+	bl .Lset_link
+	bl flushRegisters
+	.else
+	bl invalidateRegisters
+	.endif
+	bl .Lleave_register
+	delay_in_place 2
+	finish ag_convert_\op
+	.endm
+	jump_register JR,0
+	jump_register JALR,1
+
+	/* Hand one instruction to the interpreter. */
+	begin ag_convert_interp
+	frame
+	mr 31,3
+	bl flushRegisters
+	bl reset_code_addr
+	srcpc 6,7,8
+	address 7,8,31,3
+	address 9,10,6,4
+	get 11,ag_delay_slot
+	oris 11,11,0x38a0		/* li r5,delay slot */
+	open 3
+	put 3,11
+	put 3,7
+	put 3,9
+	put 3,8
+	put 3,10
+	close 3,4,5
+	addr 3,decodeNInterpret
+	bl ag_emit_call
+	bl .Lcheck_result
+	/* Writes to Status, which can move the odd FPRs, go to .Lstatus. */
+	mr 3,31
+	bl ag_is_jump
+	cmpwi 3,0
+	beq 2f
+	li 3,2
+	lis 4,ag_delay_next@ha
+	stw 3,ag_delay_next@l(4)
+2:	done 2
+	finish ag_convert_interp
+
+	/* Return to the trampoline if a call left a new PC in r3. */
+.Lcheck_result:
+	open 3
+	const32 4,(0x80010000+LR_SLOT)
+	const32 5,0x2e830000
+	const32 6,0x7c0803a6
+	const32 7,0x4c960020
+	put 3,4
+	put 3,5
+	put 3,6
+	put 3,7
+	close 3,8,9
+	blr
+.Lreload_odd:
+	lis 3,0x3f60			/* lis r27 and lwz r27,fpr_odd_base */
+	ori 3,3,fpr_odd_base@ha
+	lis 4,0x837b
+	ori 4,4,fpr_odd_base@l
+	b ag_emit_pair
+
+	begin ag_convert_SYNC
+	li 3,0
+	blr
+	finish ag_convert_SYNC
+
+	begin ag_convert_COP0
+	rlwinm. 4,3,11,27,31
+	beq .Lmfc0
+	cmpwi 4,4
+	beq .Lmtc0
+	cmpwi 4,16
+	bne ag_convert_NI
+	clrlwi 4,3,26
+	cmplwi 4,24
+	bgt ag_convert_NI
+	beq .Leret
+	li 5,0x0146			/* TLBR, TLBWI, TLBWR and TLBP */
+	srw 5,5,4
+	andi. 5,5,1
+	bne ag_convert_interp
+	b ag_convert_NI
+
+.Lmfc0:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	stw 3,8(1)
+	rlwinm 3,3,16,27,31
+	bl mapRegisterNew
+	lwz 5,8(1)
+	lis 4,0x801c
+	rlwinm 5,5,23,25,29
+	addi 5,5,COP0
+	rlwimi 4,3,21,6,10
+	or 3,4,5
+	bl set_next_dst
+	b .Lreturn
+
+.Leret:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl flushRegisters
+	li 3,0
+	bl .Lcount
+	open 3
+	const32 4,(0x807c0000+STATUS)
+	const32 5,0x546307fa		/* rlwinm r3,r3,0,31,29 */
+	const32 6,(0x93fc0000+LLBIT)
+	const32 7,(0x907c0000+STATUS)
+	put 3,4
+	put 3,5
+	put 3,6
+	put 3,7
+	close 3,8,9
+	addr 3,check_interupt
+	bl ag_emit_call
+	open 3
+	const32 4,(0x80010000+LR_SLOT)
+	const32 5,(0x807c0000+EPC)
+	const32 6,0x7c0803a6
+	const32 7,0x4e800020
+	put 3,4
+	put 3,5
+	put 3,6
+	put 3,7
+	close 3,8,9
+.Lreturn:
+	lwz 0,20(1)
+	li 3,0
+	mtlr 0
+	addi 1,1,16
+	blr
+
+	/* How a write to each register is masked: an RLWINM without its
+	 * source, or one of these codes. */
+	.section .rodata
+	.balign 4
+	.set AS_IS,1
+	.set IGNORED,2
+	.set CALL,3
+	.macro mask first,last
+	.long 0x54000000+\first*64+\last*2
+	.endm
+.Lwrites:
+	mask 26,0			/* Index */
+	.long IGNORED			/* Random */
+	mask 2,31			/* EntryLo0 */
+	mask 2,31			/* EntryLo1 */
+	.long 4				/* Context */
+	mask 7,18			/* PageMask */
+	.long 5				/* Wired */
+	.long CALL
+	.long IGNORED			/* BadVAddr */
+	.long CALL			/* Count */
+	mask 24,18			/* EntryHi */
+	.long CALL			/* Compare */
+	.long 6				/* Status */
+	.long AS_IS			/* Cause */
+	.long AS_IS			/* EPC */
+	.long IGNORED			/* PRevID */
+	.long AS_IS			/* Config */
+	.long CALL
+	.long AS_IS			/* WatchLo */
+	.long AS_IS			/* WatchHi */
+	.long CALL,CALL,CALL,CALL,CALL,CALL,CALL
+	.long IGNORED			/* CacheErr */
+	mask 4,25			/* TagLo */
+	.long 7				/* TagHi */
+	.long CALL,CALL
+	.text
+.Lmtc0:
+	rlwinm 5,3,23,25,29
+	addis 6,5,.Lwrites@ha
+	lwz 6,.Lwrites@l(6)
+	cmpwi 6,CALL
+	beq ag_convert_interp
+	cmpwi 6,6
+	beq .Lstatus
+	frame
+	addi 30,5,COP0
+	oris 30,30,0x901c		/* stw r0,reg(r28) */
+	mr 29,6
+	cmpwi 6,IGNORED
+	beq 8f
+	cmpwi 6,7
+	beq 7f
+	rlwinm 3,3,16,27,31
+	bl mapRegister
+	cmpwi 29,AS_IS
+	beq 1f
+	cmpwi 29,4
+	beq 4f
+	cmpwi 29,5
+	beq 5f
+	rlwimi 29,3,21,6,10
+	mr 3,29
+	mr 4,30
+	bl ag_emit_pair
+	b 8f
+1:	rlwimi 30,3,21,6,10
+6:	mr 3,30
+	bl set_next_dst
+	b 8f
+4:	const32 4,0x50000010		/* rlwimi r0,rt,0,0,8 */
+	rlwimi 4,3,21,6,10
+	mr 5,30
+	xoris 3,30,0x1000
+	bl ag_emit_triple
+	b 8f
+5:	mr 4,30				/* Random restarts at 31 */
+	rlwimi 4,3,21,6,10
+	const32 3,0x3800001f
+	const32 5,(0x901c0000+COP0+4)
+	bl ag_emit_triple
+	b 8f
+7:	oris 30,30,0x03e0		/* stw r31: writes zero */
+	b 6b
+8:	done
+
+	/* The call takes the new Status from the guest register, so store
+	 * live registers first and reload them if it returns here. */
+.Lstatus:
+	stwu 1,-1712(1)
+	mflr 0
+	stw 0,1716(1)
+	stw 31,1708(1)
+	mr 31,3
+	addi 3,1,16
+	bl snapshotRegisters
+	addi 3,1,16
+	bl emitFlushOf
+	srcpc 6,7,8
+	get 12,ag_delay_slot
+	address 7,8,6,3
+	rlwinm 9,31,19,24,28
+	addi 9,9,(GPR+4)
+	oris 9,9,0x80bc			/* lwz r5,rt */
+	oris 12,12,0x38c0		/* li r6,delay slot */
+	const32 10,(0x809c0000+STATUS)	/* lwz r4 */
+	const32 11,(0x90bc0000+STATUS)	/* stw r5 */
+	open 3
+	put 3,7
+	put 3,9
+	put 3,10
+	put 3,8
+	put 3,11
+	put 3,12
+	close 3,4,5
+	addr 3,dyna_cop0_status
+	bl ag_emit_call
+	bl .Lcheck_result
+	bl .Lreload_odd
+	addi 3,1,16
+	bl emitReloadOf
+	lwz 0,1716(1)
+	lwz 31,1708(1)
+	li 3,0
+	mtlr 0
+	addi 1,1,1712
+	blr
+	finish ag_convert_COP0
+
+	/* rs is in r3:r4 and rt in r5:r6 after the flush, as the library
+	 * expects. It returns the quotient in r3:r4, which LO is mapped to,
+	 * and stores the remainder in the guest's HI through r7. */
+	.macro operands
+	frame
+	mr 31,3
+	bl flushRegisters
+	rlwinm 3,31,11,27,31
+	li 4,0
+	bl ag_map64
+	mr 30,3
+	mr 29,4
+	rlwinm 3,31,16,27,31
+	li 4,0
+	bl ag_map64
+	mr 28,3
+	mr 27,4
+	bl invalidateRegisters
+	.endm
+	.macro negate hi,lo
+	lis 7,0x2000			/* subfic lo,lo,0 */
+	rlwimi 7,\lo,21,6,10
+	rlwimi 7,\lo,16,11,15
+	stwu 7,4(5)
+	const32 7,0x7c000190		/* subfze hi,hi */
+	rlwimi 7,\hi,21,6,10
+	rlwimi 7,\hi,16,11,15
+	stwu 7,4(5)
+	.endm
+	.macro divide
+	const32 3,(0x38fc0000+264)	/* addi r7,r28,hi */
+	bl set_next_dst
+	addr 3,__udivmoddi4
+	bl ag_emit_call
+	li 3,33
+	li 4,1
+	bl ag_map64
+	.endm
+	begin ag_convert_DDIVU
+	operands
+	divide
+	const32 3,(0x80010000+LR_SLOT)
+	const32 4,0x7c0803a6
+	bl ag_emit_pair
+	done
+	finish ag_convert_DDIVU
+
+	begin ag_convert_DDIV
+	operands
+	openv 5
+	lis 7,0x2d00			/* cmpwi cr2,rs.hi,0 */
+	rlwimi 7,30,16,11,15
+	stwu 7,4(5)
+	lis 7,0x2c80			/* cmpwi cr1,rt.hi,0 */
+	rlwimi 7,28,16,11,15
+	stwu 7,4(5)
+	const32 7,0x4088000c		/* bge cr2,+3 */
+	stwu 7,4(5)
+	negate 30,29
+	const32 7,0x4084000c		/* bge cr1,+3 */
+	stwu 7,4(5)
+	negate 28,27
+	const32 7,0x4d444182		/* crxor 10,4,8 */
+	stwu 7,4(5)
+	closev 5,6,7,8
+	divide
+	mr 30,3
+	mr 29,4
+	li 3,32
+	li 4,0
+	bl ag_map64
+	/* The sign is fixed in the register, so store it again later. */
+	li 3,32
+	li 4,1
+	bl ag_map64
+	openv 5
+	const32 7,0x408a000c		/* bne cr2,+3 */
+	stwu 7,4(5)
+	negate 30,29
+	const32 7,0x4088000c		/* bge cr2,+3 */
+	stwu 7,4(5)
+	negate 3,4
+	const32 7,(0x80010000+LR_SLOT)
+	stwu 7,4(5)
+	const32 7,0x7c0803a6
+	stwu 7,4(5)
+	closev 5,6,7,8
+	done
+	finish ag_convert_DDIV
+#endif

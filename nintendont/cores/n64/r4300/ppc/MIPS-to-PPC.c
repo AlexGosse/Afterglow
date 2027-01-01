@@ -76,6 +76,39 @@ long long __fixsfdi(float);
 	 (get_src_pc() <  0x80000000 || \
 	  get_src_pc() >= 0xC0000000))
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && \
+    defined(FASTMEM_TLB_TIER) && defined(FASTMEM_HOT_NOFLUSH) && \
+    !defined(LAZY_GEN_CALLS) && !defined(COMPARE_CORE)
+// The converter is in recompile_alu.S, recompile_cop1.S, recompile_mem.S and recompile_flow.S.
+// They hold one layout of each choice above. Other builds use the C below.
+#define AG_RECOMPILE_PPC 1
+int FP_need_check __asm__("ag_fp_check");
+int delaySlotNext __asm__("ag_delay_next");
+int isDelaySlot __asm__("ag_delay_slot");
+_Static_assert(__builtin_offsetof(R4300, last_pc) == 4 &&
+               __builtin_offsetof(R4300, gpr) == 8 &&
+               __builtin_offsetof(R4300, hi) == 264 &&
+               __builtin_offsetof(R4300, local_gpr) == 280 &&
+               __builtin_offsetof(R4300, reg_cop0) == 296 &&
+               __builtin_offsetof(R4300, fcr31) == 940 &&
+               __builtin_offsetof(R4300, next_interrupt) == 944 &&
+               __builtin_offsetof(R4300, llbit) == 964 &&
+               __builtin_offsetof(R4300, nextLRU) == 2768 &&
+               __builtin_offsetof(R4300, two16) == 2776 &&
+               __builtin_offsetof(PowerPC_block, funcs) == 8 &&
+               __builtin_offsetof(PowerPC_func, lru) == 12, "Broadway converter guest layout");
+_Static_assert(DYNAREG_FPRODD == 27 && DYNAREG_R4300 == 28 && DYNAREG_RDRAM == 29 &&
+               DYNAREG_FUNC == 30 && DYNAREG_ZERO == 31 && DYNAOFF_LR == 12 &&
+               sizeof(RegCacheState) == 1672, "Broadway converter register contract");
+_Static_assert(MEM_LW == 0 && MEM_LH == 1 && MEM_LB == 2 && MEM_LD == 3 && MEM_LWU == 4 &&
+               MEM_LHU == 5 && MEM_LBU == 6 && MEM_LWC1 == 7 && MEM_LDC1 == 8 && MEM_LL == 9 &&
+               MEM_LWL == 10 && MEM_LWR == 11 && MEM_LDL == 12 && MEM_LDR == 13 && MEM_SW == 14 &&
+               MEM_SH == 15 && MEM_SB == 16 && MEM_SD == 17 && MEM_SWC1 == 18 && MEM_SDC1 == 19 &&
+               MEM_SC == 20 && MEM_SWL == 21 && MEM_SWR == 22 && MEM_SDL == 23 && MEM_SDR == 24,
+               "Broadway converter memory table");
+#else
+static int FP_need_check;
+
 static inline unsigned short extractUpper16(unsigned int address){
 	unsigned int addr = (unsigned int)address;
 	return (addr>>16) + ((addr>>15)&1);
@@ -86,7 +119,6 @@ static inline short extractLower16(unsigned int address){
 	return addr&0x8000 ? (addr&0xffff)-0x10000 : addr&0xffff;
 }
 
-static int FP_need_check;
 
 #ifdef LAZY_GEN_CALLS
 // For lazy single function generation per block.
@@ -1067,10 +1099,10 @@ static int LB(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LB && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 1){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1083,12 +1115,12 @@ static int LB(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 1)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 1){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1101,7 +1133,7 @@ static int LB(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 1)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1130,10 +1162,10 @@ static int LH(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LH && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 2){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1146,12 +1178,12 @@ static int LH(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 2)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 2){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1164,7 +1196,7 @@ static int LH(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 2)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1203,10 +1235,10 @@ static int LW(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LW && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 4){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1219,12 +1251,12 @@ static int LW(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 4){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1237,7 +1269,7 @@ static int LW(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1266,10 +1298,10 @@ static int LBU(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LBU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 1){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1282,12 +1314,12 @@ static int LBU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 1)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 1){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1300,7 +1332,7 @@ static int LBU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 1)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1329,10 +1361,10 @@ static int LHU(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LHU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 2){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1345,12 +1377,12 @@ static int LHU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 2)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 2){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1363,7 +1395,7 @@ static int LHU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 2)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1402,10 +1434,10 @@ static int LWU(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LWU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 4){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1418,12 +1450,12 @@ static int LWU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 4){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1436,7 +1468,7 @@ static int LWU(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1465,10 +1497,10 @@ static int SB(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SB && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 1){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1479,12 +1511,12 @@ static int SB(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 1)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 1){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 1){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1495,7 +1527,7 @@ static int SB(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 1)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 1)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1524,10 +1556,10 @@ static int SH(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SH && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 2){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1538,12 +1570,12 @@ static int SH(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 2)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 2){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 2){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1554,7 +1586,7 @@ static int SH(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 2)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 2)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1593,10 +1625,10 @@ static int SW(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SW && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 4){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1607,12 +1639,12 @@ static int SW(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 4){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1623,7 +1655,7 @@ static int SW(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1682,10 +1714,10 @@ static int LD(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LD && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 8){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1698,12 +1730,12 @@ static int LD(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 8)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 8){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1716,7 +1748,7 @@ static int LD(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 8)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1745,10 +1777,10 @@ static int SD(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SD && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 1 && MIPS_GET_IMMED(peek) == immed + 8){
+			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1759,12 +1791,12 @@ static int SD(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 8)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && MIPS_GET_IMMED(peek) == immed - 8){
+			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1775,7 +1807,7 @@ static int SD(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 8)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1804,10 +1836,10 @@ static int LWC1(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LWC1 && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 2 && MIPS_GET_IMMED(peek) == immed + 4){
+			if(MIPS_GET_RT(peek) == _rt + 2 && (short)MIPS_GET_IMMED(peek) == immed + 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1818,12 +1850,12 @@ static int LWC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 2 && MIPS_GET_IMMED(peek) == immed - 4){
+			} else if(MIPS_GET_RT(peek) == _rt - 2 && (short)MIPS_GET_IMMED(peek) == immed - 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1834,7 +1866,7 @@ static int LWC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1863,10 +1895,10 @@ static int LDC1(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LDC1 && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 2 && MIPS_GET_IMMED(peek) == immed + 8){
+			if(MIPS_GET_RT(peek) == _rt + 2 && (short)MIPS_GET_IMMED(peek) == immed + 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1877,12 +1909,12 @@ static int LDC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 8)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 2 && MIPS_GET_IMMED(peek) == immed - 8){
+			} else if(MIPS_GET_RT(peek) == _rt - 2 && (short)MIPS_GET_IMMED(peek) == immed - 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1893,7 +1925,7 @@ static int LDC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 8)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1922,10 +1954,10 @@ static int SWC1(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SWC1 && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 2 && MIPS_GET_IMMED(peek) == immed + 4){
+			if(MIPS_GET_RT(peek) == _rt + 2 && (short)MIPS_GET_IMMED(peek) == immed + 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1936,12 +1968,12 @@ static int SWC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 2 && MIPS_GET_IMMED(peek) == immed - 4){
+			} else if(MIPS_GET_RT(peek) == _rt - 2 && (short)MIPS_GET_IMMED(peek) == immed - 4){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1952,7 +1984,7 @@ static int SWC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 4)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
 						break;
 					mips = get_next_src();
 					count++;
@@ -1981,10 +2013,10 @@ static int SDC1(MIPS_instr mips){
 	short immed = MIPS_GET_IMMED(mips);
 
 #ifdef FASTMEM
-	if(!isDelaySlot && !is_j_dst(1)){
+	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SDC1 && MIPS_GET_RS(peek) == _rs){
-			if(MIPS_GET_RT(peek) == _rt + 2 && MIPS_GET_IMMED(peek) == immed + 8){
+			if(MIPS_GET_RT(peek) == _rt + 2 && (short)MIPS_GET_IMMED(peek) == immed + 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -1995,12 +2027,12 @@ static int SDC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) + 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 8)
 						break;
 					mips = get_next_src();
 					count++;
 				}
-			} else if(MIPS_GET_RT(peek) == _rt - 2 && MIPS_GET_IMMED(peek) == immed - 8){
+			} else if(MIPS_GET_RT(peek) == _rt - 2 && (short)MIPS_GET_IMMED(peek) == immed - 8){
 				mips = get_next_src();
 				count++;
 				while(has_next_src() && !is_j_dst(1)){
@@ -2011,7 +2043,7 @@ static int SDC1(MIPS_instr mips){
 						break;
 					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 2)
 						break;
-					if(MIPS_GET_IMMED(peek) != MIPS_GET_IMMED(mips) - 8)
+					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 8)
 						break;
 					mips = get_next_src();
 					count++;
@@ -2628,6 +2660,7 @@ static int DDIV(MIPS_instr mips){
 
 	RegMapping lo = mapRegister64New( MIPS_REG_LO );
 	RegMapping hi = mapRegister64( MIPS_REG_HI );
+	mapRegister64New( MIPS_REG_HI ); // its sign is corrected below, so it has to be stored again
 
 	GEN_BNE(CR2, 3, 0, 0);
 	GEN_SUBFIC(lo.lo, lo.lo, 0);
@@ -5202,7 +5235,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 				int rt = mapRegister(_rt);
 				GEN_LWZ(R0, offsetof(R4300,llbit), DYNAREG_R4300);
 				GEN_CMPLI(CR2, R0, 0);
-				GEN_BEQ(CR2, 6, 0, 0);
+				GEN_BEQ(CR2, 3, 0, 0);	// to the mfcr, so that rt becomes 0
 				GEN_RLWINM(tmp, rd, 0, 8, 29);
 				GEN_STWUX(rt, tmp, DYNAREG_RDRAM);
 				if(isUnsafe) check_memory_range(4);
@@ -5374,3 +5407,4 @@ static int mips_is_jump(MIPS_instr instr){
                 (opcode == MIPS_OPCODE_COP1 &&
                  format == MIPS_FRMT_BC)    );
 }
+#endif

@@ -104,6 +104,8 @@ Adding a triangle is one function, `ag_add_triangle`. It reads the same state as
 
 `triangle.S` computes both coordinates of a texture at once as paired singles. The checksum of a color palette reads one word per entry pair in TMEM (`ag_hash_palette` in `hash.S`), instead of going through the generic row checksum.
 
+`ag_tmem_block` copies whole texture rows, eight bytes at a time where the order stays.
+
 `lights.S` lights vertices two at a time as paired singles. `ag_light_vertices` is for directional lights, `ag_mirror_vertices` for texture coordinates from the normals, and `ag_point_vertices` for lights with a position, as in both Zelda games. Vertices with such lights now go through the batch path too. In a test program with 2,400 lit vertices in each picture (Dolphin), the work went from 1,838 to 1,655 microseconds with two directional lights and from 5,374 to 2,053 with two standing ones. A normal of length 0 gets the ambient color. The fall of a light by distance no longer rounds the distance down first. `tests/cores/n64_lights.py` compares all three with the formulas.
 
 Changes to textures used to stay marked while the combiner uses none. Each untextured triangle then set up the blending, the depth test and two empty textures again. `OGL_UpdateStates()` now remembers in `textureWaits` that textures are due, and looks at them as soon as a combiner needs one.

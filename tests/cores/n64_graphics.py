@@ -808,6 +808,7 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+    state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
     rng = random.Random(640)
     count = 0
 
@@ -825,14 +826,14 @@ def main():
         for line in [1, 2, 3, 4, 7, 8, 15, 32, 64, 256]:
             line <<= wide
             for h in {0, 1, min(3, 512//line), min(8, 512//line), 512//line}:
-                for offset in range(4):
+                for offset in range(5):
                     stride = line*8 + offset*3
                     check("tile", offset, stride*h+8, (line, h, stride, wide),
                           line == 8 and h == 64 and offset == 0)
         for n in [1, 2, 3, 4, 5, 8, 11, 21, 127, 512]:
             for dxt in [0, 1, 63, 128, 256, 511, 512, 683, 1024, 2047, 2048, 2049,
                         3072, 4095, *(rng.randrange(4096) for _ in range(20))]:
-                check("block", rng.randrange(4), n*8, (n, dxt, wide), n == 512 and dxt == 256)
+                check("block", rng.choice((0, 0, 4, 1, 2, 3)), n*8, (n, dxt, wide), n == 512 and dxt == 256)
     print("PASS N64 TMEM", count, "tile/block transfers, RDRAM offsets, odd runs and ABI")
     check_gx(state, rng)
     check_depth(state, rng)

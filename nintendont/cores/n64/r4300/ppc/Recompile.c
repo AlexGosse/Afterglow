@@ -68,7 +68,13 @@ static unsigned char isJmpDst[1024];
 static PowerPC_instr code_buffer[1024*32];
 static PowerPC_instr* code_addr_buffer[1024];
 
+unsigned char code_pages[CODE_PAGES];
+
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+PowerPC_func* current_func __asm__("ag_current_func");
+#else
 PowerPC_func* current_func;
+#endif
 // Funcs whose code was freed or moved since the trampoline last called clear_freed_funcs.
 // The trampoline must not link a branch that sits in one of these: it would patch freed
 // memory and leave a link record that unlink_func later writes nop/blrl through.
@@ -97,11 +103,17 @@ int has_next_src(void){ return (src_last-src) > 0; }
  // Makes sure a branch to a NOP in the delay slot won't crash
  // This should be called ONLY after get_next_src returns a
  //   NOP in a delay slot
- void nop_ignored(void){ if(src<src_last){ code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); } }
+ void nop_ignored(void){ if(src<=src_last){ code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); } }
  // Returns whether the current src instruction is branched to
  int is_j_dst(int i){ return isJmpDst[i + ((get_src_pc()&0xfff)>>2)]; }
+int peek_src(int i, MIPS_instr* w){
+	if(src_last - src <= i || is_j_dst(i+1)) return 0;
+	*w = src[i];
+	return 1;
+}
 // Returns the MIPS PC
 unsigned int get_src_pc(void){ return addr_first + ((src-1-src_first)<<2); }
+unsigned int get_src_ticks(void){ return (((addr_first&0xfff)>>2) + (src-src_first)) * count_per_op; }
 void set_next_dst(PowerPC_instr i){ *(ppc_dst++) = i; ++code_length; }
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
 // Like set_next_dst, but account for each batch once. Keep the code cursor
@@ -180,6 +192,111 @@ void set_jump_special(int which, int new_jump){
 	jump->new_jump = new_jump;
 }
 
+// -- Rare code --
+// A BC reaches 8191 words, so what has been collected is put in place before that.
+#define RARE_WORDS 4096
+static PowerPC_instr rare_buffer[RARE_WORDS];
+static PowerPC_instr* rare_dst;
+static PowerPC_instr* rare_from;  // where the code around the first of it was
+static PowerPC_instr* main_dst;
+static unsigned int   rare_jump;  // the first jump that may be one of add_jump_far
+
+int add_jump_far(int is_j, PowerPC_instr* to){
+	int id = add_jump_special(is_j);
+	jump_table[id].type |= JUMP_TYPE_FAR;
+	jump_table[id].old_jump = (int)to;
+	return id;
+}
+
+void begin_rare(int which){
+	main_dst = ppc_dst;
+	if(rare_dst == rare_buffer) rare_from = ppc_dst;
+	ppc_dst = rare_dst;
+	jump_table[which].old_jump = (int)ppc_dst;
+}
+
+void end_rare(void){
+	rare_dst = ppc_dst;
+	ppc_dst = main_dst;
+}
+
+// Entries in the rare code for the instruction after a branch. Bit 0 of their address says that
+// they are only for going on after an interrupt: the registers hold what they held then.
+static short resume_points[1024];
+static int   resume_count;
+
+// Make the rare code written next the entry for the next instruction. Returns whether it is one:
+// not at the end, and not where code can be entered anyway.
+int add_resume_point(void){
+	if(src >= src_last || is_j_dst(1)) return 0;
+	code_addr[src-src_first] = (PowerPC_instr*)((unsigned int)ppc_dst | 1);
+	resume_points[resume_count++] = src-src_first;
+	return 1;
+}
+
+static int is_jump(MIPS_instr mips){
+	int op = MIPS_GET_OPCODE(mips), func = MIPS_GET_FUNC(mips);
+	return (op >= 1 && op <= 7) || (op >= 20 && op <= 23) ||
+	       (op == MIPS_OPCODE_R && (func == MIPS_FUNC_JR || func == MIPS_FUNC_JALR)) ||
+	       (op == MIPS_OPCODE_COP1 && MIPS_GET_RS(mips) == MIPS_FRMT_BC);
+}
+
+// For the FP branch that was read last: whether cr4 still holds the result of the comparison.
+// That has to be at most one instruction before it, and code must not be entered in between.
+// A comparison in a delay slot does not use cr4.
+int known_compare(void){
+	// F, UN, EQ, UEQ, OLT, ULT, OLE, ULE, SF, NGLE, SEQ, NGL, LT, NGE, LE, NGT
+	static const char where[16] = {0,0,1,1,2,2,1,1,0,0,1,1,2,2,1,1};
+	MIPS_instr* at;
+	for(at = src-2; at >= src_first && at >= src-3 && !code_addr[at+1-src_first]; --at){
+		const MIPS_instr mips = *at;
+		if(MIPS_GET_OPCODE(mips) == MIPS_OPCODE_COP1){
+			const int rs = MIPS_GET_RS(mips);
+			if((rs == MIPS_FRMT_COP1 || rs == MIPS_FRMT_COP2) && (MIPS_GET_FUNC(mips) & 0x30) == 0x30)
+				return at > src_first && is_jump(at[-1]) ? 0 : where[MIPS_GET_FUNC(mips) & 15];
+			if(rs == MIPS_FRMT_CTC) return 0;
+		}
+		if(is_jump(mips)) return 0;
+	}
+	return 0;
+}
+
+static void reset_rare(void){
+	rare_dst = rare_buffer;
+	rare_jump = 0;
+	resume_count = 0;
+}
+
+// Put it here. The code before it has to go around it, unless it cannot get here.
+static void place_rare(int go_around){
+	unsigned int i, words = rare_dst - rare_buffer;
+	if(!words) return;
+	if(go_around) GEN_B(words+1, 0, 0);
+	memcpy(ppc_dst, rare_buffer, words * sizeof(PowerPC_instr));
+	for(i = rare_jump; i < current_jump; ++i){
+		jump_node* jump = &jump_table[i];
+		unsigned int at = jump->dst_instr - rare_buffer;
+		if(at < words) jump->dst_instr = ppc_dst + at;
+		if(!(jump->type & JUMP_TYPE_FAR)) continue;
+		PowerPC_instr* to = (PowerPC_instr*)jump->old_jump;
+		at = to - rare_buffer;
+		if(at < words) to = ppc_dst + at;
+		jump->new_jump = to - jump->dst_instr;
+		jump->type &= ~JUMP_TYPE_FAR;
+	}
+	while(resume_count)
+		if((unsigned int)code_addr[resume_points[--resume_count]] & 1)
+			code_addr[resume_points[resume_count]] += ppc_dst - rare_buffer;
+	ppc_dst += words;
+	rare_dst = rare_buffer;
+	rare_jump = current_jump;
+}
+
+static inline int is_rare_full(void){
+	return rare_dst - rare_buffer > 2500 ||
+	       (rare_dst != rare_buffer && ppc_dst - rare_from > 4500);
+}
+
 // Converts a sequence of MIPS instructions to a PowerPC block
 PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	src_first = ppc_block->mips_code + ((addr&0xfff)>>2);
@@ -187,8 +304,6 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	code_addr = NULL; // Just to make sure this isn't used here
 
 	int need_pad = pass0(ppc_block); // Sets src_last, addr_last
-
-	code_length = 0;
 
 	// Create a PowerPC_func for this function
 	PowerPC_func* func = calloc(1, sizeof(PowerPC_func));
@@ -268,6 +383,13 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	}
 	func = handle_overlap(&ppc_block->funcs, func);
 	if(needInsert) insert_func(&ppc_block->funcs, func);
+	// Stores to this page have to be watched from now on, and so do those that start on the
+	// page before and reach into it.
+	const unsigned int code_page = (ppc_block->start_address & 0x1FFFFFFF) >> 12;
+	if((ppc_block->start_address >> 30) == 2 && code_page < CODE_PAGES){
+		code_pages[code_page] = 1;
+		if(code_page) code_pages[code_page-1] = 1;
+	}
 	current_func = func;
 
 	PowerPC_func_hole_node* hole;
@@ -275,9 +397,14 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 		isJmpDst[ (hole->addr&0xfff) >> 2 ] = 1;
 	}
 
+	const int pad_known = need_pad;
+	do {
+	need_pad = pad_known;
+	code_length = 0;
 	src = src_first;
 	ppc_dst = code_buffer; // Use buffer to avoid guessing length
 	current_jump = 0;
+	reset_rare();
 	code_addr = code_addr_buffer;
 	memset(code_addr, 0, addr_last - addr_first);
 
@@ -296,6 +423,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 
 		//ppc_block->code_addr[offset] = dst;
 		convert();
+		if(is_rare_full()) place_rare(1);
 	}
 
 	// Flush any remaining mapped registers
@@ -303,9 +431,9 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	// In case we couldn't compile the whole function, use a pad
 	if(need_pad)
 		genJumpPad();
-#ifdef LAZY_GEN_CALLS
-	end_block();
-#endif
+	place_rare(0);
+	// With another register that needs more than 32 bits the code is another one
+	} while(ag_widen_wanted());
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole
@@ -327,7 +455,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	int i;
 	for(i=0; i<src-src_first; ++i)
 		if(code_addr[i])
-			code_addr[i] = func->code + (code_addr[i] - code_buffer);
+			code_addr[i] += func->code - code_buffer;
 	for(i=0; i<current_jump; ++i)
 		jump_table[i].dst_instr = func->code +
 		                          (jump_table[i].dst_instr - code_buffer);
@@ -559,7 +687,11 @@ static int pass0(PowerPC_block* ppc_block){
 				isJmpDst[ index + 1 + bd ] = 1;
 			}
 			--src;
-			if(index + 2 < 1024)
+			// What follows a branch that is always taken, or is returned to, starts anew.
+			// After others the registers stay mapped, see branch().
+			if(index + 2 < 1024 &&
+			   (opcode == MIPS_OPCODE_B ? MIPS_GET_RS(*(src-1)) == 0 || (MIPS_GET_RT(*(src-1)) & 0x10) :
+			    opcode != MIPS_OPCODE_COP1 && MIPS_GET_RS(*(src-1)) == ((opcode & 2) ? 0 : MIPS_GET_RT(*(src-1)))))
 				isJmpDst[ index + 2 ] = 1;
 		} else if(opcode == MIPS_OPCODE_R &&
 		          (MIPS_GET_FUNC(*src) == MIPS_FUNC_JR ||
@@ -595,15 +727,9 @@ void jump_to(unsigned int address){
 unsigned long jump_target;
 
 static void genJumpPad(void){
-	// noCheckInterrupt = 1
-	GEN_LI(R0, 1);
-	GEN_STW(R0, offsetof(R4300,noCheckInterrupt), DYNAREG_R4300);
-	
-	// TODO: I could link to the next block here
-	//       When I do, I need to ensure that r4300.noCheckInterrupt is cleared
-	
-	// Set the next address to the first address in the next block if
+	// Go on at the next instruction, which is the first one of the next block if
 	//   we've really reached the end of the block, not jumped to the pad
+	genClockCarry(0);
 	GEN_LIS(R3, extractUpper16((void*)(get_src_pc()+4)));
 	GEN_ADDI(R3, R3, extractLower16((void*)(get_src_pc()+4)));
 

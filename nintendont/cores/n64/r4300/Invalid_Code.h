@@ -9,4 +9,7 @@ extern unsigned char *const invalid_code;
 #define invalid_code_get(block_num) (invalid_code[(block_num)])
 #define invalid_code_set(block_num, value) (invalid_code[(block_num)] = (value))
 
+// Assembly dispatcher: call this when a clean page is marked from outside it. See dispatch.S.
+void ag_forget_entries(void);
+
 #endif

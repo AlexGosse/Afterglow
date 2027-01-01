@@ -469,7 +469,7 @@ static float guVecDotProduct(float *a, float *b) {
     return (a[0]*b[0]+a[1]*b[1]+a[2]*b[2]) * (1.0f/128);
 }
 
-""" + directional + """
+""" + directional.replace("{", "{\n    if (bPointLighting) *trace = *trace*257 + v + (int)objPos[0] + 3*(int)objPos[1] + 5*(int)objPos[2];", 1) + """
 extern "C" void old_normal(float *v, float *m);
 extern "C" void old_project(float *v, float *m);
 static inline float madd(float a, float b, float c) {
@@ -477,11 +477,9 @@ static inline float madd(float a, float b, float c) {
     asm("fmadds %0,%1,%2,%3" : "=f"(v) : "f"(a),"f"(b),"f"(c));
     return v;
 }
-static void process_normal(u32 i) {
+static void process_normal(u32 i, const float *at) {
     SPVertex &v=gSP.vertices[i];
     auto m=gSP.matrix.modelView[gSP.matrix.modelViewi];
-    if (gSP.geometryMode & G_POINT_LIGHTING)
-        *trace = *trace*257 + i;
     if (gSP.geometryMode & 0x20000000)
         old_normal(&v.nx,&m[0][0]);
     else {
@@ -490,7 +488,7 @@ static void process_normal(u32 i) {
             out[j]=madd(m[2][j],v.nz,madd(m[1][j],v.ny,m[0][j]*v.nx));
         v.nx=out[0]; v.ny=out[1]; v.nz=out[2];
     }
-    ag_shade_vertex(i,false,NULL);
+    ag_shade_vertex(i,gSP.geometryMode & G_POINT_LIGHTING,at);
 }
 static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
     // Model the matrix update at the original callback boundary. Include
@@ -503,11 +501,12 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
     // Mirror TransformVertex's f32 operation order, independently per axis.
     if ((gSP.geometryMode & 0x10000000) && !gSP.matrix.billboard && !(gSP.changed & CHANGED_MATRIX)) {
         SPVertex &v=gSP.vertices[i];
+        const float at[4]={v.x,v.y,v.z,v.w};
         if (gSP.geometryMode & 0x20000000) {
             old_project(&v.x, &gSP.matrix.combined[0][0]);
             if (!(gSP.geometryMode&1)) v.z=-v.w;
             OGL.GXnumVtxMP++;
-            if (gSP.geometryMode&G_LIGHTING) process_normal(i);
+            if (gSP.geometryMode&G_LIGHTING) process_normal(i,at);
             return;
         }
         float out[4];
@@ -520,7 +519,7 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
         }
         v.x=out[0]; v.y=out[1]; v.z=(gSP.geometryMode&1)?out[2]:-out[3]; v.w=out[3];
         OGL.GXnumVtxMP++;
-        if (gSP.geometryMode&G_LIGHTING) process_normal(i);
+        if (gSP.geometryMode&G_LIGHTING) process_normal(i,at);
         return;
     }
     *trace = (*trace * 257) + i + 1;
@@ -594,10 +593,11 @@ def model_paired_transfers(state, kernels=None):
     ops = {}
     lane = {}
     for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma", "old_project", "old_normal"):
-        addr = symbols[kernel]
-        for pc in range(addr, addr+1024, 4):
+        whole = kernel.endswith("*")        # up to the next one, not to the first return
+        addr = symbols[kernel.rstrip("*")]
+        for pc in range(addr, addr+4096, 4):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
-            if word == 0x4e800020:  # blr
+            if pc > addr and pc in symbols.values() if whole else word == 0x4e800020:
                 break
             if word >> 26 in (4, 56, 60):
                 ops[pc] = word
@@ -614,7 +614,7 @@ def model_paired_transfers(state, kernels=None):
         if insn >> 26 == 4:
             def pair(shift):
                 r = UC_PPC_REG_FPR0 + ((insn >> shift) & 31)
-                return struct.unpack(">d", cpu.reg_read(r).to_bytes(8, "big"))[0], lane[r]
+                return (x := struct.unpack(">d", cpu.reg_read(r).to_bytes(8, "big"))[0]), lane.get(r, x)
 
             op, xo = (insn >> 1) & 31, (insn >> 1) & 1023
             if op == 12:  # ps_muls0
@@ -622,10 +622,32 @@ def model_paired_transfers(state, kernels=None):
             elif op in (14, 15):  # ps_madds0/1
                 k = pair(6)[op-14]
                 vals = [x*k + y for x, y in zip(pair(16), pair(11))]
+            elif op == 13:  # ps_muls1
+                vals = [x * pair(6)[1] for x in pair(16)]
+            elif op == 29:  # ps_madd
+                vals = [x*k + y for x, k, y in zip(pair(16), pair(6), pair(11))]
+            elif op == 25:  # ps_mul
+                vals = [x*y for x, y in zip(pair(16), pair(6))]
+            elif op == 18:  # ps_div
+                vals = [x/y for x, y in zip(pair(16), pair(11))]
+            elif op == 20:  # ps_sub
+                vals = [x-y for x, y in zip(pair(16), pair(11))]
             elif op == 21:
                 vals = [x+y for x, y in zip(pair(16), pair(11))]
+            elif op == 23:  # ps_sel
+                vals = [y if x >= 0 else z for x, y, z in zip(pair(16), pair(6), pair(11))]
+            elif op == 26:  # ps_rsqrte, as far off as the Wii's may be
+                vals = [x**-.5*(1+2**-12) for x in pair(11)]
+            elif op == 30:  # ps_nmsub
+                vals = [y-x*k for x, k, y in zip(pair(16), pair(6), pair(11))]
             elif xo == 40:
                 vals = [-x for x in pair(11)]
+            elif xo == 528:
+                vals = [pair(16)[0], pair(11)[0]]
+            elif xo == 560:
+                vals = [pair(16)[0], pair(11)[1]]
+            elif xo == 592:
+                vals = [pair(16)[1], pair(11)[0]]
             elif xo == 624:
                 vals = [pair(16)[1], pair(11)[1]]
             else:
@@ -644,11 +666,15 @@ def model_paired_transfers(state, kernels=None):
             cpu.reg_write(reg, int.from_bytes(bits, "big"))
             lane[reg] = 1.0 if single else values[1] * scale
         else:
-            assert quant == 0
+            assert quant in (0, 7)
             first, = struct.unpack(">d", cpu.reg_read(reg).to_bytes(8, "big"))
+            if quant == 7:
+                values = [first] if single else [first, lane[reg]]
+                cpu.mem_write(addr, b"".join(struct.pack(">h", max(-32768, min(32767, int(v)))) for v in values))
+                return
             data = struct.pack(">f", first)
             if not single:
-                data += struct.pack(">f", lane[reg])
+                data += struct.pack(">f", lane.get(reg, first))
             cpu.mem_write(addr, data)
 
     cpu.hook_add(UC_HOOK_CODE, paired, begin=min(ops), end=max(ops))
@@ -782,6 +808,7 @@ extern "C" void BLOCK(u64 *dest, u64 *src, u32 units, u32 dxt, u32 wide) {
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         state = build(Path(tmp))
+    state[0].reg_write(UC_PPC_REG_MSR, state[0].reg_read(UC_PPC_REG_MSR) | 0x2000)
     rng = random.Random(640)
     count = 0
 
@@ -799,14 +826,14 @@ def main():
         for line in [1, 2, 3, 4, 7, 8, 15, 32, 64, 256]:
             line <<= wide
             for h in {0, 1, min(3, 512//line), min(8, 512//line), 512//line}:
-                for offset in range(4):
+                for offset in range(5):
                     stride = line*8 + offset*3
                     check("tile", offset, stride*h+8, (line, h, stride, wide),
                           line == 8 and h == 64 and offset == 0)
         for n in [1, 2, 3, 4, 5, 8, 11, 21, 127, 512]:
             for dxt in [0, 1, 63, 128, 256, 511, 512, 683, 1024, 2047, 2048, 2049,
                         3072, 4095, *(rng.randrange(4096) for _ in range(20))]:
-                check("block", rng.randrange(4), n*8, (n, dxt, wide), n == 512 and dxt == 256)
+                check("block", rng.choice((0, 0, 4, 1, 2, 3)), n*8, (n, dxt, wide), n == 512 and dxt == 256)
     print("PASS N64 TMEM", count, "tile/block transfers, RDRAM offsets, odd runs and ABI")
     check_gx(state, rng)
     check_depth(state, rng)

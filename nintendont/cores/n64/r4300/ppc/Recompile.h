@@ -73,6 +73,7 @@ typedef struct _PowerPC_block {
 #define JUMP_TYPE_J      1   // uses a long immed & abs addr
 #define JUMP_TYPE_CALL   2   // the jump is to a C function
 #define JUMP_TYPE_SPEC   4   // special jump, destination precomputed
+#define JUMP_TYPE_FAR    8   // special jump into or out of rare code, old_jump is where to
 typedef struct {
 	MIPS_instr*    src_instr;
 	PowerPC_instr* dst_instr;
@@ -81,8 +82,19 @@ typedef struct {
 	uint           type;
 } jump_node;
 
+// One flag for each 4 KB of RDRAM, set while compiled code may come from there. Code that is
+// stored over goes through ag_store_watch, which clears the flag of a page without functions.
+#define CODE_PAGES 2048
+extern unsigned char code_pages[CODE_PAGES];
+
+// The ticks of Count from the start of the page to the instruction after the one read last. A
+// delay slot can be on the next page, this goes on counting then.
+unsigned int get_src_ticks(void);
+
 MIPS_instr get_next_src(void);
 MIPS_instr peek_next_src(void);
+// Whether the function goes straight on to the instruction i after the next one, which is put in *w
+int        peek_src(int i, MIPS_instr* w);
 int        has_next_src(void);
 void       set_next_dst(PowerPC_instr);
 int        add_jump(int old_jump, int is_j, int is_out);
@@ -90,6 +102,15 @@ int        is_j_out(int branch, int is_aa);
 // Use these for jumps that won't be known until later in compile time
 int        add_jump_special(int is_j);
 void       set_jump_special(int which, int new_jump);
+// Code that rarely runs is collected and put behind the rest, so that it does not take up the
+// instruction cache between words that do run. Between begin_rare and end_rare everything goes
+// there. Jumps in and out come from add_jump_far, and each is a BC or B as for add_jump_special.
+int        add_jump_far(int is_j, PowerPC_instr* to);
+// which is a jump into the code that begins here
+void       begin_rare(int which);
+void       end_rare(void);
+// Makes the rare code written next the entry for going on here after an interrupt
+int        add_resume_point(void);
 
 int  func_was_freed(PowerPC_func*);
 void clear_freed_funcs(void);

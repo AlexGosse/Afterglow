@@ -20,6 +20,18 @@
 1:
 	.endm
 
+	/* Pairs of signed shorts, GQR7 is set in n64.c. */
+	.macro qload fd,disp,ra,one,gqr
+	.long (56<<26)|((\fd)<<21)|(\ra<<16)|(\one<<15)|(\gqr<<12)|(\disp)
+	.endm
+	.macro qstore fs,disp,ra,gqr
+	.long (60<<26)|((\fs)<<21)|(\ra<<16)|(\gqr<<12)|(\disp)
+	.endm
+	/* Operation 12 ps_muls0, 14 ps_madds0, 15 ps_madds1, 21 ps_add, 25 ps_mul */
+	.macro pair_math op,d,a,c,b=0
+	.long (4<<26)|((\d)<<21)|((\a)<<16)|((\b)<<11)|((\c)<<6)|(\op<<1)
+	.endm
+
 	/* Forward iteration is significant for overlapping audio buffers. */
 	.macro mix name,mode
 	entry \name
@@ -36,6 +48,63 @@
 	beqlr
 	add 4,4,3
 	addi 4,4,94
+	.if \mode < 2
+	.if \mode == 1
+	cmpwi 7,0
+	beqlr				/* silence */
+	.endif
+	/* Eight samples at a time as pairs of floats, where no pair spans two
+	 * words and no sample is read again after it was written. The chip
+	 * limits them when it stores. It cuts off towards zero and the
+	 * product has 24 bits, so a mix can be off by one from the shift. */
+	xori 0,4,2
+	xori 9,5,2
+	subf 10,5,4
+	or 0,0,9
+	addi 10,10,-1
+	andi. 0,0,3
+	cmplwi 1,10,15
+	srwi 8,6,3
+	bne 2f
+	cmpwi 8,0
+	blt 1,2f
+	beq 2f
+	mtctr 8
+	.if \mode == 1
+	stwu 1,-16(1)
+	li 0,2
+	sth 7,8(1)
+	sth 0,10(1)
+	qload 0,8,1,1,7
+	qload 1,10,1,1,3
+	fmuls 0,0,1			/* gain / 32768 */
+	addi 1,1,16
+	.endif
+	addi 4,4,2
+	addi 5,5,2
+4:	.irp n,0,1,2,3
+	qload 1+\n,4*\n,5,0,7
+	qload 5+\n,4*\n,4,0,7
+	.endr
+	addi 5,5,16
+	.irp n,0,1,2,3
+	.if \mode == 1
+	pair_math 14,1+\n,1+\n,0,5+\n
+	.else
+	pair_math 21,1+\n,1+\n,0,5+\n
+	.endif
+	.endr
+	.irp n,0,1,2,3
+	qstore 1+\n,4*\n,4,7
+	.endr
+	addi 4,4,16
+	bdnz 4b
+	andi. 6,6,7
+	addi 4,4,-2
+	addi 5,5,-2
+	beqlr
+	mtctr 6
+	.endif
 2:
 	.if \mode == 2
 	lhau 8,2(4)
@@ -154,7 +223,33 @@
 	mr 3,10
 	mr 4,9
 	.endif
-	b memcpy
+	/* Nearly always whole doublewords in both places */
+	or 0,3,4
+	srwi. 6,5,5
+	andi. 0,0,7
+	cmpwi 1,6,0
+	bne 2f
+	beq 1,3f
+	mtctr 6
+1:	.irp n,0,1,2,3
+	lfd \n,8*\n(4)
+	.endr
+	addi 4,4,32
+	.irp n,0,1,2,3
+	stfd \n,8*\n(3)
+	.endr
+	addi 3,3,32
+	bdnz 1b
+3:	rlwinm. 6,5,29,30,31
+	beqlr
+	mtctr 6
+4:	lfd 0,0(4)
+	addi 4,4,8
+	stfd 0,0(3)
+	addi 3,3,8
+	bdnz 4b
+	blr
+2:	b memcpy
 	endfn \name
 	.endm
 	dma alist_load,0
@@ -163,9 +258,41 @@
 	entry alist_clear
 	cmpwi 5,0
 	beqlr
-	mtctr 5
+	clrlwi 7,4,20
 	addi 3,3,96
+	add 8,7,5
 	li 6,0
+	cmplwi 8,4096
+	cmplwi 1,5,20
+	bgt 3f				/* wraps */
+	blt 1,3f
+	/* Bytes up to a whole word, 16 at a time, then the last ones. */
+	add 7,7,3
+	neg 8,7
+	clrlwi. 8,8,30
+	beq 1f
+	mtctr 8
+	subf 5,8,5
+	addi 7,7,-1
+2:	stbu 6,1(7)
+	bdnz 2b
+	addi 7,7,1
+1:	srwi 8,5,4
+	mtctr 8
+1:	stw 6,0(7)
+	stw 6,4(7)
+	stw 6,8(7)
+	stw 6,12(7)
+	addi 7,7,16
+	bdnz 1b
+	andi. 5,5,15
+	beqlr
+	mtctr 5
+	addi 7,7,-1
+2:	stbu 6,1(7)
+	bdnz 2b
+	blr
+3:	mtctr 5
 4:
 	clrlwi 7,4,20
 	addi 4,4,1
@@ -178,8 +305,46 @@
 	entry \name
 	cmpwi 6,0
 	beqlr
-	mtctr 6
 	addi 3,3,96
+	.if \half == 0
+	/* 16 bytes at a time if nothing wraps and none of them is read again
+	 * after it was written. */
+	clrlwi 7,5,20
+	clrlwi 8,4,20
+	add 9,7,6
+	add 10,8,6
+	subf 11,7,8
+	cmplwi 7,9,4096
+	cmplwi 1,10,4096
+	addi 11,11,-1
+	srwi. 12,6,4
+	cmplwi 6,11,15
+	cror 2,2,29
+	cror 2,2,5
+	cror 2,2,24
+	beq 7f
+	mtctr 12
+	add 7,7,3
+	add 8,8,3
+	rlwinm 12,6,0,16,27
+6:	lwz 9,0(7)
+	lwz 10,4(7)
+	lwz 11,8(7)
+	lwz 0,12(7)
+	addi 7,7,16
+	stw 9,0(8)
+	stw 10,4(8)
+	stw 11,8(8)
+	stw 0,12(8)
+	addi 8,8,16
+	bdnz 6b
+	add 5,5,12
+	add 4,4,12
+	andi. 6,6,15
+	beqlr
+7:
+	.endif
+	mtctr 6
 5:
 	clrlwi 7,5,20
 	clrlwi 8,4,20
@@ -282,10 +447,77 @@
 	lhzx 4,30,12
 .Lready:
 	cmpwi 8,0
+	stw 8,12(1)
 	beq .Lsave
 	lis 5,RESAMPLE_LUT@ha
 	addi 5,5,RESAMPLE_LUT@l
 	rlwimi 4,7,15,0,15
+	/* Two samples at a time as floats if no index wraps and if nothing
+	 * that is written is read as well. */
+	srwi. 29,8,1
+	mullw 11,8,9
+	srwi 12,9,18
+	add 11,11,4
+	clrlwi 0,6,30
+	cmpwi 1,12,0
+	lis 12,0x0ffc
+	cmpwi 7,0,0
+	cmplw 6,11,12
+	rlwinm 11,11,17,15,30		/* the input's end */
+	slwi 31,8,1
+	addi 11,11,8
+	add 31,31,6
+	beq .Lfir
+	cmplwi 31,8192
+	bne 1,.Lfir
+	bne 7,.Lfir
+	bge 6,.Lfir
+	bgt .Lfir
+	cmplw 31,7
+	cmplw 1,11,6
+	ble 2f
+	bgt 1,.Lfir
+2:	lis 11,0x3800			/* 2^-15 */
+	stw 11,8(1)
+	add 31,6,3
+	lfs 0,8(1)
+	mtctr 29
+.LfirPairs:
+	rlwinm 8,4,25,23,28
+	rlwinm 11,4,17,19,30
+	add 4,4,9
+	add 8,8,5
+	add 11,11,3
+	rlwinm 12,4,25,23,28
+	rlwinm 28,4,17,19,30
+	qload 1,0,11,0,7
+	add 12,12,5
+	qload 2,0,8,0,7
+	add 28,28,3
+	qload 3,4,11,0,7
+	add 4,4,9
+	qload 4,4,8,0,7
+	qload 5,0,28,0,7
+	qload 6,0,12,0,7
+	pair_math 25,1,1,2
+	qload 7,4,28,0,7
+	qload 8,4,12,0,7
+	pair_math 25,5,5,6
+	pair_math 29,1,3,4,1
+	pair_math 29,5,7,8,5
+	pair_math 528,2,1,0,5		/* ps_merge00 */
+	pair_math 624,3,1,0,5		/* ps_merge11 */
+	pair_math 21,2,2,0,3
+	pair_math 12,2,2,0
+	qstore 2,0,31,7
+	addi 31,31,4
+	bdnz .LfirPairs
+	lwz 12,12(1)
+	rlwinm 7,4,17,19,30
+	subf 6,3,31
+	andi. 12,12,1
+	beq .Lsave
+	mtctr 12
 .Lfir:
 	rlwinm 8,4,25,23,28
 	add 8,8,5
@@ -781,6 +1013,77 @@
 	lha 25,2(3)
 	lha 26,4(3)
 	lha 27,6(3)
+	/* Pairs of floats if the buffers are the same or whole lines of 16
+	 * bytes apart, and if an inversion is one: 0, or -1, -2 or -4. The
+	 * last bits may differ from the integers below. */
+	xor 28,5,9
+	xor 29,6,9
+	or 28,28,29
+	xor 30,7,9
+	xor 31,8,9
+	or 28,28,30
+	addi 29,9,2
+	or 28,28,31
+	clrlwi 29,29,30
+	clrlwi 28,28,28
+	or 28,28,29
+	.irp r,24,25,26,27
+	addi 29,\r,4
+	rlwinm 29,29,0,0,28
+	or 28,28,29
+	.endr
+	cmpwi 28,0
+	bne .LenvGroup
+	.irp n,0,1,2,3
+	srawi 28,24+\n,31
+	ori 28,28,1
+	sth 28,8+2*\n(1)
+	.endr
+	.irp r,5,6,7,8,9
+	addi \r,\r,2
+	.endr
+	mtctr 10
+	lhz 21,0(11)
+	lhz 22,2(11)
+	lhz 23,4(11)
+	lhz 24,0(12)
+	lhz 25,2(12)
+	lhz 26,4(12)
+	qload 10,8,1,0,7		/* signs, left and right */
+	qload 11,12,1,0,7
+.LenvPairs:
+	qload 0,0,11,0,3
+	qload 1,4,11,1,3
+	add 21,21,24
+	add 22,22,25
+	pair_math 25,0,0,10		/* gains for dry */
+	add 23,23,26
+	sth 21,0(11)
+	pair_math 12,2,0,1
+	sth 22,2(11)
+	sth 23,4(11)
+	pair_math 25,2,2,11		/* and wet */
+	.macro channels base,offset,gain,op
+	qload 5,\offset,\base,0,7
+	qload 6,\offset+4,\base,0,7
+	pair_math \op,5,3,\gain,5
+	pair_math \op,6,4,\gain,6
+	qstore 5,\offset,\base,7
+	qstore 6,\offset+4,\base,7
+	.endm
+	.irp o,0,8
+	qload 3,\o,9,0,7
+	qload 4,\o+4,9,0,7
+	channels 5,\o,0,14
+	channels 6,\o,0,15
+	channels 7,\o,2,14
+	channels 8,\o,2,15
+	.endr
+	.irp r,5,6,7,8,9
+	addi \r,\r,16
+	.endr
+	bdnz .LenvPairs
+	b .LenvDone
 .LenvGroup:
 	li 3,8
 	mtctr 3
@@ -820,6 +1123,7 @@
 	.endr
 	addic. 10,10,-1
 	bne .LenvGroup
+.LenvDone:
 	.irp r,21,22,23,24,25,26,27,28,29,30,31
 	lwz \r,4*\r-64(1)
 	.endr
@@ -1125,7 +1429,7 @@
 	lwz 0,8(1)
 	addi 12,1,12
 .LrampSetup:
-	stwu 1,-96(1)
+	stwu 1,-160(1)
 	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
 	stw \r,4*\r-40(1)
 	.endr
@@ -1184,11 +1488,50 @@
 	lwz 29,24(20)
 	lwz 30,28(20)
 .LrampCount:
+	/* Blocks of eight go as pairs of floats if the buffers in use are the
+	 * same or whole lines of 16 bytes apart. r17 says so, r18 whether
+	 * f0 and f2 hold the gains of a volume that has settled. */
+	xor 11,6,10
+	xor 12,7,10
+	or 11,11,12
+	cmpwi 6,5,0
+	beq 6,1f
+	xor 12,8,10
+	or 11,11,12
+	xor 12,9,10
+	or 11,11,12
+1:	addi 12,10,2
+	clrlwi 11,11,28
+	clrlwi 12,12,30
+	or 11,11,12
+	cntlzw 17,11
+	srwi 17,17,5
+	li 18,0
+	lis 11,0x3080			/* 2^-30 */
+	sth 15,8(1)
+	sth 16,10(1)
+	stw 11,12(1)
+	qload 9,8,1,0,7
+	lfs 8,12(1)
+	pair_math 12,9,9,8		/* dry and wet */
 	cmpwi 31,2
 	beq .Lexponential
 	srwi. 14,14,1
 	beq .LsaveRamp
-	mtctr 14
+	cmpwi 17,0
+	srwi 17,14,3
+	beq 1f
+	cmpwi 17,0
+	beq 1f
+	clrlwi 14,14,29
+	mflr 19
+2:	bl .LrampPairs
+	addic. 17,17,-1
+	bne 2b
+	mtlr 19
+	cmpwi 14,0
+	beq .LsaveRamp
+1:	mtctr 14
 	b .LrampSample
 .Lexponential:
 	addi 14,14,15
@@ -1216,7 +1559,15 @@
 .LrampBlock:
 	exponent 21,25,27,29
 	exponent 22,26,28,30
-	li 11,8
+	cmpwi 17,0
+	beq 1f
+	mflr 19
+	bl .LrampPairs
+	mtlr 19
+	addic. 14,14,-1
+	bne .LrampBlock
+	b .LsaveRamp
+1:	li 11,8
 	mtctr 11
 
 	/* A signed overflow crosses the target in the step direction. */
@@ -1298,7 +1649,72 @@
 	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
 	lwz \r,4*\r-40(1)
 	.endr
-	addi 1,1,96
+	addi 1,1,160
 	blr
+
+	/* Eight samples. Keeps r14 to r17 and r19. A settled volume stays. */
+.LrampPairs:
+	or. 11,25,26
+	bne .Lramping
+	cmpwi 18,0
+	bne .Lsettled
+	li 18,1
+	mr 21,23
+	mr 22,24
+	srwi 11,23,16
+	srwi 12,24,16
+	sth 11,96(1)
+	sth 12,98(1)
+	qload 8,96,1,0,7
+	pair_math 12,0,8,9
+	pair_math 13,2,8,9		/* ps_muls1 */
+.Lsettled:
+	.irp o,2,10
+	qload 3,\o,10,0,7
+	qload 4,\o+4,10,0,7
+	channels 6,\o,0,14
+	channels 7,\o,0,15
+	beq 6,1f
+	channels 8,\o,2,14
+	channels 9,\o,2,15
+1:
+	.endr
+.LpairsNext:
+	.irp r,6,7,8,9,10
+	addi \r,\r,16
+	.endr
+	blr
+.Lramping:
+	li 0,8
+	addi 12,1,94
+	mtctr 0
+4:	advance 21,25,23
+	srwi 0,21,16
+	advance 22,26,24
+	srwi 11,22,16
+	sthu 0,2(12)
+	sth 11,16(12)
+	bdnz 4b
+	.macro ramped base,offset,gain
+	qload 5,\offset,\base,0,7
+	pair_math 29,5,3,\gain,5	/* ps_madd */
+	qstore 5,\offset,\base,7
+	.endm
+	.irp n,0,1,2,3
+	qload 8,96+4*\n,1,0,7
+	qload 7,112+4*\n,1,0,7
+	qload 3,2+4*\n,10,0,7
+	pair_math 12,0,8,9
+	pair_math 12,1,7,9
+	ramped 6,2+4*\n,0
+	ramped 7,2+4*\n,1
+	beq 6,1f
+	pair_math 13,2,8,9
+	pair_math 13,4,7,9
+	ramped 8,2+4*\n,2
+	ramped 9,2+4*\n,4
+1:
+	.endr
+	b .LpairsNext
 	endfn alist_envmix_exp
 #endif

@@ -461,9 +461,11 @@ static bool load(u8 *file, u32 size, u32 all, const char *name)
 	pal = strchr("DFIPSUXY", ROM_HEADER.Country_code) != NULL && ROM_HEADER.Country_code != 0;
 	ram_size = wantsExpansion() ? 0x800000 : 0x400000;
 	ram_mask = ram_size - 1;
-	rdram = Core_Near(ram_size);
+	/* Translated code can reach 32 KB past either end, see genHostAccess() in MIPS-to-PPC.c. */
+	rdram = Core_Near(ram_size + 0x10000);
 	if (rdram == NULL)
 		return false;
+	rdram += 0x8000 / sizeof *rdram;
 	/* all that is left is for recompiled code, but for a little that the recompiler needs around it */
 	{
 		void *const rest = Core_Near(0x180000);

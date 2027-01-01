@@ -17,6 +17,28 @@
 	addi 3,3,16
 	.endm
 
+	/* So many units in the order they have: through the FPU, as it
+	 * moves 8 bytes at once. The source must be at a multiple of 4. */
+	.macro straight count,half
+	srwi. \half,\count,1
+	beq 2f
+	mtctr \half
+1:	lfd 0,0(4)
+	lfd 1,8(4)
+	addi 4,4,16
+	stfd 0,0(3)
+	stfd 1,8(3)
+	addi 3,3,16
+	bdnz 1b
+2:	andi. \half,\count,1
+	beq 3f
+	lfd 0,0(4)
+	addi 4,4,8
+	stfd 0,0(3)
+	addi 3,3,8
+3:
+	.endm
+
 	/* r3 dst, r4 src, r5 8-byte units per row, r6 height, r7 stride,
 	 * r8 nonzero for 32-bit pixels (always an even unit count). */
 	.globl ag_tmem_tile
@@ -29,6 +51,11 @@ ag_tmem_tile:
 	slwi 9,5,3
 	subf 7,9,7
 .Lplain:
+	andi. 0,4,3
+	bne .Lplain_any
+	straight 5,0
+	b .Lplain_done
+.Lplain_any:
 	srwi. 0,5,1
 	beq .Lplain_tail
 	mtctr 0
@@ -95,6 +122,61 @@ ag_tmem_block:
 	li 8,0
 	cmpwi 7,0
 	bne .Lblock_wide
+	andi. 0,4,3
+	cmplwi 1,6,0x800
+	bne .Lblock_any
+	bge 1,.Lblock_any
+	/* A row has as many units as fit before the next multiple of 0x800,
+	 * and that is one of two numbers. r8 DXT sum. */
+	li 9,0x800
+	divwu 7,9,6
+	mullw 9,7,6
+.Lrun:
+	clrlwi 10,8,21
+	andi. 0,8,0x800
+	subfic 10,10,0x800
+	cmplw 1,9,10
+	mr 11,7
+	add 8,8,9
+	bge 1,1f
+	addi 11,11,1
+	add 8,8,6
+1:	cmplw 1,11,5
+	ble 1,2f
+	mr 11,5
+2:	subf 5,11,5
+	bne .Lswapped
+	straight 11,0
+	cmpwi 5,0
+	bne .Lrun
+	blr
+.Lswapped:
+	srwi. 0,11,1
+	beq 2f
+	mtctr 0
+	andi. 11,11,1
+1:	lwz 10,0(4)
+	lwz 12,4(4)
+	stw 10,4(3)
+	stw 12,0(3)
+	lwz 10,8(4)
+	lwzu 12,12(4)
+	stw 10,12(3)
+	addi 4,4,4
+	stwu 12,8(3)
+	addi 3,3,8
+	bdnz 1b
+	beq 3f
+2:	lwz 10,0(4)
+	lwz 12,4(4)
+	addi 4,4,8
+	stw 10,4(3)
+	stw 12,0(3)
+	addi 3,3,8
+3:	cmpwi 5,0
+	bne .Lrun
+	blr
+.Lblock_any:
 	mtctr 5
 .Lblock_narrow:
 	lwz 9,0(4)

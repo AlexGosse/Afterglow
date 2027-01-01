@@ -1,102 +1,131 @@
-/* The texture hash: Bob Jenkins' lookup3 (public domain), which needs
- * no multiply. r3 hash so far, r4 data, r5 bytes. Broadway multiplies one
- * number at a time in up to five cycles, and the xxHash used before took two
- * of those for each word. The hash only names textures in memory, so its values
- * may change. Hash_Calculate() in CRC.cpp is the reference.
+/* The texture hash. The state is two words a and b, and each data word w
+ * makes it b, a + w + (b turned left by 9) after swapping their names, so
+ * four instructions do and none of them multiplies. The end is that of Bob
+ * Jenkins' lookup3 (public domain). The hash only names textures in memory,
+ * so its values may change. CRC.cpp has the reference.
  */
 #ifndef AFTERGLOW_PORTABLE
 	.text
-	/* a r6, b r7, c r3 */
-	.macro step x,y,z,turn
-	subf \x,\z,\x
-	rotlwi 0,\z,\turn
-	add \z,\z,\y
-	xor \x,\x,0
+	/* a r3, b r12, r9 data, r10 bytes */
+	.macro take old,new,word
+	rotlwi 0,\new,9
+	add \old,\old,\word
+	add \old,\old,0
+	.endm
+	.macro swap
+	mr 0,3
+	mr 3,12
+	mr 12,0
 	.endm
 	.macro close x,y,turn
 	rotlwi 0,\y,\turn
 	xor \x,\x,\y
 	subf \x,0,\x
 	.endm
-
-	/* The last one to three bytes of an incomplete word. */
-	.macro part x,off
-	cmplwi 5,0
-	beq .Lclose
-	lbz 9,\off(4)
-	cmplwi 5,2
-	slwi 9,9,24
-	blt .Ladd\@
-	lbz 10,\off+1(4)
-	rlwimi 9,10,16,8,15
-	beq .Ladd\@
-	lbz 11,\off+2(4)
-	rlwimi 9,11,8,16,23
-.Ladd\@:
-	add \x,\x,9
-	b .Lclose
+	.macro start
+	lis 11,0xdeae
+	subi 11,11,0x4111		/* 0xdeadbeef */
+	add 3,3,11
+	add 3,3,7
+	add 12,3,8
 	.endm
 
+	/* r3 hash so far, r4 data, r5 bytes. Up to three bytes behind the data
+	 * are read, but they do not matter. */
 	.globl ag_hash
 	.type ag_hash,@function
 ag_hash:
-	lis 6,0xdeae
-	add 3,3,5
-	subi 6,6,0x4111		/* 0xdeadbeef */
-	cmpwi 5,0
-	cmplwi 1,5,12
-	add 3,3,6
-	beqlr
-	mr 6,3
-	mr 7,3
-	ble 1,.Llast
-.Lblock:
-	lwz 9,0(4)
-	lwz 10,4(4)
-	lwz 11,8(4)
-	add 6,6,9
-	add 3,3,11
-	add 7,7,10
-	step 6,7,3,4
-	subi 5,5,12
-	step 7,3,6,6
-	addi 4,4,12
-	step 3,6,7,8
-	cmplwi 1,5,12
-	step 6,7,3,16
-	step 7,3,6,19
-	step 3,6,7,4
-	bgt 1,.Lblock
-.Llast:
-	/* 1 to 12 bytes are left, and nothing past them may be read. */
-	cmplwi 5,4
-	blt .Lpart1
-	lwz 9,0(4)
-	subi 5,5,4
-	cmplwi 5,4
-	add 6,6,9
-	blt .Lpart2
-	lwz 10,4(4)
-	subi 5,5,4
-	cmplwi 5,4
-	add 7,7,10
-	blt .Lpart3
-	lwz 11,8(4)
-	add 3,3,11
-.Lclose:
-	close 3,7,14
-	close 6,3,11
-	close 7,6,25
-	close 3,7,16
-	close 6,3,4
-	close 7,6,14
-	close 3,7,24
-	blr
-.Lpart1:
-	part 6,0
-.Lpart2:
-	part 7,4
-.Lpart3:
-	part 3,8
+	mr 7,5
+	li 8,1
+	mr 9,4
+	start
+	mr 10,7
+	b .Lrow
 	.size ag_hash,.-ag_hash
+
+	/* r3 hash so far, r4 palette in TMEM, r5 entries, an even number. Each
+	 * takes a doubleword, of which textures only use the first two bytes. */
+	.globl ag_hash_palette
+	.type ag_hash_palette,@function
+ag_hash_palette:
+	mr 7,5
+	li 8,1
+	subi 9,4,8
+	srwi 10,5,1
+	start
+	mtctr 10
+1:	lwzu 11,8(9)
+	take 3,12,11
+	lwzu 11,8(9)
+	take 12,3,11
+	bdnz 1b
+	b .Lend
+	.size ag_hash_palette,.-ag_hash_palette
+
+	/* r3 hash so far, r4 TMEM, r5 first doubleword, r6 doublewords from
+	 * one row to the next, r7 bytes of a row, r8 rows. TMEM has 512
+	 * doublewords. A row stops at its end, and the next one may be back
+	 * at its start. */
+	.globl ag_hash_rows
+	.type ag_hash_rows,@function
+ag_hash_rows:
+	cmpwi 8,0
+	start
+	beq .Lend
+.Lnext:
+	clrlwi 5,5,23
+	subfic 10,5,512
+	slwi 9,5,3
+	slwi 10,10,3
+	add 9,4,9
+	cmplw 7,10
+	add 5,5,6
+	bge .Lrow
+	mr 10,7
+.Lrow:
+	srwi. 0,10,3
+	subi 9,9,8
+	mtctr 0
+	beq .Lrest
+.Lpair:
+	lwzu 11,8(9)
+	take 3,12,11
+	lwz 11,4(9)
+	take 12,3,11
+	bdnz .Lpair
+.Lrest:
+	andi. 0,10,7
+	beq .Ldone
+	andi. 0,10,4
+	addi 9,9,8
+	beq 1f
+	lwz 11,0(9)
+	addi 9,9,4
+	take 3,12,11
+	swap
+1:	rlwinm. 0,10,3,27,28
+	beq .Ldone
+	lwz 11,0(9)
+	subfic 0,0,32
+	srw 11,11,0
+	slw 11,11,0
+	take 3,12,11
+	swap
+.Ldone:
+	subic. 8,8,1
+	bne .Lnext
+.Lend:
+	lis 6,0xdeae
+	subi 6,6,0x4111
+	/* a r3, b r12, c r6, which is the result */
+	close 6,12,14
+	close 3,6,11
+	close 12,3,25
+	close 6,12,16
+	close 3,6,4
+	close 12,3,14
+	close 6,12,24
+	mr 3,6
+	blr
+	.size ag_hash_rows,.-ag_hash_rows
 #endif

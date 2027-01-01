@@ -131,11 +131,11 @@ static void unlink_func(PowerPC_func* func){
 	for(link = func->links_in; link != NULL; link = next_link){
 		next_link = link->next;
 		
-		_ORI(*(link->branch-10), 0, 0, 0);
 		_ORI(*(link->branch-9), 0, 0, 0);
-		_BLR(*link->branch, 1); // Set the linking branch to blrl
-		DCFlushRange(link->branch-10, 11*sizeof(PowerPC_instr));
-		ICInvalidateRange(link->branch-10, 11*sizeof(PowerPC_instr));
+		_ORI(*(link->branch-8), 0, 0, 0);
+		_ORI(*(link->branch-6), 0, 0, 0); // Go on to the blrl again
+		DCFlushRange(link->branch-9, 4*sizeof(PowerPC_instr));
+		ICInvalidateRange(link->branch-9, 4*sizeof(PowerPC_instr));
 		
 		remove_func(&link->func->links_out, func);
 		MetaCache_Free(link);
@@ -334,11 +334,13 @@ void RecompCache_Link(PowerPC_func* src_func, PowerPC_instr* src_instr,
 	insert_func(&src_func->links_out, dst_func);
 	
 	// Actually link the funcs
-	_LIS(*(src_instr-10), DYNAREG_FUNC, (unsigned int)dst_func>>16);
-	_ORI(*(src_instr-9), DYNAREG_FUNC,DYNAREG_FUNC, (unsigned int)dst_func);
-	__B(*src_instr, (PowerPC_instr*)dst_instr-src_instr, 0, 0);
-	DCFlushRange(src_instr-10, 11*sizeof(PowerPC_instr));
-	ICInvalidateRange(src_instr-10, 11*sizeof(PowerPC_instr));
+	// src_instr is the blrl. The places for these are left by genJumpTo.
+	const unsigned int stamp = (unsigned int)&dst_func->lru;
+	_LIS(*(src_instr-9), R3, (stamp + 0x8000) >> 16);
+	_STW(*(src_instr-8), DYNAREG_LRU, stamp, R3);
+	__B(*(src_instr-6), (PowerPC_instr*)dst_instr-(src_instr-6), 0, 0);
+	DCFlushRange(src_instr-9, 4*sizeof(PowerPC_instr));
+	ICInvalidateRange(src_instr-9, 4*sizeof(PowerPC_instr));
 	
 //	end_section(LINK_SECTION);
 }

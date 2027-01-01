@@ -385,6 +385,7 @@ EXPORT void CALL ProcessDList(void)
 	const u32 before = *REG.MI_INTR & MI_INTR_DP;
 	*REG.MI_INTR &= ~MI_INTR_DP;
 	RSP_ProcessDList();
+	OGL_LeaveRects();	// the picture and the menu are drawn from here on
 	toldEnd = (*REG.MI_INTR & MI_INTR_DP) != 0;
 	*REG.MI_INTR |= before;
 	drewLast = true;

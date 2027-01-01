@@ -118,8 +118,8 @@ struct GLInfo
 	float	GXscaleX, GXscaleY;
 	Mtx44	GXcombW;
 	Mtx44	GXprojIdent;
-	Mtx44	GXprojTemp;
 	Mtx		GXmodelViewIdent;
+	Mtx44	GXunused;		// keeps the offsets that triangle.S uses
 	BOOL	GXuseCombW;
 	BOOL	GXcombWok;
 	BOOL	GXupdateMtx;
@@ -209,6 +209,11 @@ extern PFNWGLCHOOSEPIXELFORMATARBPROC wglChoosePixelFormatARB;
 bool OGL_Start();
 void OGL_Stop();
 void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 );
+#if defined(AG_MODES_PPC)
+extern "C" void ag_add_triangle( SPVertex *vertices, int v0, int v1, int v2 );
+#else
+#define ag_add_triangle OGL_AddTriangle
+#endif
 void OGL_DrawTriangles();
 void OGL_DrawLine( SPVertex *vertices, int v0, int v1, float width );
 void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color );
@@ -232,9 +237,18 @@ void OGL_ApplyPendingClears();
 // OGL_DrawTriangles() keeps its vertex layout from one batch to the next.
 // Everything else that sets a layout starts with OGL_ClearVtxDesc().
 extern bool OGL_triangleLayout;
+// Rectangles often come in rows (text, score displays), so what they set up
+// stays until something else draws. OGL_LeaveRects() puts the culling, the
+// viewport and the fog of the scene back. OGL_UpdateStates() calls it, and a
+// scissor change stays marked until then, so the next triangle gets there.
+enum { OGL_RECTS_NONE, OGL_RECTS_FILL, OGL_RECTS_TEXTURED, OGL_RECTS_LOST };
+extern int OGL_rects;
+void OGL_LeaveRects();
 static inline void OGL_ClearVtxDesc()
 {
 	OGL_triangleLayout = false;
+	if (OGL_rects)
+		OGL_rects = OGL_RECTS_LOST;
 	GX_ClearVtxDesc();
 }
 #endif // __GX__

@@ -13,7 +13,7 @@ from elftools.elf.elffile import ELFFile
 from unicorn import (Uc, UC_ARCH_PPC, UC_HOOK_CODE, UC_HOOK_MEM_WRITE,
                      UC_MODE_BIG_ENDIAN, UC_MODE_PPC32)
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_FPR0, UC_PPC_REG_MSR
-from nes_engine import BASE, STOP, SRC, DST, invoke
+from nes_engine import BASE, STOP, SRC, DST, DELTA, invoke
 from n64_modes import GFX, ZIG
 
 CORE = GFX.parent
@@ -37,6 +37,12 @@ extern "C" DWORD c_hash(DWORD hash, void *p, DWORD n) { return Hash_Calculate(ha
 extern "C" void hash_cpp(const u32 *in, u32 n, u32 *out) { out[0]=c_hash(in[0],(u8*)in+in[1],n); }
 extern "C" DWORD ag_hash(DWORD, const void *, DWORD);
 extern "C" void hash_ppc(const u32 *in, u32 n, u32 *out) { out[0]=ag_hash(in[0],(u8*)in+in[1],n); }
+extern "C" DWORD ag_hash_palette(DWORD, const void *, DWORD);
+extern "C" void palette_cpp(const u32 *in, u32 n, u32 *out) { out[0]=Hash_Palette(in[0],in+1,n); }
+extern "C" void palette_ppc(const u32 *in, u32 n, u32 *out) { out[0]=ag_hash_palette(in[0],in+1,n); }
+extern "C" DWORD ag_hash_rows(DWORD, const void *, DWORD, DWORD, DWORD, DWORD);
+extern "C" void rows_cpp(const u32 *in, const void *tmem, u32 *out) { out[0]=Hash_Rows(in[0],tmem,in[1],in[2],in[3],in[4]); }
+extern "C" void rows_ppc(const u32 *in, const void *tmem, u32 *out) { out[0]=ag_hash_rows(in[0],tmem,in[1],in[2],in[3],in[4]); }
 extern "C" void ag_send_vertices(const GLVertex *, u32, volatile void *, u32);
 extern "C" void send_ppc(const GLVertex *v, u32 n, u32 parts) {
     ag_send_vertices(v,n,(void*)PIPE,parts);
@@ -63,7 +69,9 @@ extern "C" void send_cpp(const GLVertex *vertices, u32 n, u32 parts) {
                         "-O3", "-fno-exceptions", "-fno-strict-aliasing", "-ffp-contract=off",
                         "-c", name, "-o", name.name+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "send_cpp",
-                    "draw.cpp.o", "triangle.S.o", "hash.S.o", "-o", "draw.elf"], cwd=tmp, check=True)
+                    "draw.cpp.o", "triangle.S.o", "hash.S.o", *[f"--defsym={n}=0" for n in (      # only ag_add_triangle() needs these
+                        "OGL", "gSP", "gDP", "GBI", "combiner", "cache", "ag_triangle_slow", "_Z17OGL_DrawTrianglesv")],
+                    "-o", "draw.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     cpu.mem_map(BASE, 0x210000)
@@ -149,6 +157,27 @@ def main():
         if n in (8, 32, 64, 2048):
             print("hash", n, "bytes C++ / PPC instructions", results[0][1], results[1][1])
 
+    for trial in range(40):
+        n = (16, 256)[trial & 1]
+        seed, used = rng.getrandbits(32), [rng.randbytes(4) for _ in range(n)]
+        results = [invoke(state, name, (SRC, n, DST), {SRC: struct.pack(">I", seed)+b"".join(x+rng.randbytes(4) for x in used), DST: bytes(4)}, True)
+                   for name in ("palette_cpp", "palette_ppc")]
+        assert bytes(results[0][0][DST]) == bytes(results[1][0][DST]), ("palette", n)
+        if trial < 2:
+            print("palette of", n, "C++ / PPC instructions", results[0][1], results[1][1])
+    for trial in range(400):
+        tmem = rng.randbytes(4096)
+        line = rng.randrange(0, 20)
+        row = rng.choice((8*line, rng.randrange(0, 200), 4*rng.randrange(0, 40)))
+        shape = rng.getrandbits(32), rng.choice((0, rng.randrange(512))), line, row, rng.randrange(0, 70)
+        if not trial:
+            shape = 0xffffffff, 0, 8, 64, 32
+        results = [invoke(state, name, (SRC, DELTA, DST), {SRC: struct.pack(">5I", *shape), DELTA: tmem, DST: bytes(4)},
+                          not trial) for name in ("rows_cpp", "rows_ppc")]
+        assert bytes(results[0][0][DST]) == bytes(results[1][0][DST]), shape
+        if not trial:
+            print("32 rows of 64 bytes, C++ / PPC instructions", results[0][1], results[1][1])
+
     sent = pipe(cpu, symbols["ag_send_vertices"], size)
     special = [0., -0., 1., -1., 1e-42, -1e-42, 3e38, -3e38, float("inf"), float("-inf")]
     vertices = 0
@@ -185,7 +214,7 @@ def main():
         if trial < 24 and n == 255:
             print("255 vertices, parts", trial % 8, "C++ / PPC instructions", streams[0][1], streams[1][1])
         vertices += n
-    print("PASS", len(lengths)*4, "hashes and", vertices, "vertices")
+    print("PASS", len(lengths)*4, "hashes, 400 textures and", vertices, "vertices")
 
 
 if __name__ == "__main__":

@@ -30,10 +30,10 @@ typedef enum { MAPPING_NONE, MAPPING_32, MAPPING_64 } RegMappingType;
 // Compile-time state of a single mapped GPR / FPR.
 typedef struct {
 	RegMapping map;   // Mapped HW register(s) or -1 (hi, lo)
-	int sign;         // Whether the value is sign-extended to 64 bits
+	int sign;         // Whether the value is its lower half sign-extended, if this is dirty
 	int dirty;        // if register must be flushed to memory
 	int lru;          // higher is newer
-	int constant;     // Nonzero means there is a constant value mapped
+	int constant;     // 1 means there is a constant value mapped, 2k that host pointer k points at it
 	long long value;  // Value if this mapping holds a constant
 } RegState;
 
@@ -54,6 +54,20 @@ typedef struct {
 	int      nextLRUValFPR;
 	char     availableFPRs[32];
 } RegCacheState;
+
+// Nearly all games only use 32 bits of each register, and everything that writes one extends the
+// sign. So the upper half of a register in memory is out of date, and nothing reads it, unless
+// the register has its bit here. Translated code relies on that. When a value is found that
+// needs more, the register gets its bit, and all code is translated again. HI and LO share bit 0.
+extern unsigned int ag_wide_regs;
+extern unsigned int ag_wide_wanted;     // found while translating
+#define WIDE_BIT(reg) ((reg) > 31 ? 1u : 1u << (reg))
+// Where the lower half of a register always is while translated code runs, or 0. See pins.inc.
+#define FIRST_PIN 16
+extern const unsigned char ag_pins[34];
+static inline int pinnedHost(int reg){ return ag_wide_regs & WIDE_BIT(reg) ? 0 : ag_pins[reg]; }
+// Whether a register (reg) surely is a sign-extended lower half now
+int isRegisterNarrow(int reg);
 
 // Copy the current cache model out to / in from a snapshot. (no ppc gen)
 void snapshotRegisters(RegCacheState* s);
@@ -89,6 +103,10 @@ int mapConstantNew(int gpr, int constant, int sign);
 // Create a mapping for a 64-bit register (gpr) to 2 HW registers (returned)
 // The value mapped may have a constant value (constant) to be set later
 RegMapping mapConstant64New(int gpr, int constant);
+// Host pointers to what a register points at in RDRAM, see genHostAccess. They are forgotten
+// just like constants: when the register changes, and where code can be entered.
+int getRegisterPointer(int reg);
+void setRegisterPointer(int reg, int which);
 // Return whether a register (reg) has a constant value mapped to it
 int isRegisterConstant(int reg);
 // Get the constant value held by a 32-bit register (gpr)

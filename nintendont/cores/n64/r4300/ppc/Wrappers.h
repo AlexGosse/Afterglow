@@ -34,6 +34,14 @@
 #define DYNAREG_FPRODD  27
 // What DYNAREG_FPRODD holds: &r4300.fpr_data, or 12 less with FR clear. Kept by set_fpr_pointers.
 extern unsigned int fpr_odd_base;
+// Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op, see guest_clock.S
+#define DYNAREG_CLOCK   17
+// Host pointers into RDRAM, see genHostAccess. C functions keep them.
+#define DYNAREG_PTR     22	// pointer k is 22+k
+#define DYNAREG_RAMSIZE 14
+// r19 to r22 and r26 hold guest registers, see pins.inc
+// What jumps between functions store as the LRU stamp of the destination
+#define DYNAREG_LRU     15
 
 #define DYNAOFF_LR     12
 
@@ -59,9 +67,20 @@ int dyna_update_count(unsigned int pc);
 unsigned int dyna_check_cop1_unusable(unsigned int pc, int isDelaySlot);
 void invalidate_func(unsigned int addr);
 void invalidate_func_range(unsigned int addr, unsigned int bytes);
+// For emitted code only, see store_watch.S and guest_clock.S
+void ag_store_watch(void);
+void ag_clock_mem(void);
+void ag_clock_interpret(void);
+void ag_clock_status(void);
+void ag_clock_cop1(void);
+void ag_clock_eret(void);
+void ag_return(void);
 unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
                       memType type, unsigned int pc, int isDelaySlot,
                       int reverse);
+
+// A register needs more than 32 bits, see ag_wide_regs. Returns pc.
+unsigned int ag_widen(unsigned int pc, int reg);
 
 //cop0 macros
 #define Index r4300.reg_cop0[0]
@@ -89,6 +108,17 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 #define TagLo r4300.reg_cop0[28]
 #define TagHi r4300.reg_cop0[29]
 #define ErrorEPC r4300.reg_cop0[30]
+
+// Where the last ERET went, for entries that are only valid then. See add_resume_point().
+extern unsigned int ag_resume_pc;
+extern unsigned int ag_unpinned;        // See ag_pins_out in guest_clock.S
+
+// See ag_wide_regs in Register-Cache.h. The first two are in guest_clock.S.
+void ag_upper_halves(void);             // Write the ones that are out of date
+unsigned int ag_find_wide(void);        // Registers that need more than 32 bits and have no bit yet
+void ag_widen_regs(unsigned int regs);  // Give them their bits
+void ag_registers_in(void);             // Before translated code runs
+int  ag_widen_wanted(void);             // Whether a function has to be translated again
 
 #endif
 

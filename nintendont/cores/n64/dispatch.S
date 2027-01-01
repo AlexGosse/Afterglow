@@ -4,9 +4,15 @@
  */
 #if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 	.text
+#include "pins.inc"
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
 	 * r26 pending branch, r30 source function, r21 destination function.
-	 * r18 recent entries, r19 where the guest code returns to. */
+	 * r18 recent entries. Translated code has guest registers in r19 to r22
+	 * and r26, see pins.inc. None of what is there survives it.
+	 * r14 ram_size, r15 the LRU stamp that linked jumps store,
+	 * r16 count_per_op, r17 the clock of translated code (guest_clock.S).
+	 * It is worked out when that code is entered, from Count in memory. */
+	/* Translated code changes r23, r24 and r25. */
 	.macro pageblock
 	rlwinm 5,22,12,20,29
 	rlwinm 6,22,22,20,29
@@ -31,12 +37,13 @@
 	pageblock
 	.endm
 
-	/* Entries of 16 bytes: guest PC, generation, function, code. Only
+	/* 4096 entries of 16 bytes, found by the address within 16 KiB: guest PC,
+	 * generation, function, code. The valid generation is before them. Only
 	 * direct-mapped PCs, a mapped page can change under its address.
 	 * r3 is the entry and r6 the generation that is valid now. */
 	.macro recent
-	rlwinm 3,22,2,20,27
-	lwz 6,256*16(18)
+	rlwinm 3,22,2,16,27
+	lwz 6,-4(18)
 	add 3,18,3
 	.endm
 
@@ -46,9 +53,13 @@ dynarec:
 	mflr 0
 	stwu 1,-96(1)
 	stw 0,100(1)
+	stw 14,28(1)
+	stw 15,24(1)
 	mfcr 0
 	stw 0,16(1)
 	stw 2,20(1)
+	stw 16,88(1)
+	stw 17,92(1)
 	stw 18,80(1)
 	stw 19,84(1)
 	stw 20,32(1)
@@ -65,19 +76,21 @@ dynarec:
 	stw 31,76(1)
 	lis 28,r4300@ha
 	addi 28,28,r4300@l
-	lis 20,invalid_code@ha
-	lwz 20,invalid_code@l(20)
+	lis 14,ram_size@ha
+	lis 16,count_per_op@ha
+	lwz 14,ram_size@l(14)
+	lwz 16,count_per_op@l(16)
 	lis 18,ag_recent@ha
-	lis 19,.Lreturned@ha
 	addi 18,18,ag_recent@l
-	addi 19,19,.Lreturned@l
 	mr 22,3
 	li 26,0
-	bl ag_forget_entries
+	bl ag_registers_in		/* C code may have changed them */
 	lwz 4,960(28)
 	cmpwi 4,0
 	bne .Lexit
 .Ldispatch:
+	lis 20,invalid_code@ha
+	lwz 20,invalid_code@l(20)
 	/* Clean direct-mapped aliases need no writes or TLB lookup. Read
 	 * both flags before deciding. Use the shared helper on a dirty pair. */
 	srwi 4,22,30
@@ -127,6 +140,8 @@ dynarec:
 	entry
 	cmpwi 25,0
 	beq .Lhole
+	andi. 0,25,1
+	bne .Lresume
 	srwi 4,22,30
 	cmpwi 4,2
 	bne .Lfound
@@ -164,74 +179,56 @@ dynarec:
 	lis 5,rdram@ha
 	lwz 27,fpr_odd_base@l(4)
 	lwz 29,rdram@l(5)
+	lwz 6,4(28)
+	lwz 7,332(28)
+	lwz 8,944(28)
+	lwz 15,2768(28)
+	lwz 9,344(28)
+	rlwinm 6,6,30,22,31
+	rlwinm 9,9,0,2,2
+	mullw 6,6,16
+	subf 7,8,7
+	cmpwi 7,9,0		/* see guest_clock.S */
+	subf 17,6,7
+	lis 10,ag_wide_regs@ha
 	mtctr 25
+	lwz 10,ag_wide_regs@l(10)
+	lis 11,ag_unpinned@ha
 	mr 30,21
-	stw 19,12(1)
+	lis 9,.Lreturned@ha
+	stw 10,ag_unpinned@l(11)
+	addi 9,9,.Lreturned@l
 	li 31,0
+	stw 9,12(1)
+	each_pin load_pin
 .Lenter:
 	bctrl
 .Lreturned:
-	/* blr preserves LR; blrl reports the source branch as LR - 4.
-	 * A chain of previously linked blocks can also replace r30.
-	 * Most returns of guest functions need no link and no interrupt, and
-	 * go to a recent entry. Run that at once. Everything it skips is
-	 * checked: pending link, exception, event, stop, dirty pages. */
-	mflr 26
+	/* blr preserves LR; blrl reports the source branch as LR - 4, and
+	 * r30 is its function then. */
+	mflr 11
+	bl ag_pins_out
+	lwz 9,12(1)
 	lwz 4,2772(28)
-	lwz 5,332(28)
-	lwz 6,944(28)
+	rlwinm 5,3,30,22,31
 	stw 3,0(28)
 	mr 22,3
+	mullw 5,5,16
 	cmpwi 1,4,0
-	cmpw 26,19
-	addi 26,26,-4
+	cmpw 11,9
+	addi 26,11,-4
 	bne .Lcheck
 	li 26,0
-	bne 1,.Lnext
-	subf. 5,6,5
-	stw 3,4(28)
-	rlwinm 7,3,2,20,27
-	bge .Linterrupt
-	lwzux 9,7,18
-	lwz 4,960(28)
-	lwz 8,4(7)
-	lwz 6,256*16(18)
-	cmpw 9,3
-	cmpwi 1,4,0
-	bne .Lnext
-	cmpw 8,6
-	bne 1,.Lexit
-	bne .Ldispatch
-	srwi 5,3,12
-	lwz 10,2768(28)
-	xoris 6,5,2
-	lbzx 5,20,5
-	lbzx 6,20,6
-	cmpwi 1,10,0
-	or. 5,5,6
-	bne .Ldispatch
-	blt 1,.Ldispatch
-	lwz 30,8(7)
-	lwz 0,12(7)
-#ifdef USE_RECOMP_CACHE
-	addi 6,10,1
-	stw 10,12(30)
-	stw 6,2768(28)
-#endif
-	li 31,0
-	lis 4,ag_freed@ha
-	lis 5,fpr_odd_base@ha
-	lis 6,rdram@ha
-	mtctr 0
-	stw 31,ag_freed@l(4)
-	lwz 27,fpr_odd_base@l(5)
-	lwz 29,rdram@l(6)
-	stw 19,12(1)
-	b .Lenter
 .Lcheck:
+	/* If C code changed the PC, Count and last_pc are right already. */
 	bne 1,.Lnext
+	add 5,5,17
+.Lcount:
+	lwz 6,944(28)
+	cmpwi 5,0
 	stw 22,4(28)
-	subf. 5,6,5
+	add 6,6,5
+	stw 6,332(28)
 	bge .Linterrupt
 .Lnext:
 	lwz 4,960(28)
@@ -241,10 +238,15 @@ dynarec:
 	beq .Ldispatch
 .Lexit:
 	stw 22,0(28)
+	bl ag_upper_halves		/* and it may look at them */
 	lwz 0,16(1)
 	mtcrf 0x38,0
 	lwz 0,100(1)
 	lwz 2,20(1)
+	lwz 14,28(1)
+	lwz 15,24(1)
+	lwz 16,88(1)
+	lwz 17,92(1)
 	lwz 18,80(1)
 	lwz 19,84(1)
 	lwz 20,32(1)
@@ -275,6 +277,8 @@ dynarec:
 	b .Ltranslated
 .Linterrupt:
 	li 26,0
+	lis 4,ag_resume_pc@ha
+	stw 22,ag_resume_pc@l(4)
 	bl gen_interupt
 	lwz 22,0(28)
 	b .Lnext
@@ -299,6 +303,16 @@ dynarec:
 	bl invalidate_block
 	pageblock
 	b .Llookup
+	/* This entry is only for going on after an interrupt. */
+.Lresume:
+	lis 4,ag_resume_pc@ha
+	lwz 5,ag_resume_pc@l(4)
+	li 0,0
+	cmpw 5,22
+	bne .Lhole
+	stw 0,ag_resume_pc@l(4)
+	subi 25,25,1
+	b .Lfound
 .Lhole:
 	pageblock
 .Lcompile:
@@ -319,7 +333,44 @@ dynarec:
 	mr 3,21
 	bl RecompCache_Update
 	entry
+	clrrwi 25,25,1
 	b .Lready
 #endif
 	.size dynarec,.-dynarec
+
+	/* JR and JALR come here with the address in r3, and with Count minus
+	 * the next interrupt in r4. Most go to a recent entry. Whatever makes
+	 * one unusable drops it: freed, moved or changed code. A request to
+	 * stop has to wait for the next interrupt or for a new entry. */
+	.globl ag_return
+	.type ag_return,@function
+ag_return:
+	rlwinm 5,3,30,22,31
+	rlwinm 7,3,2,16,27
+	mullw 5,5,16
+	cmpwi 4,0
+	lwzux 9,7,18
+	lwz 6,-4(18)
+	lwz 8,4(7)
+	lwz 0,12(7)
+	cmpw 1,9,3
+	lwz 11,8(7)
+	cmpw 6,8,6
+	subf 17,5,4
+	bge .Lleft
+	mtctr 0
+	bne 1,.Lleft
+	bne 6,.Lleft
+#ifdef USE_RECOMP_CACHE
+	stw 15,12(11)
+#endif
+	bctr
+.Lleft:
+	bl ag_pins_out
+	stw 3,0(28)
+	mr 22,3
+	li 26,0
+	mr 5,4
+	b .Lcount
+	.size ag_return,.-ag_return
 #endif

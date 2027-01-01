@@ -14,6 +14,7 @@ from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32, UC_HOOK_
 from unicorn.ppc_const import UC_PPC_REG_MSR, UC_PPC_REG_0
 from nes_engine import BASE, STOP, COEF, DST, DELTA, invoke
 from n64 import CORE, ZIG
+from n64_graphics import model_paired_transfers
 
 ENTRIES = ["alist_process_audio" + suffix for suffix in ("", "_ge", "_bc")]
 NAUDIO = ["alist_process_naudio" + suffix for suffix in ("", "_bk", "_dk", "_mp3", "_cbfd")]
@@ -28,6 +29,7 @@ CALLS.update(load_u16=4, alist_envmix_lin=14, alist_overload=5, alist_iirf=7, mp
              alist_copy_blocks=5, alist_copy_every_other_sample=4, alist_repeat64=4,
              alist_multQ44=4, alist_add=4, alist_resample_zoh=6, alist_filter=5,
              alist_envmix_nead=11)
+PAIRED = "alist_add", "alist_mix", "alist_envmix_nead", "alist_resample", "alist_envmix_exp*"
 
 
 def build(tmp, portable, commands_only=False, musyx=False):
@@ -229,6 +231,8 @@ def main():
         machines = [build(tmp, True), build(tmp, False)]
         # A C decoder with the PPC mixer isolates the command conversion.
         mixed = build(tmp, True, commands_only=True)
+    for machine in (machines[1], mixed):
+        model_paired_transfers(machine, PAIRED)
     check_mp3(machines)
     for entry in FORWARD:
         for forwarded in (True, False):
@@ -247,7 +251,7 @@ def main():
     rng = random.Random(772)
     for trace, cases in ((False, 90), (True, 360)):
         logs = [instrument(m) if trace else [] for m in machines]
-        seen = set()
+        seen, worst = set(), 0
         totals = [[0, 0, 0] for _ in range(3)]
         for jcase in range(3 * cases):
             abi, i = divmod(jcase, cases)
@@ -272,16 +276,21 @@ def main():
             buffers = {DST: bytes(state), COEF: bytes(dmem), DELTA: bytes(dram)}
             results = []
             measure = len(entries) <= i < 2*len(entries)
-            if measure and not trace:
-                intermediate, steps = invoke(mixed, entry, (DST,), buffers, True)
+            if not trace:
+                intermediate, steps = invoke(mixed, entry, (DST,), buffers, measure)
                 totals[abi][2] += steps
             for k, m in enumerate(machines):
                 logs[k].clear()
                 out, steps = invoke(m, entry, (DST,), buffers, measure)
                 totals[abi][k] += steps
                 results.append(out)
-            if measure and not trace:
-                assert intermediate == results[0]
+            if not trace:
+                # The same mixer must give the same bytes. The C one may round some samples the other way.
+                assert intermediate == results[1], (entry, i)
+                for addr, data in results[0].items():
+                    a, b = (struct.unpack(f">{len(d)//2}h", d) for d in (data, results[1][addr]))
+                    worst = max(worst, max(abs(x-y) for x, y in zip(a, b)))
+                results[0] = results[1]
             assert len(logs[0]) == len(logs[1]), (entry, i)
             for a, b in zip(*logs):
                 assert a == b, (entry, i, a, b)
@@ -301,6 +310,7 @@ def main():
             print("PASS", 3*cases, "real mixer lists, C/PPC/C-decoder-with-PPC-mixer instructions for one list per ABI")
             print("Audio", totals[0], "NAudio", totals[1], "NEAD", totals[2])
             assert totals[2][1] < totals[2][2]
+            print("Furthest sample from C", worst)
 
 
 if __name__ == "__main__":

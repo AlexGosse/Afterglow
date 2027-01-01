@@ -1,4 +1,5 @@
 """Check matrix command sequences against scalar and original paired Wii math."""
+from fractions import Fraction
 from pathlib import Path
 import random
 import re
@@ -93,8 +94,17 @@ static void MultMatrix(float a[4][4],float b[4][4]) {
     CopyMatrix(a,tmp);
 }
 """ + g[g.index("f32 identityMatrix"):g.index("void gSPLoadUcodeEx(")] + (
-        g[g.index("#if defined(__powerpc__) && defined(__GX__)"):g.index("// Shared by gSPProcessVertex")]) + (
+        g[g.index("#if defined(__powerpc__) && defined(__GX__)"):g.index("#ifdef AG_GX_MATRICES\n#define AG_LIGHT_PPC")]) + (
         g[g.index("void gSPMatrix("):g.index("#if !defined(AG_MODES_PPC)\nvoid gSPViewport(")]) + """
+typedef double f64;
+#define GXprojZScale 0.125
+#define GXprojZOffset -0.125
+#define fabs __builtin_fabs
+""" + g[g.index("static int matrixDepth("):g.index("static void _gSPUpdateCombW()")] + """
+struct Depth {int ok; f32 row[2];};
+extern "C" void depths(const f32 (*m)[4][4],Depth *out,u32 count){
+    for(u32 j=0;j<count;j++) out[j].ok=matrixDepth(m[j],out[j].row);
+}
 extern "C" void replay(const u32 *ops,u32 count,u32 depth,u32 modern) {
     G_MTX_PROJECTION=modern ? 4 : 1;
     G_MTX_PUSH=modern ? 1 : 4;
@@ -142,9 +152,62 @@ def build(tmp):
     return states
 
 
+def depth_rows(state, rng):
+    """The depth row against exact fractions, for the matrices that games use and others."""
+    def mul(a, b):
+        return [[sum(a[i][k]*b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+    def f32(x):
+        return struct.unpack(">f", struct.pack(">f", x))[0]
+    identity = [[float(i == j) for j in range(4)] for i in range(4)]
+    cases = []
+    for i in range(400):
+        near, far = rng.uniform(1, 50), rng.uniform(200, 20000)
+        x, y = rng.uniform(.5, 3), rng.uniform(.5, 3)
+        projection = [[x, 0, 0, 0], [0, y, 0, 0], [0, 0, (near+far)/(near-far), -1.], [0, 0, 2*near*far/(near-far), 0]]
+        if i % 5 == 1:
+            projection = [[.01, 0, 0, 0], [0, .01, 0, 0], [0, 0, -2/(far-near), 0], [0, 0, -(far+near)/(far-near), 1.]]
+        model = [[rng.uniform(-2, 2) for _ in range(3)]+[0.] for _ in range(3)]+[[rng.uniform(-900, 900) for _ in range(3)]+[1.]]
+        m = mul(model, projection)
+        if i % 5 == 2:
+            m = [[rng.uniform(-2, 2) for _ in range(4)] for _ in range(4)]
+        if i % 20 == 3:
+            m[rng.randrange(4)] = [0.]*4
+        if i % 20 == 8:
+            m[1] = m[0]
+        if i == 13:
+            m[1][2] = float("nan")
+        cases.append([[f32(v) for v in row] for row in (identity if i == 9 else m)])
+    data = struct.pack(f">{16*len(cases)}f", *(v for m in cases for row in m for v in row))
+    out, cost = invoke(state, "depths", (SRC, DST, len(cases)), {SRC: data, DST: bytes(12*len(cases))}, True)
+    used = 0
+    for i, m in enumerate(cases):
+        row = struct.unpack_from(">iff", out[DST], 12*i)
+        if i == 13:
+            assert not row[0]
+            continue
+        f = [[Fraction(v) for v in row] for row in m]
+
+        def det(rows, cols):
+            if not rows:
+                return Fraction(1)
+            return sum((-1)**k*f[rows[0]][col]*det(rows[1:], cols[:k]+cols[k+1:]) for k, col in enumerate(cols))
+        minors = [det([0, 1, 2], [c for c in range(4) if c != k]) for k in range(4)]
+        whole = det([0, 1, 2, 3], [0, 1, 2, 3])
+        ok = whole != 0 and minors[2] != 0 and max(abs(minors[0]), abs(minors[1])) <= abs(minors[2])*Fraction(1, 10000)
+        assert row[0] == ok, (i, m, row)
+        if ok:
+            want = Fraction(1, 8)-minors[3]/minors[2]/8, -whole/minors[2]/8
+            assert all(abs(Fraction(a)-b) <= max(abs(b), Fraction(1, 100))/1000000 for a, b in zip(row[1:], want)), (i, row, list(map(float, want)))
+        used += ok
+    assert 150 < used < 390
+    print("PASS depth rows of", len(cases), "matrices,", used, "usable,", cost//len(cases), "instructions each")
+
+
 def main():
     with tempfile.TemporaryDirectory() as td:
         states=build(Path(td))
+    depth_rows(states[-1],random.Random(7))
     rng=random.Random(42)
     total=0
     costs=[0,0,0]

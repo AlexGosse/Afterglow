@@ -27,6 +27,7 @@ ag_fb_write:
 	add 25,3,8
 	mr 3,25
 	mr 4,27
+	mr 5,30
 	bl ag_fb_begin
 	cmpwi 30,0
 	srwi 8,27,5
@@ -68,9 +69,10 @@ ag_fb_write:
 .Lrestore:
 	mr 3,25
 	mr 4,27
+	mr 5,30
 	bl ag_fb_end
 
-	/* The range is invalidated before touching either partial line.
+	/* No line of the range is cached before touching either partial line.
 	 * Source offsets for the edges are relative to the original source. */
 	cmpwi 28,0
 	beq .Ltail

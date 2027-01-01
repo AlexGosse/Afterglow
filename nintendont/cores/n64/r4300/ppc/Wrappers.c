@@ -71,13 +71,28 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
 	register void* r30 __asm__("r30") = func;
 	register void* r31 __asm__("r31") = NULL;
 	register unsigned int r27 __asm__("r27") = fpr_odd_base;
+	// What the clock register holds, see guest_clock.S
+	register unsigned int clock __asm__("r17") = Count - r4300.next_interrupt - ((r4300.last_pc & 0xfff) >> 2) * count_per_op;
 
 	end_section(TRAMP_SECTION);
+	ag_unpinned = ag_wide_regs;
 
 	__asm__ volatile(
-        "mtctr  %5        \n"
+        "mtctr  %6        \n"
+        "lis    14, ram_size@ha \n"
+        "lwz    14, ram_size@l(14) \n"
+        "lwz    15, 2768(28) \n"
+        "lwz    0, 344(28) \n"	// Status, see guest_clock.S
+        "rlwinm 0, 0, 0, 2, 2 \n"
+        "cmpwi  7, 0, 0   \n"
+        "lwz    19, 52(28) \n"	// The registers in pins.inc
+        "lwz    20, 44(28) \n"
+        "lwz    21, 28(28) \n"
+        "lwz    22, 260(28) \n"
+        "lwz    26, 244(28) \n"
         "bl     1f        \n"
         "mflr   %3        \n"
+        "bl     ag_pins_out \n"
         "lwz    %2, 12(1) \n"
         "addi   1, 1, 8   \n"
         "b      2f        \n"
@@ -87,19 +102,26 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
         "stw    0, 12(1)  \n"
 		"bctr             \n"
         "2:               \n"
-        : "=r" (r3), "=r" (r30), "=r" (return_addr), "=r" (link_branch), "+r" (r27)
+        : "=r" (r3), "=r" (r30), "=r" (return_addr), "=r" (link_branch), "+r" (r27), "+r" (clock)
 		: "r" (code), "r" (r28), "r" (r29), "r" (r30), "r" (r31)
-        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
+        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "r15", "r19", "r20", "r21", "r22", "r26", "r23", "r24", "r25",
 		  "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11", "fr12", "fr13",
           "lr", "ctr", "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7", "ca");
 
 	last_func = r30;
 	link_branch = link_branch == return_addr ? NULL : link_branch - 1;
 
+	// Unless C code changed the PC and left Count right, bring it up to date for the new PC
+	if(!r4300.noCheckInterrupt){
+		r4300.last_pc = (u32)r3;
+		Count = clock + r4300.next_interrupt + ((r4300.last_pc & 0xfff) >> 2) * count_per_op;
+	}
+
 	return (u32)r3;
 }
 
 void dynarec(unsigned int address){
+	ag_registers_in();
 	link_branch = NULL;	/* it was somewhere else a moment ago */
 	while(!r4300.stop){
 		//print_gecko("PC: %08X cop0[9]: %08X\r\n",address,r4300.reg_cop0[9]);
@@ -133,13 +155,23 @@ void dynarec(unsigned int address){
 
 		PowerPC_func* func = find_func(&block_at(address>>12)->funcs, address);
 
-		if(!func || !func->code_addr[(address-func->start_addr)>>2]){
+		PowerPC_instr* code = func ? func->code_addr[(address-func->start_addr)>>2] : NULL;
+		// Some entries are only for going on after an interrupt
+		if((unsigned int)code & 1){
+			if(ag_resume_pc == address){
+				ag_resume_pc = 0;
+				code = (PowerPC_instr*)((unsigned int)code & ~1);
+			} else code = NULL;
+		}
+
+		if(!code){
 			block_at(address>>12)->mips_code = (MIPS_instr*)fast_mem_access(paddr & ~0xFFF);
 #ifdef PROFILE
 			start_section(COMPILER_SECTION);
 #endif
 			//print_gecko("Recompile %08X\r\n",address);
 			func = recompile_block(block_at(address>>12), address);
+			code = func->code_addr[(address-func->start_addr)>>2];
 #ifdef PROFILE
 			end_section(COMPILER_SECTION);
 #endif
@@ -149,11 +181,6 @@ void dynarec(unsigned int address){
 #endif
 		}
 
-		int index = (address - func->start_addr)>>2;
-
-		// Recompute the block offset
-		PowerPC_instr *code = (PowerPC_instr *)func->code_addr[index];
-		
 		// Create a link if possible
 		if(link_branch && !func_was_freed(last_func))
 			RecompCache_Link(last_func, link_branch, func, code);
@@ -162,10 +189,10 @@ void dynarec(unsigned int address){
 		r4300.pc = address = dyna_run(func, code);
 		
 		if(!r4300.noCheckInterrupt){
-			r4300.last_pc = r4300.pc;
 			// Check for interrupts
 			if(cp0_cycle_count >= 0){
 				link_branch = NULL;
+				ag_resume_pc = address;
 				gen_interupt();
 				address = r4300.pc;
 			}
@@ -173,8 +200,39 @@ void dynarec(unsigned int address){
 		r4300.noCheckInterrupt = 0;
 	}
 	r4300.pc = address;
+	ag_upper_halves();
 }
 #endif
+
+// Everything has to be translated again. The dispatcher does that page by page, and the code
+// that is running now returns to it before anything else.
+void ag_widen_regs(unsigned int regs){
+	ag_wide_regs |= regs;
+	memset(invalid_code, 1, 0x100000);
+#if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+	ag_forget_entries();
+#endif
+}
+
+unsigned int ag_widen(unsigned int pc, int reg){
+	ag_widen_regs(WIDE_BIT(reg));
+	return pc;
+}
+
+void ag_registers_in(void){
+	const unsigned int regs = ag_find_wide();
+	if(regs) ag_widen_regs(regs);
+}
+
+int ag_widen_wanted(void){
+	const unsigned int regs = ag_wide_wanted & ~ag_wide_regs;
+	ag_wide_wanted = 0;
+	if(!regs) return 0;
+	// The bits say that the upper halves in memory are right
+	ag_upper_halves();
+	ag_widen_regs(regs);
+	return 1;
+}
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 _Static_assert(__builtin_offsetof(R4300, pc) == 0 &&

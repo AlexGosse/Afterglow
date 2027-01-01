@@ -15,9 +15,9 @@ from n64_dynacache import build, CORE, CPU, PPC
 from nes_engine import invoke, SRC, DST, DELTA
 
 CODE, TABLE, INFO, GUEST = DST, DELTA, DELTA+0x1100, DELTA+0x1200
-EXTERNAL = """dyna_mem invalidate_func_range decodeNInterpret dyna_cop0_status
-    dyna_check_cop1_unusable check_interupt __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
-    floor floorf __fixdfdi __fixsfdi fpr_odd_base block_table tlb_r""".split()
+EXTERNAL = """ag_clock_mem ag_clock_interpret ag_clock_status
+    ag_clock_cop1 ag_clock_eret ag_return ag_divide sqrt ag_sqrtf rint rintf ceil ceilf
+    floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages ag_widen""".split()
 # Spread the addresses so that both halves and their carries are covered.
 ADDRESS = {name: 0x00a07ff0 + i*0x12344 for i, name in enumerate(EXTERNAL)}
 SOURCES = ("register_fp.S", "register_gpr.S", "recompile_alu.S", "recompile_cop1.S",
@@ -52,8 +52,9 @@ extern R4300 r4300;
 extern PowerPC_block **block_table[1024];
 extern unsigned long ram_size, ram_mask, count_per_op;
 extern int dynarec_tlb_tier;
-double sqrt(double), round(double), ceil(double), floor(double);
-float sqrtf(float), roundf(float), ceilf(float), floorf(float);
+double sqrt(double), rint(double), ceil(double), floor(double);
+void ag_sqrtf(void);
+float rintf(float), ceilf(float), floorf(float);
 unsigned int get_src_pc(void);
 """)
     (tmp/"routines.c").write_text('#include "env.h"\n' + cache[cache.index("#if defined(__powerpc__)"):])
@@ -62,8 +63,8 @@ unsigned int get_src_pc(void);
     begin = recompile.index("#if defined(__powerpc__) && defined(_BIG_ENDIAN)")
     passes = recompile[recompile.index("int is_j_out("):recompile.index("inline unsigned long update_invalid_addr")]
     pad = recompile[recompile.index("static void genJumpPad(void){"):recompile.index("void invalidate_block(", recompile.index("static void genJumpPad(void){"))]
-    body = recompile[recompile.index("	src = src_first;\n	ppc_dst = code_buffer;"):recompile.index("#ifdef LAZY_GEN_CALLS\n	end_block();")]
-    state = recompile[begin:recompile.index("PowerPC_func* current_func;")]
+    body = recompile[recompile.index("	const int pad_known = need_pad;"):recompile.index("	// Allocate the func buffers and copy the code")]
+    state = recompile[begin:recompile.index("// Funcs whose code was freed")]
     for name in ("PowerPC_instr code_buffer[1024*32];", "PowerPC_instr* code_addr_buffer[1024];"):
         assert state.count("static "+name) == 1
         state = state.replace("static "+name, "extern "+name)
@@ -71,6 +72,12 @@ unsigned int get_src_pc(void);
 unsigned long ram_size, ram_mask, count_per_op;
 int dynarec_tlb_tier;
 static int pass0(PowerPC_block*);
+static int ag_widen_wanted(void){
+    const unsigned more=ag_wide_wanted&~ag_wide_regs;
+    ag_wide_wanted=0;
+    ag_wide_regs|=more;
+    return more!=0;
+}
 static void pass2(PowerPC_block*);
 static void genJumpPad(void);
 void *memcpy(void *to,const void *from,size_t n){
@@ -89,7 +96,10 @@ void replay(MIPS_instr *page,unsigned addr,unsigned mode){
     ram_size=mode&1 ? 0x800000 : 0x400000;
     ram_mask=ram_size-1;
     dynarec_tlb_tier=mode&2;
-    count_per_op=(mode>>2)+1;
+    count_per_op=(mode>>2&3)+1;
+    ag_wide_regs=(mode>>4)*17|info[5];
+    ag_wide_wanted=0;
+    current_func=(PowerPC_func*)0x00b7d6a8;
     src_first=page+((addr&0xfff)>>2);
     addr_first=addr;
     // An earlier function must not influence this one.
@@ -106,6 +116,7 @@ void replay(MIPS_instr *page,unsigned addr,unsigned mode){
     info[2]=current_jump;
     info[3]=(unsigned)src;
     info[4]=addr_last;
+    info[5]=ag_wide_regs;
     pass2(ppc_block);
 }
 """)
@@ -139,6 +150,10 @@ LOADS = {32: 1, 33: 2, 34: 0, 35: 4, 36: 1, 37: 2, 38: 0, 39: 4, 40: 1, 41: 2, 4
          26: 0, 27: 0, 44: 0, 45: 0, 48: 0, 56: 0, 49: 4, 53: 8, 57: 4, 61: 8, 55: 8, 63: 8}
 
 
+def rng_pick(rng):
+    return rng.choice([1, 2, 2, 3, 4])
+
+
 class Workload:
     """Instruction mixes. Registers come from a small set to force reuse."""
     def __init__(self, rng, regs):
@@ -153,8 +168,20 @@ class Workload:
             return [i_type(rng.choice([*range(8, 16), 24, 25]), self.reg(), self.reg(), rng.getrandbits(16))]
         return [r_type(rng.choice(INTEGER), self.reg(), self.reg(), self.reg(), rng.randrange(32))]
 
+    def fields(self):
+        """Accesses to one or two structures, which get host pointers."""
+        rng, bases, out = self.rng, [self.reg() for _ in range(rng_pick(self.rng))], []
+        for _ in range(rng.randrange(3, 9)):
+            op = rng.choice(list(LOADS))
+            out.append(i_type(op, rng.choice(bases), self.reg(), rng.choice([rng.randrange(-64, 64)*4, 0x7ff8, 0x7ffc])))
+            if rng.random() < .3:
+                out += self.alu()
+        return out
+
     def memory(self):
         rng = self.rng
+        if rng.random() < .25:
+            return self.fields()
         op = rng.choice(list(LOADS))
         size = LOADS[op]
         base, rt = self.reg(), self.reg()
@@ -194,6 +221,10 @@ class Workload:
         fmt = rng.choice([16, 16, 17])
         if kind in (2, 3):
             return [fp_type(fmt, 48+rng.randrange(16), ft, fs, 0)]
+        if kind == 7 and rng.random() < .3:
+            # Nearly always a branch follows, with at most one instruction in between.
+            return [fp_type(fmt, 48+rng.randrange(16), ft, fs, 0), *rng.choice([[], [0], self.memory()[:1], self.cop0()]),
+                    17 << 26 | 8 << 21 | rng.randrange(4) << 16 | rng.randrange(60), rng.choice([0, fp_type(16, 50, ft, fs, 0)])]
         if kind == 4:
             return [fp_type(fmt, rng.choice([*range(8, 16), 4, 32, 33, 36, 37, 20, 40]), ft, fs, fd)]
         return [fp_type(fmt, rng.randrange(8), ft, fs, fd)]
@@ -247,12 +278,12 @@ class Workload:
 def function(rng, label, pc, first):
     regs = list(range(32)) if rng.random() < .3 else rng.sample(range(32), 7) + [0, 26]
     work = Workload(rng, regs)
-    size = 1024-first if label == "page end" else rng.randrange(40, 160)
+    size = 1024-first if label == "page end" else rng.randrange(600, 900) if label == "long" else rng.randrange(40, 160)
     page = []
     while len(page) < size:
         if label in ("branches", "page end", "mixed", "mapped") and rng.random() < .18:
             page += work.branch(len(page), size, pc)
-        elif label == "memory":
+        elif label in ("memory", "long"):
             page += work.memory()
         elif label == "COP1":
             page += work.cop1()
@@ -280,11 +311,11 @@ def main():
         setup(tmp)
         machines = [compile_recompiler(tmp, p) for p in (True, False)]
     rng = random.Random(6464)
-    for label in ("integer", "memory", "COP1", "COP0", "branches", "mapped", "page end", "mixed"):
+    for label in ("integer", "memory", "COP1", "COP0", "branches", "mapped", "page end", "mixed", "long"):
         tally = [0, 0]
         words = guest = 0
-        for trial in range(60):
-            first = rng.randrange(900, 1020) if label == "page end" else rng.randrange(0, 700)
+        for trial in range(12 if label == "long" else 60):
+            first = rng.randrange(900, 1020) if label == "page end" else rng.randrange(0, 100 if label == "long" else 700)
             segment = rng.choice([0x00400000, 0x7f000000, 0xc0008000] if label == "mapped" or
                                  label == "page end" and trial%2 else
                                  [0x80000000, 0x80246000, 0xa0007000, 0x8000f000, 0x00403000])
@@ -300,6 +331,8 @@ def main():
             data = {SRC: bytes(page), CODE: bytes(0x20000), TABLE: bytes(0x1000), INFO: bytes(32),
                     GUEST: bytes(state)}
             mode = rng.randrange(4) | (2 if label == "mapped" else 0) | rng.choice([0, 4, 4, 8])
+            # Registers that need more than 32 bits.
+            mode |= rng.choice([0, 0, rng.getrandbits(28) & rng.getrandbits(28), rng.getrandbits(28), 0xfffffff]) << 4
             for k, machine in enumerate(machines):
                 out, steps = invoke(machine, "replay", (SRC, pc, mode), data, trial < 15)
                 tally[k] += steps
@@ -310,7 +343,7 @@ def main():
                     guest += len(code)
                     assert length*4 < 0x20000
                     continue
-                for address in (INFO, TABLE, GUEST, CODE):
+                for address in (CODE, INFO, TABLE, GUEST):
                     x, y = ref[address], out[address]
                     if x != y:
                         pos = next(i for i, v in enumerate(x) if v != y[i]) & ~3
@@ -322,7 +355,7 @@ def main():
                         raise AssertionError((label, trial, hex(address), pos, entry,
                                               x[max(pos-16, 0):pos+16].hex(" ", 4), y[max(pos-16, 0):pos+16].hex(" ", 4)))
         assert tally[1] < tally[0], (label, tally)
-        print("PASS", label, "60 functions,", guest, "MIPS and", words, "PPC words, 15 measured C / PPC", tally)
+        print("PASS", label, trial+1, "functions,", guest, "MIPS and", words, "PPC words, 15 measured C / PPC", tally)
 
 
 if __name__ == "__main__":

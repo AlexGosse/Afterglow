@@ -1,13 +1,13 @@
 AFTERGLOW 1
-update 47
+update 48
 needs 29
-news Afterglow menu update 47
-file 1110848 da8313287db692d6bf3add8b1f68d90c9c837d7090dfe8d004a8e6843b2fe483 nes.core /apps/wiiflow/cores/nes.core
-file 557664 9208220e39cfc04111448820aa811de2d47f671c65806ce06ef4aed302f7322d snes.core /apps/wiiflow/cores/snes.core
-file 940640 eaddfc747a7d5f9ce65f738824f320756638191309d81340aee10ff5831629c8 gba.core /apps/wiiflow/cores/gba.core
-file 501472 2f63af9fff59977384092b5dcb8fe929533d8366ecdd8d4df3053704ed1cbfff n64.core /apps/wiiflow/cores/n64.core
+news Afterglow menu update 48
+file 1098656 d491b42d45810f3d06a0c1deb361e1d09fa77ad6c2669de1f1ce7ecd3dc1c1d5 nes.core /apps/wiiflow/cores/nes.core
+file 557664 c5a4072e841d32d5ed2b58995d4e201cfaef762cd2c11e0c5432c8ec655f6980 snes.core /apps/wiiflow/cores/snes.core
+file 940256 434675d99c85e33bcb1e3762b1ae49e8f323c696f2d01b88fcace7864d5514e1 gba.core /apps/wiiflow/cores/gba.core
+file 487744 1c1656a6911ab047ff9eea632cfe36f103c5ddf9fd11adb263f752a5296cc87d n64.core /apps/wiiflow/cores/n64.core
 file 286752 8339c4f12cacc018d033ba857f9347102454ea5fb811852d921a7b8756e13164 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
-file 1722816 3aa5bec7b9d5eab01293aee01c30d68ec4eeb5f52e62c65508775f3d847f7454 nintendont.dol /apps/nintendont/boot.dol
-file 5185376 e2d2c3f00cb12ab0e7d832208a62b2497651b789b9d68d3becb86ab8d57eb26c games.dol /apps/wiiflow/games.dol
-file 3486272 b509a6d4bf2aa5dc3061b5c657ac90f0d052dee2c38f17360e452e6027ee2ea5 start-menu.dol /apps/wiiflow/boot.dol
-sign MEYCIQCuaIygU4c05wzpoLkT9BvNvWoSG0ei2jNFCfxnCldfNAIhAJUDJl4XclxlMPU1whesIc5lY4voPVTMupb9b6d7ulzB
+file 1722816 19a6f5b1e1fe38bfe7e8e204531477c8594a3eb604c695101365205c723c64d4 nintendont.dol /apps/nintendont/boot.dol
+file 5194816 629682ceef3a20d043fd7188ca4df42ca6964b472cb08b411c11c371cd4f67e3 games.dol /apps/wiiflow/games.dol
+file 3516448 85c4128743d82d0a49c6b4af3f653479f6262e25aab653137bb80c6efa2a57c5 start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIQDM13futzJB9Uhu0eppmxz3kKgXBvKQ0f2+J++UZ4ZO2QIgbh9YQxeQ9bAJbiHEwDqwyf51+9JQ/GDUKvsbpxtZFgk=

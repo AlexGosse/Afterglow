@@ -1,0 +1,27 @@
+diff --git a/loader/source/main.c b/loader/source/main.c
+index c3a10f5..f5c7510 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -43,2 +43,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "Patches.h"
++#include "keep.h"
+ #include "kernel_zip.h"
+@@ -777,2 +778,8 @@ void ReadIPLFont(void)
+ 		return;
++	// Still there from before, or read now and left for Nintendont.
++	if (KeepFont_Good())
++	{
++		fontRead = true;
++		return;
++	}
+ 	// Read IPL Font before doing any patches 
+@@ -786,2 +793,3 @@ void ReadIPLFont(void)
+ 	DCInvalidateRange( (void*)0x93100000, 0x50000 );
++	KeepFont_Leave();
+ 	free(fontbuffer);
+@@ -1540,4 +1548,3 @@ int main(int argc, char **argv)
+ 	DCInvalidateRange((void*)0x90000000, 0x1000000);
+-	memset((void*)(void*)0x90000000, 0, 0x1000000); //clear ARAM
+-	DCFlushRange((void*)0x90000000, 0x1000000);
++	ag_clear((void*)0x90000000, 0x1000000); //clear ARAM
+ 

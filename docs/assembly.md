@@ -105,6 +105,21 @@ Before it reads a game's first byte, the kernel follows the game's clusters thro
 
 How long a request takes depends on the drive. At 0.5 to 1 ms each this saves 0.2 to 0.7 s, which is a guess until it is timed on a Wii. The tables were compared with those of FatFs in the built kernels for some 370 generated chains, and `tests/cores/game_scan.py` checks them against a plain model.
 
+GameCube games other than Melee start in a Nintendont of their own, which used to fetch again what the menu had fetched already. [keep.c](../nintendont/loader-parts/keep.c) leaves it in memory now:
+
+- IOS 58's kernel, which is otherwise found and read in the Wii's internal memory. The copy counts only if it has the hash and version that the installed IOS 58 states at that moment.
+- The Wii's font, 320 KB from a chip on a serial line. At that line's 32 MHz it takes 80 ms at the least.
+
+[keep_copy.S](../nintendont/ppc/keep_copy.S) copies them and adds them up in two sums. If anything differs they are read as before, so a start without the menu works too. The menu gains as well when it starts again without the power having been off. Two searches and a clearing of 16 MB in that Nintendont are assembly now:
+
+| Work, in PowerPC instructions | Before | After |
+|---|---:|---:|
+| Search for five places in IOS 58, per MB | 7.4 million | 0.9 million |
+| Search for file access, per 64 KB | 0.46 million | 0.12 million |
+| Clearing the 16 MB for the GameCube's sound memory | 7.3 million | 2.1 million |
+
+Clearing no longer makes the cache read the 16 MB first. Melee's start has that too. How long the Wii needs to read IOS 58 isn't known here, so neither is the whole gain. `tests/cores/keep.py` damages the copies in every part and expects it to be noticed. The old and new searches gave the same patched system in the built programs, with the patterns and pieces of them planted at random places. The patches are left out of reference builds.
+
 ## Startup
 
 The start menu used to read its 17 pictures from PNG files before it could show anything. `nintendont/pack-pictures.py` now packs them during the build, already in the graphics chip's own 4x4 tiles, and `unpack.S` unpacks them there. `boot.dol` grows by about 190 KB, which has to be read from the card first.

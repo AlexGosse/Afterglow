@@ -1,0 +1,57 @@
+diff --git a/loader/source/Patches.c b/loader/source/Patches.c
+index 26b6aa2..8d1c4ce 100644
+--- a/loader/source/Patches.c
++++ b/loader/source/Patches.c
+@@ -111,2 +111,5 @@ static u32 KernelSize = 0;
+ 
++// ios_scan.S
++const u8 *ag_find_five(const u8 *at, const u8 *end, const u32 first[5]);
++
+ void PatchKernel()
+@@ -131,4 +134,14 @@ void PatchKernel()
+ 
++	// one for each of the comparisons below
++	u32 first[5];
++	memcpy(&first[0], UnusedSWI, 4);
++	memcpy(&first[1], swi_v80, 4);
++	memcpy(&first[2], HWAccess_ES, 4);
++	memcpy(&first[3], ES_Ioctl_1F, 4);
++	memcpy(&first[4], ES_Ioctl_1F_Function, 4);
+ 	for( i=0; i < size; i+=4 )
+ 	{
++		i = ag_find_five((u8*)buf + i, (u8*)buf + size, first) - (u8*)buf;
++		if( i >= size )
++			break;
+ 		if( !IsWiiU() )
+diff --git a/loader/source/main.c b/loader/source/main.c
+index 2eab29c..3a4caad 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -42,2 +42,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "Patches.h"
++#include "keep.h"
+ #include "kernel_zip.h"
+@@ -739,3 +740,7 @@ int main(int argc, char **argv)
+ 		//Patches FS access
+-		for( u = 0x93A00000; u < 0x94000000; u+=2 )
++		// 6 MB: go to the first place that begins like it
++		const u8 *ag_find_half(const u8 *at, const u8 *end, u32 first);
++		memcpy(&u, FSAccessPattern, sizeof(u));
++		u = (u32)ag_find_half((const u8*)0x93A00000, (const u8*)0x94000000, u);
++		for( ; u < 0x94000000; u+=2 )
+ 		{
+@@ -903,2 +908,4 @@ int main(int argc, char **argv)
+ 	/* Read IPL Font before doing any patches */
++	if (!KeepFont_Good())	// the menu left it there
++	{
+ 	void *fontbuffer = memalign(32, 0x50000);
+@@ -908,2 +915,3 @@ int main(int argc, char **argv)
+ 	free(fontbuffer);
++	}
+ 	//gprintf("Font: 0x1AFF00 starts with %.4s, 0x1FCF00 with %.4s\n", (char*)0x93100000, (char*)0x93100000 + 0x4D000);
+@@ -1791,4 +1799,3 @@ int main(int argc, char **argv)
+ 	DCInvalidateRange((void*)0x90000000, 0x1000000);
+-	memset((void*)(void*)0x90000000, 0, 0x1000000); //clear ARAM
+-	DCFlushRange((void*)0x90000000, 0x1000000);
++	ag_clear((void*)0x90000000, 0x1000000); //clear ARAM
+ 

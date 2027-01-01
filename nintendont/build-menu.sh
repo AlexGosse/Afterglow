@@ -32,7 +32,16 @@ patch_scan() {
   sed -i "s/ Patch\.o / Patch.o $more /;s/\tPatch\.o /\tPatch.o $more /" kernel/Makefile
   test "$(grep -c "$more" kernel/Makefile)" = 1
 }
+# What the menu has read and Nintendont for the other GameCube games needs again stays in memory.
+keep() {
+  [[ -z $ag_flags ]] || return 0
+  cp "$root"/nintendont/loader-parts/keep.h loader/include/
+  cp "$root"/nintendont/loader-parts/keep.c loader/source/
+  sed -i 's/\r$//' loader/source/{main,Patches}.c
+  git apply --whitespace=nowarn "$root/nintendont/loader-parts/keep-ios.patch" "$root/nintendont/loader-parts/$1"
+}
 patch_scan
+keep menu.patch
 # Build the last Wii loading stage from the same pinned WiiFlow revision as the games menu.
 git init -q "$root/build-menu/flow"
 (
@@ -142,6 +151,8 @@ git checkout -q --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = 7a183459939653cb7bcf59ab137c2758a9f9fae0
 git apply --whitespace=nowarn "$root/nintendont/gamecube-fast-start.patch"
 patch_scan
+keep gamecube.patch
+[[ -n $ag_flags ]] || cp "$root"/nintendont/ppc/{keep_copy,ios_scan}.S loader/source/
 git add -Af
 git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
 make -j4

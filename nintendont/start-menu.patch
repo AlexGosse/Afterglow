@@ -31603,6 +31603,22 @@ index 0000000..6b9d96e
 +#define PNG_zTXt_SUPPORTED
 +/* end of options */
 +#endif /* PNGLCONF_H */
+diff --git a/loader/include/Patches.h b/loader/include/Patches.h
+index 9fdffa4..f556ab5 100644
+--- a/loader/include/Patches.h
++++ b/loader/include/Patches.h
+@@ -28,4 +28,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ void PatchKernel();
+ int LoadKernel();
+ 
++#if defined(__powerpc__) && defined(HW_RVL) && !defined(AFTERGLOW_PORTABLE)
++/* Assembly (ios_scan.S) that passes over what begins like none of the places to patch. */
++#define AG_IOS_SCAN
++const u8 *ag_find_half(const u8 *at, const u8 *end, u32 first);
++const u8 *ag_find_five(const u8 *at, const u8 *end, const u32 first[5]);
++#endif
++
+ #endif
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
 index 0000000..aac1e3e
@@ -31615,7 +31631,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"45"
++#define UPDATE_NUMBER	"46"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31700,16 +31716,17 @@ index 0000000..6887c2d
 +#endif
 diff --git a/loader/include/back.h b/loader/include/back.h
 new file mode 100644
-index 0000000..b0808e8
+index 0000000..f7a9f2a
 --- /dev/null
 +++ b/loader/include/back.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +#pragma once
 +#include <gctypes.h>
 +/* A quick way back from a game.
 + * GameCube games come back by restarting the console, which goes through the power-on screen (BootMii's, with the
 + * settings in /bootmii/games.cfg). While such a game runs, "autostart=N" in that file is 1 instead of N seconds.
 + * The menu puts N back as soon as it runs again. Without that file, or with other text in it, nothing is changed.
++ * The first time, a longer N becomes 1 for good: the menu's opening hides the loading, the power-on screen only waits.
 + * SD card only, main thread only, a few milliseconds each. */
 +
 +/* Just before leaving for a program. restarts: it comes back by restarting the console (Nintendont, Melee). */
@@ -38827,6 +38844,33 @@ index e268c48..c2806a4 100644
  	ClearScreen();
  	PrintBuildInfo();
  
+diff --git a/loader/source/Patches.c b/loader/source/Patches.c
+index f680efb..c512591 100644
+--- a/loader/source/Patches.c
++++ b/loader/source/Patches.c
+@@ -128,8 +128,22 @@ void PatchKernel()
+ 
+ 	char *buf = KernelReadBuf;
+ 
++#ifdef AG_IOS_SCAN
++	// one for each of the comparisons below
++	u32 first[5];
++	memcpy(&first[0], UnusedSWI, 4);
++	memcpy(&first[1], swi_v80, 4);
++	memcpy(&first[2], HWAccess_ES, 4);
++	memcpy(&first[3], ES_Ioctl_1F, 4);
++	memcpy(&first[4], ES_Ioctl_1F_Function, 4);
++#endif
+ 	for( i=0; i < size; i+=4 )
+ 	{
++#ifdef AG_IOS_SCAN
++		i = ag_find_five((u8*)buf + i, (u8*)buf + size, first) - (u8*)buf;
++		if( i >= size )
++			break;
++#endif
+ 		if( memcmp( buf+i, UnusedSWI, sizeof(UnusedSWI) ) == 0 )
+ 		{
+ #ifdef DEBUG_MODULE_PATCH
 diff --git a/loader/source/again.c b/loader/source/again.c
 new file mode 100644
 index 0000000..a829bf8
@@ -39765,10 +39809,10 @@ index 0000000..1c6e7b1
 +#endif
 diff --git a/loader/source/back.c b/loader/source/back.c
 new file mode 100644
-index 0000000..4213a7d
+index 0000000..e1b963c
 --- /dev/null
 +++ b/loader/source/back.c
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,112 @@
 +#include <string.h>
 +#include "global.h"
 +#include "ff_utf8.h"
@@ -39776,6 +39820,7 @@ index 0000000..4213a7d
 +
 +#define POWERON_CFG	"sd:/bootmii/games.cfg"
 +#define AWAY_FILE	"sd:/wiiflow/away.txt"
++#define SHORT_FILE	"sd:/wiiflow/power_on_wait.txt"
 +#define SHORT_WAIT	'1'
 +
 +static const WCHAR AWAY_FILE_W[] = { 's','d',':','/','w','i','i','f','l','o','w','/','a','w','a','y','.','t','x','t',0 };	// as AWAY_FILE
@@ -39852,16 +39897,33 @@ index 0000000..4213a7d
 +	return readAway() != 0;
 +}
 +
++/* Waiting on the power-on screen loads nothing, so its time is cut to the shortest it knows. That happens once: the
++ * note says so and keeps the time that was there, and whoever sets another one afterwards keeps it. */
++static void shortenOnce(void)
++{
++	const char wait = powerOnWait(0);
++	UINT put = 0;
++	bool ok;
++	FIL f;
++	if (wait <= SHORT_WAIT || f_open_char(&f, SHORT_FILE, FA_WRITE|FA_CREATE_NEW) != FR_OK)
++		return;
++	ok = f_write(&f, &wait, 1, &put) == FR_OK && put == 1;
++	if (f_close(&f) == FR_OK && ok)
++		powerOnWait(SHORT_WAIT);
++}
++
 +bool Back_Arriving(void)
 +{
 +	const char wait = readAway();
-+	if (wait == 0)
-+		return false;
-+	/* the note goes last: if this is cut short, the next start does it again */
-+	if (wait >= '1' && wait <= '9' && powerOnWait(wait) == 0 && powerOnWait(0) != 0)
-+		return true;
-+	f_unlink(AWAY_FILE_W);
-+	return true;
++	if (wait != 0)
++	{
++		/* the note goes last: if this is cut short, the next start does it again */
++		if (wait >= '1' && wait <= '9' && powerOnWait(wait) == 0 && powerOnWait(0) != 0)
++			return true;
++		f_unlink(AWAY_FILE_W);
++	}
++	shortenOnce();
++	return wait != 0;
 +}
 diff --git a/loader/source/big.c b/loader/source/big.c
 new file mode 100644
@@ -44831,7 +44893,7 @@ index 0000000..25d11f7
 +	_CPU_ISR_Restore(level);
 +}
 diff --git a/loader/source/main.c b/loader/source/main.c
-index 0058bad..e8525e1 100644
+index 0058bad..0cd4d6e 100644
 --- a/loader/source/main.c
 +++ b/loader/source/main.c
 @@ -33,6 +33,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -44863,7 +44925,7 @@ index 0058bad..e8525e1 100644
  	bool redraw = true;
  	ClearScreen();
  	u32 PosX = 0;
-@@ -504,49 +512,75 @@ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
+@@ -504,55 +512,86 @@ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
  
  extern vu32 FoundVersion;
  extern void _jmp813();
@@ -44968,7 +45030,20 @@ index 0058bad..e8525e1 100644
  	//Disables MEMPROT for patches
  	write16(MEM_PROT, 0);
  
-@@ -562,9 +596,12 @@ int main(int argc, char **argv)
+ 	//Patches FS access
+-	u32 u;
+-	for (u = 0x93A00000; u < 0x94000000; u+=2)
++	u32 u = 0x93A00000;
++#ifdef AG_IOS_SCAN
++	// 6 MB: go to the first place that begins like it
++	memcpy(&u, FSAccessPattern, sizeof(u));
++	u = (u32)ag_find_half((const u8*)0x93A00000, (const u8*)0x94000000, u);
++#endif
++	for (; u < 0x94000000; u+=2)
+ 	{
+ 		if (memcmp((void*)(u), FSAccessPattern, sizeof(FSAccessPattern) ) == 0)
+ 		{
+@@ -562,9 +601,12 @@ int main(int argc, char **argv)
  		}
  	}
  
@@ -44981,7 +45056,7 @@ index 0058bad..e8525e1 100644
  		// NOTE: Attempting to initialize controllers here causes a crash.
  		// Hence, we can't wait for the user to press the HOME button, so
  		// we'll just wait for a timeout instead.
-@@ -580,6 +617,7 @@ int main(int argc, char **argv)
+@@ -580,6 +622,7 @@ int main(int argc, char **argv)
  		ExitToLoader(1);
  	}
  	PatchKernel();
@@ -44989,7 +45064,7 @@ index 0058bad..e8525e1 100644
  
  	// this ensures all IOS modules get loaded in ES on reload
  	u32 v = FoundVersion;
-@@ -598,8 +636,9 @@ int main(int argc, char **argv)
+@@ -598,8 +641,9 @@ int main(int argc, char **argv)
  
  	raw_irq_handler_t irq_handler = BeforeIOSReload();
  	IOS_IoctlvAsync( fd, 0x25, 0, 0, &IOCTL_Buf, NULL, NULL );
@@ -45000,7 +45075,7 @@ index 0058bad..e8525e1 100644
  
  	//Disables MEMPROT for patches
  	write16(MEM_PROT, 0);
-@@ -659,10 +698,20 @@ int main(int argc, char **argv)
+@@ -659,10 +703,20 @@ int main(int argc, char **argv)
  
  	gprintf("Nintendont at your service!\r\n%s\r\n", NIN_GIT_VERSION);
  	KernelLoaded = 1;
@@ -45021,7 +45096,7 @@ index 0058bad..e8525e1 100644
  
  	// Initialize devices.
  	// TODO: Only mount the device Nintendont was launched from
-@@ -672,7 +721,9 @@ int main(int argc, char **argv)
+@@ -672,7 +726,9 @@ int main(int argc, char **argv)
  	for (i = DEV_SD; i <= DEV_USB; i++)
  	{
  		//check SD and USB
@@ -45031,7 +45106,7 @@ index 0058bad..e8525e1 100644
  		if (devNameFF && !foundOneDevice)
  		{
  			// Set this device as primary.
-@@ -680,89 +731,183 @@ int main(int argc, char **argv)
+@@ -680,89 +736,183 @@ int main(int argc, char **argv)
  			changeToDefaultDrive();
  			foundOneDevice = true;
  		}
@@ -45123,10 +45198,7 @@ index 0058bad..e8525e1 100644
 +	// Try to load a Slippi configuration file
 +	if (LoadSlippiDat() == false)
 +		memset(slippi_settings, 0, sizeof(struct slippi_settings));
- 
--		// Try to load a Slippi configuration file
--		if (LoadSlippiDat() == false)
--			memset(slippi_settings, 0, sizeof(struct slippi_settings));
++
 +	// Verify that we pass a proper console nickname to the kernel
 +	// after we've tried to load the Slippi configuration.
 +	bool got_nick = PrepareSlippiNickname();
@@ -45134,11 +45206,9 @@ index 0058bad..e8525e1 100644
 +		memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
 +}
  
--		// Verify that we pass a proper console nickname to the kernel
--		// after we've tried to load the Slippi configuration.
--		bool got_nick = PrepareSlippiNickname();
--		if (!got_nick)
--			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
+-		// Try to load a Slippi configuration file
+-		if (LoadSlippiDat() == false)
+-			memset(slippi_settings, 0, sizeof(struct slippi_settings));
 +/* For the menu, after its Wi-Fi or Updates page has used the network. Melee runs in this program's IOS, so the menu
 + * gets a fresh one and starts everything again in it, as if the Wii had just been switched on; only the picture and
 + * the music go on. All files must be closed, and nothing else may use IOS. */
@@ -45164,18 +45234,11 @@ index 0058bad..e8525e1 100644
 +	loadConfig();
 +}
  
--		// Prevent autobooting if B is pressed
--		int i = 0;
--		while((ncfg->Config & NIN_CFG_AUTO_BOOT) && i < 1000000)
--		{
--			if (i == 0)
--			{
--				PrintBuildInfo();
--				PrintFormat(DEFAULT_SIZE, BLACK, 320 - 90, 
--					MENU_POS_Y + 20*10, "B: Cancel Autoboot");
--				GRRLIB_Render();
--				ClearScreen();
--			}
+-		// Verify that we pass a proper console nickname to the kernel
+-		// after we've tried to load the Slippi configuration.
+-		bool got_nick = PrepareSlippiNickname();
+-		if (!got_nick)
+-			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
 +int main(int argc, char **argv)
 +{
 +	// Exit after 10 seconds if there is an error
@@ -45188,8 +45251,9 @@ index 0058bad..e8525e1 100644
 +	//tell devkitPPC r29 that we use UTF-8
 +	setlocale(LC_ALL,"C.UTF-8");
  
--			FPAD_Update();
--			if (FPAD_Cancel(0))
+-		// Prevent autobooting if B is pressed
+-		int i = 0;
+-		while((ncfg->Config & NIN_CFG_AUTO_BOOT) && i < 1000000)
 +	memset((void*)ncfg, 0, sizeof(NIN_CFG));
 +	bool argsboot = false;
 +	Host_Arguments(argc, argv);
@@ -45203,7 +45267,18 @@ index 0058bad..e8525e1 100644
 +		memcpy(ncfg, argv[1], sizeof(NIN_CFG));
 +		UpdateNinCFG(); //support for old versions with this
 +		if(ncfg->Magicbytes == 0x01070CF6 && ncfg->Version == NIN_CFG_VERSION)
-+		{
+ 		{
+-			if (i == 0)
+-			{
+-				PrintBuildInfo();
+-				PrintFormat(DEFAULT_SIZE, BLACK, 320 - 90, 
+-					MENU_POS_Y + 20*10, "B: Cancel Autoboot");
+-				GRRLIB_Render();
+-				ClearScreen();
+-			}
+-
+-			FPAD_Update();
+-			if (FPAD_Cancel(0))
 +			if(ncfg->Config & NIN_CFG_AUTO_BOOT)
  			{
 -				ncfg->Config &= ~NIN_CFG_AUTO_BOOT;
@@ -45261,7 +45336,7 @@ index 0058bad..e8525e1 100644
  	//UseSD = (ncfg->Config & NIN_CFG_USB) == 0;
  	UseSD = (ncfg->UseUSB) == 0;
  
-@@ -775,7 +920,7 @@ int main(int argc, char **argv)
+@@ -775,7 +925,7 @@ int main(int argc, char **argv)
  
  	// Not autobooting - loop in game selection GUI
  	bool SaveSettings = false;
@@ -45270,7 +45345,7 @@ index 0058bad..e8525e1 100644
  	{
  		SaveSettings = Menu_DeviceSelection();
  	}
-@@ -783,9 +928,12 @@ int main(int argc, char **argv)
+@@ -783,9 +933,12 @@ int main(int argc, char **argv)
  	else
  	{
  		gprintf("Autobooting:\"%s\"\r\n", ncfg->GamePath );
@@ -45286,7 +45361,7 @@ index 0058bad..e8525e1 100644
  	}
  
  	// Init DI and set correct ID if needed
-@@ -876,6 +1024,7 @@ int main(int argc, char **argv)
+@@ -876,6 +1029,7 @@ int main(int argc, char **argv)
  	u32 BI2region = 0;	// bi2.bin region code [TODO: Validate?]
  	int ret = CheckForMultiGameAndRegion(CurDICMD, &ISOShift, &BI2region);
  	if (ret != 0) {
@@ -45294,7 +45369,7 @@ index 0058bad..e8525e1 100644
  		ClearScreen();
  		PrintBuildInfo();
  		PrintFormat(DEFAULT_SIZE, MAROON, MENU_POS_X, MENU_POS_Y + 20*4, "CheckForMultiGameAndRegion() failed: %d", ret);
-@@ -926,6 +1075,7 @@ int main(int argc, char **argv)
+@@ -926,6 +1080,7 @@ int main(int argc, char **argv)
  		VIDEO_WaitVSync();
  
  		// Wait 10 seconds...
@@ -45302,7 +45377,7 @@ index 0058bad..e8525e1 100644
  		usleep(10000000);
  
  		// Return to the loader.
-@@ -1030,6 +1180,8 @@ int main(int argc, char **argv)
+@@ -1030,6 +1185,8 @@ int main(int argc, char **argv)
  
  	//sync changes
  	CloseDevices();
@@ -45311,7 +45386,7 @@ index 0058bad..e8525e1 100644
  
  	WPAD_Disconnect(0);
  	WPAD_Disconnect(1);
-@@ -1058,15 +1210,31 @@ int main(int argc, char **argv)
+@@ -1058,15 +1215,31 @@ int main(int argc, char **argv)
  	//hand over approx time passed since 1970
  	*(vu32*)0xD3003424 = (cur_time+946684800);
  
@@ -45344,7 +45419,7 @@ index 0058bad..e8525e1 100644
  		{
  			PrintBuildInfo();
  
-@@ -1151,7 +1319,7 @@ int main(int argc, char **argv)
+@@ -1151,7 +1324,7 @@ int main(int argc, char **argv)
  		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
  				; //do nothing wait for shutdown
  	}
@@ -45353,22 +45428,23 @@ index 0058bad..e8525e1 100644
  	{
  		DrawBuffer(); // Draw all status messages
  		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
-@@ -1159,9 +1327,10 @@ int main(int argc, char **argv)
+@@ -1159,10 +1332,11 @@ int main(int argc, char **argv)
  		DrawBuffer(); // Draw all status messages
  	}
  //	memcpy( (void*)0x80000000, (void*)0x90140000, 0x1200000 );
 -	GRRLIB_FreeTexture(background);
 -	GRRLIB_FreeTexture(screen_buffer);
 -	GRRLIB_FreeTTF(myFont);
-+	FreeTexts();
 -	GRRLIB_Exit();
++	FreeTexts();
 +	if (BlackBoot)
 +		Quick_BlackExit();
 +	else
 +		GRRLIB_Exit();
  
  	gprintf("GameRegion:");
-@@ -1280,8 +1449,14 @@ int main(int argc, char **argv)
+ 
+@@ -1280,8 +1454,14 @@ int main(int argc, char **argv)
  		while(!__SYS_SyncSram());
  	}
  
@@ -45384,7 +45460,7 @@ index 0058bad..e8525e1 100644
  	VIDEO_Flush();
  	VIDEO_WaitVSync();
  	if(vmode->viTVMode & VI_NON_INTERLACE)
-@@ -1332,13 +1507,22 @@ int main(int argc, char **argv)
+@@ -1332,13 +1512,22 @@ int main(int argc, char **argv)
  	memset((void*)0x930031E0, 0, 0x20); //clears tgc stuff
  	DCFlushRange((void*)0x93003000, 0x200);
  
@@ -51219,10 +51295,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..8f66b97
+index 0000000..b5569c1
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3257 @@
+@@ -0,0 +1,3307 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51253,19 +51329,6 @@ index 0000000..8f66b97
 +#include "waitdots.h"
 +#include "agsound.h"
 +#include "../../common/include/Ahead.h"
-+#include "home_bg_png.h"
-+#include "home_on0_png.h"
-+#include "home_on2_png.h"
-+#include "home_on3_png.h"
-+#include "home_on4_png.h"
-+#include "home_on5_png.h"
-+#include "ui_font_png.h"
-+#include "ui_glow_png.h"
-+#include "ui_shadow_png.h"
-+#include "ui_pill_png.h"
-+#include "ui_saver_png.h"
-+#include "ui_word_png.h"
-+#include "settings_art_png.h"
 +#include "snd_move_bin.h"
 +#include "snd_pick_bin.h"
 +#include "snd_wake_bin.h"
@@ -51286,11 +51349,47 @@ index 0000000..8f66b97
 +#include "play.h"
 +#include "covers.h"
 +#include "engine.h"
-+/* the pointers of the games list, so that both look the same */
++/* The pictures; the pointers are those of the games list, so that both look the same. nintendont/pack-pictures.py
++ * packs them for the graphics chip, which is much faster than reading a PNG. */
++#ifdef AG_PACKED
++#include "home_bg_bin.h"
++#include "home_on0_bin.h"
++#include "home_on2_bin.h"
++#include "home_on3_bin.h"
++#include "home_on4_bin.h"
++#include "home_on5_bin.h"
++#include "ui_font_bin.h"
++#include "ui_glow_bin.h"
++#include "ui_shadow_bin.h"
++#include "ui_pill_bin.h"
++#include "ui_saver_bin.h"
++#include "ui_word_bin.h"
++#include "settings_art_bin.h"
++#include "pointer1_bin.h"
++#include "pointer2_bin.h"
++#include "pointer3_bin.h"
++#include "pointer4_bin.h"
++#define PICTURE(name)	readPacked(name##_bin, name##_bin_end)
++#else
++#include "home_bg_png.h"
++#include "home_on0_png.h"
++#include "home_on2_png.h"
++#include "home_on3_png.h"
++#include "home_on4_png.h"
++#include "home_on5_png.h"
++#include "ui_font_png.h"
++#include "ui_glow_png.h"
++#include "ui_shadow_png.h"
++#include "ui_pill_png.h"
++#include "ui_saver_png.h"
++#include "ui_word_png.h"
++#include "settings_art_png.h"
 +#include "pointer1_png.h"
 +#include "pointer2_png.h"
 +#include "pointer3_png.h"
 +#include "pointer4_png.h"
++#define PICTURE(name)	GRRLIB_LoadTexturePNG(name##_png)
++#endif
 +
 +extern bool UseSD;
 +extern vu32 KernelLoaded;
@@ -51894,6 +51993,9 @@ index 0000000..8f66b97
 +/* ------------------------------------------------------- against burn-in */
 +static Calm calm;
 +static float opens = -1;	// seconds since the opening began; -1: there is none, or it is over
++static float opensHeld = 0;	// and the seconds its sun stood still, because the menu behind it wasn't loaded yet
++#define OPENS_HOLD	3.f	// no longer than this: a drive that isn't there is looked for even longer
++static volatile bool settled = false;	// the favorite and the games list are there
 +static float skyFrom;	// a different sky each time
 +
 +/* The part of the screen that everything is drawn into from here on, as if it were the whole: x, y, width and
@@ -52689,7 +52791,7 @@ index 0000000..8f66b97
 +static void drawOpening(void)
 +{
 +	static const SkyColor sunTop = { 255, 216, 128 }, sunMid = { 255, 146, 96 }, sunLow = { 255, 96, 146 }, white = { 255, 244, 226 };
-+	const float t = opens, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
++	const float t = opens, lit = t + opensHeld, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
 +	const float up = 1 - (1 - rise) * (1 - rise) * (1 - rise);
 +	const float r = 84 + (13 - 84) * fly, x = 320 + (64 - 320) * fly, y = (278 + r) + (182 - 278 - r) * up;
 +	const float sunY = y + (29 - y) * fly, ground = fly > 0 ? 1000 : 278;
@@ -52736,7 +52838,7 @@ index 0000000..8f66b97
 +		Sky_End(true);
 +	}
 +	if (rise > 0)
-+		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(t * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
++		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(lit * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
 +	if (rise > 0)
 +		Sky_Sun(x, sunY, r, Sky_Part(.62f + (1 - up) * 1.5f), ground, sunTop, sunLow, 1);
 +	// the line of light it comes from
@@ -52766,7 +52868,7 @@ index 0000000..8f66b97
 +	// the name: white hot at first, then in the logo's colors
 +	for (i = 0; i < 9; i++)
 +	{
-+		const float on = part(t, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(t, .95f + i * .065f, 1.4f + i * .065f);
++		const float on = part(lit, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(lit, .95f + i * .065f, 1.4f + i * .065f);
 +		const float size = 1 + (25 / 64.f - 1) * fly, left = (320 - WORD_W / 2.f) * gone + 85 * fly, base = 372 * gone + 38 * fly;
 +		const float at = (letter[i][2] + letter[i][1] * .5f) / WORD_W;
 +		const SkyColor own = at < .45f ? Sky_Mix(sunTop, sunMid, at / .45f) : Sky_Mix(sunMid, sunLow, (at - .45f) / .55f), c = Sky_Mix(own, white, hot);
@@ -53238,7 +53340,11 @@ index 0000000..8f66b97
 +					AgSound_Volumes(AGSOUND_MUSIC_DEFAULT, 0);
 +				if (opens == 0)
 +					AgSound_Intro(snd_intro_bin, snd_intro_bin_size);
-+				opens += step;
++				// the sun and the name stay until what they hide is loaded; a button still skips this
++				if (opens < OPENS_FLY && opens + step >= OPENS_FLY && !settled && opensHeld < OPENS_HOLD)
++					opensHeld += step;
++				else
++					opens += step;
 +			}
 +			if (opens >= OPENS_END || page != HOST_NONE || picked != NOTHING || calm.dark > 0)
 +			{
@@ -53418,28 +53524,47 @@ index 0000000..8f66b97
 +	opens = 0;
 +}
 +
++#ifdef AG_PACKED
++u8 *ag_unpack(u8 *to, const u8 *from, const u8 *end);	/* unpack.S */
++
++/* A picture of pack-pictures.py: its size, then the chip's own 4x4 tiles as an LZ4 block and 4 bytes to spare. */
++static GRRLIB_texImg *readPacked(const u8 *from, const u8 *end)
++{
++	const struct { u16 w, h; u32 size; } *const head = (const void*)from;
++	GRRLIB_texImg *const t = calloc(1, sizeof(*t));
++	if (t == NULL || (t->data = memalign(32, head->size + 32)) == NULL)
++		return t;	// as with a PNG: there, but never drawn
++	t->w = head->w;
++	t->h = head->h;
++	ag_unpack(t->data, from + sizeof(*head), end - 4);
++	GRRLIB_SetHandle(t, 0, 0);
++	GRRLIB_FlushTex(t);
++	return t;
++}
++#endif
++
 +void Quick_Start(void)
 +{
-+	const u8 *const png[TILES] = { home_on0_png, NULL, home_on2_png, home_on3_png, home_on4_png, home_on5_png };
-+	int i;
-+
 +	PAD_Init();
 +	wideTV = wideWii = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
-+	bg = GRRLIB_LoadTexturePNG(home_bg_png);
-+	font = GRRLIB_LoadTexturePNG(ui_font_png);
-+	glow = GRRLIB_LoadTexturePNG(ui_glow_png);
-+	shadow = GRRLIB_LoadTexturePNG(ui_shadow_png);
-+	pill = GRRLIB_LoadTexturePNG(ui_pill_png);
-+	saver = GRRLIB_LoadTexturePNG(ui_saver_png);
++	bg = PICTURE(home_bg);
++	font = PICTURE(ui_font);
++	glow = PICTURE(ui_glow);
++	shadow = PICTURE(ui_shadow);
++	pill = PICTURE(ui_pill);
++	saver = PICTURE(ui_saver);
 +	if (opens >= 0)
-+		word = GRRLIB_LoadTexturePNG(ui_word_png);
-+	symbols = GRRLIB_LoadTexturePNG(settings_art_png);
-+	hand[0] = GRRLIB_LoadTexturePNG(pointer1_png);
-+	hand[1] = GRRLIB_LoadTexturePNG(pointer2_png);
-+	hand[2] = GRRLIB_LoadTexturePNG(pointer3_png);
-+	hand[3] = GRRLIB_LoadTexturePNG(pointer4_png);
-+	for (i = 0; i < TILES; i++)
-+		on[i] = png[i] != NULL ? GRRLIB_LoadTexturePNG(png[i]) : NULL;
++		word = PICTURE(ui_word);
++	symbols = PICTURE(settings_art);
++	hand[0] = PICTURE(pointer1);
++	hand[1] = PICTURE(pointer2);
++	hand[2] = PICTURE(pointer3);
++	hand[3] = PICTURE(pointer4);
++	on[GAMES] = PICTURE(home_on0);	// the favorite has its cover instead
++	on[DISC] = PICTURE(home_on2);
++	on[HOMEBREW] = PICTURE(home_on3);
++	on[SETTINGS] = PICTURE(home_on4);
++	on[WIIMENU] = PICTURE(home_on5);
 +	if (Page_Argument("melee") != NULL)	// see restartForMelee()
 +	{
 +		strcpy(favOpening, "Starting Super Smash Bros. Melee");
@@ -54195,6 +54320,7 @@ index 0000000..8f66b97
 +				Launch_AheadStart(GAMES_APP);
 +			Quick_Mark(QUICK_LIST);
 +		}
++		settled = true;
 +		workAt = SOUND_NEXT;
 +	}
 +	if (workAt == SOUND_NEXT)

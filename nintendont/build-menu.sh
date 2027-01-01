@@ -114,11 +114,17 @@ asset images/player1_point.png pointer1.png 73ce749c69d53ad6164016f426091ad51c09
 asset images/player2_point.png pointer2.png ac67f4e5e010681140eb13cac217ed66cf3f4e3b
 asset images/player3_point.png pointer3.png 2c0d538930cdeddf7dfbde4f00327337715f0e3e
 asset images/player4_point.png pointer4.png 4d8d0d027efe3b2538512eed9fbb3367a0e50ae8
+# Reading the menu's own PNGs would hold up its first picture. Reference builds keep them.
+packed=
+if [[ -z $ag_flags ]]; then
+  python3 "$root/nintendont/pack-pictures.py" loader/data
+  packed=-DAG_PACKED
+fi
 git add -Af
 git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
 git tag "v1.13.3-afterglow$version"
 make -C cores -j4 AG_FLAGS="$ppc_flags $ag_flags"
-make -j4 EXTRA="${EXTRA:-} $ppc_flags $ag_flags"
+make -j4 EXTRA="${EXTRA:-} $ppc_flags $ag_flags $packed"
 mkdir -p "$root/card/apps/wiiflow/cores"
 cp loader/loader.dol "$root/card/apps/wiiflow/boot.dol"
 for core in nes snes n64 gba; do

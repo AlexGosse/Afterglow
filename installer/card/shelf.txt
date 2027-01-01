@@ -1,0 +1,6 @@
+#shelf 1	0	00000000
+#folder	sd:/wbfs
+#folder	usb:/wbfs
+#folder	sd:/games
+#folder	usb:/games
+#folder	sd:/menu_apps

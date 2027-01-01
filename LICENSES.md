@@ -22,3 +22,5 @@ Notices in individual files come first. Full texts are in `LICENSES/` and in the
 | `wii-menu-gamecube/` | GPL version 2, see `COPYING` | DacoTaco (Priiloader) |
 | `wii-menu-gamecube/source/patches_gen.h` and `addon/` | MIT, see `LICENSE.gc-wiimenu-cursor` | Theo (Zeldocto) |
 | `slippi-tile/` | GPL version 2, see `LICENSE` | SlippWii authors, Dimok, Segher Boessenkool |
+| `installer/` | GPL version 3 or later, because of what is built into it: see `installer/THIRD-PARTY.txt` | Afterglow, and the authors named there. nod by Luke Street reads the disc files |
+| `installer/starter/` | GPL version 2, see its `LICENSE` | SlippWii authors, Dimok, Segher Boessenkool |

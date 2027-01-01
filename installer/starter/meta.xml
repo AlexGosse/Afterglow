@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Afterglow starter</name>
+  <version>1</version>
+  <short_description>For Priiloader: opens Afterglow at power-on</short_description>
+  <long_description>Install this file in Priiloader with Load/Install file. It opens Afterglow from the SD card, and the Wii Menu when there is no card.</long_description>
+  <no_ios_reload/>
+  <ahb_access/>
+</app>

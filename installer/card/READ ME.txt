@@ -1,0 +1,51 @@
+AFTERGLOW, Update {update}
+==========================
+
+A home menu for a Wii that already has the Homebrew Channel.
+This .zip is for people who don't use the Afterglow Installer for Windows.
+
+
+WHAT YOU NEED
+
+- A Wii with the Homebrew Channel. A guide: https://wii.hacks.guide
+  A Wii U or a Wii mini has not been tried.
+- An SD card that is formatted as FAT32.
+- For Wii games also: a "d2x cIOS" in the Wii. The same guide has a page on it.
+  All other games work without it.
+
+
+INSTALLING
+
+1. If you have used WiiFlow before, copy the folders "apps/wiiflow" and "wiiflow"
+   from your SD card to your computer first. Afterglow uses the same places.
+2. Copy the folders "apps" and "wiiflow" from this .zip to the top of the SD card.
+   Say yes when you are asked to put them together with the folders that are there.
+3. Put the card into the Wii, open the Homebrew Channel and start Afterglow.
+
+
+YOUR GAMES
+
+Put them in any folder on the SD card or on a USB drive that is formatted as FAT32.
+Afterglow finds them by itself. Use your own copies of your games.
+
+  Wii                .wbfs  .iso
+  GameCube           .iso  .gcm  .ciso
+  NES                .nes
+  Super Nintendo     .sfc  .smc
+  Nintendo 64        .z64  .n64  .v64
+  Game Boy           .gb  .gbc  .gba
+
+Unpack .zip, .7z and .rar files first. A .rvz has to be turned into an .iso, which
+the emulator Dolphin can do. FAT32 can't hold a file of 4 GB or more: make a big
+Wii game into a .wbfs (the Afterglow Installer for Windows does both by itself).
+
+
+TAKING IT OFF AGAIN
+
+Delete the folders apps/wiiflow, apps/nintendont, wiiflow and afterglow from the
+card. "afterglow" holds your saves of NES, SNES, N64 and Game Boy games. Nothing is
+changed in the Wii's own memory.
+
+
+Source code and licenses: https://github.com/AlexGosse/Afterglow
+This is a fan project, not affiliated with Nintendo.

@@ -26,7 +26,7 @@ From update 29 onward, use Settings → Updates → Get an update from GitHub. T
 
 Box art isn't part of this repository or of an update. While Games is open and Wi-Fi is set up, the Wii loads the covers that are missing on its card: for Wii and GameCube games from [GameTDB](https://www.gametdb.com), for older games from [libretro-thumbnails](https://github.com/libretro-thumbnails). Settings, Games turns that off. The branch `updates` holds lists of the pictures' names in `covers/`, so that the Wii finds the right one.
 
-There is no installer for a Wii without Afterglow yet. An update holds only the programs, not everything a new card needs.
+An installer for a Wii without Afterglow is being made in `installer/`, and is not out yet. An update holds only the programs, not everything a new card needs.
 
 ## What is here
 

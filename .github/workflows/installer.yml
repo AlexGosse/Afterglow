@@ -1,0 +1,106 @@
+name: Installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [installer, 'installer/**']
+    paths: ['installer/**', '.github/workflows/installer.yml']
+permissions:
+  contents: read
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  starter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: >
+          docker run --rm -v "$PWD/installer/starter:/work" -w /work
+          devkitpro/devkitppc@sha256:6e9c24976b1eab09ac349bf899c8a68a7dd154a30d5a3bace23ff9e846a18bab
+          bash -ec 'source /etc/profile.d/devkit-env.sh || true; make'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: starter
+          path: installer/starter/build/afterglow-start.dol
+          if-no-files-found: error
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
+      - run: cargo test --locked
+        working-directory: installer
+      - run: cargo test --locked --test online -- --ignored
+        working-directory: installer
+  windows:
+    needs: starter
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: installer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: starter
+          path: installer/starter/build
+      - name: Build
+        env:
+          AFTERGLOW_RELEASE: 1
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Afterglow-Installer
+          path: installer/target/release/afterglow-installer.exe
+          if-no-files-found: error
+      - name: Tests
+        run: cargo test --release --locked
+      - name: Keep the files and format a small drive
+        env:
+          AFTERGLOW_TEST_VIRTUAL: 1
+        run: |
+          ./test-drive.ps1 "$env:RUNNER_TEMP\small.vhdx" 12000 gpt
+          cargo test --release --locked --test windows -- --ignored --nocapture
+          $failed = $LASTEXITCODE
+          "select vdisk file=""$env:RUNNER_TEMP\small.vhdx""`ndetach vdisk" | Set-Content d.txt
+          diskpart /s d.txt
+          if ($failed) { throw 'test' }
+      - name: Format a big drive the way the window does
+        if: always()
+        env:
+          AFTERGLOW_TEST_VIRTUAL: 1
+        run: |
+          ./test-drive.ps1 "$env:RUNNER_TEMP\big.vhdx" 250000 mbr
+          $p = Start-Process target/release/afterglow-installer.exe '--test-format format.txt' -Wait -PassThru
+          Get-Content format.txt
+          Get-Volume | Format-Table
+          Get-Partition | Format-Table
+          if ($p.ExitCode) { throw 'not formatted' }
+          $v = Get-Volume | Where-Object FileSystemLabel -eq 'AFTERGLOW'
+          if ($v.FileSystem -ne 'FAT32') { throw 'not FAT32' }
+          chkdsk "$($v.DriveLetter):"
+          if ($LASTEXITCODE) { throw 'chkdsk' }
+      - name: Pictures of the window
+        if: always()
+        run: |
+          mkdir shots, try-card/apps, try-card/bootmii, try-usb -Force | Out-Null
+          $env:AFTERGLOW_TRY_DRIVES = "sd|WII SD|FAT32|32000000000|$pwd\try-card;usb|GAMES|FAT32|500000000000|$pwd\try-usb"
+          0..4 | ForEach-Object {
+            $env:AFTERGLOW_TRY_PAGE = $_
+            $env:AFTERGLOW_TRY_SHOT = "$pwd\shots\page$_.png"
+            $p = Start-Process target/release/afterglow-installer.exe -PassThru
+            if (-not $p.WaitForExit(60000)) { $p.Kill(); "page $_ did not finish" }
+          }
+          Get-ChildItem shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: installer/shots

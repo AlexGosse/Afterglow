@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Afterglow</name>
+  <coder>AlexGosse and the makers of Nintendont and WiiFlow Lite</coder>
+  <short_description>All your games in one menu</short_description>
+  <long_description>A home menu for Wii, GameCube, NES, SNES, N64 and Game Boy games, the disc drive, Wi-Fi and homebrew.
+
+Updates: Settings, Updates, Get an update from GitHub.
+
+github.com/AlexGosse/Afterglow</long_description>
+  <ahb_access/>
+</app>

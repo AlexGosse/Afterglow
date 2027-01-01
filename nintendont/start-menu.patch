@@ -165,6 +165,28 @@ index 0000000..3b5f349
 +}
 +
 +#endif
+diff --git a/fatfs/ff.c b/fatfs/ff.c
+index 41a9605..71526a4 100644
+--- a/fatfs/ff.c
++++ b/fatfs/ff.c
+@@ -3668,7 +3668,17 @@ FRESULT f_read (
+ 			cc = btr / SS(fs);					/* When remaining bytes >= sector size, */
+ 			if (cc) {							/* Read maximum contiguous sectors directly */
+ 				if (csect + cc > fs->csize) {	/* Clip at cluster boundary */
++#ifdef __PPC__
++					const UINT most = cc < 128 ? cc : 128;
++#endif
+ 					cc = fs->csize - csect;
++#ifdef __PPC__
++					/* Afterglow: go on into the clusters behind it, up to the 64 KB that libfat reads at once, too */
++					while (cc < most && !fp->cltbl && get_fat(&fp->obj, fp->clust) == fp->clust + 1) {
++						fp->clust++;
++						cc = most - cc < fs->csize ? most : cc + fs->csize;
++					}
++#endif
+ 				}
+ 				if (disk_read(fs->drv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+ #if !_FS_READONLY && _FS_MINIMIZE <= 2			/* Replace one of the read sectors with cached data if it contains a dirty sector */
 diff --git a/kernel/BT.c b/kernel/BT.c
 index 1b74247..6a74ff1 100644
 --- a/kernel/BT.c

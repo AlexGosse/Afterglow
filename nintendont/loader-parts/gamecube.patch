@@ -1,0 +1,154 @@
+diff --git a/loader/include/global.h b/loader/include/global.h
+index ea9b576..c438816 100644
+--- a/loader/include/global.h
++++ b/loader/include/global.h
+@@ -181,2 +181,3 @@ void LoaderShutdown() NORETURN;
+ void ClearScreen();
++void LoadPictures(void);
+ void CloseDevices();
+diff --git a/loader/source/Patches.c b/loader/source/Patches.c
+index 26b6aa2..8d1c4ce 100644
+--- a/loader/source/Patches.c
++++ b/loader/source/Patches.c
+@@ -111,2 +111,5 @@ static u32 KernelSize = 0;
+ 
++// ios_scan.S
++const u8 *ag_find_five(const u8 *at, const u8 *end, const u32 first[5]);
++
+ void PatchKernel()
+@@ -131,4 +134,14 @@ void PatchKernel()
+ 
++	// one for each of the comparisons below
++	u32 first[5];
++	memcpy(&first[0], UnusedSWI, 4);
++	memcpy(&first[1], swi_v80, 4);
++	memcpy(&first[2], HWAccess_ES, 4);
++	memcpy(&first[3], ES_Ioctl_1F, 4);
++	memcpy(&first[4], ES_Ioctl_1F_Function, 4);
+ 	for( i=0; i < size; i+=4 )
+ 	{
++		i = ag_find_five((u8*)buf + i, (u8*)buf + size, first) - (u8*)buf;
++		if( i >= size )
++			break;
+ 		if( !IsWiiU() )
+diff --git a/loader/source/font.c b/loader/source/font.c
+index 86f27cb..c1ad958 100644
+--- a/loader/source/font.c
++++ b/loader/source/font.c
+@@ -42,2 +42,3 @@ void PrintFormat(u8 size, const u32 color, int x, int y, const char *str, ... )
+ 	va_end( ap );
++	LoadPictures();
+ 	GRRLIB_PrintfTTF(x, y, myFont, astr, size, color);	
+diff --git a/loader/source/global.c b/loader/source/global.c
+index 6416f53..23547e3 100644
+--- a/loader/source/global.c
++++ b/loader/source/global.c
+@@ -172,2 +172,19 @@ static unsigned int font_ttf_size = 0;
+ 
++/**
++ * Unpacks the font and the background image. A game that starts by itself shows neither, so then this waits
++ * until there is something to say: everything that draws calls it.
++ */
++void LoadPictures(void)
++{
++	static bool done = false;
++	if(done)
++		return;
++	done = true;
++	unzip_data(font_zip, font_zip_size, &font_ttf, &font_ttf_size);
++	gprintf("Decompressed font.ttf with %i bytes\r\n", font_ttf_size);
++	myFont = GRRLIB_LoadTTF(font_ttf, font_ttf_size);
++	background = GRRLIB_LoadTexturePNG(background_png);
++	screen_buffer = GRRLIB_CreateEmptyTexture(rmode->fbWidth, rmode->efbHeight);
++}
++
+ /**
+@@ -186,7 +203,4 @@ void Initialise(bool autoboot)
+ 	gprintf("GRRLIB_Init = %i\r\n", GRRLIB_Init());
+-	unzip_data(font_zip, font_zip_size, &font_ttf, &font_ttf_size);
+-	gprintf("Decompressed font.ttf with %i bytes\r\n", font_ttf_size);
+-	myFont = GRRLIB_LoadTTF(font_ttf, font_ttf_size);
+-	background = GRRLIB_LoadTexturePNG(background_png);
+-	screen_buffer = GRRLIB_CreateEmptyTexture(rmode->fbWidth, rmode->efbHeight);
++	if(autoboot == false)
++		LoadPictures();
+ 
+@@ -227,2 +241,3 @@ static void (*stub)() = (void*)0x80001800;
+ inline void DrawBuffer(void) {
++	LoadPictures();
+ 	GRRLIB_DrawImg(0, 0, screen_buffer, 0, 1, 1, 0xFFFFFFFF);
+@@ -231,2 +246,3 @@ inline void DrawBuffer(void) {
+ inline void UpdateScreen(void) {
++	LoadPictures();
+ 	GRRLIB_Screen2Texture(0, 0, screen_buffer, GX_FALSE);
+@@ -365,2 +381,3 @@ inline void ClearScreen()
+ {
++	LoadPictures();
+ 	if (bg_isWidescreen)
+diff --git a/loader/source/grrlib.c b/loader/source/grrlib.c
+index 0675b30..7c6866a 100644
+--- a/loader/source/grrlib.c
++++ b/loader/source/grrlib.c
+@@ -221,4 +221,8 @@ void  GRRLIB_Exit (void)
+ 	// otherwise dead frames are sometimes seen when starting the next app
++	// (both still are as they were cleared if nothing was drawn: that saves two frames)
++	if (enable_output)
++	{
+ 	GRRLIB_FillScreen( 0x000000FF );  GRRLIB_Render();
+ 	GRRLIB_FillScreen( 0x000000FF );  GRRLIB_Render();
++	}
+ 
+diff --git a/loader/source/main.c b/loader/source/main.c
+index 2eab29c..60dbfb8 100644
+--- a/loader/source/main.c
++++ b/loader/source/main.c
+@@ -42,2 +42,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "Patches.h"
++#include "keep.h"
+ #include "kernel_zip.h"
+@@ -603,2 +604,5 @@ static bool WantsDiscSpeed(const char *id6)
+ 
++// keep_copy.S: the same as AheadDataSum()
++u32 ag_ahead_sum(const void *data, u32 size);
++
+ /* Checks what the menu read ahead, and tells the kernel whether to learn. */
+@@ -641,3 +645,3 @@ static void PrepareAhead(void)
+ 			DCInvalidateRange((void*)(0x80000000 | e->Addr), e->Size);
+-			sum += AheadDataSum((void*)(0x80000000 | e->Addr), e->Size);
++			sum += ag_ahead_sum((void*)(0x80000000 | e->Addr), e->Size);
+ 		}
+@@ -739,3 +743,7 @@ int main(int argc, char **argv)
+ 		//Patches FS access
+-		for( u = 0x93A00000; u < 0x94000000; u+=2 )
++		// 6 MB: go to the first place that begins like it
++		const u8 *ag_find_half(const u8 *at, const u8 *end, u32 first);
++		memcpy(&u, FSAccessPattern, sizeof(u));
++		u = (u32)ag_find_half((const u8*)0x93A00000, (const u8*)0x94000000, u);
++		for( ; u < 0x94000000; u+=2 )
+ 		{
+@@ -866,2 +874,10 @@ int main(int argc, char **argv)
+ 			break;
++		//a game that starts by itself, from SD like this program, needs nothing from USB: don't wait for a drive
++		//(up to 10 seconds, without one)
++		if(i == DEV_USB && argsboot && !(ncfg->Config & NIN_CFG_USB) && devices[DEV_SD] &&
++			argv[0] != NULL && strncasecmp(argv[0], "sd:/", 4) == 0)
++		{
++			MARK(5);
++			break;
++		}
+ 		//check SD and USB on Wii and WiiU
+@@ -903,2 +919,4 @@ int main(int argc, char **argv)
+ 	/* Read IPL Font before doing any patches */
++	if (!KeepFont_Good())	// the menu left it there
++	{
+ 	void *fontbuffer = memalign(32, 0x50000);
+@@ -908,2 +926,3 @@ int main(int argc, char **argv)
+ 	free(fontbuffer);
++	}
+ 	//gprintf("Font: 0x1AFF00 starts with %.4s, 0x1FCF00 with %.4s\n", (char*)0x93100000, (char*)0x93100000 + 0x4D000);
+@@ -1791,4 +1810,3 @@ int main(int argc, char **argv)
+ 	DCInvalidateRange((void*)0x90000000, 0x1000000);
+-	memset((void*)(void*)0x90000000, 0, 0x1000000); //clear ARAM
+-	DCFlushRange((void*)0x90000000, 0x1000000);
++	ag_clear((void*)0x90000000, 0x1000000); //clear ARAM
+ 

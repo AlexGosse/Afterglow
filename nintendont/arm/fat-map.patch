@@ -1,0 +1,17 @@
+diff --git a/kernel/ISO.c b/kernel/ISO.c
+index 5ff4cfa..7d008e6 100644
+--- a/kernel/ISO.c
++++ b/kernel/ISO.c
+@@ -27,2 +27,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
++#include "FatMap.h"
+ #include "ff_utf8.h"
+@@ -281,2 +282,4 @@ bool ISOInit()
+ #if _USE_FASTSEEK
++		if( !FatMap( &GameFile ) )
++		{
+ 		/* Setup table */
+@@ -295,2 +298,3 @@ bool ISOInit()
+ 		}
++		}
+ #endif /* _USE_FASTSEEK */

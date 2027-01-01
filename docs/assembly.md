@@ -80,20 +80,48 @@ In Dolphin with a simulated 10 MB/s card, opening an 8 MiB file until the game r
 
 Before a game runs, its whole program is searched for places to patch. For a GameCube game, Melee included, Nintendont's kernel does that on the Wii's 243 MHz ARM processor. For a Wii game the starter does it on the PowerPC, once for each kind of patch. Nearly every word is nothing to patch, so assembly now passes over those. The C code still judges and patches every place that is left.
 
-- [PatchScanAsm.S](../nintendont/arm/PatchScanAsm.S) and [PatchScan.c](../nintendont/arm/PatchScan.c) skip by a table of the first words that `Patch.c`, `PatchTimers.c` and `PatchWidescreen.c` compare with. **Add to `First[]` when one of them looks for a new first word**, or that patch is never found. `MPattern`, which counts what a function consists of, is assembly too, and a table of known functions replaces most of the list searches.
+- [PatchScanAsm.S](../nintendont/arm/PatchScanAsm.S) and [PatchScan.c](../nintendont/arm/PatchScan.c) skip by a table of the first words that `Patch.c`, `PatchTimers.c` and `PatchWidescreen.c` compare with. **Add to `First[]` when one of them looks for a new first word**, or that patch is never found. `MPattern`, which counts what a function consists of, is assembly too, and a table of known functions replaces most of the list searches. A second look in assembly drops what only resembles a first word. `li rX,0` and `li rX,8`, which are in nearly every function, have rules of their own there, tied to `CheckFor()` in `PatchTimers.c` and to the card patches. A function is counted only if one of its length is looked for.
 - [GameScan.S](../nintendont/booter/GameScan.S) holds the searches for Wii games. It asks the cache for the next lines early, never for any behind the section.
 
 Instructions for a 5.3 MB program (Afterglow's own `games.dol`), run from the built programs in Unicorn:
 
 | Search | Before | After |
 |---|---:|---:|
-| Melee's kernel | 404.5 million | 57.0 million |
-| Kernel for other GameCube games | 391.5 million | 56.5 million |
+| Melee's kernel | 404.5 million | 24.5 million |
+| Kernel for other GameCube games | 391.5 million | 23.3 million |
 | Wii game, usual settings | 278.0 million | 49.7 million |
 
-For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6 to 6.0 million, the deflicker filter 166.1 to 9.3 million, cheats 31.4 to 2.1 million. At one instruction and two more cycles for each jump, the ARM part is about 2.5 s before and 0.35 s after. That is an estimate. None of this has been timed on a Wii, and reading the game from the drive takes as long as before.
+For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6 to 6.0 million, the deflicker filter 166.1 to 9.3 million, cheats 31.4 to 2.1 million. At one instruction and two more cycles for each jump, the ARM part is about 2.5 s before and 0.14 s after. That is an estimate. None of this has been timed on a Wii, and reading the game from the drive takes as long as before.
 
-`tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. Memory and results were the same each time. Reference builds leave both patches out.
+`tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. The second look was compared with the original C once more: some 1,500 generated programs, every known function on its own, and two programs for each of the 100 or so game IDs that have rules of their own in the source. Memory and results were the same each time. Reference builds leave both patches out.
+
+Before it reads a game's first byte, the kernel follows the game's clusters through the drive's table, which used to take one request for each 512 bytes of it. [FatMap.c](../nintendont/arm/FatMap.c) reads 16 KB at a time, and [FatMapAsm.S](../nintendont/arm/FatMapAsm.S) passes over entries in a row, eight at once. It gives up, and FatFs does it as before, when the drive isn't FAT32, when a read fails, or when the chain is damaged or in more than 2,046 pieces.
+
+| A full disc image, clusters of 32 KB | Before | After |
+|---|---:|---:|
+| Requests to the drive, image in one piece | 342 | 12 |
+| Requests, in more than one piece | 684 | 12 |
+| Instructions, in one piece | 4.9 million | 0.11 million |
+
+How long a request takes depends on the drive. At 0.5 to 1 ms each this saves 0.2 to 0.7 s, which is a guess until it is timed on a Wii. The tables were compared with those of FatFs in the built kernels for some 370 generated chains, and `tests/cores/game_scan.py` checks them against a plain model.
+
+GameCube games other than Melee start in a Nintendont of their own, which used to fetch again what the menu had fetched already. [keep.c](../nintendont/loader-parts/keep.c) leaves it in memory now:
+
+- IOS 58's kernel, which is otherwise found and read in the Wii's internal memory. The copy counts only if it has the hash and version that the installed IOS 58 states at that moment.
+- The Wii's font, 320 KB from a chip on a serial line. At that line's 32 MHz it takes 80 ms at the least.
+
+[keep_copy.S](../nintendont/ppc/keep_copy.S) copies them and adds them up in two sums. If anything differs they are read as before, so a start without the menu works too. The menu gains as well when it starts again without the power having been off. Two searches and a clearing of 16 MB in that Nintendont are assembly now:
+
+| Work, in PowerPC instructions | Before | After |
+|---|---:|---:|
+| Search for five places in IOS 58, per MB | 7.4 million | 0.9 million |
+| Search for file access, per 64 KB | 0.46 million | 0.12 million |
+| Clearing the 16 MB for the GameCube's sound memory | 7.3 million | 2.1 million |
+| Font and background picture of its own menu, for a game that starts by itself | 56.5 million | 0 |
+
+The font and the picture are for that Nintendont's menu and its error messages. They are unpacked when something is drawn for the first time, which in an ordinary start is never. It then also skips drawing two black frames over frame buffers that are still black, which is 33 ms at 60 Hz. A game on the SD card no longer waits for the USB drive either, which took up to 10 seconds if none was connected. What the menu read of the game is checked with the cache asked for its next lines early; the sum is the same.
+
+Clearing no longer makes the cache read the 16 MB first. Melee's start has that too. How long the Wii needs to read IOS 58 isn't known here, so neither is the whole gain. `tests/cores/keep.py` damages the copies in every part and expects it to be noticed. The old and new searches gave the same patched system in the built programs, with the patterns and pieces of them planted at random places. The patches are left out of reference builds.
 
 ## Startup
 

@@ -1,0 +1,59 @@
+diff --git a/loader/source/Patches.c b/loader/source/Patches.c
+index 78eb857..26b6aa2 100644
+--- a/loader/source/Patches.c
++++ b/loader/source/Patches.c
+@@ -34,2 +34,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "menu.h"
++#include "keep.h"
+ 
+@@ -108,3 +109,3 @@ static char *const KernelDst = (char*)0x90100000;
+ static char *const KernelReadBuf = (char*)0x91000000;
+-static unsigned int KernelSize = 0;
++static u32 KernelSize = 0;
+ 
+@@ -215,3 +216,3 @@ int LoadKernel(void)
+ 	unsigned int TMDSize;
+-	unsigned int i,u;
++	unsigned int i;
+ 
+@@ -258,2 +259,16 @@ int LoadKernel(void)
+ 
++	// The program before this one may have left the file in memory.
++	static u8 sha1[20];
++	memcpy(sha1, TMD->Contents[i].SHA1, sizeof(sha1));
++	FoundVersion = ((TMD->TitleID & 0xFFFF) << 16) | (TMD->TitleVersion);
++	if (KeepIOS_Take(sha1, FoundVersion, KernelReadBuf, &KernelSize))
++	{
++		free(TMD);
++		DCInvalidateRange((void*)0x93003000, 0x20);
++		*(vu32*)0x93003000 = FoundVersion;
++		DCFlushRange((void*)0x93003000, 0x20);
++		gprintf("IOS 58's kernel was in memory\r\n");
++		return 0;
++	}
++
+ 	int cfd = IOS_Open("/shared1/content.map", 1);
+@@ -267,14 +282,8 @@ int LoadKernel(void)
+ 
+-	for (u=0; ; u+=0x1C)
++	if (!KeepIOS_Find(cfd, sha1, Entry))
+ 	{
+-		if (IOS_Read(cfd, Entry, 0x1C) != 0x1C)
+-		{
+-			gprintf("Hash not found in content.map\r\n");
+-			free(TMD);
+-			PrintLoadKernelError(LKERR_HashNotFound, -1);
+-			return -2;
+-		}
+-
+-		if (memcmp((char*)(Entry+8), TMD->Contents[i].SHA1, 0x14) == 0)
+-			break;
++		gprintf("Hash not found in content.map\r\n");
++		free(TMD);
++		PrintLoadKernelError(LKERR_HashNotFound, -1);
++		return -2;
+ 	}
+@@ -319,2 +328,3 @@ int LoadKernel(void)
+ 	IOS_Close(kfd);
++	KeepIOS_Leave(sha1, FoundVersion, KernelReadBuf, KernelSize);
+ 	return 0;

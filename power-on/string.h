@@ -13,20 +13,9 @@ Copyright (C) 2009		Haxx Enterprises <bushing@gmail.com>
 #include "types.h"
 #include "types_compat.h"
 
-size_t strlen(const char *);
-size_t strnlen(const char *, size_t);
 void *memset(void *, int, size_t);
 void *memcpy(void *, const void *, size_t);
 int memcmp(const void *, const void *, size_t);
-int strcmp(const char *, const char *);
-int strncmp(const char *, const char *, size_t);
-size_t strlcpy(char *, const char *, size_t);
-size_t strlcat(char *, const char *, size_t);
-char *strcat(const char *, const char *);
-char *strchr(const char *, char);
-size_t strspn(const char *, const char *);
-size_t strcspn(const char *, const char *);
-char *strdup(const char *);
 
 #endif
 

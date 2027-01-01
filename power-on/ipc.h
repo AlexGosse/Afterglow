@@ -90,11 +90,9 @@ typedef struct {
 extern void *mem2_boundary;
 
 int ipc_initialize(void);
-void ipc_shutdown(void);
 
 void ipc_post(u32 code, u32 tag, u32 num_args, ...);
 
-void ipc_flush(void);
 
 ipc_request *ipc_receive(void);
 ipc_request *ipc_receive_tagged(u32 code, u32 tag);

@@ -140,28 +140,7 @@ void VIDEO_WaitVSync(void)
 	while(read16(R_VIDEO_HALFLINE_1) <  200);
 }
 
-/* black out video (not reversible!) */
-void VIDEO_BlackOut(void)
-{
-	VIDEO_WaitVSync();
-
-	int active = read32(R_VIDEO_VTIMING) >> 4;
-
-	write32(R_VIDEO_PRB_ODD, read32(R_VIDEO_PRB_ODD) + ((active<<1)-2));
-	write32(R_VIDEO_PRB_EVEN, read32(R_VIDEO_PRB_EVEN) + ((active<<1)-2));
-	write32(R_VIDEO_PSB_ODD, read32(R_VIDEO_PSB_ODD) + 2);
-	write32(R_VIDEO_PSB_EVEN, read32(R_VIDEO_PSB_EVEN) + 2);
-
-	mask32(R_VIDEO_VTIMING, 0xfffffff0, 0);
-}
-
 //static vu16* const _viReg = (u16*)0xCC002000;
-
-void VIDEO_Shutdown(void)
-{
-	VIDEO_BlackOut();
-	write16(R_VIDEO_STATUS1, 0);
-}
 
 #define SLAVE_AVE 0xe0
 

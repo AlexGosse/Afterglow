@@ -30,6 +30,17 @@
 	pageblock
 	.endm
 
+	/* Entries of 16 bytes: guest PC, generation, function, code. Only
+	 * direct-mapped PCs, a mapped page can change under its address.
+	 * r3 is the entry and r6 the generation that is valid now. */
+	.macro recent
+	lis 3,ag_recent@ha
+	rlwinm 4,22,2,20,27
+	addi 3,3,ag_recent@l
+	lwz 6,256*16(3)
+	add 3,3,4
+	.endm
+
 	.globl dynarec
 	.type dynarec,@function
 dynarec:
@@ -55,9 +66,10 @@ dynarec:
 	addi 28,28,r4300@l
 	lis 20,invalid_code@ha
 	lwz 20,invalid_code@l(20)
-	lwz 4,960(28)
 	mr 22,3
 	li 26,0
+	bl ag_forget_entries
+	lwz 4,960(28)
 	cmpwi 4,0
 	bne .Lexit
 .Ldispatch:
@@ -72,6 +84,16 @@ dynarec:
 	lbzx 5,20,5
 	or. 5,4,5
 	bne .Ltranslate
+	/* A recent entry names both the function and its code, so neither
+	 * the page's tree nor the function's own table has to be read. */
+	recent
+	lwz 5,0(3)
+	lwz 4,4(3)
+	cmpw 5,22
+	cmpw 1,4,6
+	bne .Ltree
+	beq 1,.Lrecent
+.Ltree:
 	pageblock
 	mr 23,22
 	cmpwi 25,0
@@ -100,6 +122,15 @@ dynarec:
 	entry
 	cmpwi 25,0
 	beq .Lhole
+	srwi 4,22,30
+	cmpwi 4,2
+	bne .Lfound
+	recent
+	stw 22,0(3)
+	stw 6,4(3)
+	stw 21,8(3)
+	stw 25,12(3)
+.Lfound:
 #ifdef USE_RECOMP_CACHE
 	/* The common LRU update is just a timestamp. Use the existing heap
 	 * rebuild for both unsigned wrap and the 0x80000000 threshold. */
@@ -183,6 +214,10 @@ dynarec:
 	addi 1,1,80
 	blr
 
+.Lrecent:
+	lwz 21,8(3)
+	lwz 25,12(3)
+	b .Lfound
 .Lfault:
 	li 26,0
 	lwz 22,0(28)
@@ -209,6 +244,7 @@ dynarec:
 	pageblock
 	b .Llookup
 .Ldirty:
+	bl ag_forget_entries
 	mr 3,25
 	li 4,0
 	bl invalidate_block
@@ -217,6 +253,8 @@ dynarec:
 .Lhole:
 	pageblock
 .Lcompile:
+	/* Compiling can move, split or extend the functions of the page. */
+	bl ag_forget_entries
 	clrrwi 3,23,12
 	bl fast_mem_access
 	stw 3,0(25)

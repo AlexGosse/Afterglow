@@ -128,7 +128,27 @@
 	blr
 	finish clear_freed_funcs
 
+	/* Entries the dispatcher found lately, see dispatch.S. Advancing the
+	 * generation drops them all. It wraps after 2^32 changes. Keeps r3. */
+	.globl ag_recent
+	.bss
+	.balign 32
+ag_recent:
+	.space 256*16
+	.space 4
+	.text
+	begin ag_forget_entries
+	lis 4,(ag_recent+256*16)@ha
+	lwz 5,(ag_recent+256*16)@l(4)
+	addi 5,5,1
+	stw 5,(ag_recent+256*16)@l(4)
+	blr
+	finish ag_forget_entries
+
 	begin note_freed_func
+	mflr 6
+	bl ag_forget_entries
+	mtlr 6
 	lis 4,.Lfreed@ha
 	addi 4,4,.Lfreed@l
 	lwz 5,0(4)

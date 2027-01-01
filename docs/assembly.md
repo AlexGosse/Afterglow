@@ -28,6 +28,34 @@ Run `python tools/assembly/check.py` with Zig 0.13.0 on PATH or set `ZIG` to its
 
 The [comparison workflow](../.github/workflows/assembly.yml) builds two independent trees in the release container. Set `AFTERGLOW_PORTABLE=1` before running `bash nintendont/build-menu.sh` in a fresh checkout for the C paths. The default selects the new PowerPC paths. Run `bash tools/assembly/listings.sh` in the same container to collect disassembly, symbol and section reports under `out/assembly`. Generated listings are for inspection. The workflow has no release step. Keep each menu with its own four core files.
 
+## N64 recompiler
+
+The default build runs the whole MIPS to PowerPC translator in assembly. `recompile_alu.S` holds the integer opcodes, `recompile_mem.S` loads and stores, `recompile_cop1.S` floating point and `recompile_flow.S` branches, COP0 and the opcode tables. Shared macros sit in `recompile.inc`. The rest of `MIPS-to-PPC.c` from `extractUpper16` on is the portable reference. Both must emit the same words, so change them together.
+
+`tests/cores/n64_recompile.py` translates generated guest functions with both versions and compares every emitted word and the translator state. The counts below cover 15 functions per row and include the unchanged C passes around the translator.
+
+| Generated guest code | C instructions | Assembly instructions |
+|---|---:|---:|
+| Integer | 1,140,766 | 671,654 |
+| Loads and stores | 3,426,489 | 1,836,277 |
+| Floating point | 1,028,806 | 677,462 |
+| COP0 | 671,429 | 428,114 |
+| Branches | 2,551,655 | 1,546,674 |
+| Mixed | 1,998,077 | 1,249,655 |
+
+These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
+
+Four corrections apply to both versions:
+
+- A run of accesses ends at the end of the function instead of reading past it.
+- Runs at negative offsets are merged, and a run no longer continues from `0x7ffc` to `0x8000`.
+- `SC` writes 0 to its register when the link was lost.
+- `DDIV` stores the corrected sign of the remainder.
+
+The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 326,956 instructions instead of 372,166, including the modeled guest code. When six pages compete for the same entries the count rises from 307,073 to 329,789. The entries use 4 KiB of memory.
+
+`n64.core` shrinks from 499,232 to 475,808 bytes. None of this has been measured on a Wii.
+
 ## What ships
 
 Run `python tools/assembly/inventory.py 00a41c2 --list-asm` from the repository root to reproduce this update 36 baseline. Omit the revision for the latest commit. The script reads Git objects without changing the checkout. It requires Python 3 and Git.

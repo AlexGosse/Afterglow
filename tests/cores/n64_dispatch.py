@@ -100,7 +100,7 @@ void *MetaCache_Alloc(unsigned size){
     if(state->meta==512)__builtin_trap();
     return state->nodes + state->meta++;
 }
-void MetaCache_Free(void *ptr){__builtin_trap();}
+void MetaCache_Free(void *ptr){record(18,0);}
 unsigned long virtual_to_physical_address(unsigned long a,int mode){
     record(10,a);
     if(mode!=2)__builtin_trap();
@@ -131,7 +131,8 @@ void init_block(PowerPC_block *b){
 void invalidate_block(PowerPC_block *b,int deinit){
     if(deinit)__builtin_trap();
     state->dirty++;
-    if (tailfunc) note_freed_func(tailfunc);
+    // The dispatcher must forget the page even when nothing is reported.
+    if (tailfunc && (state->dirty&1)) note_freed_func(tailfunc);
     b->funcs=0;
     init_block(b);
 }
@@ -179,6 +180,15 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
     unsigned next=*trace++, flags=*trace++;
     tailfunc=flags&128 ? state->funcs : f;
     if(flags&2) note_freed_func(tailfunc);
+    if(flags&256) {
+        // Free the next function in place, as a store into its code does.
+        PowerPC_block *b=block_at(next>>12);
+        PowerPC_func *gone=b ? find_func(&b->funcs,next) : 0;
+        if(gone) {
+            note_freed_func(gone);
+            remove_func(&b->funcs,gone);
+        }
+    }
     if(flags&4) invalid_code[next>>12]=1;
     if(flags&8) r4300.noCheckInterrupt=1;
     if(flags&16) r4300.next_interrupt=Count;
@@ -247,12 +257,21 @@ def main():
         check([(0x80004000,1)]*8,lru,1)
     check([(0x80004000+4*(i%8),i%2) for i in range(1024)],label="warm dispatch")
     check([(0xa0007000+4*(i%4),5 if i%13==0 else 1) for i in range(320)],label="uncached alias")
+    # 24 functions of one page, called in an order links cannot serve.
+    far=random.Random(64)
+    check([(0x80004000+16*far.randrange(24)+4*far.randrange(4),0) for i in range(1500)],
+          label="returns")
+    # Distinct pages share the slots of the table of recent entries.
+    check([(0x80004000+0x1000*far.randrange(6)+4*far.randrange(8),0) for i in range(1500)],
+          label="shared slots")
+    check([(0x80004000+4*far.randrange(32),256 if i%5==0 else 0) for i in range(900)],
+          label="freed functions")
     rng=random.Random(808)
     for trial in range(32):
         ops=[]
         for i in range(384):
             address=rng.choice([0x80004000,0x80005000,0x6000])+4*rng.randrange(24)
-            flags=rng.randrange(256) if not i%7 else rng.randrange(2)
+            flags=rng.randrange(512) if not i%7 else rng.randrange(2)
             ops.append((0x1000 if i%41==0 else address,flags))
         check(ops,0x7ffffff0,1,"mixed dispatch" if trial==0 else None)
     print("PASS",total,"guest block returns")

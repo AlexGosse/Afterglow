@@ -68,7 +68,7 @@ roots:
     addi 1,1,32
     blr
 """)
-        machine = build(tmp, False, (tmp/"roots.S",), assembly="square_root.S")
+        machine = build(tmp, False, (tmp/"roots.S",), assembly="arithmetic.S", linker=("--defsym=__udivmoddi4=0",))
         cpu = machine[0]
         cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     total = steps = 0

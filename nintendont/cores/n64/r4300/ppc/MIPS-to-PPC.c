@@ -68,6 +68,7 @@ unsigned long long __udivmoddi4(unsigned long long, unsigned long long, unsigned
 double __ieee754_sqrt(double);
 float __ieee754_sqrtf(float);
 void ag_sqrtf(void);
+unsigned long long ag_divide(unsigned long long, unsigned long long, unsigned long long*);
 long long __fixdfdi(double);
 long long __fixsfdi(float);
 
@@ -2189,21 +2190,27 @@ static int DIV(MIPS_instr mips){
 	int rt = mapRegister(_rt);
 	int lo = mapConstantNew(MIPS_REG_LO, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
 	int hi = mapConstantNew(MIPS_REG_HI, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
-	setRegisterConstant(MIPS_REG_LO, getRegisterConstant(_rs) / getRegisterConstant(_rt));
-	setRegisterConstant(MIPS_REG_HI, getRegisterConstant(_rs) % getRegisterConstant(_rt));
-
-	// Don't divide if they're using r0
-	if(_rs && _rt){
-		// divw lo, rs, rt
-		GEN_DIVW(lo, rs, rt);
-		// This is how you perform a mod in PPC
-		// divw lo, rs, rt
-		// NOTE: We already did that
-		// mullw hi, lo, rt
-		GEN_MULLW(hi, lo, rt);
-		// subf hi, hi, rs
-		GEN_SUBF(hi, hi, rs);
+	{
+		// By zero, the N64 leaves -1, or 1 for negative numbers
+		long n = getRegisterConstant(_rs), d = getRegisterConstant(_rt), q;
+		q = !d ? (n < 0 ? 1 : -1) : d == -1 ? -(unsigned long)n : n / d;
+		setRegisterConstant(MIPS_REG_LO, q);
+		setRegisterConstant(MIPS_REG_HI, n - (unsigned long)q*d);
 	}
+
+	// divw lo, rs, rt
+	GEN_DIVW(lo, rs, rt);
+	// This is how you perform a mod in PPC
+	// divw lo, rs, rt
+	// NOTE: We already did that
+	// mullw hi, lo, rt
+	GEN_MULLW(hi, lo, rt);
+	// subf hi, hi, rs
+	GEN_SUBF(hi, hi, rs);
+	GEN_CMPI(CR1, rt, 0);
+	GEN_BNE(CR1, 3, 0, 0);
+	GEN_RLWINM(lo, rs, 2, 30, 30);
+	GEN_ADDI(lo, lo, -1);
 
 	return CONVERT_SUCCESS;
 #endif
@@ -2226,21 +2233,24 @@ static int DIVU(MIPS_instr mips){
 	int rt = mapRegister(_rt);
 	int lo = mapConstantNew(MIPS_REG_LO, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
 	int hi = mapConstantNew(MIPS_REG_HI, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
-	setRegisterConstant(MIPS_REG_LO, (unsigned long)getRegisterConstant(_rs) / getRegisterConstant(_rt));
-	setRegisterConstant(MIPS_REG_HI, (unsigned long)getRegisterConstant(_rs) % getRegisterConstant(_rt));
-
-	// Don't divide if they're using r0
-	if(MIPS_GET_RS(mips) && MIPS_GET_RT(mips)){
-		// divwu lo, rs, rt
-		GEN_DIVWU(lo, rs, rt);
-		// This is how you perform a mod in PPC
-		// divw lo, rs, rt
-		// NOTE: We already did that
-		// mullw hi, lo, rt
-		GEN_MULLW(hi, lo, rt);
-		// subf hi, hi, rs
-		GEN_SUBF(hi, hi, rs);
+	{
+		unsigned long n = getRegisterConstant(_rs), d = getRegisterConstant(_rt), q = d ? n / d : ~0UL;
+		setRegisterConstant(MIPS_REG_LO, q);
+		setRegisterConstant(MIPS_REG_HI, n - q*d);
 	}
+
+	// divwu lo, rs, rt
+	GEN_DIVWU(lo, rs, rt);
+	// This is how you perform a mod in PPC
+	// divw lo, rs, rt
+	// NOTE: We already did that
+	// mullw hi, lo, rt
+	GEN_MULLW(hi, lo, rt);
+	// subf hi, hi, rs
+	GEN_SUBF(hi, hi, rs);
+	GEN_CMPI(CR1, rt, 0);
+	GEN_BNE(CR1, 2, 0, 0);
+	GEN_LI(lo, -1);
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -2400,7 +2410,7 @@ static int DDIV(MIPS_instr mips){
 	GEN_ADDI(R7, DYNAREG_R4300, offsetof(R4300,hi));
 
 	// divide
-	GEN_B(add_jump((unsigned long)&__udivmoddi4, 1, 1), 0, 1);
+	GEN_B(add_jump((unsigned long)&ag_divide, 1, 1), 0, 1);
 	genTestCop1();
 
 	RegMapping lo = mapRegister64New( MIPS_REG_LO );
@@ -2444,7 +2454,7 @@ static int DDIVU(MIPS_instr mips){
 	GEN_ADDI(R7, DYNAREG_R4300, offsetof(R4300,hi));
 
 	// divide
-	GEN_B(add_jump((unsigned long)&__udivmoddi4, 1, 1), 0, 1);
+	GEN_B(add_jump((unsigned long)&ag_divide, 1, 1), 0, 1);
 	genTestCop1();
 
 	mapRegister64New( MIPS_REG_LO );
@@ -3434,7 +3444,7 @@ static int SQRT_FP(MIPS_instr mips, int dbl){
 	genCheckFP();
 
 	if(!dbl){
-		// square_root.S takes and returns f0, and keeps all guest registers
+		// arithmetic.S takes and returns f0, and keeps all guest registers
 		int fs = mapFPR( MIPS_GET_FS(mips), 0 );
 		int fd = mapFPRNew( MIPS_GET_FD(mips), 0 );
 		GEN_FMR(F0, fs);
@@ -3549,8 +3559,8 @@ static int ROUND_L_FP(MIPS_instr mips, int dbl){
 	mapFPR( MIPS_GET_FS(mips), dbl );
 	invalidateFPR( MIPS_GET_FS(mips) );
 
-	// round
-	GEN_B(add_jump(dbl ? (unsigned long)(&round) : (unsigned long)(&roundf), 1, 1), 0, 1);
+	// round, halves to the even neighbor
+	GEN_B(add_jump(dbl ? (unsigned long)(&rint) : (unsigned long)(&rintf), 1, 1), 0, 1);
 	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);

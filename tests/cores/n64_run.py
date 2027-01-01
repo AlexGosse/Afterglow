@@ -139,6 +139,11 @@ class Mips:
                 v = s64(a)*s64(b) if f == 28 else a*b
                 r[32:34] = v >> 64 & M64, v & M64
                 return None
+            if f in (26, 27):
+                x, y = (s32(a), s32(b)) if f == 26 else (a & M32, b & M32)
+                v = abs(x)//abs(y)*(-1 if (x < 0) != (y < 0) else 1) if y else 1 if x < 0 else -1
+                r[32:34] = sext(x-v*y), sext(v)
+                return None
             if f in (30, 31):
                 if b:
                     x, y = (s64(a), s64(b)) if f == 30 else (a, b)
@@ -282,7 +287,7 @@ def generate(rng, size, pc):
             return [rc.r_type(rng.choice([36, 37, 38, 39, 45, 47, 20, 22, 23, 56, 58, 59, 60, 62, 63, 63]), rng.choice(WIDE), rng.choice(WIDE),
                               rng.choice(WIDE), rng.choice([0, rng.randrange(32), rng.randrange(32)]))]
         if kind < .395:
-            return [rc.r_type(rng.choice([17, 19, 24, 25, *range(28, 32)]), rng.choice((*WIDE, *free)), rng.choice((*WIDE, *free[:-1])))]
+            return [rc.r_type(rng.choice([17, 19, 24, 25, *range(26, 32)]), rng.choice((*WIDE, *free)), rng.choice((*WIDE, *free[:-1])))]
         if kind < .4:
             return [rc.r_type(rng.choice([16, 18]), 0, 0, rng.choice(WIDE))]
         if kind < .41:
@@ -355,7 +360,7 @@ class Machine:
         link = [f"--defsym={n}={a:#x}" for n, a in names.items()]
         link += [f"--defsym=r4300={rc.GUEST:#x}", f"--defsym=code_buffer={rc.CODE:#x}",
                  f"--defsym=code_addr_buffer={rc.TABLE:#x}"]
-        self.state = build(tmp, False, extra=(tmp/"converter.c", *(CORE/n for n in rc.SOURCES), CORE/"store_watch.S", CORE/"guest_clock.S", CORE/"square_root.S"),
+        self.state = build(tmp, False, extra=(tmp/"converter.c", *(CORE/n for n in rc.SOURCES), CORE/"store_watch.S", CORE/"guest_clock.S", CORE/"arithmetic.S"),
                            linker=link, assembly="register_pool.S",
                            flags=("-I", tmp, "-I", CORE, "-fwrapv", "-w"))
         cpu = self.cpu = self.state[0]
@@ -459,7 +464,7 @@ class Machine:
 
     def __udivmoddi4(self, cpu, *_):
         a, b, c, d, rest = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(5))
-        v = divmod(a << 32 | b, c << 32 | d) if c | d else (M64, a << 32 | b)
+        v = divmod(a << 32 | b, c << 32 | d) if c | d else 1/0
         cpu.mem_write(rest, struct.pack(">Q", v[1]))
         self.destroy()
         cpu.reg_write(UC_PPC_REG_3, v[0] >> 32)

@@ -1859,6 +1859,20 @@ inline void update_vi_current() {
 		vi_register.vi_current = (vi_register.vi_delay - (*pnext_vi - Count)) / vi_register.count_per_scanline;
 		if (vi_register.vi_v_sync != 0 && vi_register.vi_current >= vi_register.vi_v_sync)
 			vi_register.vi_current -= vi_register.vi_v_sync;
+
+		// A loop that waits for a line can go on when the next one starts, or at the
+		// next interrupt. It may be back here after a few instructions at the earliest.
+		static unsigned long waits_at, waits_since;
+		if (r4300.pc == waits_at && Count - waits_since < 64)
+		{
+			unsigned long rest = vi_register.count_per_scanline -
+				(vi_register.vi_delay - (*pnext_vi - Count)) % vi_register.count_per_scanline;
+			unsigned long until = r4300.next_interrupt - Count;
+			if (until < 0x80000000UL)
+				Count += rest < until ? rest : until;
+		}
+		waits_at = r4300.pc;
+		waits_since = Count;
 	}
 	vi_register.vi_current = (vi_register.vi_current&(~1))|r4300.vi_field;
 }

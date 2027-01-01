@@ -756,7 +756,15 @@ ag_convert_DADDIU:
 	.else
 	divw 7,30,23
 	.endif
-	mullw 8,7,23
+	cmpwi 23,0
+	bne 1f
+	.if \unsigned
+	li 7,-1
+	.else
+	rlwinm 7,30,2,30,30
+	addi 7,7,-1
+	.endif
+1:	mullw 8,7,23
 	subf 8,8,30
 	.else
 	/* The C MULTU cache promotes signed longs to unsigned long long,
@@ -771,10 +779,12 @@ ag_convert_DADDIU:
 	stw 9,(33*32+24)(25)
 	stw 8,(32*32+28)(25)
 	stw 10,(32*32+24)(25)
+	.if !\divide
 	rlwinm. 6,31,11,27,31
 	beq 1f
 	rlwinm. 6,31,16,27,31
 	beq 1f
+	.endif
 	lis 6,0x7c00
 	.if \divide
 	ori 7,6,0x1d6
@@ -798,7 +808,30 @@ ag_convert_DADDIU:
 	mr 3,6
 	mr 4,7
 	bl ag_emit_triple
-1:
+	/* Division by zero: -1, or 1 for a negative number with DIV */
+	lis 3,0x2c80			/* cmpwi cr1,rt,0 */
+	rlwimi 3,26,16,11,15
+	.if \unsigned
+	lis 4,0x4086		/* bne cr1,+2 */
+	ori 4,4,0x0008
+	lis 5,0x3800		/* li lo,-1 */
+	ori 5,5,0xffff
+	rlwimi 5,27,21,6,10
+	bl ag_emit_triple
+	.else
+	lis 4,0x4086		/* bne cr1,+3 */
+	ori 4,4,0x000c
+	lis 5,0x5400		/* rlwinm lo,rs,2,30,30 */
+	ori 5,5,0x17bc
+	rlwimi 5,29,21,6,10
+	rlwimi 5,27,16,11,15
+	bl ag_emit_triple
+	lis 3,0x3800		/* addi lo,lo,-1 */
+	ori 3,3,0xffff
+	rlwimi 3,27,21,6,10
+	rlwimi 3,27,16,11,15
+	bl set_next_dst
+	.endif
 	.else
 	b 2f
 1:	lis 6,0x3800

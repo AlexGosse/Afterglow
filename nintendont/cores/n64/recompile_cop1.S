@@ -125,7 +125,7 @@
 	b .Llong
 	finish ag_convert_\op
 	.endm
-	to_long ROUND_L_FP,roundf,round
+	to_long ROUND_L_FP,rintf,rint
 	to_long CEIL_L_FP,ceilf,ceil
 	to_long FLOOR_L_FP,floorf,floor
 	to_long TRUNC_L_FP,none,none

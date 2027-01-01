@@ -1392,7 +1392,7 @@
 	.macro divide
 	const32 3,(0x38fc0000+264)	/* addi r7,r28,hi */
 	bl set_next_dst
-	addr 3,__udivmoddi4
+	addr 3,ag_divide
 	bl ag_emit_call
 	const32 3,(0x801c0000+STATUS)
 	const32 4,0x54000084		/* rlwinm r0,r0,0,2,2 */

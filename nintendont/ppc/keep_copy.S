@@ -106,3 +106,37 @@ ag_clear:
 	sync
 	blr
 	.size	ag_clear,.-ag_clear
+
+/* u32 ag_ahead_sum(const void *data, u32 size)
+ * AheadDataSum() in Ahead.h, without waiting for each cache line. */
+	.balign	32
+	.globl	ag_ahead_sum
+	.type	ag_ahead_sum,@function
+ag_ahead_sum:
+	srwi.	5,4,5
+	beq	2f
+	mtctr	5
+	li	5,96
+1:	dcbt	3,5
+	rotlwi	4,4,1
+	lwz	6,0(3)
+	lwz	7,4(3)
+	lwz	8,8(3)
+	lwz	9,12(3)
+	xor	6,6,7
+	lwz	10,16(3)
+	xor	8,8,9
+	lwz	11,20(3)
+	xor	6,6,8
+	lwz	12,24(3)
+	xor	10,10,11
+	lwz	0,28(3)
+	xor	6,6,10
+	xor	12,12,0
+	xor	6,6,12
+	addi	3,3,32
+	add	4,4,6
+	bdnz	1b
+2:	mr	3,4
+	blr
+	.size	ag_ahead_sum,.-ag_ahead_sum

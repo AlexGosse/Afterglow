@@ -151,6 +151,7 @@ git checkout -q --detach FETCH_HEAD
 test "$(git rev-parse HEAD)" = 7a183459939653cb7bcf59ab137c2758a9f9fae0
 git apply --whitespace=nowarn "$root/nintendont/gamecube-fast-start.patch"
 patch_scan
+[[ -n $ag_flags ]] || sed -i 's/\r$//' loader/source/{global,font}.c loader/include/global.h
 keep gamecube.patch
 [[ -n $ag_flags ]] || cp "$root"/nintendont/ppc/{keep_copy,ios_scan}.S loader/source/
 git add -Af

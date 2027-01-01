@@ -23,6 +23,7 @@ HEADERS = {
     "ogc/cache.h": '#include "gctypes.h"\nstatic inline void DCFlushRange(void *p, u32 n) {}\nstatic inline void DCInvalidateRange(void *p, u32 n) {}\n',
     "ogc/ipc.h": "int IOS_Read(int fd, void *to, int size);\n",
     "test.c": """#include "keep.h"
+u32 ag_ahead_sum(const void *data, u32 size);
 void *memcpy(void *t, const void *f, __SIZE_TYPE__ n) { volatile u8 *a = t; const u8 *b = f; while (n--) *a++ = *b++; return t; }
 void *memset(void *t, int c, __SIZE_TYPE__ n) { volatile u8 *a = t; while (n--) *a++ = c; return t; }
 int memcmp(const void *x, const void *y, __SIZE_TYPE__ n) { const u8 *a = x, *b = y; for (; n--; a++, b++) if (*a != *b) return *a - *b; return 0; }
@@ -31,7 +32,7 @@ int IOS_Read(int fd, void *to, int size) {
 	u32 *at = (u32*)0x802FFFFC;
 	if (size > fd - *at) size = fd - *at;
 	memcpy(to, (u8*)0x80300000 + *at, size); *at += size; return size; }
-void *all(int i) { void *const f[] = { KeepIOS_Take, KeepIOS_Leave, KeepIOS_Find, KeepFont_Good, KeepFont_Leave, ag_clear }; return f[i]; }
+void *all(int i) { void *const f[] = { KeepIOS_Take, KeepIOS_Leave, KeepIOS_Find, KeepFont_Good, KeepFont_Leave, ag_clear, ag_ahead_sum }; return f[i]; }
 """,
 }
 
@@ -146,11 +147,28 @@ def content_map(wii, rng):
         assert wii.u.mem_read(ENTRY, 32) == (wanted + b"\x55" * 4 if found else b"\x55" * 32)
 
 
+def ahead(wii, rng):
+    """AheadDataSum() of Ahead.h, over a game's start that the menu read."""
+    for size in [0, 32, 64, 96, 4096, 0x9C40, *(rng.randrange(1, 900) * 32 for _ in range(30))]:
+        data = rng.randbytes(size)
+        wii.u.mem_write(FROM, data + rng.randbytes(64))
+        total = size
+        for line in struct.iter_unpack(">8I", data):
+            total = ((total << 1 | total >> 31) & 0xFFFFFFFF)
+            word = 0
+            for w in line:
+                word ^= w
+            total = (total + word) & 0xFFFFFFFF
+        wii.call("ag_ahead_sum", FROM, size)
+        assert wii.u.reg_read(P.UC_PPC_REG_3) == total, size
+
+
 with tempfile.TemporaryDirectory() as tmp:
     wii = Wii(Path(tmp))
     system(wii, random.Random(1))
     font(wii, random.Random(2))
     content_map(wii, random.Random(3))
+    ahead(wii, random.Random(4))
     wii.u.mem_write(FROM, b"\xFF" * 0x1000)
     wii.call("ag_clear", FROM + 32, 0x1000 - 64)
     assert wii.u.mem_read(FROM, 0x1000) == b"\xFF" * 32 + bytes(0x1000 - 64) + b"\xFF" * 32

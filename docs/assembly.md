@@ -117,6 +117,9 @@ GameCube games other than Melee start in a Nintendont of their own, which used t
 | Search for five places in IOS 58, per MB | 7.4 million | 0.9 million |
 | Search for file access, per 64 KB | 0.46 million | 0.12 million |
 | Clearing the 16 MB for the GameCube's sound memory | 7.3 million | 2.1 million |
+| Font and background picture of its own menu, for a game that starts by itself | 56.5 million | 0 |
+
+The font and the picture are for that Nintendont's menu and its error messages. They are unpacked when something is drawn for the first time, which in an ordinary start is never. It then also skips drawing two black frames over frame buffers that are still black, which is 33 ms at 60 Hz. What the menu read of the game is checked with the cache asked for its next lines early; the sum is the same.
 
 Clearing no longer makes the cache read the 16 MB first. Melee's start has that too. How long the Wii needs to read IOS 58 isn't known here, so neither is the whole gain. `tests/cores/keep.py` damages the copies in every part and expects it to be noticed. The old and new searches gave the same patched system in the built programs, with the patterns and pieces of them planted at random places. The patches are left out of reference builds.
 

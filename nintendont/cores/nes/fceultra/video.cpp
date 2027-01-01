@@ -33,9 +33,6 @@
 #include "drawing.h"
 #include "driver.h"
 
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 //no stdint in win32 (but we could add it if we needed to)
 #include <stdint.h>
@@ -67,9 +64,7 @@ bool vidGuiMsgEna = true;
 extern int input_display;
 extern uint32 cur_input_display;
 
-bool oldInputDisplay = false;
 
-unsigned int lastu = 0;
 
 std::string AsSnapshotName ="";			//adelikat:this will set the snapshot name when for s savesnapshot as function
 
@@ -170,9 +165,6 @@ void FCEU_PutImage(void)
 	{
 		DrawNSF(XBuf);
 
-#ifdef _S9XLUA_H
-		FCEU_LuaGui(XBuf);
-#endif
 
 		//Save snapshot after NSF screen is drawn.  Why would we want to do it before?
 		if(dosnapsave==1)
@@ -190,10 +182,6 @@ void FCEU_PutImage(void)
 		//Some messages need to be displayed before the avi is dumped
 		DrawMessage(true);
 
-#ifdef _S9XLUA_H
-		// Lua gui should draw before the avi is dumped.
-		FCEU_LuaGui(XBuf);
-#endif
 
 		//Save snapshot
 		if(dosnapsave==1)
@@ -468,7 +456,6 @@ int SaveSnapshot(const char *fileName)
 
 		if(!(mal=mork=dest=(uint8 *)FCEU_dmalloc((totallines<<8)+totallines)))
 			goto PNGerr;
-		//   mork=dest=XBuf;
 
 		for(y=0;y<totallines;y++)
 		{
@@ -506,7 +493,6 @@ PNGerr:
 
 uint64 FCEUD_GetTime(void);
 uint64 FCEUD_GetTimeFreq(void);
-bool Show_FPS = false;
 
 static uint64 boop_ts = 0;
 static unsigned int boopcount = 0;

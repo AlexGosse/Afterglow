@@ -8,11 +8,9 @@
  *
 **/
 
-//#ifdef __GX__
 #include <gccore.h>
 #include "../gui/DEBUG.h"
 #include <stdio.h>
-//#endif // __GX__
 
 //#ifndef __LINUX__
 //# include <windows.h>
@@ -23,7 +21,6 @@
 # ifndef max
 #  define max(a,b) ((a) > (b) ? (a) : (b))
 # endif
-//#endif
 #include "OpenGL.h"
 #include "Combiner.h"
 #include "TEV_combiner.h"
@@ -169,22 +166,6 @@ void Init_TEV_combine()	//Called at Combiner Init
 	TextureCache_ActivateDummy( 0 );
 	TextureCache_ActivateDummy( 1 );
 	TextureCache_ActivateDummy( 2 );
-
-	/*
-	if ((OGL.ARB_texture_env_crossbar) || (OGL.NV_texture_env_combine4) || (OGL.ATIX_texture_env_route))
-	{
-		TexEnvArgs[TEXEL0].source = GL_TEXTURE0_ARB;
-		TexEnvArgs[TEXEL0_ALPHA].source = GL_TEXTURE0_ARB;
-
-		TexEnvArgs[TEXEL1].source = GL_TEXTURE1_ARB;
-		TexEnvArgs[TEXEL1_ALPHA].source = GL_TEXTURE1_ARB;
-	}
-
-	if (OGL.ATI_texture_env_combine3)
-	{
-		TexEnvArgs[ONE].source = GL_ONE;
-		TexEnvArgs[ZERO].source = GL_ZERO;
-	}*/
 }
 
 void Update_TEV_combine_Colors( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates()
@@ -253,8 +234,6 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 {
 	u8 alphaTEX, alphaCONST, colorTEX, colorCONST;
 	bool colorCONST_AAA;
-//	bool useT0, useT1;
-//	int curUnitA, curUnitC, combinedUnit; //, iA, iC, jA, jC, numConst;
 	u8 currStageA, currStageC;
 
 	TEVCombiner *TEVcombiner = (TEVCombiner*)malloc( sizeof( TEVCombiner ) );
@@ -277,10 +256,6 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 
 	currStageA = 0;
 	currStageC = 0;
-//	iA = 0;
-//	iC = 0;
-//	jA = 0;
-//	jC = 0;
 
 	for (int i = 0; i < alpha->numStages; i++)
 	{

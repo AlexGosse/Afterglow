@@ -5,8 +5,6 @@
 #ifndef DEBUG_H
 #define DEBUG_H
 
-//#define SDPRINT
-
 #define DBG_RICE 12
 #define DBG_MEMFREEINFO 0
 #define DBG_DLIST 1

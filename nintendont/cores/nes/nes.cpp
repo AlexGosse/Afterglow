@@ -33,7 +33,6 @@ extern uint8 *XBuf;
 extern CartInfo iNESCart, UNIFCart;
 extern int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode);
 extern int UNIFLoad(const char *name, FCEUFILE *fp);
-extern uint8 *FDSBIOS;
 
 /* asked for by the engine */
 bool turbo = false, paldeemphswap = false, swapDuty = false;

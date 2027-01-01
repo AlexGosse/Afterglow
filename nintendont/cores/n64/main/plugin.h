@@ -228,7 +228,6 @@ typedef struct {
 							//        4 3 2 1   8 7 6 5
 	BYTE * HEADER;			// This is the rom header (first 40h bytes of the rom)
 	CONTROL *Controls;		// A pointer to an array of 4 controllers .. eg:
-							// CONTROL Controls[4];
 } CONTROL_INFO;
 
 extern CONTROL Controls[4];
@@ -254,7 +253,6 @@ extern void readScreen(void **dest, long *width, long *height);
 extern void aiDacrateChanged(int SystemType);
 extern void aiLenChanged();
 extern DWORD aiReadLength();
-//extern void aiUpdate(BOOL Wait);
 extern void closeDLL_audio();
 extern BOOL initiateAudio(AUDIO_INFO Audio_Info);
 extern void processAList();

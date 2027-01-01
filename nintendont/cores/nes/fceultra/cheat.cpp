@@ -65,8 +65,6 @@ static void*  cheatsChangeEventUserData = nullptr;
 CHEATF_SUBFAST SubCheats[256];
 uint32 numsubcheats = 0;
 int globalCheatDisabled = 0;
-int disableAutoLSCheats = 0;
-bool disableShowGG = 0;
 static _8BYTECHEATMAP* cheatMap = NULL;
 struct CHEATF *cheats = 0, *cheatsl = 0;
 

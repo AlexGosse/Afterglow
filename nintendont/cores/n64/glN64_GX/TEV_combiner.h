@@ -43,10 +43,6 @@ struct TEVCombinerArg
 struct TEVCombinerStage
 {
 	WORD constant;
-//	BOOL used;
-//	GLenum combine;
-//	TEVCombinerArg arg0, arg1, arg2;
-//	WORD outputTexture;
 
 	u8 texcoord, texmap, color;					//inputs for GX_SetTevOrder(u8 tevstage,u8 texcoord,u32 texmap,u8 color)
 	u8 colorA, colorB, colorC, colorD;			//inputs for GX_SetTevColorIn(u8 tevstage,u8 a,u8 b,u8 c,u8 d)
@@ -67,8 +63,6 @@ struct TEVCombiner
 	u8 TEVconstant[TEV_MAX_CONST];	//for determining Konst color regs
 	u8 numConst;
 
-//	WORD usedUnits;
-	
 /*	struct
 	{
 		WORD color, secondaryColor, alpha;

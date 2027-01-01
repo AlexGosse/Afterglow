@@ -21,10 +21,10 @@ def types():
 
 def parts():
     code = (GFX/"OpenGL.cpp").read_text()
-    own = code[code.index("int OGL_rects;"):code.index("static void updateStates()\n#else")]
+    own = code[code.index("int OGL_rects;"):code.index("static void updateStates()\n{")]
     rects = code[code.index("void OGL_DrawRect("):code.index("void OGL_ClearDepthBuffer()")]
     h = (GFX/"OpenGL.h").read_text()
-    clear = h[h.index("extern bool OGL_triangleLayout;"):h.index("#endif // __GX__", h.index("extern bool OGL_triangleLayout;"))]
+    clear = h[h.index("extern bool OGL_triangleLayout;"):h.rindex("#endif")]
     return own, rects, clear
 
 

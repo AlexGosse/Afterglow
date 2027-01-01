@@ -12,10 +12,6 @@
 #ifndef TEXTURES_H
 #define TEXTURES_H
 
-#define __WIN32__
-#include "gl.h" 
-#include "glext.h"
-#undef __WIN32__
 #include "../gc_memory/MEM2.h"
 #include "gbi_abi.h"
 #include "convert.h"
@@ -35,8 +31,6 @@ struct CachedTexture
 
 	u32		address;
 	u32		crc;
-//	float	fulS, fulT;
-//	WORD	ulS, ulT, lrS, lrT;
 	float	offsetS, offsetT;
 	u32		maskS, maskT;
 	u32		clampS, clampT;
@@ -69,10 +63,9 @@ struct TextureCache
 	u32				cachedBytes;
 	u32				numCached;
 	u32				hits, misses;
-	GLuint			glNoiseNames[32];
-	//GLuint			glDummyName;
+	u32				glNoiseNames[32];
 	CachedTexture	*dummy;
-	u32				enable2xSaI, bitDepth;
+	u32				spare, bitDepth;	// spare keeps current where the assembly looks for it
 	int				VIcount;
 	u32				GXprimDepthCnt,GXZTexPrimCnt,GXnoZTexPrimCnt;
 };

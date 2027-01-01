@@ -19,7 +19,6 @@ extern unsigned int FrozenAddressCount;
 
 extern int savecheats;
 extern int globalCheatDisabled;
-extern int disableAutoLSCheats;
 
 struct CHEATF_SUBFAST
 {

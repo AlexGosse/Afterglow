@@ -30,8 +30,6 @@ bool gbUpdateSizes();
 bool inBios = false;
 
 // debugging
-bool memorydebug = false;
-char gbBuffer[2048];
 
 extern u16 gbLineMix[160];
 
@@ -116,7 +114,6 @@ bool gbSystemMessage = false;
 int gbGBCColorType = 0;
 int gbHardware = 0;
 int gbRomType = 0;
-int gbRemainingClockTicks = 0;
 int gbOldClockTicks = 0;
 int gbIntBreak = 0;
 int gbInterruptLaunched = 0;
@@ -135,7 +132,6 @@ bool gbTimerOn = false;
 int gbTimerTicks = GBTIMER_MODE_0_CLOCK_TICKS;
 int gbTimerClockTicks = GBTIMER_MODE_0_CLOCK_TICKS;
 int gbTimerMode = 0;
-bool gbIncreased = false;
 // The internal timer is always active, and it is
 // not reset by writing to register_TIMA/TMA, but by
 // writing to register_DIV...
@@ -255,16 +251,11 @@ int gbHdmaBytes = 0x0000;
 int gbHdmaOn = 0;
 int gbSpeed = 0;
 // frame counting
-int gbFrameSkip = 0;
 int gbFrameSkipCount = 0;
 // timing
 int gbSynchronizeTicks = GBSYNCHRONIZE_CLOCK_TICKS;
 // emulator features
 int gbBattery = 0;
-bool gbBatteryError = false;
-int gbCaptureNumber = 0;
-bool gbCapture = false;
-bool gbCapturePrevious = false;
 int gbJoymask[4] = { 0, 0, 0, 0 };
 
 u8 gbRamFill = 0xff;
@@ -1027,7 +1018,6 @@ void gbWriteMemory(u16 address, u8 value) {
 
 	case 0x0f: {
 		gbMemory[0xff0f] = register_IF = value;
-		//gbMemory[0xff0f] = register_IE |= value;
 		return;
 	}
 
@@ -1079,7 +1069,6 @@ void gbWriteMemory(u16 address, u8 value) {
 	case 0x3e:
 	case 0x3f: {
 		SOUND_EVENT(address, value);
-		//gbMemory[address] = value;
 		return;
 	}
 
@@ -1747,8 +1736,6 @@ u8 gbReadOpcode(u16 address) {
 					//   ((gbLcdMode == 3) && (gbLcdTicks>(GBLCD_MODE_3_CLOCK_TICKS-2))) ||
 					//   ((gbLcdMode == 0) && (gbLcdTicks<=(GBLCD_MODE_0_CLOCK_TICKS-gbSpritesTicks[299]-2))))))
 					return (gbMemory[address]);
-					//else
-					//  return 0xff;
 				} else
 					return 0xff;
 			case 0x70:
@@ -1993,8 +1980,6 @@ u8 gbReadMemory(u16 address) {
 				//   ((gbLcdMode == 3) && (gbLcdTicks>(GBLCD_MODE_3_CLOCK_TICKS-2))) ||
 				//   ((gbLcdMode == 0) && (gbLcdTicks<=(GBLCD_MODE_0_CLOCK_TICKS-gbSpritesTicks[299]-2))))))
 				return (gbMemory[address]);
-				//else
-				//  return 0xff;
 			} else
 				return 0xff;
 		case 0x70:
@@ -2112,8 +2097,6 @@ void gbSpeedSwitch() {
 		gbLcdLYIncrementTicksDelayed *= 2;
 		gbLcdLYIncrementTicksDelayed--;
 		gbSerialTicks *= 2;
-		//SOUND_CLOCK_TICKS = soundQuality * 24 * 2;
-		//soundTicks *= 2;
 		gbLine99Ticks = 3;
 	} else {
 		gbSpeed = 0;
@@ -2135,8 +2118,6 @@ void gbSpeedSwitch() {
 		gbLcdLYIncrementTicksDelayed++;
 		gbLcdLYIncrementTicksDelayed >>= 1;
 		gbSerialTicks /= 2;
-		//SOUND_CLOCK_TICKS = soundQuality * 24;
-		//soundTicks /= 2;
 		gbLine99Ticks = 1;
 		if (gbHardware & 8)
 			gbLine99Ticks++;
@@ -3431,8 +3412,6 @@ bool gbUpdateSizes() {
 
 	gbInit();
 
-	//gbReset();
-
 	switch (gbRomType) {
 	case 0x1c:
 	case 0x1d:
@@ -3478,9 +3457,6 @@ int gbGetNextEvent(int _clockTicks) {
 
 	if (gbTimerOn && (((gbInternalTimer) & gbTimerMask[gbTimerMode]) + 1 < _clockTicks))
 		_clockTicks = ((gbInternalTimer) & gbTimerMask[gbTimerMode]) + 1;
-
-	//if(soundTicks && (soundTicks < _clockTicks))
-	//  _clockTicks = soundTicks;
 
 	if ((_clockTicks <= 0) || (gbInterruptWait))
 		_clockTicks = 1;
@@ -4050,7 +4026,6 @@ void gbEmulate(int ticksToStop) {
 						framesToSkip = 9; // try 6 FPS during turboMode
 					else if (!frameToRender)
 						framesToSkip = 1; // timed pacing (50Hz output) asked to drop this frame - see systemFrame()
-					//gbLcdTicksDelayed = gbLcdTicks+1;
 					gbLCDChangeHappened = false;
 					switch (gbLcdModeDelayed) {
 					case 0: {
@@ -4139,8 +4114,6 @@ void gbEmulate(int ticksToStop) {
 					case 1: {
 						// V-Blank
 						// next mode is OAM being accessed mode
-
-						// gbScreenOn = true;
 
 						oldRegister_WY = register_WY;
 

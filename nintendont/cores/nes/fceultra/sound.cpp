@@ -26,8 +26,6 @@
 #include "../kernels.h"
 #include "filter.h"
 #include "state.h"
-#include "wave.h"
-#include "debug.h"
 
 #include <cstdlib>
 #include <cstdio>
@@ -81,7 +79,6 @@ uint32 soundtsoffs=0;
 /* Variables exclusively for low-quality sound. */
 int32 nesincsize=0;
 uint32 soundtsinc=0;
-uint32 soundtsi=0;
 static int32 sqacc[2];
 /* LQ variables segment ends. */
 
@@ -392,13 +389,8 @@ static DECLFR(StatusRead)
    if(DMCSize) ret|=0x10;
 #endif
 
-   #ifdef FCEUDEF_DEBUGGER
-   if(!fceuindbg)
-   #endif
-   {
-    SIRQStat&=~0x40;
-    X6502_IRQEnd(FCEU_IQFCOUNT);
-   }
+   SIRQStat&=~0x40;
+   X6502_IRQEnd(FCEU_IQFCOUNT);
    return ret;
 }
 
@@ -852,13 +844,6 @@ static void RDoSQLQ(void)
    else
    for(V=start;V<end;V++)
    {
-    //int tmpamp=0;
-    //if(RectDutyCount[0]<rthresh[0])
-    // tmpamp=amp[0];
-    //if(RectDutyCount[1]<rthresh[1])
-    // tmpamp+=amp[1];
-    //tmpamp=wlookup1[tmpamp];
-    //tmpamp = wlookup1[ ttable[0][RectDutyCount[0]] + ttable[1][RectDutyCount[1]] ];
 
     Wave[V>>4]+=totalout; //tmpamp;
 
@@ -1306,8 +1291,6 @@ int FlushEmulateSound(void)
   }
   inbuf=end;
 
-  FCEU_WriteWaveData(WaveFinal, end); /* This function will just return
-				    if sound recording is off. */
   return(end);
 }
 
@@ -1387,7 +1370,6 @@ void FCEUSND_Reset(void)
 		DMCBitCount=0;
 	}
 
-//	FCEU_PrintError("DMCacc=%d, DMCBitCount=%d",DMCacc,DMCBitCount);
 }
 
 void FCEUSND_Power(void)

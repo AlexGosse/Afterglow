@@ -38,7 +38,6 @@
 #include "F3DEX095.h"
 #include "F3DAM.h"
 #include "F3DEX2ACCLAIM.h"
-//#include "F5Indi_Naboo.h"
 #include "Types.h"
 #include "Debug.h"
 # include <string.h>
@@ -135,7 +134,6 @@ u32 G_MWO_aLIGHT_6, G_MWO_bLIGHT_6;
 u32 G_MWO_aLIGHT_7, G_MWO_bLIGHT_7;
 u32 G_MWO_aLIGHT_8, G_MWO_bLIGHT_8;
 
-//GBIFunc GBICmd[256];
 GBIInfo GBI;
 
 void GBI_Unknown( u32 w0, u32 w1 )
@@ -418,7 +416,6 @@ void GBI_MakeCurrent( MicrocodeInfo *current )
 			case F3DJFG:	F3DJFG_Init();		break;
 			case F3DAM:		F3DAM_Init();		break;
 			case F3DEX2ACCLAIM:	F3DEX2ACCLAIM_Init();	break;
-			//case F5Indi_Naboo:	F5Indi_Naboo_Init();	break;
 		}
 
 		//GLideN64 #1303.

@@ -49,7 +49,6 @@ extern uint32 MiscROM_size;
 extern uint8 *ExtraNTARAM;
 extern uint8 **VPageR;
 extern char LoadedRomFName[4096]; //bbit Edited: line added
-extern char LoadedRomFNamePatchToUse[4096];
 extern const TMasterRomInfo* MasterRomInfo;
 extern TMasterRomInfoParams MasterRomInfoParams;
 

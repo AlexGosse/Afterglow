@@ -92,8 +92,6 @@ static DECLFW(UNLAX5705Write) {
 	case 0xE001: chr_reg[6] = (chr_reg[6] & 0x0F) | ((((V & 4) >> 1) | ((V & 2) << 1) | (V & 0x09)) << 4); break;
 	case 0xE002: chr_reg[7] = (chr_reg[7] & 0xF0) | (V & 0x0F); break;
 	case 0xE003: chr_reg[7] = (chr_reg[7] & 0x0F) | ((((V & 4) >> 1) | ((V & 2) << 1) | (V & 0x09)) << 4); break;
-//		case 0x800A: X6502_IRQEnd(FCEU_IQEXT); IRQa=0; break;
-//		case 0xE00B: X6502_IRQEnd(FCEU_IQEXT); IRQa=IRQCount=V; /*if(scanline<240) IRQCount-=8; else IRQCount+=4;*/  break;
 	}
 	Sync();
 }
@@ -110,7 +108,6 @@ static void StateRestore(int version) {
 
 void UNLAX5705_Init(CartInfo *info) {
 	info->Power = UNLAX5705Power;
-//	GameHBIRQHook=UNLAX5705IRQ;
 	GameStateRestore = StateRestore;
 	AddExState(&StateRegs, ~0, 0, 0);
 }

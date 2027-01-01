@@ -16,8 +16,6 @@ typedef struct {
    int		fpsModifier;	//Framerate modifier in %
 } timers;
 
-//extern timers Timers;
-
 void InitTimer();
 
 void dlist_incomplete(void);

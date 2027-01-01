@@ -88,7 +88,6 @@ static int freed_count;	// more than FREED_FUNCS_MAX means some weren't recorded
 
 static int pass0(PowerPC_block* ppc_block);
 static void pass2(PowerPC_block* ppc_block);
-//static void genRecompileBlock(PowerPC_block*);
 static void genJumpPad(void);
 void invalidate_block(PowerPC_block* ppc_block, int is_deinit);
 
@@ -421,7 +420,6 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 			src++; start_new_mapping(); src--;
 		}
 
-		//ppc_block->code_addr[offset] = dst;
 		convert();
 		if(is_rare_full()) place_rare(1);
 	}
@@ -686,7 +684,6 @@ static int pass0(PowerPC_block* ppc_block){
 
 inline unsigned long update_invalid_addr(unsigned long addr);
 
-unsigned long jump_target;
 
 static void genJumpPad(void){
 	// Go on at the next instruction, which is the first one of the next block if

@@ -73,22 +73,14 @@ static void PSync(void) {
 	uint32 block = ((cpu410x[0x0] & 0xf0) << 4) + (cpu410x[0xa] & (~mask));
 	uint32 pswap = (mmc3cmd & 0x40) << 8;
 
-//	uint8 bank0  = (cpu410x[0xb] & 0x40)?(~1):(cpu410x[0x7]);
-//	uint8 bank1  = cpu410x[0x8];
-//	uint8 bank2  = (cpu410x[0xb] & 0x40)?(cpu410x[0x9]):(~1);
-//	uint8 bank3  = ~0;
 	uint8 bank0 = cpu410x[0x7 ^ inv_hack];
 	uint8 bank1 = cpu410x[0x8 ^ inv_hack];
 	uint8 bank2 = (cpu410x[0xb] & 0x40) ? (cpu410x[0x9]) : (~1);
 	uint8 bank3 = ~0;
 
-//	FCEU_printf(" PRG: %04x [%02x]",0x8000^pswap,block | (bank0 & mask));
 	setprg8(0x8000 ^ pswap, block | (bank0 & mask));
-//	FCEU_printf(" %04x [%02x]",0xa000^pswap,block | (bank1 & mask));
 	setprg8(0xa000, block | (bank1 & mask));
-//	FCEU_printf(" %04x [%02x]",0xc000^pswap,block | (bank2 & mask));
 	setprg8(0xc000 ^ pswap, block | (bank2 & mask));
-//	FCEU_printf(" %04x [%02x]\n",0xe000^pswap,block | (bank3 & mask));
 	setprg8(0xe000, block | (bank3 & mask));
 }
 

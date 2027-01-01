@@ -149,7 +149,6 @@ struct gDPInfo
 					unsigned int c2_m2a : 2;
 					unsigned int c1_m2b : 2;
 					unsigned int c2_m2b : 2;
-//				} blender;
 
 //				struct
 //				{
@@ -166,7 +165,6 @@ struct gDPInfo
 					unsigned int depthUpdate : 1;
 					unsigned int depthCompare : 1;
 					unsigned int AAEnable : 1;
-//				} renderMode;
 
 				unsigned int depthSource : 1;
 				unsigned int alphaCompare : 2;

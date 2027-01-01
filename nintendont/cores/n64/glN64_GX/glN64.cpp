@@ -206,7 +206,6 @@ EXPORT void CALL ProcessDList(void)
 
 EXPORT void CALL ProcessRDPList(void)
 {
-	//*REG.DPC_CURRENT = *REG.DPC_START;
 /*	RSP.PCi = 0;
 	RSP.PC[RSP.PCi] = *REG.DPC_CURRENT;
 	
@@ -227,8 +226,6 @@ EXPORT void CALL ProcessRDPList(void)
 			RSP.cmd0 = RSP.cmd0;
 
 		GFXOp[RSP.cmd0 >> 24]();*/
-		//*REG.DPC_CURRENT += 8;
-//	}
 }
 
 EXPORT void CALL RomClosed (void)

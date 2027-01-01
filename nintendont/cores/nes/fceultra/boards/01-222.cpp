@@ -67,10 +67,6 @@ static DECLFW(UNL22211WriteHi) {
 
 static DECLFR(UNL22211ReadLo) {
 	return (reg[1] ^ reg[2]) | (is173 ? 0x01 : 0x40);
-//	if(reg[3])
-//		return reg[2];
-//	else
-//		return X.DB;
 }
 
 static void UNL22211Power(void) {

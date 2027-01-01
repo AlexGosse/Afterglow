@@ -97,10 +97,8 @@ static void UNL8237APW(uint32 A, uint8 V) {
 		if (EXPREGS[0] & 0x80) {
 			uint8 bank = ((EXPREGS[1] & 3) << 4) | ((EXPREGS[1] & 8) << 3) | (EXPREGS[0] & 0x7) | (sbank >> 1);
 			if (EXPREGS[0] & 0x20) {
-//				FCEU_printf("8000:%02X\n",bank>>1);
 				setprg32(0x8000, bank >> 1);
 			} else {
-//				FCEU_printf("8000-C000:%02X\n",bank);
 				setprg16(0x8000, bank);
 				setprg16(0xC000, bank);
 			}
@@ -112,10 +110,8 @@ static void UNL8237APW(uint32 A, uint8 V) {
 		if (EXPREGS[0] & 0x80) {
 			uint8 bank = ((EXPREGS[1] & 3) << 4) | ((EXPREGS[1] & 8) << 3) | (EXPREGS[0] & 0xF);
 			if (EXPREGS[0] & 0x20) {
-//				FCEU_printf("8000:%02X\n",(bank>>1)&0x07);
 				setprg32(0x8000, bank >> 1);
 			} else {
-//				FCEU_printf("8000-C000:%02X\n",bank&0x0F);
 				setprg16(0x8000, bank);
 				setprg16(0xC000, bank);
 			}

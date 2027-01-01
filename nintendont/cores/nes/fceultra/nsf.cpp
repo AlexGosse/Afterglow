@@ -36,9 +36,6 @@
 #include "input.h"
 #include "state.h"
 #include "driver.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -193,43 +190,36 @@ static DECLFR(NSF_read)
 	switch(A)
 	{
 	case 0x3ff0:x=SongReload;
-		if(!fceuindbg)
-			SongReload=0;
+		SongReload=0;
 		return x;
 	case 0x3ff1:
-		if(!fceuindbg)
+		memset(RAM,0x00,0x800);
+
+		BWrite[0x4015](0x4015,0x0);
+		for(x=0;x<0x14;x++)
+			BWrite[0x4000+x](0x4000+x,0);
+		BWrite[0x4015](0x4015,0xF);
+
+		if(NSFHeader.SoundChip&4)
 		{
-			memset(RAM,0x00,0x800);
-
-			BWrite[0x4015](0x4015,0x0);
-			for(x=0;x<0x14;x++)
-				BWrite[0x4000+x](0x4000+x,0);
-			BWrite[0x4015](0x4015,0xF);
-
-			if(NSFHeader.SoundChip&4)
-			{
-				BWrite[0x4017](0x4017,0xC0);  /* FDS BIOS writes $C0 */
-				BWrite[0x4089](0x4089,0x80);
-				BWrite[0x408A](0x408A,0xE8);
-			}
-			else
-			{
-				memset(ExWRAM,0x00,8192);
-				BWrite[0x4017](0x4017,0xC0);
-				BWrite[0x4017](0x4017,0xC0);
-				BWrite[0x4017](0x4017,0x40);
-			}
-
-			if(BSon)
-			{
-				for(x=0;x<8;x++)
-					BANKSET(0x8000+x*4096,NSFHeader.BankSwitch[x]);
-			}
-			#ifdef _S9XLUA_H
-			//CallRegisteredLuaMemHook(A, 1, V, LUAMEMHOOK_WRITE); FIXME
-			#endif
-			return (CurrentSong-1);
+			BWrite[0x4017](0x4017,0xC0);  /* FDS BIOS writes $C0 */
+			BWrite[0x4089](0x4089,0x80);
+			BWrite[0x408A](0x408A,0xE8);
 		}
+		else
+		{
+			memset(ExWRAM,0x00,8192);
+			BWrite[0x4017](0x4017,0xC0);
+			BWrite[0x4017](0x4017,0xC0);
+			BWrite[0x4017](0x4017,0x40);
+		}
+
+		if(BSon)
+		{
+			for(x=0;x<8;x++)
+				BANKSET(0x8000+x*4096,NSFHeader.BankSwitch[x]);
+		}
+		return (CurrentSong-1);
 	case 0x3FF3:return PAL;
 	}
 	return 0;

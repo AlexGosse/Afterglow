@@ -25,7 +25,6 @@ extern "C" void vrc5(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
     for(int i=0;i<8;i++) VPage[i]=chr+((i^3)-i)*1024;
     uint32 pshift[]={state[0],state[1]}, atlatch=state[2], RefreshAddr=state[3], vofs=0;
     int X1, lasttile=firsttile+numtiles;
-    const bool debug_loggingCD=false;
 #define PPU_VRC5FETCH
 """ + loop.replace('"pputile.inc"', '"fceultra/pputile.inc"') + """
 #undef PPU_VRC5FETCH

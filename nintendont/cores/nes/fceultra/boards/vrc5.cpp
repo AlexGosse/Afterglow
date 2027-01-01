@@ -23,8 +23,6 @@
 
 #include "mapinc.h"
 
-//#define CAI_DEBUG
-
 // main tiles RAM is 8K in size, but unless other non-CHR ROM type carts,
 // this one accesses the $0000 and $1000 pages based on extra NT RAM on board
 // which is similar to MMC5 but much simpler because there are no additional
@@ -179,9 +177,6 @@ static DECLFW(QTAiWrite) {
 }
 
 static DECLFR(QTAiRead) {
-
-//	uint8 res1 = conv_tbl[(regs[0xD] & 0x7F) >> 1][(regs[0xC] >> 5) & 3];
-//	uint8 res2 = ((regs[0xD] & 1) << 7) | ((regs[0xC] & 0x1F) << 2) | (regs[0xB] & 3);
 
 	uint8 tabl = conv_tbl[(regs[0xC] >> 5) & 3][(regs[0xD] & 0x7F) >> 4];
 	uint8 res1 = 0x40 | (tabl & 0x3F) | ((regs[0xD] >> 1) & 7) | ((regs[0xB] & 4) << 5);

@@ -171,9 +171,6 @@ void mapperMMM01ROM(u16,u8);
 void mapperMMM01RAM(u16,u8);
 void mapperGGROM(u16,u8);
 void mapperGS3ROM(u16,u8);
-//extern void (*mapper)(u16,u8);
-//extern void (*mapperRAM)(u16,u8);
-//extern u8 (*mapperReadRAM)(u16);
 
 extern void memoryUpdateMapMBC1();
 extern void memoryUpdateMapMBC2();

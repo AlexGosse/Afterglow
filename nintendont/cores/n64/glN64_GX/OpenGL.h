@@ -13,15 +13,6 @@
 #define OPENGL_H
 
 # include "../main/winlnxdefs.h"
-#define GL_GLEXT_PROTOTYPES
-#define __WIN32__
-#include "gl.h" 
-#include "glext.h"
-#undef __WIN32__
-//# include <GL/gl.h>
-//# include <GL/glext.h>
-
-#include "glATI.h"
 #include "gSP.h"
 
 // Depth guard band
@@ -49,7 +40,7 @@ struct GLInfo
 	DWORD	fullscreenWidth, fullscreenHeight, fullscreenBits, fullscreenRefresh;
 	DWORD	width, height, windowedWidth, windowedHeight, heightOffset;
 
-	BOOL	fullscreen, forceBilinear, fog;
+	BOOL	fullscreen, spare, fog;	// spare fields keep the places that the assembly uses
 
 	float	scaleX, scaleY;
 
@@ -74,7 +65,7 @@ struct GLInfo
 	int		maxTextureUnits;			// TNT = 2, GeForce = 2-4, Rage 128 = 2, Radeon = 3-6
 	int		maxGeneralCombiners;
 
-	BOOL	enable2xSaI;
+	BOOL	spare2;
 	BOOL	frameBufferTextures;
 	int		textureBitDepth;
 	float	originAdjust;
@@ -84,7 +75,7 @@ struct GLInfo
 	BYTE	numTriangles;
 	BYTE	numVertices;
 	BOOL	usePolygonStipple;
-	GLubyte	stipplePattern[32][8][128];
+	u8	stipplePattern[32][8][128];
 	BYTE	lastStipple;
 
 	BYTE	combiner;

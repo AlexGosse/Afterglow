@@ -24,7 +24,6 @@ void F3DDKR_DMA_Mtx( u32 w0, u32 w1 )
 {
 	if (_SHIFTR( w0, 0, 16 ) != 64)
 	{
-//		GBI_DetectUCode(); // Something's wrong
 		return;
 	}
 

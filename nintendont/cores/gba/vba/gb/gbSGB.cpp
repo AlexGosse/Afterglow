@@ -414,8 +414,6 @@ void gbSgbAttributeBlock()
 
 void gbSgbSetColumnPalette(u8 col, u8 p)
 {
-  //  if(col < 0)
-  //    col = 0;
   if(col > 19)
     col = 19;
 
@@ -431,8 +429,6 @@ void gbSgbSetColumnPalette(u8 col, u8 p)
 
 void gbSgbSetRowPalette(u8 row, u8 p)
 {
-  //  if(row < 0)
-  //    row = 0;
   if(row > 17)
     row = 17;
 
@@ -600,7 +596,6 @@ void gbSgbMaskEnable()
     break;
   case 2:
     gbSgbFillScreen(0x0000);
-    //    memset(&gbPalette[0], 0, 128*sizeof(u16));
     break;
   case 3:
     gbSgbFillScreen(gbPalette[0]);
@@ -664,7 +659,6 @@ void gbSgbMultiRequest()
 void gbSgbCommand()
 {
   int command = gbSgbPacket[0] >> 3;
-  //  int nPacket = gbSgbPacket[0] & 7;
 
   switch(command) {
   case 0x00:

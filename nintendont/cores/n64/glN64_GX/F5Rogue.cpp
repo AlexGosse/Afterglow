@@ -1030,7 +1030,6 @@ void F3DSWRS_BranchDList(u32, u32 _w1)
 void F3DSWRS_EndDisplayList(u32, u32)
 {
 	gSPEndDisplayList();
-//	_updateSWDL();
 }
 
 static void _addVertices(const u32 _vert[3], u32 _w1)

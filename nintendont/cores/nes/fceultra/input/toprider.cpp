@@ -32,17 +32,13 @@ static uint8 Read(int w, uint8 ret)
   ret|=(boop&1)<<4;
   bs>>=1;  
   boop>>=1;
-//  puts("Read");
  }
  return(ret);
 }
 
 static void Write(uint8 V)
 {
- // if(V&0x2) 
  bs=bss;
- //printf("Write: %02x\n",V);
-// boop=0xC0;
 }
 
 static void Update(void *data, int arg)

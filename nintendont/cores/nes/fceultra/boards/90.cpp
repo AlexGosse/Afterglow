@@ -20,7 +20,6 @@
  */
 
 #include "mapinc.h"
-//#define DEBUG90
 
 // Mapper 090 is simpliest mapper hardware and have not extended nametable control and latched chr banks in 4k mode
 // Mapper 209 much compicated hardware with decribed above features disabled by default and switchable by command
@@ -166,8 +165,6 @@ static void tekvrom(void)
          setchr8(((chrlow[0]|(chrhigh[0]<<8))&mask)|bank);
          break;
     case 0x08:      // 4KB
-//         for(x=0;x<8;x+=4)
-//            setchr4(x<<10,((chrlow[x]|(chrhigh[x]<<8))&mask)|bank);
          setchr4(0x0000,((chrlow[chr[0]]|(chrhigh[chr[0]]<<8))&mask)|bank);
          setchr4(0x1000,((chrlow[chr[1]]|(chrhigh[chr[1]]<<8))&mask)|bank);
          break;

@@ -19,13 +19,6 @@ extern "C" {
 #include <malloc.h>
 
 # include "../main/winlnxdefs.h"
-#define GL_GLEXT_PROTOTYPES
-#define __WIN32__
-#include "gl.h" 
-#include "glext.h"
-#undef __WIN32__
-//# include <GL/gl.h>
-//# include <GL/glext.h>
 # include <string.h>
 # include <time.h>
 # include <stdlib.h>
@@ -50,49 +43,11 @@ extern "C" {
 #include "Combiner.h"
 #include "VI.h"
 
-#ifndef GL_BGR
-#define GL_BGR GL_BGR_EXT
-#endif
-
 extern char glN64_useFrameBufferTextures;
-extern char glN64_use2xSaiTextures;
 
 GLInfo OGL;
 
 extern GXRModeObj *vmode, *rmode;
-
-BOOL isExtensionSupported( const char *extension )
-{
-	return FALSE;
-}
-
-void OGL_InitExtensions()
-{
-	if ((OGL.NV_register_combiners = isExtensionSupported( "GL_NV_register_combiners" )))
-	{
-	}
-
-	if ((OGL.ARB_multitexture = isExtensionSupported( "GL_ARB_multitexture" )))
-	{
-	}
-	OGL.maxTextureUnits = 8;
-	OGL.ARB_multitexture = TRUE;
-
-	if ((OGL.EXT_fog_coord = isExtensionSupported( "GL_EXT_fog_coord" )))
-	{
-	}
-
-	if ((OGL.EXT_secondary_color = isExtensionSupported( "GL_EXT_secondary_color" )))
-	{
-	}
-
-	OGL.ARB_texture_env_combine = isExtensionSupported( "GL_ARB_texture_env_combine" );
-	OGL.ARB_texture_env_crossbar = isExtensionSupported( "GL_ARB_texture_env_crossbar" );
-	OGL.EXT_texture_env_combine = isExtensionSupported( "GL_EXT_texture_env_combine" );
-	OGL.ATI_texture_env_combine3 = isExtensionSupported( "GL_ATI_texture_env_combine3" );
-	OGL.ATIX_texture_env_route = isExtensionSupported( "GL_ATIX_texture_env_route" );
-	OGL.NV_texture_env_combine4 = isExtensionSupported( "GL_NV_texture_env_combine4" );;
-}
 
 void OGL_InitStates()
 {
@@ -173,7 +128,8 @@ bool OGL_Start()
 	gDP.fillColor.dz = 0.0f;
 	gDP.primDepth.z = 0.0f;
 	gDP.primDepth.deltaZ = 0.0f;
-	OGL_InitExtensions();
+	OGL.maxTextureUnits = 8;
+	OGL.ARB_multitexture = TRUE;
 	OGL_InitStates();
 
 	TextureCache_Init();
@@ -295,18 +251,13 @@ static void updateStates()
 	if (gDP.changed & CHANGED_RENDERMODE)
 	{
 		if (gDP.otherMode.depthCompare)
-//			glDepthFunc( GL_LEQUAL );
 			GXZfunc = GX_LEQUAL;
 		else
-//			glDepthFunc( GL_ALWAYS );
 			GXZfunc = GX_ALWAYS;
 
-//		OGL_UpdateDepthUpdate();
 		if (gDP.otherMode.depthUpdate)
-//			glDepthMask( TRUE );
 			GXZupdate = GX_TRUE;
 		else
-//			glDepthMask( FALSE );
 			GXZupdate = GX_FALSE;
 
 		if ((gDP.otherMode.depthMode == ZMODE_DEC) && !OGL.GXpolyOffset)
@@ -327,7 +278,6 @@ static void updateStates()
 	if ((gDP.changed & CHANGED_ALPHACOMPARE) || (gDP.changed & CHANGED_RENDERMODE))
 	{
 		u8 GXalphaFunc, GXalphaRef;
-//		u8 GXZcompLoc = GX_FALSE; //do Z compare after texturing (GX_FALSE)
 		OGL.GXuseAlphaCompare = true;
 		// Enable alpha test for threshold mode
 		if ((gDP.otherMode.alphaCompare == G_AC_THRESHOLD) && !(gDP.otherMode.alphaCvgSel))
@@ -348,10 +298,8 @@ static void updateStates()
 		}
 		else
 		{
-//			glDisable( GL_ALPHA_TEST );
 			GXalphaFunc = GX_ALWAYS;
 			GXalphaRef = (u8) 0;
-//			GXZcompLoc = GX_TRUE; //do Z compare before texturing (GX_TRUE)
 			OGL.GXuseAlphaCompare = false;
 		}
 		//TODO: Add more code to implement the following line.
@@ -798,7 +746,6 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 		OGL.vertices[OGL.numVertices].color.b = vertices[v[i]].b;
 		OGL.vertices[OGL.numVertices].color.a = vertices[v[i]].a;
 		SetConstant( OGL.vertices[OGL.numVertices].color, combiner.vertex.color, combiner.vertex.alpha );
-		//SetConstant( OGL.vertices[OGL.numVertices].secondaryColor, combiner.vertex.secondaryColor, ONE );
 
 		if (OGL.EXT_secondary_color)
 		{
@@ -908,26 +855,18 @@ void OGL_DrawTriangles()
 	{
 	GX_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
-//	if (combiner.usesT0) GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
-//	if (combiner.usesT1) GX_SetVtxDesc(GX_VA_TEX1MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_TEX1MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-//	if (lighting) GX_SetVtxDesc(GX_VA_NRM, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-//	if (combiner.usesT0) GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-//	if (combiner.usesT1) GX_SetVtxDesc(GX_VA_TEX1, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_TEX1, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
 
 	//set vertex attribute formats here
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-//	if (lighting) GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-//	if (combiner.usesT0) GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-//	if (combiner.usesT1) GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
@@ -957,8 +896,6 @@ void OGL_DrawTriangles()
 		GXcol.b = GXcastf32u8(OGL.vertices[i].color.b);
 		GXcol.a = GXcastf32u8(OGL.vertices[i].color.a);
 		GX_Color4u8(GXcol.r, GXcol.g, GXcol.b, GXcol.a); 
-//		if (combiner.usesT0) GX_TexCoord2f32(OGL.vertices[i].s0,OGL.vertices[i].t0);
-//		if (combiner.usesT1) GX_TexCoord2f32(OGL.vertices[i].s1,OGL.vertices[i].t1);
 		if (combiner.usesT0) GX_TexCoord2f32(OGL.vertices[i].s0,OGL.vertices[i].t0);
 		else GX_TexCoord2f32(0.0f,0.0f);
 		if (combiner.usesT1) GX_TexCoord2f32(OGL.vertices[i].s1,OGL.vertices[i].t1);
@@ -979,7 +916,6 @@ void OGL_DrawLine( SPVertex *vertices, int v0, int v1, float width )
 	if (gSP.changed || gDP.changed)
 		OGL_UpdateStates();
 
-//	GX_SetLineWidth( width * OGL.scaleX, GX_TO_ZERO );
 	GX_SetLineWidth( width * OGL.GXscaleX * 6, GX_TO_ZERO );
 
 	GXColor GXcol;
@@ -1087,19 +1023,15 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 		OGL_rects = OGL_RECTS_FILL;
 	}
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);	//TODO: This may fail for G_ZS_PRIM... log and fix, maybe with guOrtho
-//		GX_Position3f32( ulx, uly, (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz );
 		GX_Position3f32( ulx, uly, gSP.viewport.nearz );
 		GX_Color4u8(GXcol.r, GXcol.g, GXcol.b, GXcol.a); 
 		GX_TexCoord2f32(0.0f,0.0f);
-//		GX_Position3f32( lrx, uly, (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz );
 		GX_Position3f32( lrx, uly, gSP.viewport.nearz );
 		GX_Color4u8(GXcol.r, GXcol.g, GXcol.b, GXcol.a); 
 		GX_TexCoord2f32(0.0f,0.0f);
-//		GX_Position3f32( lrx, lry, (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz );
 		GX_Position3f32( lrx, lry, gSP.viewport.nearz );
 		GX_Color4u8(GXcol.r, GXcol.g, GXcol.b, GXcol.a); 
 		GX_TexCoord2f32(0.0f,0.0f);
-//		GX_Position3f32( ulx, lry, (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz );
 		GX_Position3f32( ulx, lry, gSP.viewport.nearz );
 		GX_Color4u8(GXcol.r, GXcol.g, GXcol.b, GXcol.a); 
 		GX_TexCoord2f32(0.0f,0.0f);
@@ -1163,10 +1095,6 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 		if ((rect[0].t0 >= 0.0f) && (rect[1].t0 <= cache.current[0]->height))
 			OGL.GXforceClampT0 = true;
 
-//		GLint height;
-
-//		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height );
-
 		rect[0].s0 *= cache.current[0]->scaleS;
 		rect[0].t0 *= cache.current[0]->scaleT;
 		rect[1].s0 *= cache.current[0]->scaleS;
@@ -1214,22 +1142,16 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 	}
 
 	//TODO: Set LOD texture filter modes here.
-	if ((gDP.otherMode.cycleType == G_CYC_COPY) && !OGL.forceBilinear)
+	if (gDP.otherMode.cycleType == G_CYC_COPY)
 		OGL.GXuseMinMagNearest = true;
 
 	if (combiner.usesT0 && cache.current[0]->GXtexture != NULL) 
 	{
-		if (cache.enable2xSaI && !cache.current[0]->frameBufferTexture)
-			GX_InitTexObj(&cache.current[0]->GXtex, cache.current[0]->GXtexture, (u16) cache.current[0]->realWidth << 1, 
-				(u16) cache.current[0]->realHeight << 1, cache.current[0]->GXtexfmt, 
-				(cache.current[0]->clampS || OGL.GXforceClampS0) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[0]->clampT || OGL.GXforceClampT0) ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
-		else
-			GX_InitTexObj(&cache.current[0]->GXtex, cache.current[0]->GXtexture, (u16) cache.current[0]->realWidth, 
-				(u16) cache.current[0]->realHeight, cache.current[0]->GXtexfmt, 
-				(cache.current[0]->clampS || OGL.GXforceClampS0) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[0]->clampT || OGL.GXforceClampT0) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[0]->max_level > 0) ? GX_TRUE : GX_FALSE); 
+		GX_InitTexObj(&cache.current[0]->GXtex, cache.current[0]->GXtexture, (u16) cache.current[0]->realWidth, 
+			(u16) cache.current[0]->realHeight, cache.current[0]->GXtexfmt, 
+			(cache.current[0]->clampS || OGL.GXforceClampS0) ? GX_CLAMP : GX_REPEAT, 
+			(cache.current[0]->clampT || OGL.GXforceClampT0) ? GX_CLAMP : GX_REPEAT, 
+			(cache.current[0]->max_level > 0) ? GX_TRUE : GX_FALSE); 
 		if (cache.current[0]->frameBufferTexture || OGL.GXuseMinMagNearest)
 			GX_InitTexObjLOD(&cache.current[0]->GXtex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
 		else if (cache.current[0]->max_level > 0)
@@ -1243,17 +1165,11 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 
 	if (combiner.usesT1 && OGL.ARB_multitexture && cache.current[1]->GXtexture != NULL)
 	{
-		if (cache.enable2xSaI && !cache.current[1]->frameBufferTexture)
-			GX_InitTexObj(&cache.current[1]->GXtex, cache.current[1]->GXtexture, (u16) cache.current[1]->realWidth << 1, 
-				(u16) cache.current[1]->realHeight << 1, cache.current[1]->GXtexfmt, 
-				(cache.current[1]->clampS || OGL.GXforceClampS1) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[1]->clampT || OGL.GXforceClampT1) ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
-		else
-			GX_InitTexObj(&cache.current[1]->GXtex, cache.current[1]->GXtexture, (u16) cache.current[1]->realWidth, 
-				(u16) cache.current[1]->realHeight, cache.current[1]->GXtexfmt, 
-				(cache.current[1]->clampS || OGL.GXforceClampS1) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[1]->clampT || OGL.GXforceClampT1) ? GX_CLAMP : GX_REPEAT, 
-				(cache.current[1]->max_level > 0) ? GX_TRUE : GX_FALSE); 
+		GX_InitTexObj(&cache.current[1]->GXtex, cache.current[1]->GXtexture, (u16) cache.current[1]->realWidth, 
+			(u16) cache.current[1]->realHeight, cache.current[1]->GXtexfmt, 
+			(cache.current[1]->clampS || OGL.GXforceClampS1) ? GX_CLAMP : GX_REPEAT, 
+			(cache.current[1]->clampT || OGL.GXforceClampT1) ? GX_CLAMP : GX_REPEAT, 
+			(cache.current[1]->max_level > 0) ? GX_TRUE : GX_FALSE); 
 		if (cache.current[1]->frameBufferTexture || OGL.GXuseMinMagNearest)
 			GX_InitTexObjLOD(&cache.current[1]->GXtex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
 		else if (cache.current[1]->max_level > 0)
@@ -1405,12 +1321,8 @@ void OGL_ReadScreen( void **dest, long *width, long *height )
 
 void OGL_GXinitDlist()
 {
-//	if(VI.copy_fb)
-//		VIDEO_WaitVSync();
 
 	OGL.frameBufferTextures = glN64_useFrameBufferTextures;
-	OGL.enable2xSaI = glN64_use2xSaiTextures;
-	OGL.forceBilinear = glN64_use2xSaiTextures;
 
 	// init Ztexture, AlphaCompare, and Texture Clamping
 	GX_SetZTexture(GX_ZT_DISABLE,GX_TF_Z8,0);
@@ -1456,7 +1368,6 @@ void OGL_GXinitDlist()
 	//Not sure if this is needed.  Clipping is a slow process...
 	//Note: gx.h has GX_CLIP_ENABLE and GX_CLIP_DISABLE backwards!!
 	GX_SetClipMode(GX_CLIP_ENABLE);
-//	GX_SetClipMode(GX_CLIP_DISABLE);
 
 	//These are here temporarily until combining/blending is sorted out...
 	//Set PassColor TEV mode
@@ -1469,8 +1380,6 @@ void OGL_GXinitDlist()
 	GX_SetColorUpdate(GX_ENABLE);
 	GX_SetAlphaUpdate(GX_ENABLE);
 	GX_SetDstAlpha(GX_DISABLE, 0xFF);
-//	OGL.GXclearColorBuffer = false;
-//	OGL.GXclearDepthBuffer = false;
 	OGL.GXclearColor = (GXColor){0,0,0,255};
 }
 
@@ -1501,7 +1410,6 @@ void OGL_GXclearEFB()
 	GX_SetFog(GX_FOG_NONE,0.1,1.0,0.0,1.0,(GXColor){0,0,0,255});
 	GX_SetViewport((f32) OGL.GXorigX,(f32) OGL.GXorigY,(f32) OGL.GXwidth,(f32) OGL.GXheight, 0.0f, 1.0f);
 	GX_SetScissor((u32) 0,(u32) 0,(u32) OGL.width,(u32) OGL.height);	//Disable Scissor
-//	GX_SetScissor(0,0,rmode->fbWidth,rmode->efbHeight);
 	GX_SetCullMode (GX_CULL_NONE);
 	Mtx44 GXprojection;
 	guOrtho(GXprojection, 0, OGL.height, 0, OGL.width, 0.0f, 1.0f);

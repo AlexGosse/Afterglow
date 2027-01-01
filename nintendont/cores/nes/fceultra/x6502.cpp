@@ -21,11 +21,7 @@
 #include "types.h"
 #include "x6502.h"
 #include "fceu.h"
-#include "debug.h"
 #include "sound.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 #include "../cpu.h"
 #ifdef NES_PPC_ALU
@@ -95,7 +91,6 @@ void X6502_MemHook::Remove(enum X6502_MemHook::Type type, void (*func)(unsigned 
 						*hookStart = hook->next;
 					}
 					delete hook;
-					//printf("LUA MemHook Removed: %p\n", func);
 				}
 				return;
 			}
@@ -685,14 +680,12 @@ void X6502_Init(void)
 	}
 }
 
-extern int StackAddrBackup;
 void X6502_Power(void)
 {
  _count=_tcount=_IRQlow=_PC=_A=_X=_Y=_P=_PI=_DB=_jammed=0;
  _S=0xFD;
  timestamp=soundtimestamp=0;
  X6502_Reset();
- StackAddrBackup = -1;
 }
 
 void X6502_Run(int32 cycles)
@@ -713,7 +706,6 @@ extern int test; test++;
    {
     if(_IRQlow&FCEU_IQRESET)
     {
-	 DEBUG( if(debug_loggingCD) LogCDVectors(0xFFFC); )
      _PC=RdMem(0xFFFC);
      _PC|=RdMem(0xFFFD)<<8;
      _jammed=0;
@@ -733,7 +725,6 @@ extern int test; test++;
       PUSH_PC();
       PUSH((_P&~B_FLAG)|(U_FLAG));
       _P|=I_FLAG;
-	  DEBUG( if(debug_loggingCD) LogCDVectors(0xFFFA) );
       _PC=RdMem(0xFFFA);
       _PC|=RdMem(0xFFFB)<<8;
       _IRQlow&=~FCEU_IQNMI;
@@ -747,7 +738,6 @@ extern int test; test++;
       PUSH_PC();
       PUSH((_P&~B_FLAG)|(U_FLAG));
       _P|=I_FLAG;
-	  DEBUG( if(debug_loggingCD) LogCDVectors(0xFFFE) );
       _PC=RdMem(0xFFFE);
       _PC|=RdMem(0xFFFF)<<8;
      }
@@ -760,11 +750,6 @@ extern int test; test++;
      } //Should increase accuracy without a
               //major speed hit.
    }
-
-	//will probably cause a major speed decrease on low-end systems
-   DEBUG( DebugCycle() );
-
-   IncrementInstructionsCounters();
 
    _PI=_P;
    b1=RdCode(_PC);
@@ -830,24 +815,6 @@ const uint8 opsize[256] = {
 //  7 = Absolute,X
 //  8 = Zero Page,Y
 //
-const uint8 optype[256] = {
-/*0x00*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0x10*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-/*0x20*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0x30*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-/*0x40*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0x50*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-/*0x60*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0x70*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-/*0x80*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0x90*/	0,4,0,3,5,5,8,8,0,6,0,6,7,7,6,6,
-/*0xA0*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0xB0*/	0,4,0,3,5,5,8,8,0,6,0,6,7,7,6,6,
-/*0xC0*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0xD0*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-/*0xE0*/	0,1,0,1,2,2,2,2,0,0,0,0,3,3,3,3,
-/*0xF0*/	0,4,0,3,5,5,5,5,0,6,0,6,7,7,7,7,
-};
 
 // the opwrite table aids in predicting the value written for any 6502 opcode
 //
@@ -868,21 +835,3 @@ const uint8 optype[256] = {
 // 14 = (SHX)
 // 15 = (TAS)
 
-const uint8 opwrite[256] = {
-/*0x00*/	 0, 0, 0, 5, 0, 0, 5, 5, 4, 0, 0, 0, 0, 0, 5, 5,
-/*0x10*/	 0, 0, 0, 5, 0, 0, 5, 5, 0, 0, 0, 5, 0, 0, 5, 5,
-/*0x20*/	 0, 0, 0, 7, 0, 0, 7, 7, 0, 0, 7, 0, 0, 0, 7, 7,
-/*0x30*/	 0, 0, 0, 7, 0, 0, 7, 7, 0, 0, 0, 7, 0, 0, 7, 7,
-/*0x40*/	 0, 0, 0, 6, 0, 0, 6, 6, 1, 0, 6, 0, 0, 0, 6, 6,
-/*0x50*/	 0, 0, 0, 6, 0, 0, 6, 6, 0, 0, 0, 6, 0, 0, 6, 6,
-/*0x60*/	 0, 0, 0, 8, 0, 0, 8, 8, 0, 0, 8, 0, 0, 0, 8, 8,
-/*0x70*/	 0, 0, 0, 8, 0, 0, 8, 8, 0, 0, 0, 8, 0, 0, 8, 8,
-/*0x80*/	 0, 1, 0,11, 3, 1, 2,11, 0, 0, 0, 0, 3, 1, 2,11,
-/*0x90*/	 0, 1, 0,12, 3, 1, 2,11, 0, 1, 0,15,13, 1,14,12,
-/*0xA0*/	 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-/*0xB0*/	 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-/*0xC0*/	 0, 0, 0,10, 0, 0,10,10, 0, 0, 0, 0, 0, 0,10,10,
-/*0xD0*/	 0, 0, 0,10, 0, 0,10,10, 0, 0, 0,10, 0, 0,10,10,
-/*0xE0*/	 0, 0, 0, 9, 0, 0, 9, 9, 0, 0, 0, 0, 0, 0, 9, 9,
-/*0xF0*/	 0, 0, 0, 9, 0, 0, 9, 9, 0, 0, 0, 9, 0, 0, 9, 9,
-};

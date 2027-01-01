@@ -39,36 +39,7 @@
 #define NONE		24
 
 #ifdef MAINDEF
-const char *MicrocodeTypes[] =
-{
-	"Fast3D", 
-	"F3DEX", 
-	"F3DEX2", 
-	"Line3D",
-	"L3DEX",
-	"L3DEX2",
-	"S2DEX",
-	"S2DEX2",
-	"Perfect Dark",
-	"DKR/JFG",
-	"CBFD",
-	"F-Zero X",
-	"GoldenEye",
-	"Zelda OOT/MM",
-	"ZSortBOSS",
-	"Rogue Squadron",
-	"Fast3D BETA",
-	"Fast3D SETA",
-	"F3DEX 0.95",
-	"Jet Force Gemini",
-	"Turbo3D",
-	"F3DAM",
-	"Acclaim F3DEX2",
-	"Indi/Naboo",
-	"None"
-};
 #else
-extern const char *MicrocodeTypes[];
 #endif
 
 static const int numMicrocodeTypes = NONE;
@@ -581,7 +552,6 @@ struct Light
 
 // GBI commands
 typedef void (*GBIFunc)( u32 w0, u32 w1 );
-//extern GBIFunc GBICmd[256];
 
 struct SpecialMicrocodeInfo
 {

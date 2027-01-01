@@ -543,7 +543,6 @@ int init_memory()
 	si_reset_dma_dir();
 	pif_reset_state();
 
-	//printf("memory initialized\n");
 	return 0;
 }
 
@@ -627,7 +626,6 @@ void do_SP_task()
 			}
 		}
 
-		//processDList();
 		rsp_register.rsp_pc &= 0xFFF;
 		start_section(GFX_SECTION);
 		doRspCycles(0xffffffff);
@@ -699,7 +697,6 @@ void do_SP_task()
 	}
 	else if (SP_DMEM[0xFC0/4] == 2)
     {
-        //audio.processAList();
         rsp_register.rsp_pc &= 0xFFF;
         start_section(AUDIO_SECTION);
         doRspCycles(0xffffffff);
@@ -2808,30 +2805,22 @@ void write_sid()
 
 void read_flashram_status()
 {
-	//if (flashRAMInfo.use_flashram != -1 && *address_low == 0)
-	//{
 		flashRAMInfo.use_flashram = 1;
 		word = flashram_status();
-	//}
-	//else
-	//	printf("unknown read in read_flashram_status\n");
 }
 
 void read_flashram_statusb()
 {
-   //printf("read_flashram_statusb\n");
    byte = 0;
 }
 
 void read_flashram_statush()
 {
-   //printf("read_flashram_statush\n");
    hword = 0;
 }
 
 void read_flashram_statusd()
 {
-   //printf("read_flashram_statusd\n");
    dword = 0;
 }
 
@@ -2842,13 +2831,8 @@ void write_flashram_dummyd() {}
 
 void write_flashram_command()
 {
-	//if (flashRAMInfo.use_flashram != -1 && *address_low == 0)
-	//{
 		flashram_command(word);
 		flashRAMInfo.use_flashram = 1;
-	//}
-	//else
-	//	printf("unknown write in write_flashram_command\n");
 }
 
 void write_flashram_commandb(){}

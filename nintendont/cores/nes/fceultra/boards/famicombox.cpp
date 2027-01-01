@@ -71,7 +71,6 @@ static void SSSNROMPower(void) {
 	regs[7] = 0xff;
 	Sync();
 	FCEU_MemoryRand(WRAM, WRAMSIZE, true);
-//	SetWriteHandler(0x0000,0x1FFF,SSSNROMRamWrite);
 	SetReadHandler(0x0800, 0x1FFF, CartBR);
 	SetWriteHandler(0x0800, 0x1FFF, CartBW);
 	SetReadHandler(0x5000, 0x5FFF, SSSNROMRead);
@@ -93,7 +92,6 @@ static void SSSNROMClose(void) {
 }
 
 static void SSSNROMIRQHook(void) {
-//	X6502_IRQBegin(FCEU_IQEXT);
 }
 
 static void StateRestore(int version) {

@@ -47,9 +47,6 @@ void SexyFilter2(int32 *in, int32 count)
   sexy2Acc+=dropcurrent;
   *in=sexy2Acc>>16;
   in++;
-  //acc=((int64)0x100000-c)* *in + ((c*acc)>>20);
-  //*in=acc>>20;
-  //in++;
  }
 #endif
 }
@@ -62,7 +59,6 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
  mul2=(24<<16)/FSettings.SndRate;
  vmul=(FSettings.SoundVolume<<16)*3/4/100;
 
- //FCEU_DispMessage("SoundVolume %d, vmul %d",0,FSettings.SoundVolume,vmul);
  if(FSettings.soundq) vmul/=4;
  else vmul*=2;			/* TODO:  Increase volume in low quality sound rendering code itself */
 
@@ -74,11 +70,9 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
   int64 ino=(int64)*in*vmul;
   sexyAcc1+=((ino-sexyAcc1)*mul1)>>16;
   sexyAcc2+=((ino-sexyAcc1-sexyAcc2)*mul2)>>16;
-  //printf("%d ",*in);
   *in=0;
   {
    int32 t=(sexyAcc1-ino+sexyAcc2)>>16;
-   //if(t>32767 || t<-32768) printf("Flow: %d\n",t);
    if(t>32767) t=32767;
    if(t<-32768) t=-32768;
    *out=t;
@@ -94,8 +88,6 @@ void SexyFilter(int32 *in, int32 *out, int32 count)
 /* leftover is set to the number of samples that need to be copied
    from the end of in to the beginning of in.
 */
-
-//static uint32 mva=1000;
 
 /* This filtering code assumes that almost all input values stay below 32767.
    Do not adjust the volume in the wlookup tables and the expansion sound
@@ -217,10 +209,6 @@ int32 NeoFilterSound(int32 *in, int32 *out, uint32 inlen, int32 *leftover)
 	int32 *outsave=out;
 	int32 count=0;
 
-//	for(x=0;x<inlen;x++)
-//	{
-//	 if(in[x]>mva){ mva=in[x]; printf("%ld\n",in[x]);}
-//	}
         max=(inlen-1)<<16;
 
 	{

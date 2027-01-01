@@ -28,9 +28,6 @@
 #include "movie.h"
 #include "state.h"
 #include "input/zapper.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 #include "input.h"
 #include "vsuni.h"
 #include "fds.h"
@@ -65,7 +62,6 @@ extern INPUTCFC *FCEU_InitBarcodeWorld(void);
 
 //global lag variables
 unsigned int lagCounter;
-bool lagCounterDisplay;
 char lagFlag;
 extern bool frameAdvanceLagSkip;
 extern bool movieSubtitles;
@@ -221,8 +217,7 @@ static uint8 ReadGPVS(int w)
 	else
 	{
 		ret = ((joy[w]>>(joy_readbit[w]))&1);
-		if(!fceuindbg)
-			joy_readbit[w]++;
+		joy_readbit[w]++;
 	}
 	return ret;
 }
@@ -231,28 +226,14 @@ static void UpdateGP(int w, void *data, int arg)
 {
 	if(w==0)	//adelikat, 3/14/09: Changing the joypads to inclusive OR the user's joypad + the Lua joypad, this way lua only takes over the buttons it explicity says to
 	{			//FatRatKnight: Assume lua is always good. If it's doing nothing in particular using my logic, it'll pass-through the values anyway.
-		#ifdef _S9XLUA_H
-		joy[0]= *(uint32 *)joyports[0].ptr;
-		joy[0]= FCEU_LuaReadJoypad(0,joy[0]);
-		joy[2]= *(uint32 *)joyports[0].ptr >> 16;
-		joy[2]= FCEU_LuaReadJoypad(2,joy[2]);
-		#else // without this, there seems to be no input at all without Lua
 		joy[0] = *(uint32 *)joyports[0].ptr;;
 		joy[2] = *(uint32 *)joyports[0].ptr >> 16;
-		#endif
 
 	}
 	else
 	{
-		#ifdef _S9XLUA_H
-		joy[1]= *(uint32 *)joyports[1].ptr >> 8;
-		joy[1]= FCEU_LuaReadJoypad(1,joy[1]);
-		joy[3]= *(uint32 *)joyports[1].ptr >> 24;
-		joy[3]= FCEU_LuaReadJoypad(3,joy[3]);
-		#else // same goes for the other two pads
 		joy[1] = *(uint32 *)joyports[1].ptr >> 8;
 		joy[3] = *(uint32 *)joyports[1].ptr >> 24;
-		#endif
 
 	}
 }
@@ -307,8 +288,7 @@ static uint8 ReadGP(int w)
 	{
 		if(joy_readbit[w]==19-w) ret|=1;
 	}
-	if(!fceuindbg)
-		joy_readbit[w]++;
+	joy_readbit[w]++;
 	return ret;
 }
 #endif
@@ -361,8 +341,7 @@ static uint8 ReadSNES(int w)
 	{
 		ret = ((snesjoy[w]>>(joy_readbit[w]))&1);
 	}
-	if(!fceuindbg)
-		joy_readbit[w]++;
+	joy_readbit[w]++;
 	return ret;
 }
 
@@ -745,21 +724,7 @@ void FCEUI_VSUniCoin(void)
 	FCEU_QSimpleCommand(FCEUNPCMD_VSUNICOIN);
 }
 
-const char* FCEUI_CommandTypeNames[]=
-{
-	"Misc.",
-	"Speed",
-	"State",
-	"Movie",
-	"Sound",
-	"AVI",
-	"FDS",
-	"VS Sys",
-	"Tools",
-	"TAS Editor",
-};
 
-//static void CommandUnImpl(void);
 static void CommandToggleDip(void);
 static void CommandStateLoad(void);
 static void CommandStateSave(void);

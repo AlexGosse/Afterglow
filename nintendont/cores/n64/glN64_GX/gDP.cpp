@@ -311,7 +311,6 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 		if(enablegDPUpdateColorImage) {
 			gDPUpdateColorImage();
 		}
-		//OGL_ClearDepthBuffer();
 		gDP.colorImage.changed = FALSE;
 		gDP.colorImage.height = 1;
 	}
@@ -346,7 +345,6 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 			if (address != gDP.depthImageAddress)
 				FrameBuffer_RestoreBuffer( address, size, width );
 
-			//OGL_ClearDepthBuffer();
 		}
 
 		gDP.colorImage.changed = FALSE;
@@ -395,8 +393,6 @@ void gDPSetTextureImage( u32 format, u32 size, u32 width, u32 address )
 
 void gDPSetDepthImage( u32 address )
 {
-	//if (address != gDP.depthImageAddress)
-	//	OGL_ClearDepthBuffer();
 
 	const u32 depthAddress = RSP_SegmentToPhysical( address );
 
@@ -689,7 +685,6 @@ void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
 		((address + bytes) > RDRAMSize) ||
 		(((gDP.loadTile->tmem << 3) + bytes) > 4096))
 	{
-//		bytes = min( bytes, min( RDRAMSize - gDP.textureImage.address, 4096 - (gDP.loadTile->tmem << 3) ) );
 		return;
 	}
 
@@ -901,8 +896,6 @@ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
 
 	if (gDP.otherMode.cycleType == G_CYC_FILL)
 	{
-		//if (gDP.fillColor.a == 0.0f)
-		//	return;
 
 		if ((ulx == 0) && (uly == 0) &&
 		    ((unsigned int)lrx >= VI.width) && ((unsigned int)lry >= VI.height))

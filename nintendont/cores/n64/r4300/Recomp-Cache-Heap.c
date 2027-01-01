@@ -124,7 +124,6 @@ static CacheMetaNode* heapPop(void){
 }
 
 static void unlink_func(PowerPC_func* func){
-//	start_section(UNLINK_SECTION);
 	
 	// Remove any incoming links to this func
 	PowerPC_func_link_node* link, * next_link;
@@ -164,7 +163,6 @@ static void unlink_func(PowerPC_func* func){
 	remove_outgoing_links(&func->links_out);
 	func->links_out = NULL;
 	
-//	end_section(UNLINK_SECTION);
 }
 
 static void free_func(PowerPC_func* func, unsigned int addr){
@@ -320,7 +318,6 @@ void RecompCache_Update(PowerPC_func* func){
 
 void RecompCache_Link(PowerPC_func* src_func, PowerPC_instr* src_instr,
                       PowerPC_func* dst_func, PowerPC_instr* dst_instr){
-//	start_section(LINK_SECTION);
 	
 	// Setup book-keeping
 	// Create the incoming link info
@@ -342,7 +339,6 @@ void RecompCache_Link(PowerPC_func* src_func, PowerPC_instr* src_instr,
 	DCFlushRange(src_instr-9, 4*sizeof(PowerPC_instr));
 	ICInvalidateRange(src_instr-9, 4*sizeof(PowerPC_instr));
 	
-//	end_section(LINK_SECTION);
 }
 
 static void *node_place(void)

@@ -38,7 +38,6 @@ static void Sync(void) {
 	setchr8(0);
 }
 
-//#define Count 0x1800
 #define Pause 0x010
 
 static DECLFW(UNL3DBlockWrite) {

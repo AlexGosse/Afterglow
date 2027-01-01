@@ -130,11 +130,6 @@ void FCEUD_MovieRecordTo(void);
 void FCEUD_MovieReplayFrom(void);
 void FCEUD_LuaRunFrom(void);
 
-#ifdef _S9XLUA_H
-// lua engine
-void TaseditorAutoFunction(void);
-void TaseditorManualFunction(void);
-#endif
 
 void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos, ...) __FCEU_PRINTF_ATTRIBUTE( 1, 3 );
 #define FCEUI_DispMessage FCEU_DispMessage
@@ -164,8 +159,6 @@ void FCEUI_SetLowPass(int q);
 
 void FCEUI_VSUniToggleDIPView(void);
 void FCEUI_VSUniCoin(void);
-
-//int FCEUI_FDSEject(void);
 
 ///returns a flag indicating whether emulation is paused
 int FCEUI_EmulationPaused();

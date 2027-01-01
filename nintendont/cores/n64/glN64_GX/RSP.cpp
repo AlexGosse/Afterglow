@@ -29,7 +29,6 @@
 #include "VI.h"
 #include "../main/timers.h"
 #include "Combiner.h"
-//#include "textures.h"
 #include "Config.h"
 #include "FrameBuffer.h"
 #include "DepthBuffer.h"
@@ -41,7 +40,6 @@ RSPInfo		RSP;
 
 void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
 {
-//	f32 recip = 1.5258789e-05f;
 	
 	struct _N64Matrix
 	{
@@ -230,7 +228,6 @@ void RSP_ProcessDList()
 			break;
 		}
 
-//		printf( "!!!!!! RDRAM = 0x%8.8x\n", RDRAM );//RSP.PC[RSP.PCi] );
 /*		{
 			static u8 *lastRDRAM = 0;
 			if (lastRDRAM == 0)
@@ -337,8 +334,6 @@ static void _RSP_SetGameHacks()
 extern "C" { extern unsigned long ram_size; }
 void RSP_Init()
 {
-        //u8 test;
-	//u32 testAddress;
 
 	// Calculate RDRAM size by intentionally causing an access violation
 	RDRAMSize = ram_size;

@@ -17,7 +17,6 @@ def source():
 typedef unsigned char uint8;
 typedef unsigned short uint16;
 typedef unsigned int uint32;
-int fceuindbg;
 """ + pad[pad.index("#if defined(__powerpc__)"):pad.index("static uint8 LastStrobe")] + """
 """ + pad[pad.index("//basic joystick port driver"):pad.index("//SNES pad")] + """
 class MovieRecord;
@@ -33,15 +32,14 @@ static INPUTC GPC={ReadGP,0,StrobeGP}, other={ReadGP,otherWrite,otherStrobe};
 static INPUTCFC DummyPortFC={}, fc={0,otherWrite,fcStrobe};
 static struct { INPUTC *driver; } joyports[2];
 static struct { INPUTCFC *driver; } portFC;
-""" + pad[pad.index("static uint8 ReadGPVS"):pad.index("#ifdef __FCEU_QSCRIPT_ENABLE__", pad.index("static uint8 ReadGPVS"))] + """
+""" + pad[pad.index("static uint8 ReadGPVS"):pad.index("static void UpdateGP")] + """
 static INPUTC GPCVS={ReadGPVS,0,StrobeGP};
 """ + pad[pad.index("#ifdef NES_PPC_PAD\n/* The two standard"):pad.index("void FCEU_DrawInput")] + """
 """ + pad[pad.index("static DECLFW(B4016)"):pad.index("//a main joystick")] + """
 """ + pad[pad.index('#ifdef NES_PPC_PAD\nextern "C" uint8 nes_vs_read'):pad.index("//calls from the ppu")] + """
 static void (*volatile writePort)(uint32,uint8) = B4016;
 static uint8 (*volatile readVS[])(uint32) = {VSUNIRead0,VSUNIRead1};
-extern "C" void ports(const uint8 *in, uint8 *out, uint32 n, int mode, int debug, int op) {
-    fceuindbg = debug;
+extern "C" void ports(const uint8 *in, uint8 *out, uint32 n, int mode, int op) {
     FSAttached = false;
     joyports[0].driver = mode & 1 ? &GPC : &GPCVS;
     joyports[1].driver = mode & 2 ? &other : joyports[0].driver;
@@ -63,8 +61,7 @@ extern "C" void ports(const uint8 *in, uint8 *out, uint32 n, int mode, int debug
     }
 }
 static uint8 (*volatile readPad)(int) = ReadGP;
-extern "C" void serial(const uint8 *in, uint8 *out, uint32 n, int four, int debug) {
-    fceuindbg = debug;
+extern "C" void serial(const uint8 *in, uint8 *out, uint32 n, int four) {
     FSAttached = four;
     while (n--) {
         unsigned port = *in++;
@@ -159,16 +156,15 @@ def check_ports(builds):
         rng.randrange(256) if i & 1 else 0, 7 if i & 2 else 0, 1 if i & 4 else 0,
         (i >> 8) & 1, rng.randrange(256)))
     for mode in range(8):
-        for debug in (0, 1):
-            for op in range(3):
-                measure = mode == debug == 0
-                ref, asm = [invoke(k, "ports", [SRC, DST, n, mode, debug, op],
-                                   {SRC: data, DST: bytes(n*6)}, measure) for k in builds]
-                assert ref[0] == asm[0], (mode, debug, op)
-                if measure:
-                    name = ("VS port 0", "VS port 1", "controller strobe")[op]
-                    print(f"{name}, {n} calls: {ref[1]} -> {asm[1]}")
-                    assert asm[1] < ref[1]
+        for op in range(3):
+            measure = mode == 0
+            ref, asm = [invoke(k, "ports", [SRC, DST, n, mode, op],
+                               {SRC: data, DST: bytes(n*6)}, measure) for k in builds]
+            assert ref[0] == asm[0], (mode, op)
+            if measure:
+                name = ("VS port 0", "VS port 1", "controller strobe")[op]
+                print(f"{name}, {n} calls: {ref[1]} -> {asm[1]}")
+                assert asm[1] < ref[1]
 
 
 def main():
@@ -177,18 +173,17 @@ def main():
     check_ports(builds)
     check_mapping(builds)
     for four in (0, 1):
-        for debug in (0, -1):
-            for first in range(0, 256, 8):
-                data = bytes(v for b in range(first, first+8) for port in (0, 1)
-                             for p in range(256) for v in (port, b, p, p^85, p^170, p^255))
-                n = len(data) // 6
-                buffers = {SRC: data, DST: bytes(5*n)}
-                (ref, before), (got, after) = [
-                    invoke(state, "serial", [SRC, DST, n, four, debug], buffers, first == 0)
-                    for state in builds]
-                assert ref == got, (four, debug, first)
-                if first == 0:
-                    print(f"{2*n} reads, Four Score {four}, debug {debug}: {before:,} -> {after:,}")
+        for first in range(0, 256, 8):
+            data = bytes(v for b in range(first, first+8) for port in (0, 1)
+                         for p in range(256) for v in (port, b, p, p^85, p^170, p^255))
+            n = len(data) // 6
+            buffers = {SRC: data, DST: bytes(5*n)}
+            (ref, before), (got, after) = [
+                invoke(state, "serial", [SRC, DST, n, four], buffers, first == 0)
+                for state in builds]
+            assert ref == got, (four, first)
+            if first == 0:
+                print(f"{2*n} reads, Four Score {four}: {before:,} -> {after:,}")
 
 
 if __name__ == "__main__":

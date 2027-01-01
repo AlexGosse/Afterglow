@@ -49,7 +49,6 @@ static void Sync(void) {
 }
 
 static DECLFW(M43Write) {
-//	int transo[8]={4,3,4,4,4,7,5,6};
 	int transo[8] = { 4, 3, 5, 3, 6, 3, 7, 3 };	// According to hardware tests
 	switch (A & 0xf1ff) {
 	case 0x4022: reg = transo[V & 7]; Sync(); break;

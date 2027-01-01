@@ -72,13 +72,11 @@ u16 rtcRead(u32 address)
 
 	  // WarioWare Twisted Tilt Sensor
 	  } else if (rtcClockData.byte1 == 0x0b) {
-		//sprintf(DebugStr, "Reading Twisted Sensor bit %d", rtcClockData.reserved[11]);
 		u16 v = systemGetSensorZ();
 		return ((v >> rtcClockData.reserved[11]) & 1) << 2;
 		
 	  // Real Time Clock
 	  } else {
-		//sprintf(DebugStr, "Reading RTC %02x, %02x, %02x", rtcClockData.byte0, rtcClockData.byte1, rtcClockData.byte2);
 	    return rtcClockData.byte0;
 	  }
       break;

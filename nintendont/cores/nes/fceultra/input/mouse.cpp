@@ -50,7 +50,6 @@ static void StrobeMOUSE(int w)
 	if      (dy > 0) { Mouse.latch |= (0x2 << 4); --Mouse.dy; }
 	else if (dy < 0) { Mouse.latch |= (0x3 << 4); ++Mouse.dy; }
 
-	//FCEU_printf("Subor Mouse: %02X\n",Mouse.latch);
 }
 
 static uint8 ReadMOUSE(int w)

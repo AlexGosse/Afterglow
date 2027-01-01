@@ -30,7 +30,6 @@
 #include "wii64config.h"
 
 static void *game_specific_hack = 0;
-static u32 zelda_subscreen_address = 0;
 
 void compare_hword_write_hword(u32 compAddr, u32 destAddr, u16 compVal, u16 destVal) {
 	address = compAddr;
@@ -291,7 +290,6 @@ void GameSpecificHackSetup() {
 	dynarec_tlb_tier = strncmp((char *)ROM_HEADER.Name, "GOLDENEYE", 9) == 0 ||
 	                   strncmp((char *)ROM_HEADER.Name, "Perfect Dark", 12) == 0 ||
 	                   	strncmp((char *)ROM_HEADER.Name, "CONKER BFD", 10) == 0;
-	//print_gecko("CRC values %08X %08X\r\n", curCRC[0], curCRC[1]);
 	if(curCRC[0] == 0xCA12B547 && curCRC[1] == 0x71FA4EE4) {
 		game_specific_hack = &hack_pkm_snap_u;
 		restore_count_per_op();

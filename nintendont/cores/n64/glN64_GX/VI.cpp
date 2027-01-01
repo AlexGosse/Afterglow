@@ -16,7 +16,6 @@
 #include "../gui/DEBUG.h"
 #include "../main/timers.h"
 #include "../main/wii64config.h"
-//#include "Textures.h"
 
 #include <math.h>
 #include "glN64.h"
@@ -37,8 +36,6 @@ VIInfo VI;
 extern GXRModeObj *vmode, *rmode;
 extern int GX_xfb_offset;
 
-char printToScreen;
-char showFPSonScreen;
 char renderCpuFramebuffer;
 
 /*bool updateDEBUGflag;
@@ -51,10 +48,8 @@ static u32 widthPrev = 0;
 void VI_UpdateSize()
 {
 	f32 xScale = _FIXED2FLOAT( _SHIFTR( *REG.VI_X_SCALE, 0, 12 ), 10 );
-	//f32 xOffset = _FIXED2FLOAT( _SHIFTR( *REG.VI_X_SCALE, 16, 12 ), 10 );
 
 	f32 yScale = _FIXED2FLOAT( _SHIFTR( *REG.VI_Y_SCALE, 0, 12 ), 10 );
-	//f32 yOffset = _FIXED2FLOAT( _SHIFTR( *REG.VI_Y_SCALE, 16, 12 ), 10 );
 
 	u32 hEnd = _SHIFTR( *REG.VI_H_START, 0, 10 );
 	u32 hStart = _SHIFTR( *REG.VI_H_START, 16, 10 );

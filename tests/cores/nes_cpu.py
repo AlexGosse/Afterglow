@@ -27,7 +27,7 @@ X6502 X;
 #include "fceultra/x6502abbrev.h"
 """ + cpu[cpu.index("static uint8 ZNTable"):cpu.index("/* Icky icky")] + """
 extern "C"
-""" + cpu[cpu.index("void X6502_Init("):cpu.index("extern int StackAddrBackup")] + """
+""" + cpu[cpu.index("void X6502_Init("):cpu.index("void X6502_Power(")] + """
 """ + "".join(f"""
 extern "C" void {name}(const uint8 *in, uint8 *out, unsigned n) {{
     while (n--) {{
@@ -187,7 +187,6 @@ def dispatch_source(cpu):
 bool PAL;
 int test;
 Hook *execMemHook;
-static void IncrementInstructionsCounters() {}
 static void FCEU_SoundCPUHook(int cycles) {event(0x50000000, _PC, cycles);}
 static void irqLog(int cycles) {event(0x60000000, _PC, cycles);}
 static uint8 mappedRead(uint32 addr) {
@@ -198,7 +197,7 @@ static uint8 mappedRead(uint32 addr) {
 """ + cpu[cpu.index("static INLINE void WrRAM"):cpu.index("uint8 X6502_DMR")] + """
 """ + cpu[cpu.index("#define PUSH"):cpu.index("static uint8 ZNTable")] + """
 """ + cpu[cpu.index("static uint8 CycTable"):cpu.index("int X6502_GetOpcodeCycles")] + """
-""" + cpu[cpu.index("void X6502_Run(int32 cycles)"):cpu.index("//---Called from debuggers")].replace(
+""" + cpu[cpu.index("void X6502_Run(int32 cycles)"):cpu.index("//the opsize table")].replace(
         '"ops.inc"', '"fceultra/ops.inc"') + """
 extern "C" void indexedLoop(uint8 *data, uint32 *out, unsigned page, unsigned mode) {
     RAM = data;

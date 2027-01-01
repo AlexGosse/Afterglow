@@ -108,7 +108,6 @@ static void SRAV()
 
 static void JR()
 {
-   //DEBUG_stats(18, "JR", STAT_TYPE_ACCUM, 1);
    local_rs32 = irs32;
    r4300.pc+=4;
    r4300.delay_slot=1;
@@ -123,7 +122,6 @@ static void JR()
 
 static void JALR()
 {
-   //DEBUG_stats(19, "JALR", STAT_TYPE_ACCUM, 1);
    unsigned long long int *dest = (unsigned long long int *)PC.f.r.rd;
    local_rs32 = rrs32;
    r4300.pc+=4;
@@ -304,7 +302,6 @@ static void DMULT()
 	else r4300.lo = ~r4300.lo + 1;
      }
    r4300.pc+=4;
-   //DEBUG_stats(0, "DMULT", STAT_TYPE_ACCUM, 1);
 }
 
 static void DMULTU()
@@ -332,12 +329,10 @@ static void DMULTU()
    r4300.hi = (result3 & 0xFFFFFFFF) | (result4 << 32);
 
    r4300.pc+=4;
-   //DEBUG_stats(1, "DMULTU", STAT_TYPE_ACCUM, 1);
 }
 
 static void DDIV()
 {
-   //DEBUG_stats(2, "DDIV", STAT_TYPE_ACCUM, 1);
    if (rrt)
      {
 	r4300.lo = (long long int)rrs / (long long int)rrt;
@@ -349,7 +344,6 @@ static void DDIV()
 
 static void DDIVU()
 {
-   //DEBUG_stats(3, "DDIVU", STAT_TYPE_ACCUM, 1);
    if (rrt)
      {
 	r4300.lo = (unsigned long long int)rrs / (unsigned long long int)rrt;
@@ -853,7 +847,6 @@ void TLBWI()
    r4300.tlb_e[idx].v_odd = (EntryLo1 & 0x2) >> 1;
    r4300.tlb_e[idx].asid = (EntryHi & 0xFF);
    r4300.tlb_e[idx].vpn2 = (EntryHi & 0xFFFFE000) >> 13;
-   //r4300.tlb_e[idx].r = (EntryHi & 0xC000000000000000LL) >> 62;
    r4300.tlb_e[idx].mask = (PageMask & 0x1FFE000) >> 13;
 
    r4300.tlb_e[idx].start_even = r4300.tlb_e[idx].vpn2 << 13;
@@ -958,7 +951,6 @@ static void TLBWR()
 	r4300.tlb_e[Random].v_odd = (EntryLo1 & 0x2) >> 1;
 	r4300.tlb_e[Random].asid = (EntryHi & 0xFF);
 	r4300.tlb_e[Random].vpn2 = (EntryHi & 0xFFFFE000) >> 13;
-	//r4300.tlb_e[Random].r = (EntryHi & 0xC000000000000000LL) >> 62;
 	r4300.tlb_e[Random].mask = (PageMask & 0x1FFE000) >> 13;
 
 	r4300.tlb_e[Random].start_even = r4300.tlb_e[Random].vpn2 << 13;
@@ -1026,7 +1018,6 @@ void TLBP()
 
 static void ERET()
 {
-//	DEBUG_print("ERET\n", DBG_USBGECKO);
    update_count();
    if (Status & 0x4)
      {
@@ -1647,12 +1638,10 @@ static void DIV_D()
 {
    if((r4300.fcr31 & 0x400) && *r4300.fpr_double[cfft] == 0)
      {
-	//r4300.fcr31 |= 0x8020;
 	/*r4300.fcr31 |= 0x8000;
 	Cause = 15 << 2;
 	exception_general();*/
 	printf("div_d by 0\n");
-	//return;
      }
    set_rounding();
    *r4300.fpr_double[cffd] = *r4300.fpr_double[cffs] /
@@ -2048,8 +2037,6 @@ static void CTC1()
 	rounding_mode = 0x73F;
 	break;
      }
-   //if ((r4300.fcr31 >> 7) & 0x1F) printf("FPU Exception enabled : %x\n",
-//				   (int)((r4300.fcr31 >> 7) & 0x1F));
    r4300.pc+=4;
 }
 

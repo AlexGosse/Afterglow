@@ -12,9 +12,6 @@
 
 # include "../main/winlnxdefs.h"
 
-//#define DEBUG
-//#define RSPTHREAD
-
 extern char			pluginName[];
 
 extern void (*CheckInterrupts)( void );

@@ -24,7 +24,6 @@
 Config config;
 
 char glN64_useFrameBufferTextures = 0;
-char glN64_use2xSaiTextures = 0;
 
 void Config_LoadConfig()
 {
@@ -40,8 +39,6 @@ void Config_LoadConfig()
 	OGL.fullscreenHeight = 480;
 	OGL.windowedWidth = 640;
 	OGL.windowedHeight = 480;
-	OGL.forceBilinear = glN64_use2xSaiTextures;
-	OGL.enable2xSaI = glN64_use2xSaiTextures;
 	OGL.fog = 1;
 	OGL.textureBitDepth = 1; // normal (16 & 32 bits)
 	OGL.frameBufferTextures = glN64_useFrameBufferTextures;

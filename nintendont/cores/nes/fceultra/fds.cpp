@@ -44,7 +44,6 @@
 //	when the virtual motor is on (mmm...virtual motor).
 extern int disableBatteryLoading;
 
-bool isFDS = false; //flag for determining if a FDS game is loaded, movie.cpp needs this
 
 static DECLFR(FDSRead4030);
 static DECLFR(FDSRead4031);
@@ -70,7 +69,6 @@ static uint8 IRQa;
 
 static uint8 *FDSRAM = NULL;
 static uint32 FDSRAMSize;
-uint8 *FDSBIOS = NULL;
 static uint32 FDSBIOSsize;
 static uint8 *CHRRAM = NULL;
 static uint32 CHRRAMSize;
@@ -256,10 +254,8 @@ static DECLFR(FDSRead4030) {
 	if (X.IRQlow & FCEU_IQEXT) ret |= 1;
 	if (X.IRQlow & FCEU_IQEXT2) ret |= 2;
 
-	if (!fceuindbg) {
-		X6502_IRQEnd(FCEU_IQEXT);
-		X6502_IRQEnd(FCEU_IQEXT2);
-	}
+	X6502_IRQEnd(FCEU_IQEXT);
+	X6502_IRQEnd(FCEU_IQEXT2);
 	return ret;
 }
 
@@ -280,9 +276,6 @@ static DECLFR(FDSRead4031) {
 						case 13: mapperFDS_filesize = ret; break;
 						case 14:
 							mapperFDS_filesize |= ret << 8;
-							//char fdsfile[10];
-							//strncpy(fdsfile, (char*)&diskdata[InDisk][mapperFDS_blockstart + 3], 8);
-							//printf("Read file: %s (size: %d)\n"), fdsfile, mapperFDS_filesize);
 							break;
 					}
 					mapperFDS_diskaddr++;
@@ -670,9 +663,6 @@ static DECLFW(FDSWrite) {
 							case 13: mapperFDS_filesize = V; break;
 							case 14:
 								mapperFDS_filesize |= V << 8;
-								//char fdsfile[10];
-								//strncpy(fdsfile, (char*)&diskdata[InDisk][mapperFDS_blockstart + 3], 8);
-								//printf("Write file: %s (size: %d)\n"), fdsfile, mapperFDS_filesize);
 								break;
 						}
 						mapperFDS_diskaddr++;

@@ -45,12 +45,9 @@ R4300 r4300;
 unsigned long i, dynacore = 0, interpcore = 0;
 int no_audio_delay = 0;
 int randomize_interrupt = 1;
-int no_compiled_jump = 0;
 unsigned long count_per_op = 2;
-unsigned long dyna_interp = 0;
 
 precomp_instr PC;
-//char invalid_code[0x100000];
 
 #include "ppc/Recompile.h"
 #include "ppc/Register-Cache.h"
@@ -133,7 +130,6 @@ int check_cop1_unusable()
 
 void update_count()
 {
-	//sprintf(txtbuffer, "trace: addr = 0x%08x\n", r4300.pc);
 	Count += ((r4300.pc - r4300.last_pc) >> 2) * count_per_op;
 	r4300.last_pc = r4300.pc;
 	
@@ -204,7 +200,6 @@ void cpu_init(void){
 	r4300.tlb_e[i].d_odd=0;
 	r4300.tlb_e[i].v_odd=0;
 	r4300.tlb_e[i].r=0;
-	//r4300.tlb_e[i].check_parity_mask=0x1000;
 
 	r4300.tlb_e[i].start_even=0;
 	r4300.tlb_e[i].end_even=0;

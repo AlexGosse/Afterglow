@@ -252,17 +252,10 @@ private:
 extern MovieData currMovieData;
 extern int currFrameCounter;
 extern std::string curMovieFilename;
-extern bool subtitlesOnAVI;
-extern bool freshMovie;
-extern bool movie_readonly;
-extern bool autoMovieBackup;
-extern bool fullSaveStateLoads;
-extern int movieRecordMode;
 extern int input_display;
 
 //--------------------------------------------------
 void FCEUI_StopMovie(void);
-//char* FCEUI_MovieGetCurrentName(int addSlotNumber);
 void FCEUI_MovieToggleRecording();
 void FCEUI_MovieInsertFrame();
 void FCEUI_MovieDeleteFrame();

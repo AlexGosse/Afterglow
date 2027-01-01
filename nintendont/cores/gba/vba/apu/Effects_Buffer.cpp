@@ -404,7 +404,6 @@ void Effects_Buffer::assign_buffers()
 			}
 		}
 
-		//dprintf( "ch %d->buf %d\n", x, b );
 		ch.channel.center = &bufs [b];
 	}
 }

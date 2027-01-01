@@ -318,7 +318,6 @@ bool gbAddGgCheat(const char *code, const char *desc)
     compare ^= 0x45;
 
     gbCheatList[i].compare = compare;
-    //gbCheatList[i].code = 0;
     gbCheatList[i].code = 0x100; // fix for compare value
 
   }

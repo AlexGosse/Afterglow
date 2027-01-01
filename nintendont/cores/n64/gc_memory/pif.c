@@ -89,8 +89,6 @@ void init_eeprom() {
 	memset(&eeprom[0], 0, sizeof(eeprom));
 }
 
-//#define DEBUG_PIF
-
 void EepromCommand(BYTE *Command)
 {
 	switch (Command[2])
@@ -161,7 +159,6 @@ void EepromCommand(BYTE *Command)
 			//RTC write in EepromCommand(): %d not yet implemented", Command[2]
 			//break;
 	//default:
-	//printf("unknown command in EepromCommand : %x\n", Command[2]);
 	//break;
     }
 }

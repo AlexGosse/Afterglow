@@ -100,7 +100,6 @@ static INLINE int CheckColor(int w)
             uint8 a1 = pix[ZD[w].mzx];
             a1&=63;
             uint32 sum=palo[a1].r+palo[a1].g+palo[a1].b;
-            //return ZD[w].zaphit = sum != 0;
             ZD[w].zaphit = (sum>=100*3)?1:0;
         }
         else
@@ -133,8 +132,7 @@ static uint8 ReadZapperVS(int w)
 		if(!CheckColor(w))
 			ret|=0x1;
 	}
-	if(!fceuindbg)
-		ZD[w].zap_readbit++; 
+	ZD[w].zap_readbit++; 
 	return ret;
 }
 

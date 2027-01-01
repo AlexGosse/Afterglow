@@ -20,7 +20,7 @@ def original_kernels():
     for name, unit, marker, regs in [("old_mul","3DMath.h","inline void MultMatrix",[5,4,3]),
                                       ("old_load","RSP.cpp","void RSP_LoadMatrix",[4,4,3])]:
         src = (GFX/unit).read_text()
-        src = src[src.index("#elif defined(GEKKO)",src.index(marker)):]
+        src = src[src.index(marker):]
         ops = re.findall(r'"(ps\w+)\s+([^\\]+)\\n"', src[:src.index("::")])
         assert len(ops) == (22 if name=="old_mul" else 8)
         out += f".globl {name}\n{name}:\n"

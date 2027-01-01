@@ -31,16 +31,7 @@
 //enables a hack designed for debugging dragon warrior 3 which treats 0F and 1F NL files both as 1F
 //#define DW3_NL_0F_1F_HACK
 
-///causes the code fragment argument to be compiled in if the build includes debugging
-#ifdef FCEUDEF_DEBUGGER
-#define DEBUG(X) X;
-#else
-#define DEBUG(X)
-#endif
-
 //mingw32 doesnt prototype this for some reason
-
-//#include <typeinfo>
 
 #include <sys/types.h>
 #include <sys/stat.h>
@@ -117,14 +108,12 @@ class fceuScopedPtr
 	public:
 		fceuScopedPtr( T *ptrIn = nullptr, enum  fceuAllocType allocType = FCEU_ALLOC_TYPE_NEW )
 		{
-			//printf("Scoped Pointer Constructor <%s>: %p\n", typeid(T).name(), ptrIn );
 			ptr = ptrIn;
 			_allocType = allocType;
 		}
 
 		~fceuScopedPtr(void)
 		{
-			//printf("Scoped Pointer Destructor <%s>: %p\n", typeid(T).name(), ptr );
 			Delete();
 		}
 

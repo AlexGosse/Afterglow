@@ -17,4 +17,3 @@ static std::string aboutString;
 #define FCEUX_BUILD_TIMESTAMP  __TIME__ " " __DATE__
 #endif
 
-//#pragma message( "Compiling using C++ Std: " __FCEU_STRINGIZE(__cplusplus) )

@@ -243,9 +243,6 @@ uint8 FASTCALL mmc5_PPURead(uint32 A)
 			static const int kHack = -1; //dunno if theres science to this or if it just fixes SDF (cant be bothered to think about it)
 			int linetile = (newppu_get_scanline()+kHack)/8 + MMC5HackSPScroll;
 
-			//REF NT: return 0x2000 | (v << 0xB) | (h << 0xA) | (vt << 5) | ht;
-			//REF AT: return 0x2000 | (v << 0xB) | (h << 0xA) | 0x3C0 | ((vt & 0x1C) << 1) | ((ht & 0x1C) >> 2);
-
 			if((A&0x3FF)>=0x3C0)
 			{
 				A &= ~(0x1C<<1); //mask off VT
@@ -606,9 +603,6 @@ static DECLFR(MMC5_read) {
 		uint8 x;
 		X6502_IRQEnd(FCEU_IQEXT);
 		x = MMC5IRQR;
-		#ifdef FCEUDEF_DEBUGGER
-		if (!fceuindbg)
-		#endif
 		MMC5IRQR &= 0x40;
 		return x;
 		}
@@ -936,8 +930,6 @@ static void GenMMC5Power(void) {
 	SetWriteHandler(0x5205, 0x5206, Mapper5_write);
 	SetReadHandler(0x5205, 0x5206, MMC5_read);
 
-//	GameHBIRQHook=MMC5_hb;
-//	FCEU_CheatAddRAM(8, 0x6000, WRAM);
 	FCEU_CheatAddRAM(1, 0x5c00, ExRAM);
 }
 

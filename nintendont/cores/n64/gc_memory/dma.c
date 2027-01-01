@@ -352,7 +352,6 @@ void dma_si_write()
 	int i;
 	if (si_register.si_pif_addr_wr64b != 0x1FC007C0)
 	{
-		//	printf("unknown SI use\n");
 		r4300.stop=1;
 	}
 	for (i=0; i<(64/4); i++)
@@ -372,7 +371,6 @@ void dma_si_read()
 	}
 	if (si_register.si_pif_addr_rd64b != 0x1FC007C0)
 	{
-		//	printf("unknown SI use\n");
 		r4300.stop=1;
 	}
 	update_pif_read();

@@ -36,7 +36,6 @@
 #include "video.h"
 #include "input.h"
 #include "driver.h"
-#include "debug.h"
 		 
 #include <cstring>
 #include <cstdio>
@@ -279,14 +278,6 @@ struct PPUREGS {
 		v &= 1;
 		fv &= 7;
 	}
-
-	void debug_log()
-	{
-		FCEU_printf("ppur: fv(%d), v(%d), h(%d), vt(%d), ht(%d)\n",fv,v,h,vt,ht);
-		FCEU_printf("      _fv(%d), _v(%d), _h(%d), _vt(%d), _ht(%d)\n",_fv,_v,_h,_vt,_ht);
-		FCEU_printf("      fh(%d), s(%d), par(%d)\n",fh,s,par);
-		FCEU_printf("      .status cycle(%d), end_cycle(%d), sl(%d)\n",status.cycle,status.end_cycle,status.sl);
-	}
 } ppur;
 
 int newppu_get_scanline() { return ppur.status.sl; }
@@ -319,7 +310,6 @@ static void makeppulut(void) {
 
 static int ppudead = 1;
 static int kook = 0;
-int fceuindbg = 0;
 
 //mbg 6/23/08
 //make the no-bg fill color configurable
@@ -358,7 +348,7 @@ uint8 vtoggle = 0;
 uint8 XOffset = 0;
 uint8 SpriteDMA = 0; // $4014 / Writing $xx copies 256 bytes by reading from $xx00-$xxFF and writing to $2004 (OAM data)
 
-uint32 TempAddr = 0, RefreshAddr = 0, DummyRead = 0, NTRefreshAddr = 0;
+uint32 TempAddr = 0, RefreshAddr = 0, NTRefreshAddr = 0;
 
 static int maxsprites = 8;
 
@@ -436,79 +426,6 @@ inline void FFCEUX_PPUWrite_Default(uint32 A, uint8 V) {
 	}
 }
 
-volatile int rendercount, vromreadcount, undefinedvromcount, LogAddress = -1;
-unsigned char *cdloggervdata = NULL;
-unsigned int cdloggerVideoDataSize = 0;
-
-int GetCHRAddress(int A) 
-{
-	if (cdloggerVideoDataSize) 
-	{
-		int result = -1;
-		if ( (A >= 0) && (A < 0x2000) )
-		{
-			result = &VPage[A >> 10][A] - CHRptr[0];
-		}
-		if ((result >= 0) && (result < (int)cdloggerVideoDataSize))
-		{
-			return result;
-		}
-	}
-	else
-	{
-		if ( (A >= 0) && (A < 0x2000) ) return A;
-	}
-	return -1;
-}
-
-int GetCHROffset(uint8 *ptr) {
-	int result = ptr - CHRptr[0];
-	if (cdloggerVideoDataSize) {
-		if ((result >= 0) && (result < (int)cdloggerVideoDataSize))
-			return result;
-	} else {
-		if ((result >= 0) && (result < 0x2000))
-			return result;
-	}
-	return -1;
-}
-
-#define RENDER_LOG(tmp) { \
-		if (debug_loggingCD) \
-		{ \
-			int addr = GetCHRAddress(tmp); \
-			if (addr != -1)	\
-			{ \
-				if (!(cdloggervdata[addr] & 1))	\
-				{ \
-					cdloggervdata[addr] |= 1; \
-					if(cdloggerVideoDataSize) { \
-						if (!(cdloggervdata[addr] & 2)) undefinedvromcount--; \
-						rendercount++; \
-					} \
-				} \
-			} \
-		} \
-}
-
-#define RENDER_LOGP(tmp) { \
-		if (debug_loggingCD) \
-		{ \
-			int addr = GetCHROffset(tmp); \
-			if (addr != -1)	\
-			{ \
-				if (!(cdloggervdata[addr] & 1))	\
-				{ \
-					cdloggervdata[addr] |= 1; \
-					if(cdloggerVideoDataSize) { \
-						if (!(cdloggervdata[addr] & 2)) undefinedvromcount--; \
-						rendercount++; \
-					} \
-				} \
-			} \
-		} \
-}
-
 uint8 FASTCALL FFCEUX_PPURead_Default(uint32 A) {
 	uint32 tmp = A;
 
@@ -557,14 +474,9 @@ static DECLFR(A2002) {
 	ret = PPU_status;
 	ret |= PPUGenLatch & 0x1F;
 
-#ifdef FCEUDEF_DEBUGGER
-	if (!fceuindbg)
-#endif
-	{
-		vtoggle = 0;
-		PPU_status &= 0x7F;
-		PPUGenLatch = ret;
-	}
+	vtoggle = 0;
+	PPU_status &= 0x7F;
+	PPUGenLatch = ret;
 
 	return ret;
 }
@@ -726,17 +638,6 @@ static DECLFR(A2007) {
 	uint8 ret;
 	uint32 tmp = RefreshAddr & 0x3FFF;
 
-	if (debug_loggingCD) {
-		if (!DummyRead && (LogAddress != -1)) {
-			if (!(cdloggervdata[LogAddress] & 2)) {
-				cdloggervdata[LogAddress] |= 2;
-				if ((!(cdloggervdata[LogAddress] & 1)) && cdloggerVideoDataSize) undefinedvromcount--;
-				vromreadcount++;
-			}
-		} else
-			DummyRead = 0;
-	}
-
 	if (newppu) {
 		ret = VRAMBuffer;
 		RefreshAddr = ppur.get_2007access() & 0x3FFF;
@@ -755,8 +656,6 @@ static DECLFR(A2007) {
 				ret = READPAL(tmp & 0x1F);
 			VRAMBuffer = CALL_PPUREAD(RefreshAddr - 0x1000);
 		} else {
-			if (debug_loggingCD && (RefreshAddr < 0x2000))
-				LogAddress = GetCHRAddress(RefreshAddr);
 			VRAMBuffer = CALL_PPUREAD(RefreshAddr);
 		}
 		ppur.increment2007(ppur.status.sl >= 0 && ppur.status.sl < 241 && PPUON, INC32 != 0);
@@ -768,13 +667,8 @@ static DECLFR(A2007) {
 		FCEUPPU_LineUpdate();
 
 #if NES_BROADWAY
-		// Hooks may remap memory before a read. Preserve the full callback
-		// and debugger path, including non-mutating debugger reads.
-		if (!PPU_hook && !debug_loggingCD
-#ifdef FCEUDEF_DEBUGGER
-			&& !fceuindbg
-#endif
-		)
+		// Hooks may remap memory before a read, so they take the full path.
+		if (!PPU_hook)
 			return nes_ppu_read(&ports, tmp);
 #endif
 		if (tmp >= 0x3F00) {	// Palette RAM tied directly to the output data, without VRAM buffer
@@ -785,9 +679,6 @@ static DECLFR(A2007) {
 					ret = READUPAL(((tmp & 0xC) >> 2) - 1);
 			} else
 				ret = READPAL(tmp & 0x1F);
-			#ifdef FCEUDEF_DEBUGGER
-			if (!fceuindbg)
-			#endif
 			{
 				if ((tmp - 0x1000) < 0x2000)
 					VRAMBuffer = VPage[(tmp - 0x1000) >> 10][tmp - 0x1000];
@@ -797,16 +688,10 @@ static DECLFR(A2007) {
 			}
 		} else {
 			ret = VRAMBuffer;
-			#ifdef FCEUDEF_DEBUGGER
-			if (!fceuindbg)
-			#endif
 			{
 				if (PPU_hook) PPU_hook(tmp);
 				PPUGenLatch = VRAMBuffer;
 				if (tmp < 0x2000) {
-
-					if (debug_loggingCD)
-						LogAddress = GetCHRAddress(tmp);
 					if(MMC5Hack && newppu)
 						VRAMBuffer = *MMC5BGVRAMADR(tmp);
 					else
@@ -817,31 +702,26 @@ static DECLFR(A2007) {
 			}
 		}
 
-	#ifdef FCEUDEF_DEBUGGER
-		if (!fceuindbg)
-	#endif
-		{
-			if ((ScreenON || SpriteON) && (scanline < 240)) {
-				uint32 rad = RefreshAddr;
-				if ((rad & 0x7000) == 0x7000) {
-					rad ^= 0x7000;
-					if ((rad & 0x3E0) == 0x3A0)
-						rad ^= 0xBA0;
-					else if ((rad & 0x3E0) == 0x3e0)
-						rad ^= 0x3e0;
-					else
-						rad += 0x20;
-				} else
-					rad += 0x1000;
-				RefreshAddr = rad;
-			} else {
-				if (INC32)
-					RefreshAddr += 32;
+		if ((ScreenON || SpriteON) && (scanline < 240)) {
+			uint32 rad = RefreshAddr;
+			if ((rad & 0x7000) == 0x7000) {
+				rad ^= 0x7000;
+				if ((rad & 0x3E0) == 0x3A0)
+					rad ^= 0xBA0;
+				else if ((rad & 0x3E0) == 0x3e0)
+					rad ^= 0x3e0;
 				else
-					RefreshAddr++;
-			}
-			if (PPU_hook) PPU_hook(RefreshAddr & 0x3fff);
+					rad += 0x20;
+			} else
+				rad += 0x1000;
+			RefreshAddr = rad;
+		} else {
+			if (INC32)
+				RefreshAddr += 32;
+			else
+				RefreshAddr++;
 		}
+		if (PPU_hook) PPU_hook(RefreshAddr & 0x3fff);
 		return ret;
 	}
 }
@@ -944,7 +824,6 @@ static DECLFW(B2006) {
 		TempAddr |= V;
 
 		RefreshAddr = TempAddr;
-		DummyRead = 1;
 		if (PPU_hook)
 			PPU_hook(RefreshAddr);
 
@@ -960,11 +839,6 @@ static DECLFW(B2006) {
 
 static DECLFW(B2007) {
 	uint32 tmp = RefreshAddr & 0x3FFF;
-
-	if (debug_loggingCD) {
-		if(!cdloggerVideoDataSize && (tmp < 0x2000))
-			cdloggervdata[tmp] = 0;
-	}
 
 	if (newppu) {
 		PPUGenLatch = V;
@@ -1042,9 +916,6 @@ void FCEUPPU_LineUpdate(void) {
 	if (newppu)
 		return;
 
-#ifdef FCEUDEF_DEBUGGER
-	if (!fceuindbg)
-#endif
 	if (Pline) {
 		int l = GETLASTPIXEL;
 		RefreshLine(l);
@@ -1242,7 +1113,7 @@ static void RefreshLine(int lastpixel) {
 		// Use the old PPU's bank selection, and carry shift registers
 		// and the nametable cursor across both sides of a split.
 		const bool split = (MMC5HackSPMode & 0x80) && MMC5HackCHRMode <= 1;
-		if (!newppu && !debug_loggingCD && numtiles >= 16) {
+		if (!newppu && numtiles >= 16) {
 			uint8 **banks = (!Sprite16 && !mmc5ABMode) ? MMC5SPRVPage : MMC5BGVPage;
 			NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
 				vnapage, banks, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
@@ -1323,7 +1194,7 @@ static void RefreshLine(int lastpixel) {
 		} else {
 #if NES_BROADWAY
 			// Short runs cannot reliably amortize the callback-safe register frame.
-			if (!debug_loggingCD && numtiles >= 16) {
+			if (numtiles >= 16) {
 				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
 					vnapage, VPage, ppulut1, ppulut2, ppulut3, PALRAM, XOffset, vofs};
 				P = nes_background_hooked(P, &bg, firsttile, numtiles, &PPU_hook, &XOffset);
@@ -1349,7 +1220,7 @@ static void RefreshLine(int lastpixel) {
 		} if (QTAIHack) {
 			#define PPU_VRC5FETCH
 #if NES_BROADWAY
-			if (!debug_loggingCD && numtiles >= 16) {
+			if (numtiles >= 16) {
 				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
 					vnapage, VPage, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
 				P = nes_vrc5_background(P, &bg, firsttile, numtiles, QTAINTRAM,
@@ -1367,7 +1238,7 @@ static void RefreshLine(int lastpixel) {
 		} else {
 #if NES_BROADWAY
 			// Keep instrumented fetches and short runs on the original path.
-			if (!debug_loggingCD && !PEC586Hack && numtiles >= 16) {
+			if (!PEC586Hack && numtiles >= 16) {
 				NesBackground bg = {pshift[0], pshift[1], atlatch, RefreshAddr,
 					vnapage, VPage, ppulut1, ppulut2, ppulut3, nes_palette_pairs(PALRAM), XOffset, vofs};
 				P = nes_background(P, &bg, firsttile, numtiles);
@@ -1577,7 +1448,6 @@ static void DoLine(void) {
 			GameHBIRQHook();
 	}
 
-	DEBUG(FCEUD_UpdateNTView(scanline, 0));
 
 	if (SpriteON)
 		RefreshSprites();
@@ -1638,14 +1508,14 @@ static void FetchSpriteData(void) {
 	H += (P0 & 0x20) >> 2;
 
 #if NES_BROADWAY
-	if (!PPU_hook && !debug_loggingCD) {
+	if (!PPU_hook) {
 		uint8 **pages = (MMC5Hack && geniestage != 1) ? MMC5SPRVPage : VPage;
 		unsigned found = nes_fetch_sprites(SPRAM, SPRBUF, pages, scanline, H, vofs, maxsprites);
 		// The ninth match sets overflow even with the eight-sprite limit.
 		ns = found > (unsigned)maxsprites ? maxsprites : found;
 		sb = (uint32)(scanline - spr->y) < H;
 		if (found > 8) PPU_status |= 0x20;
-	} else if (!debug_loggingCD) {
+	} else {
 		static const NesSpritePorts ports = {
 			&PPU_hook, &scanline, &maxsprites, &MMC5Hack, PPU, VPage, MMC5SPRVPage
 		};
@@ -1653,8 +1523,8 @@ static void FetchSpriteData(void) {
 		unsigned result = nes_fetch_hooked(SPRAM, SPRBUF, &ports, H, vofs);
 		ns = (uint8)result;
 		if (result & 0x100) PPU_status |= 0x20;
-	} else
-#endif
+	}
+#else
 	if (!PPU_hook)
 		for (n = 63; n >= 0; n--, spr++) {
 			if ((uint32)(scanline - spr->y) >= H) continue;
@@ -1690,11 +1560,7 @@ static void FetchSpriteData(void) {
 					else
 						C = VRAMADR(vadr);
 
-					if (SpriteON)
-						RENDER_LOGP(C);
 					dst.ca[0] = C[0];
-					if (SpriteON)
-						RENDER_LOGP(C + 8);
 					dst.ca[1] = C[8];
 					dst.x = spr->x;
 					dst.atr = spr->atr;
@@ -1739,15 +1605,11 @@ static void FetchSpriteData(void) {
 						C = MMC5SPRVRAMADR(vadr);
 					else
 						C = VRAMADR(vadr);
-					if (SpriteON)
-						RENDER_LOGP(C);
 					dst.ca[0] = C[0];
 					if (ns < 8) {
 						PPU_hook(0x2000);
 						PPU_hook(vadr);
 					}
-					if (SpriteON)
-						RENDER_LOGP(C + 8);
 					dst.ca[1] = C[8];
 					dst.x = spr->x;
 					dst.atr = spr->atr;
@@ -1762,6 +1624,7 @@ static void FetchSpriteData(void) {
 				break;
 			}
 		}
+#endif
 
 	//Handle case when >8 sprites per scanline option is enabled.
 	if (ns > 8) PPU_status |= 0x20;
@@ -1945,7 +1808,6 @@ void FCEUPPU_SetVideoSystem(int w) {
 		scanlines_per_frame = 262;
 		FSettings.FirstSLine = FSettings.UsrFirstSLine[0];
 		FSettings.LastSLine = FSettings.UsrLastSLine[0];
-		//paldeemphswap = 0;
 	}
 }
 
@@ -2110,7 +1972,6 @@ int FCEUPPU_Loop(int skip) {
 				deempcnt[deemp]++;
 
 				if (scanline < 240)
-					DEBUG(FCEUD_UpdatePPUView(scanline, 1));
 
 				DoLine();
 
@@ -2215,8 +2076,6 @@ void FCEUPPU_SaveState(void) {
 }
 
 //---------------------
-int pputime = 0;
-int totpputime = 0;
 const int kLineTime = 341;
 const int kFetchTime = 2;
 
@@ -2297,16 +2156,12 @@ struct BGData {
 				ppu1[7] = PPU[1];
 				runppu(1);
 			} else {
-				if (ScreenON)
-					RENDER_LOG(RefreshAddr);
 				pt[0] = CALL_PPUREAD(RefreshAddr);
 				ppu1[4] = PPU[1];
 				runppu(1);
 				ppu1[5] = PPU[1];
 				runppu(1);
 				RefreshAddr |= 8;
-				if (ScreenON)
-					RENDER_LOG(RefreshAddr);
 				pt[1] = CALL_PPUREAD(RefreshAddr);
 				ppu1[6] = PPU[1];
 				runppu(1);
@@ -2368,14 +2223,12 @@ int FCEUX_PPU_Loop(int skip) {
 
 		ppur.status.sl = 241;	//for sprite reads
 
-		//formerly: runppu(delay);
 		for(int dot=0;dot<delay;dot++)
 			runppu(1);
 
 		if (VBlankON) TriggerNMI();
 		int sltodo = PAL?70:20;
 		
-		//formerly: runppu(20 * (kLineTime) - delay);
 		for(int S=0;S<sltodo;S++)
 		{
 			for(int dot=(S==0?delay:0);dot<kLineTime;dot++)
@@ -2393,9 +2246,6 @@ int FCEUX_PPU_Loop(int skip) {
 		//2006/2. The second, is at the beginning of scanline 20, when the PPU starts
 		//rendering data for the first time in a frame (this update won't happen if
 		//all rendering is disabled via 2001.3 and 2001.4).
-
-		//if(PPUON)
-		//	ppur.install_latches();
 
 		static uint8 oams[2][64][8];//[7] turned to [8] for faster indexing
 		static int oamcounts[2] = { 0, 0 };
@@ -2420,8 +2270,6 @@ int FCEUX_PPU_Loop(int skip) {
 
 			if (sl != 0 && sl < 241)  // ignore the invisible
 			{
-				DEBUG(FCEUD_UpdatePPUView(scanline = yp, 1));
-				DEBUG(FCEUD_UpdateNTView(scanline = yp, 1));
 			}
 
 			//hack to fix SDF ship intro screen with split. is it right?
@@ -2690,14 +2538,10 @@ int FCEUX_PPU_Loop(int skip) {
 
 				//pattern table fetches
 				RefreshAddr = patternAddress;
-				if (SpriteON)
-					RENDER_LOG(RefreshAddr);
 				oam[4] = CALL_PPUREAD(RefreshAddr);
 				if (realSprite) runppu(kFetchTime);
 
 				RefreshAddr += 8;
-				if (SpriteON)
-					RENDER_LOG(RefreshAddr);
 				oam[5] = CALL_PPUREAD(RefreshAddr);
 				if (realSprite) runppu(kFetchTime);
 

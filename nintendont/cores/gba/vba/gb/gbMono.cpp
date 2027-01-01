@@ -11,8 +11,6 @@
 #include "../../vbagx.h"
 #include "../../menu/menu.h"
 
-//#define CARLLOG
-
 bool ColorizeGameboy = true;
 
 // The 14-colour palette for a monochrome gameboy game

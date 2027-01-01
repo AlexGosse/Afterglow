@@ -70,17 +70,13 @@ extern precomp_instr PC __attribute__((section(".sbss")));
 #include "ppc/Recompile.h"
 #include "tables.h"
 
-extern unsigned long jump_target;
-extern unsigned long dyna_interp;
 extern unsigned long long int debug_count;
 extern unsigned long dynacore;
 extern unsigned long interpcore;
 extern int rounding_mode, trunc_mode, round_mode, ceil_mode, floor_mode;
-//extern char invalid_code[0x100000];
 extern unsigned long jump_to_address;
 extern int no_audio_delay;
 extern int randomize_interrupt;
-extern int no_compiled_jump;
 extern unsigned long count_per_op;
 
 void cpu_init(void);
@@ -109,8 +105,6 @@ void set_fpr_pointers(int newStatus);
 #define ROMREAD_SECTION 13
 #define BLOCKS_SECTION 14
 #define NUM_SECTIONS 14
-
-//#define PROFILE
 
 #define start_section(a)
 #define end_section(a)

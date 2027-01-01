@@ -61,7 +61,6 @@ uint32 ROM_size = 0;
 uint32 VROM_size = 0;
 uint32 MiscROM_size = 0;
 char LoadedRomFName[4096]; //mbg merge 7/17/06 added
-char LoadedRomFNamePatchToUse[4096];
 
 static int CHRRAMSize = -1;
 static int iNES_Init(int num);
@@ -940,18 +939,15 @@ int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode) {
 	if (GameInfo->type == GIT_VSUNI && !(head.ROM_type2 & 2)) {
 		switch (head.VS_hardware & 0xF) { 
 		case 0x0: GameInfo->vs_ppu = GIPPU_RC2C03B; break;
-		//case 0x1: GameInfo->vs_ppu = GIPPU_RPC2C03C; break;
 		case 0x2: GameInfo->vs_ppu = GIPPU_RP2C04_0001; break;
 		case 0x3: GameInfo->vs_ppu = GIPPU_RP2C04_0002; break;
 		case 0x4: GameInfo->vs_ppu = GIPPU_RP2C04_0003; break;
 		case 0x5: GameInfo->vs_ppu = GIPPU_RP2C04_0004; break;
 		case 0x6: GameInfo->vs_ppu = GIPPU_RC2C03B; break;
-		//case 0x7: GameInfo->ppu = GIPPU_RPC2C03C; break;
 		case 0x8: GameInfo->vs_ppu = GIPPU_RC2C05_01; break;
 		case 0x9: GameInfo->vs_ppu = GIPPU_RC2C05_02; break;
 		case 0xA: GameInfo->vs_ppu = GIPPU_RC2C05_03; break;
 		case 0xB: GameInfo->vs_ppu = GIPPU_RC2C05_04; break;
-		//case 0xC: GameInfo->ppu = GIPPU_RPC2C05_05; break;
 		default:
 			FCEU_PrintError("Vs. System PPU type is not supported at all.");
 			goto init_error;

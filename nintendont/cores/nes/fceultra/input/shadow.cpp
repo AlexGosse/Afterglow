@@ -99,11 +99,8 @@ static uint8 ReadZapper(int w, uint8 ret)
 		}
 		else
 		{
-		 //printf("Kayo: %d\n",ZD.zap_readbit);
 		 ret&=~2;
-		 //if(ZD.zap_readbit==4) ret|=ZD.mzb&2;
 		 ret|=(ret&1)<<1;
-		 //ZD.zap_readbit++;
 		}
                 return ret;
 }

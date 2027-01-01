@@ -33,7 +33,6 @@ void F3D_Mtx( u32 w0, u32 w1 )
 {
 	if (_SHIFTR( w0, 0, 16 ) != 64)
 	{
-//		GBI_DetectUCode(); // Something's wrong
 		return;
 	}
 
@@ -125,7 +124,6 @@ void F3D_Reserved3( u32 w0, u32 w1 )
 
 void F3D_Sprite2D_Base( u32 w0, u32 w1 )
 {
-	//gSPSprite2DBase( w1 );
 	RSP.PC[RSP.PCi] += 8;
 }
 

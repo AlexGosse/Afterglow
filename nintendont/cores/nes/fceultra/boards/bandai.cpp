@@ -393,8 +393,6 @@ static int BarcodeReadPos;
 static int BarcodeCycleCount;
 static uint32 BarcodeOut;
 
-// #define INTERL2OF5
-
 static void BarcodeSync(void) {
 	setchr8(0);
 	setprg16(0x8000, (reg[8] & 0x0F));

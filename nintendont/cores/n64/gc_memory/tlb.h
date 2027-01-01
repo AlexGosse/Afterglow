@@ -50,7 +50,6 @@ typedef struct _tlb
    char d_odd;
    char v_odd;
    char r;
-   //long check_parity_mask;
    
    unsigned long start_even;
    unsigned long end_even;

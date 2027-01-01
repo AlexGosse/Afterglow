@@ -38,8 +38,7 @@ static uint8 ReadPP(int w)
 		 if(pprsb[w]>=8) 
 		  ret|=0x08;
 		}
-		if(!fceuindbg)
-                 pprsb[w]++;
+		pprsb[w]++;
                 return ret;
 }
 

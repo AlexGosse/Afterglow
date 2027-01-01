@@ -22,9 +22,10 @@ def build(folder):
     collector = driver[driver.index("#define PIECE"):driver.index("static Collect collect;")]
     collector = collector.replace(" : public EmulatorAudioDriver", "").replace("override", "")
     collector = collector.replace("return 1.0;", "return rate;")
+    sound = sound.replace("latency buildup.\n\t\t\tbuffer->read", "latency buildup.\n\t\t\tbuffer->drop")
+    assert "buffer->drop_samples" in sound
     code = '#include "vba/common/Types.h"\n#include "broadway.h"\n' + mixer_source() + """
 #define RATE 32000
-#define PROFILER_LOG_AUDIO_OVERFLOW() (++dropped)
 static unsigned dropped, resumes;
 static bool soundPaused;
 static double rate;
@@ -39,6 +40,10 @@ struct Multi_Buffer {
     int samples_avail() { return total - 2*mixer.samples_read; }
     void read_samples(blip_sample_t *out, long count) {
         mixer.read_pairs(out, count/2);
+    }
+    void drop_samples(blip_sample_t *out, long count) {
+        ++dropped;
+        read_samples(out, count);
     }
 };
 """ + sound[sound.index("static blip_sample_t temp_buf"):sound.index("static void apply_filtering()")] + """

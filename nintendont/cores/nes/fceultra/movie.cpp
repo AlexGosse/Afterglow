@@ -14,9 +14,6 @@
 #include "cart.h"
 #include "fds.h"
 #include "vsuni.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 #include "utils/guid.h"
 #include "utils/memory.h"
 #include "utils/xstring.h"
@@ -46,10 +43,6 @@ extern bool AutoSS;		//Declared in fceu.cpp, keeps track if a auto-savestate has
 std::vector<int> subtitleFrames;		//Frame numbers for subtitle messages
 std::vector<string> subtitleMessages;	//Messages of subtitles
 
-bool subtitlesOnAVI = false;
-bool autoMovieBackup = false; //Toggle that determines if movies should be backed up automatically before altering them
-bool freshMovie = false;	  //True when a movie loads, false when movie is altered.  Used to determine if a movie has been altered since opening
-bool movieFromPoweron = true;
 
 static int _currCommand = 0;
 
@@ -69,24 +62,16 @@ static int _currCommand = 0;
 //that would be faster than several reads, perhaps.
 
 //sometimes we accidentally produce movie stop signals while we're trying to do other things with movies..
-bool suppressMovieStop=false;
 
 //----movie engine main state
 EMOVIEMODE movieMode = MOVIEMODE_INACTIVE;
 
 //this should not be set unless we are in MOVIEMODE_RECORD!
 //FILE* fpRecordingMovie = 0;
-EMUFILE* osRecordingMovie = NULL;
 
 int currFrameCounter;
 uint32 cur_input_display = 0;
-int pauseframe = -1;
-bool movie_readonly = true;
 int input_display = 0;
-int frame_display = 0;
-int rerecord_display = 0;
-bool fullSaveStateLoads = false;	//Option for loading a savestates full contents in read+write mode instead of up to the frame count in the savestate (useful as a recovery option)
-int movieRecordMode = 0;			//Option for various movie recording modes such as TRUNCATE (normal), OVERWRITE etc.
 
 SFORMAT FCEUMOV_STATEINFO[]={
 	{ &currFrameCounter, 4|FCEUSTATE_RLSB, "FCNT"},
@@ -96,9 +81,7 @@ SFORMAT FCEUMOV_STATEINFO[]={
 std::string curMovieFilename;
 MovieData currMovieData;
 MovieData defaultMovieData;
-int currRerecordCount; // Keep the global value
 
-char lagcounterbuf[32] = {0};
 
 MovieRecord::MovieRecord() { }
 void MovieRecord::clear() { }

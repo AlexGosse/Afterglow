@@ -153,7 +153,6 @@ std::string  FCEU_GetPath(int type)
 				return (odirs[FCEUIOD_MEMW]);
 			else
 				return "";	//adelikat: 03/02/09 - return null so it defaults to last directory used
-				//return BaseDirectory + PSS + "tools";
 			break;
 		}
 		//adelikat: TODO: this no longer exist and could be removed (but that would require changing a lot of other directory arrays
@@ -195,7 +194,6 @@ std::string  FCEU_GetPath(int type)
 				return (odirs[FCEUIOD_AVI]);
 			else
 				return "";		//adelikat - 03/02/09 - if no override, should return null and allow the last directory to be used intead
-				//return BaseDirectory + PSS + "tools";
 			break;
 		}
 		case FCEUMKF_TASEDITOR:

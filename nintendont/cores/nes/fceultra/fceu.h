@@ -3,7 +3,6 @@
 
 #include "types.h"
 
-extern int fceuindbg;
 extern int newppu;
 void ResetGameLoaded(void);
 
@@ -18,7 +17,6 @@ extern int vblankscanlines;
 
 extern bool AutoResumePlay;
 extern bool frameAdvanceLagSkip;
-extern char romNameWhenClosingEmulator[];
 
 #define DECLFR(x) uint8 x (uint32 A)
 #define DECLFW(x) void x (uint32 A, uint8 V)
@@ -95,8 +93,6 @@ extern uint8 PAL;
 extern int dendy;
 extern bool movieSubtitles;
 
-//#include "driver.h"
-
 typedef struct fceu_settings_struct {
 	int PAL;
 	int NetworkPlay;
@@ -145,8 +141,6 @@ void FCEU_PutImageDummy(void);
 extern uint8 Exit;
 extern int default_palette_selection;
 extern uint8 vsdip;
-
-//#define FCEUDEF_DEBUGGER //mbg merge 7/17/06 - cleaning out conditional compiles
 
 #define JOY_A           0x01
 #define JOY_B           0x02

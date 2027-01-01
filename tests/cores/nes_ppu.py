@@ -26,7 +26,7 @@ typedef uint32_t uint32;
 uint8 *VPage[8], *vnapage[4], PALRAM[32], UPALRAM[3], PPUGenLatch, VRAMBuffer, PPU[4];
 uint8 PPUCHRRAM, PPUNTARAM, qtaintramreg, QTAINTRAM[2048];
 uint32 RefreshAddr, hooks[8], calls, lineChange;
-int scanline, QTAIHack, debug_loggingCD, fceuindbg, LogAddress, MMC5Hack;
+int scanline, QTAIHack, MMC5Hack;
 int newppu = 0;
 void (*PPU_hook)(uint32);
 static void hook(uint32 a) {
@@ -35,7 +35,6 @@ static void hook(uint32 a) {
     hooks[calls++] = (PPUGenLatch << 8) | VRAMBuffer;
     if (a < 8192) VPage[a>>10] = VPage[0] + 1;
 }
-static int GetCHRAddress(uint32 a) { return a; }
 static uint8 *MMC5BGVRAMADR(uint32 a) { return VPage[0]+a; }
 static void FCEUPPU_LineUpdate() { RefreshAddr += lineChange; }
 extern "C" void setup(uint8 *memory, uint32 addr, uint32 flags, int line, uint32 masks,
@@ -48,9 +47,8 @@ extern "C" void setup(uint8 *memory, uint32 addr, uint32 flags, int line, uint32
     RefreshAddr = addr; PPU[0] = flags >> 8; PPU[1] = flags;
     PPUCHRRAM = masks; PPUNTARAM = masks >> 8; scanline = line;
     QTAIHack = qt >> 8; qtaintramreg = qt;
-    debug_loggingCD = flags & 0x10000; fceuindbg = flags & 0x20000;
     PPU_hook = flags & 0x40000 ? hook : nullptr;
-    calls = 0; lineChange = delta; LogAddress = -1;
+    calls = 0; lineChange = delta;
 }
 """ + ports + """
 extern "C" uint8 read_port() {
@@ -114,7 +112,7 @@ def main():
                             pos == 127 and p == 272)
         memory = rng.randbytes(12353)
         variables = dict(PALRAM=32, UPALRAM=3, PPUGenLatch=1, VRAMBuffer=1,
-                         RefreshAddr=4, hooks=32, calls=4, LogAddress=4, QTAINTRAM=2048)
+                         RefreshAddr=4, hooks=32, calls=4, QTAINTRAM=2048)
 
         def check(fn, addr, flags=0, line=0, masks=0xfff, qt=0, delta=0, label=""):
             results, counts = [], []
@@ -144,21 +142,12 @@ def main():
         for row in range(32):
             for fine in range(8):
                 check("read_port", (fine << 12) | (row << 5) | 31, 8, 239)
-        for flags in (0, 0x10000, 0x20000, 0x40000, 0x70000):
+        for flags in (0, 0x40000):
             for addr in (0, 0x1ff0, 0x2354, 0x3f00, 0x3f1b):
                 check("read_port", addr, flags | 0x410, 56, delta=0x1234)
         for reg in range(16):
             for addr in range(0x2000, 0x3f00, 73):
                 check("write_port", addr, 0x400, masks=0, qt=0x100 | reg)
-
-        def debugger():
-            return "#define FCEUDEF_DEBUGGER\n" + source()
-
-        builds = [build(Path(tmp), portable, debugger, "read_port", "video.S", "nes_ppu_read")
-                  for portable in (True, False)]
-        for flags in (0, 0x20000, 0x70000):
-            for addr in (0x1234, 0x3e55, 0x3f00, 0x3f08, 0x3f1e):
-                check("read_port", addr, flags | 0x411, 87, delta=32)
 
 
 if __name__ == "__main__":

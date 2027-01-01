@@ -124,7 +124,6 @@ void dynarec(unsigned int address){
 	ag_registers_in();
 	link_branch = NULL;	/* it was somewhere else a moment ago */
 	while(!r4300.stop){
-		//print_gecko("PC: %08X cop0[9]: %08X\r\n",address,r4300.reg_cop0[9]);
 		unsigned long paddr = update_invalid_addr(address);
 		/*
 		sprintf(txtbuffer, "trampolining to 0x%08x\n", address);
@@ -161,7 +160,6 @@ void dynarec(unsigned int address){
 
 		if(!code){
 			block_at(address>>12)->mips_code = (MIPS_instr*)fast_mem_access(paddr & ~0xFFF);
-			//print_gecko("Recompile %08X\r\n",address);
 			func = recompile_block(block_at(address>>12), address);
 			code = func->code_addr[(address-func->start_addr)>>2];
 		} else {
@@ -332,7 +330,6 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 	const int iend   = reverse ? -1        : count;
 	const int istep  = reverse ? -1        : 1;
 
-	//start_section(DYNAMEM_SECTION);
 	r4300.pc = pc;
 	r4300.delay_slot = isDelaySlot;
 	
@@ -587,7 +584,6 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 	r4300.delay_slot = 0;
 
 	if(r4300.pc != pc) r4300.noCheckInterrupt = 1;
-	//end_section(DYNAMEM_SECTION);
 	return r4300.pc != pc ? r4300.pc : 0;
 }
 #endif

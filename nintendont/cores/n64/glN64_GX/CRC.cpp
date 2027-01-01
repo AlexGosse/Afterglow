@@ -14,7 +14,6 @@
 
 #define CRC32_POLYNOMIAL     0x04C11DB7
 
-unsigned long CRCTable[ 256 * 4 ];
 
 // Each word turns the state a, b into b, a + word + (b turned left by 9). The end is that of
 // Bob Jenkins' lookup3 (public domain). Words are big-endian. The value only names a texture

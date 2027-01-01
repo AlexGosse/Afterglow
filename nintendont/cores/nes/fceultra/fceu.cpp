@@ -46,9 +46,6 @@
 
 extern void RefreshThrottleFPS();
 
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 //TODO - we really need some kind of global platform-specific options api
 #include "driver.h"
@@ -84,9 +81,7 @@ bool justLagged = false;
 bool frameAdvanceLagSkip = false; //If this is true, frame advance will skip over lag frame (i.e. it will emulate 2 frames instead of 1)
 bool AutoSS = false;        //Flagged true when the first auto-savestate is made while a game is loaded, flagged false on game close
 bool movieSubtitles = true; //Toggle for displaying movie subtitles
-bool DebuggerWasUpdated = false; //To prevent the debugger from updating things without being updated.
 bool AutoResumePlay = false;
-char romNameWhenClosingEmulator[2048] = {0};
 static unsigned int pauseTimer = 0;
 
 
@@ -375,10 +370,8 @@ bool FCEUI_Initialize() {
 	//mbg 5/7/08 - I changed the ntsc settings to match pal.
 	//this is more for precision emulation, instead of entertainment, which is what fceux is all about nowadays
 	memset(&FSettings, 0, sizeof(FSettings));
-	//FSettings.UsrFirstSLine[0]=8;
 	FSettings.UsrFirstSLine[0] = 0;
 	FSettings.UsrFirstSLine[1] = 0;
-	//FSettings.UsrLastSLine[0]=231;
 	FSettings.UsrLastSLine[0] = 239;
 	FSettings.UsrLastSLine[1] = 239;
 	FSettings.SoundVolume = 150;      //0-150 scale
@@ -396,7 +389,6 @@ bool FCEUI_Initialize() {
 }
 
 int rapidAlternator = 0;
-//int AutoFirePattern[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
 int AutoFirePatternLength = 2;
 
 void AutoFire(void) 
@@ -404,7 +396,6 @@ void AutoFire(void)
 	static int counter = 0;
 	if (justLagged == false)
 	{
-		//counter = (counter + 1) % (8 * 7 * 5 * 3);
 		counter = (counter + 1) % AutoFirePatternLength;
 	}
 	//If recording a movie, use the frame # for the autofire so the offset
@@ -417,7 +408,6 @@ void AutoFire(void)
 	}
 	else
 	{
-		//rapidAlternator = AutoFirePattern[(AutoFireOffset + counter) % AutoFirePatternLength];
 		rapidAlternator = ( (AutoFireOffset + counter) % AutoFirePatternLength ) < AFon;
 	}
 }
@@ -481,16 +471,10 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 	UpdateAutosave();
 	FCEU_StateRecorderUpdate();
 
-#ifdef _S9XLUA_H
-	FCEU_LuaFrameBoundary();
-#endif
 
 	FCEU_UpdateInput();
 	lagFlag = 1;
 
-#ifdef _S9XLUA_H
-	CallRegisteredLuaFunctions(LUACALL_BEFOREEMULATION);
-#endif
 
 	if (geniestage != 1) FCEU_ApplyPeriodicCheats();
 	r = FCEUPPU_Loop(skip);
@@ -500,9 +484,6 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 	//flush tracer once a frame, since we're likely to end up back at a user interaction loop after this with emulation paused
 	FCEUD_FlushTrace();
 
-#ifdef _S9XLUA_H
-	CallRegisteredLuaFunctions(LUACALL_AFTEREMULATION);
-#endif
 
 	FCEU_PutImage();
 
@@ -559,7 +540,6 @@ void ResetNES(void) {
 	extern uint8 *XBackBuf;
 	memset(XBackBuf, 0, 256 * 256);
 
-	// FCEU_DispMessage("Reset", 0);
 }
 
 
@@ -689,7 +669,6 @@ void PowerNES(void) {
 	extern uint8 *XBackBuf;
 	memset(XBackBuf, 0, 256 * 256);
 
-	// FCEU_DispMessage("Power on", 0);
 }
 
 void FCEU_ResetVidSys(void) {

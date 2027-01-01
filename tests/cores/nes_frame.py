@@ -46,9 +46,8 @@ extern "C" void tick(State *state, int first, int n) {
 }
 #define DECLFW(name) __attribute__((noinline)) void name(uint8 V)
 #define DECLFR(name) __attribute__((noinline)) uint8 name()
-#define FCEUDEF_DEBUGGER
 enum { FCEU_IQDPCM=0x100, FCEU_IQFCOUNT=0x200 };
-static uint8 SIRQStat, EnabledChannels, fceuindbg;
+static uint8 SIRQStat, EnabledChannels;
 static int32 DMCSize;
 static uint32_t events;
 static void DoPCM() { events = 1; }
@@ -61,7 +60,6 @@ extern "C" void statuses(State *state, uint32_t *out, int n, int start) {
         for (int j=0;j<4;j++) lengthcount[j] = i & (1<<j) ? 254-j : 0;
         SIRQStat=i >> 5;
         DMCSize=(i & 16) ? 64 : 0;
-        fceuindbg=(i >> 5) & 1;
         events=0;
         *out++=StatusRead();
         *out++=SIRQStat | events;
@@ -101,8 +99,8 @@ def main():
         assert ref[0] == asm[0], (i, data, ref[0], asm[0])
         if n == 240:
             print(f"NES {n} frame ticks, PPC instructions: C++ {ref[1]}, assembly {asm[1]}")
-    # Test all five activity bits independently against all status writes,
-    # alternating normal and debugger reads. Keep each log under 64 KiB.
+    # Test all five activity bits independently against all status writes.
+    # Keep each log under 64 KiB.
     for start in range(0,8192,1024):
         data = {DST: bytes(72), DELTA: bytes(1024*40)}
         args = [DST, DELTA, 1024, start]

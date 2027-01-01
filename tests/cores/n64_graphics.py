@@ -56,12 +56,12 @@ extern "C" void GXTEST(u8 *dest, u32 index, u32 bg, const u32 *p) {
         u8 *src;
         struct { struct { u32 address; } bgImage; } gSP = {{p[2]}};
 #ifdef AG_GX_ROWS
-""" + bg[:bg.index("#ifdef SHOW_DEBUG")] + """
+""" + bg[:bg.index("\n\t}\n")] + """
         }
     } else {
         u64 *src;
 #ifdef AG_GX_ROWS
-""" + normal[:normal.index("#ifdef SHOW_DEBUG")] + """
+""" + normal[:normal.index("\n\t}\n")] + """
         }
     }
 }
@@ -402,7 +402,7 @@ def original_projection(normal=False):
     """Encode the GEKKO inline transform as a callable leaf for the callback benchmark."""
     source = (GFX / "3DMath.h").read_text()
     kind = "TransformVector" if normal else "TransformVertex"
-    code = source[source.index("#elif defined(GEKKO)", source.index("inline void " + kind)):]
+    code = source[source.index("inline void " + kind):]
     words = []
     for op, args in re.findall(r'"(ps\w+)\s+([^\\]+)\\n"', code[:code.index("::")]):
         vals = list(map(int, re.findall(r"\d+", args)))
@@ -428,7 +428,7 @@ def vertex_wrapper():
     wire = gbi[gbi.rindex("typedef struct", 0, gbi.index("} Vertex;")):gbi.index("} PDVertex;")+11]
     shading = gsp[gsp.index("static inline void ag_shade_vertex"):gsp.index("void gSPProcessVertex(")]
     directional = (shading[:shading.index("if (bPointLighting)")] +
-                   shading[shading.index("for (int i", shading.index("if (intensity > 0.0f)")):shading.index("\n\t}\n\n#ifdef GLN64_SDLOG")] +
+                   shading[shading.index("for (int i", shading.index("if (intensity > 0.0f)")):shading.index("\n\t}\n\n\tgSP.vertices[v].r = min")] +
                    shading[shading.index("gSP.vertices[v].r = min"):shading.index("if (gSP.geometryMode & G_TEXTURE_GEN)")] + "}")
     loaders = gsp[gsp.index("#if defined(__powerpc__) && defined(GEKKO) && defined(_BIG_ENDIAN)"):
                   gsp.index("#ifdef AG_FLOW_PPC")]
@@ -733,8 +733,6 @@ def check_vertices(state, rng):
 
 def build(tmp):
     gdp = (GFX / "gDP.cpp").read_text()
-    convert = (GFX / "convert.h").read_text()
-    interleave = convert[convert.index("static inline void DWordInterleave"):convert.index("inline u32 swapdword")]
     tile = gdp[gdp.index("#ifdef AG_TMEM_PPC\n\tag_tmem_tile"):]
     block = gdp[gdp.index("#ifdef AG_TMEM_PPC\n\tag_tmem_block"):]
     decls = gdp[gdp.index("#if defined(__powerpc__) && defined(_BIG_ENDIAN)"):gdp.index("void gDPLoadTile(")]
@@ -752,7 +750,17 @@ static void memcpy(void *p, const void *q, u32 bytes) {
     for (u32 i=0; i<bytes/4; i++)
         ((u32*)p)[i] = ((const u32*)q)[i];
 }
-""" + decls + interleave + """
+static void swapHalves(void *mem, u32 pairs, u32 words) {
+    for (u32 *p = (u32*)mem; pairs--; p += 2*words)
+        for (u32 i=0; i<words; i++) {
+            u32 kept = p[i];
+            p[i] = p[i+words];
+            p[i+words] = kept;
+        }
+}
+static void DWordInterleave(void *mem, u32 n) { swapHalves(mem, n, 1); }
+static void QWordInterleave(void *mem, u32 n) { swapHalves(mem, n>>1, 2); }
+""" + decls + """
 extern "C" void TILE(u64 *dest, u8 *src, u32 line, u32 height, u32 stride, u32 wide) {
     Tile t = {wide,0};
     DP gDP = {&t,{stride}};

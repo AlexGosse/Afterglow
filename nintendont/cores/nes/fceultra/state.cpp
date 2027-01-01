@@ -38,9 +38,6 @@
 #include "input.h"
 #include "zlib.h"
 #include "driver.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 //TODO - we really need some kind of global platform-specific options api
 
@@ -48,7 +45,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-//#include <unistd.h> //mbg merge 7/17/06 removed
 
 #include <vector>
 #include <fstream>
@@ -73,7 +69,6 @@ std::string lastLoadstateMade; //Stores the filename of the last state loaded (n
 bool undoLS = false;		  //This will be true if a backupstate was made and it was made since ROM was loaded
 bool redoLS = false;		  //This will be true if a backupstate was loaded, meaning redoLoadState can be run
 
-bool internalSaveLoad = false;
 
 bool backupSavestates = true;
 bool compressSavestates = true;  //By default FCEUX compresses savestates when a movie is inactive.
@@ -338,7 +333,6 @@ static bool ReadStateChunks(EMUFILE* is, int32 totalsize)
 				FCEUD_PrintError(str);
 				warned=true;
 			}
-			//if(fseek(st,size,SEEK_CUR)<0) goto endo;break;
 			is->fseek(size,SEEK_CUR);
 		}
 	}
@@ -471,7 +465,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 	}
 	else		//Else, generate one
 	{
-		//FCEU_PrintError("daCurrentState=%d",CurrentState);
 		strcpy(fn, FCEU_MakeFName(FCEUMKF_STATE,CurrentState,0).c_str());
 
 		//backup existing savestate first
@@ -494,30 +487,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 		return;
 	}
 
-	#ifdef _S9XLUA_H
-	if (!internalSaveLoad)
-	{
-		LuaSaveData saveData;
-		CallRegisteredLuaSaveFunctions(CurrentState, saveData);
-
-		std::string luaSaveFilename;
-		luaSaveFilename.assign(fn.c_str());
-		luaSaveFilename.append(".luasav");
-		if(saveData.recordList)
-		{
-			FILE* luaSaveFile = fopen(luaSaveFilename.c_str(), "wb");
-			if(luaSaveFile)
-			{
-				saveData.ExportRecords(luaSaveFile);
-				fclose(luaSaveFile);
-			}
-		}
-		else
-		{
-			unlink(luaSaveFilename.c_str());
-		}
-	}
-	#endif
 
 	if(FCEUMOV_Mode(MOVIEMODE_INACTIVE))
 		FCEUSS_SaveMS(st,-1);
@@ -537,8 +506,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 
 int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 {
-	//if(params==SSLOADPARAM_DUMMY && suppress_scan_chunks)
-	//	return 1;
 
 	int x;
 	uint8 header[16];
@@ -567,7 +534,6 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	//	}
 	//}
 
-	//if(params!=SSLOADPARAM_DUMMY)
 	{
 		FCEUMOV_PreLoad();
 	}
@@ -584,16 +550,7 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	{
 		stateversion=header[3] * 100;
 	}
-	//if(params == SSLOADPARAM_DUMMY)
-	//{
-	//	scan_chunks=1;
-	//}
 	x=ReadStateChunks(is,*(uint32*)(header+4));
-	//if(params == SSLOADPARAM_DUMMY)
-	//{
-	//	scan_chunks=0;
-	//	return 1;
-	//}
 	if(read_sfcpuc && stateversion<9500)
 	{
 		X.IRQlow=0;
@@ -698,7 +655,6 @@ bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	{
 		FCEUPPU_LoadState(stateversion);
 		FCEUSND_LoadState(stateversion);
-		//x=FCEUMOV_PostLoad();
 	}
 	else if (backup)
 	{
@@ -778,7 +734,6 @@ void AddExState(void *v, uint32 s, int type, const char *desc)
 	SFMDATA[SFEXINDEX].v=0;		// End marker.
 }
 
-int loadStateFailed = 0; // hack, this function should return a value instead
 
 void FCEU_DrawSaveStates(uint8 *XBuf)
 {

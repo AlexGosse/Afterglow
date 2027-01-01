@@ -46,8 +46,10 @@ def check(engine, tmp):
     objects = []
     for i, source in enumerate(sources):
         obj = tmp / f"{engine.name}_{i}.o"
-        if re.search(r"(?m)^\s+psq?_", source.read_text()):   # paired singles: Zig's assembler has none
-            text = encode(source.read_text())
+        text = source.read_text()
+        # Zig's assembler has no paired singles; some sources bring macros for them
+        if re.search(r"(?m)^\s+psq?_", text) and not re.search(r"\.macro\s+ps", text):
+            text = encode(text)
             source = tmp / f"{engine.name}_{i}.S"
             source.write_text(text)
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi",

@@ -216,6 +216,20 @@ void init_vi_clock_refresh_rate() {
 
 // memory sections
 static unsigned long *readrdramreg[0x28];
+// Registers that games read often and that reading does not change. guest_clock.S
+// finds them by bits 20 to 23 and bit 2 of the address.
+#define AG_PLAIN(address) [(address >> 20 & 15)*2+(address >> 2 & 1)] = { address
+const struct { unsigned long address, *from; } ag_plain_registers[32] = {
+	AG_PLAIN(0xa4040010), &sp_register.sp_status_reg },
+	AG_PLAIN(0xa410000c), &dpc_register.dpc_status },
+	AG_PLAIN(0xa4300008), &MI_register.mi_intr_reg },
+	AG_PLAIN(0xa430000c), &MI_register.mi_intr_mask_reg },
+	AG_PLAIN(0xa4600010), &pi_register.read_pi_status_reg },
+	AG_PLAIN(0xa4800018), &si_register.si_status },
+};
+_Static_assert(__builtin_offsetof(mips_register, mi_intr_mask_reg) == __builtin_offsetof(mips_register, mi_intr_reg)+4,
+               "guest_clock.S reads both");
+
 static unsigned long *readrspreg[0x30];
 static unsigned long *readrsp[0x10];
 static unsigned long *readmi[0x20];

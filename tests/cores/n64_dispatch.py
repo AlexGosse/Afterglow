@@ -319,7 +319,7 @@ def main():
         tmp=Path(folder)
         prepare(tmp)
         # Calls that guest_clock.S would make, but not from here.
-        symbols=["--defsym=r4300=0x2c0020"]+[f"--defsym={n}=0" for n in (
+        symbols=["--defsym=r4300=0x2c0020"]+[f"--defsym={n}=0" for n in ("ag_plain_registers",
             "dyna_mem","decodeNInterpret","dyna_cop0_status","dyna_check_cop1_unusable","check_interupt")]
         def compile_loop(portable):
             return build(tmp,portable,(tmp/"loop.c",tmp/"guest.S",CORE/"dispatch.S",CORE/"guest_clock.S"),

@@ -26,6 +26,7 @@ TLB = 0x00bf0000
 LRU, OWN, TO, DONE, JUMP = 0x00012345, 0x00b7d6a8, 0x00b7d800, 0x00b7e800, 0x00b7f100
 STACK, STATE, STOP = 0x00b70000, rc.GUEST, 0x00b7f000
 CODE_PAGES, INVALID, INVALID_TABLE, BLOCKS = 0x00b80000, 0x00b81000, 0x00c00000, 0x00b82000
+PLAIN, MI = 0x00b83000, 0x00b83100
 FPR_DATA, STATUS, COUNT, NEXT, LAST_PC, EPC, LLBIT = 424, 344, 332, 944, 4, 352, 964
 CALLED = ("dyna_mem", "decodeNInterpret", "dyna_cop0_status", "dyna_check_cop1_unusable", "check_interupt",
           "invalidate_func_range", "ag_widen", "ag_widen_regs", "__udivmoddi4")
@@ -340,7 +341,7 @@ class Machine:
             del names[name]
         names.update((n, 0x00b7e000+16*i) for i, n in enumerate(CALLED))
         names["ag_return"] = JUMP
-        names.update(code_pages=CODE_PAGES, invalid_code=INVALID, block_table=BLOCKS)
+        names.update(ag_plain_registers=PLAIN, code_pages=CODE_PAGES, invalid_code=INVALID, block_table=BLOCKS)
         link = [f"--defsym={n}={a:#x}" for n, a in names.items()]
         link += [f"--defsym=r4300={rc.GUEST:#x}", f"--defsym=code_buffer={rc.CODE:#x}",
                  f"--defsym=code_addr_buffer={rc.TABLE:#x}"]
@@ -359,6 +360,11 @@ class Machine:
             cpu.hook_add(UC_HOOK_CODE, getattr(self, name if name[0] != "_" else "_Machine"+name), begin=names[name], end=names[name])
         cpu.mem_write(INVALID, struct.pack(">I", INVALID_TABLE))
         cpu.mem_write(JUMP, bytes.fromhex("4e800020"))
+        at = self.state[1]["ag_clock_status"]
+        cpu.hook_add(UC_HOOK_CODE, self.new_status, begin=at, end=at)
+        # No interrupt waits in MI, but other bits of Cause may be set.
+        cpu.mem_write(MI, struct.pack(">II", 0x3f, 0))
+        cpu.mem_write(PLAIN+6*8, struct.pack(">II", 0xa4300008, MI))
         cpu.hook_add(UC_HOOK_CODE, self.ag_return, begin=JUMP, end=JUMP)
         cpu.hook_add(UC_HOOK_CODE, self.linked, begin=DONE, end=DONE+0x7fc)
 
@@ -489,11 +495,17 @@ class Machine:
         self.destroy()
         cpu.reg_write(UC_PPC_REG_3, 0)
 
-    def dyna_cop0_status(self, cpu, *_):
-        self.clock(cpu.reg_read(UC_PPC_REG_3))
+    def new_status(self, cpu, *_):
         assert cpu.reg_read(UC_PPC_REG_4) == self.status
-        self.status = cpu.reg_read(UC_PPC_REG_5)
+        self.status = cpu.reg_read(UC_PPC_REG_5) & ~0x80000
+
+    def dyna_cop0_status(self, cpu, *_):
+        # Only when something may be due. n64_clock.py checks that choice.
+        self.clock(cpu.reg_read(UC_PPC_REG_3))
+        assert cpu.reg_read(UC_PPC_REG_5) == self.status
         self.word(STATUS, self.status)
+        self.word(LAST_PC, self.word(LAST_PC)+4)
+        self.word(COUNT, self.word(COUNT)+self.expected.per_op)
         self.destroy()
         cpu.reg_write(UC_PPC_REG_3, 0)
 

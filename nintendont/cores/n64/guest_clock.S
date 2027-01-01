@@ -25,11 +25,13 @@
 	.set LAST_PC,4
 	.set COUNT,332
 	.set STATUS,344
+	.set CAUSE,348
 	.set EPC,352
 	.set NEXT_INTERRUPT,944
 	.set LLBIT,964
 	.set NO_CHECK,2772
 	.set GPR,8
+	.set MI_INTR,8*6+4
 
 	/* pc is the register with the address of the calling instruction. */
 	.macro entry name,function,pc
@@ -43,13 +45,117 @@
 	.size \name,.-\name
 	.endm
 	entry ag_clock_interpret,.Linterpret,4
-	entry ag_clock_status,dyna_cop0_status,3
+	entry ag_status_in_c,.Lstatus,3
 	entry ag_clock_cop1,dyna_check_cop1_unusable,3
 	entry ag_clock_eret,.Leret,3
 
+	/* Games switch interrupts off and on all the time. C only has to help
+	 * if one is due or waiting, or if FR changes. r3 to r6 are those of
+	 * dyna_cop0_status: PC, old and new Status, delay slot. */
+	.globl ag_clock_status
+	.type ag_clock_status,@function
+ag_clock_status:
+	rlwinm 5,5,0,13,11		/* without 0x80000 */
+	lis 7,count_per_op@ha
+	xor 0,4,5
+	rlwinm 8,3,30,22,31
+	andis. 0,0,0x400
+	lwz 7,count_per_op@l(7)
+	addi 8,8,1
+	bne ag_status_in_c
+	mullw 8,8,7
+	lis 9,(ag_plain_registers+MI_INTR)@ha
+	lwz 9,(ag_plain_registers+MI_INTR)@l(9)
+	add. 8,8,17
+	lwz 10,CAUSE(28)
+	bge ag_status_in_c
+	lwz 11,0(9)			/* as in check_interupt */
+	lwz 0,4(9)
+	and. 0,0,11
+	ori 11,10,0x400
+	rlwinm 11,11,0,30,24
+	bne 1f
+	rlwinm 11,10,0,22,20
+1:	clrlwi 0,5,29
+	cmpwi 0,1
+	and 0,5,11
+	bne 2f
+	andi. 0,0,0xff00
+	bne ag_status_in_c
+2:	rlwinm 4,5,0,2,2
+	stw 11,CAUSE(28)
+	cmpwi 7,4,0
+	stw 5,STATUS(28)
+	li 3,0
+	blr
+	.size ag_clock_status,.-ag_clock_status
+
+	.bss
+	.balign 8
+.Lpolled:
+	.space 8			/* PC and r17 */
+	.text
+	/* r3 to r9 are those of dyna_mem: address, register, count, type, PC,
+	 * delay slot, reverse. */
 	.globl ag_clock_mem
 	.type ag_clock_mem,@function
 ag_clock_mem:
+	addi 0,5,-1			/* one LW? */
+	srwi 10,3,24
+	or. 0,0,6
+	cmplwi 1,10,0xa4
+	bne .Lmem
+	rlwinm 12,3,16,24,27
+	bne 1,.Lmem
+	lis 10,ag_plain_registers@ha
+	rlwimi 12,3,1,28,28
+	addi 10,10,ag_plain_registers@l
+	lwzux 0,10,12
+	slwi 11,4,3
+	cmplw 0,3
+	add 11,11,28
+	bne .Lmem
+	lwz 10,4(10)
+	li 3,0
+	lwz 9,0(10)
+	srawi 0,9,31
+	stw 9,(GPR+4)(11)
+	stw 0,GPR(11)
+	.macro also_in guest,host
+	cmpwi 4,\guest
+	bne 1f
+	mr \host,9
+1:
+	.endm
+	each_pin also_in
+	/* A loop that waits for PI or SI can go on at the next interrupt, as
+	 * one of them makes the device ready. A loop that waits for anything
+	 * else may count how long it takes. */
+	cmplwi 1,12,16*6
+	andi. 0,9,3
+	bltlr 1
+	beqlr
+	lis 10,.Lpolled@ha
+	lwzu 11,.Lpolled@l(10)
+	lwz 12,4(10)
+	stw 7,0(10)
+	cmpw 11,7
+	stw 17,4(10)
+	lis 5,count_per_op@ha
+	bnelr
+	lwz 5,count_per_op@l(5)
+	subf 12,12,17
+	slwi 6,5,5
+	rlwinm 0,7,30,22,31
+	cmplw 12,6
+	mullw 0,0,5
+	bgtlr
+	neg 0,0
+	cmpw 17,0
+	bgelr
+	mr 17,0
+	blr
+.Lmem:
 	lis 12,dyna_mem@ha
 	mr 11,7
 	addi 12,12,dyna_mem@l
@@ -204,6 +310,28 @@ ag_find_wide:
 2:	bdnz 1b
 	blr
 	.size ag_find_wide,.-ag_find_wide
+
+	/* dyna_cop0_status goes on to the next instruction. That can be in the
+	 * next page, where r17 would be another one. */
+.Lstatus:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	bl dyna_cop0_status
+	cmpwi 3,0
+	lis 4,count_per_op@ha
+	bne 1f
+	lwz 5,LAST_PC(28)
+	lwz 4,count_per_op@l(4)
+	lwz 6,COUNT(28)
+	addi 5,5,-4
+	subf 6,4,6
+	stw 5,LAST_PC(28)
+	stw 6,COUNT(28)
+1:	lwz 0,20(1)
+	addi 1,1,16
+	mtlr 0
+	blr
 
 	/* Leave the exception handler. An interrupt may be due at once, now
 	 * that Status allows it, so check_interupt moves the next one. */

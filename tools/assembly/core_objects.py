@@ -7,12 +7,15 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 from elftools.elf.elffile import ELFFile
 
 CORES = Path(__file__).resolve().parents[2] / "nintendont/cores"
 ZIG = os.getenv("ZIG", "zig")
+sys.path.insert(0, str(CORES.parents[1] / "tests/ppc"))
+from gekko import encode  # noqa: E402
 
 
 def check_sources(engine):
@@ -43,6 +46,10 @@ def check(engine, tmp):
     objects = []
     for i, source in enumerate(sources):
         obj = tmp / f"{engine.name}_{i}.o"
+        if re.search(r"(?m)^\s+psq?_", source.read_text()):   # paired singles: Zig's assembler has none
+            text = encode(source.read_text())
+            source = tmp / f"{engine.name}_{i}.S"
+            source.write_text(text)
         subprocess.run([ZIG, "cc", "-target", "powerpc-freestanding-eabi",
                         "-DGEKKO", "-DHW_RVL", "-I", engine, "-c", source,
                         "-o", obj], check=True)

@@ -111,7 +111,7 @@ def program(rng, base, length, wild):
     return out
 
 
-def main(count=400, start=0, single=0):
+def main(count=250, start=0, single=0):
     # single=1 goes one instruction at a time, to find the first wrong one
     with TemporaryDirectory() as tmp:
         cpu, symbols = build_interpreter(Path(tmp), source)

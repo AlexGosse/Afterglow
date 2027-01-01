@@ -1281,7 +1281,7 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 
 			if (pv.w <= 0.0f)
 				behind++;
-			else if ((-OGL.GXcombW[2][2] + (OGL.GXcombW[2][3] / pv.w)) < -1.0f)
+			else if (OGL.GXcombW[2][3] < (OGL.GXcombW[2][2] - 1.0f) * pv.w)
 				tooNear++;
 		}
 

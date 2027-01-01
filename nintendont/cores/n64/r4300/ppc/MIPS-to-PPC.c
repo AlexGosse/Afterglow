@@ -67,6 +67,7 @@ extern unsigned long count_per_op;
 unsigned long long __udivmoddi4(unsigned long long, unsigned long long, unsigned long long*);
 double __ieee754_sqrt(double);
 float __ieee754_sqrtf(float);
+void ag_sqrtf(void);
 long long __fixdfdi(double);
 long long __fixsfdi(float);
 
@@ -3432,12 +3433,24 @@ static int SQRT_FP(MIPS_instr mips, int dbl){
 
 	genCheckFP();
 
+	if(!dbl){
+		// square_root.S takes and returns f0, and keeps all guest registers
+		int fs = mapFPR( MIPS_GET_FS(mips), 0 );
+		int fd = mapFPRNew( MIPS_GET_FD(mips), 0 );
+		GEN_FMR(F0, fs);
+		GEN_B(add_jump((unsigned long)&ag_sqrtf, 1, 1), 0, 1);
+		GEN_FMR(fd, F0);
+		GEN_LWZ(R0, DYNAOFF_LR, R1);
+		GEN_MTLR(R0);
+		return CONVERT_SUCCESS;
+	}
+
 	flushRegisters();
 	mapFPR( MIPS_GET_FS(mips), dbl ); // maps to f1 (FP argument)
 	invalidateRegisters();
 
 	// call sqrt
-	GEN_B(add_jump(dbl ? (unsigned long)&sqrt : (unsigned long)&sqrtf, 1, 1), 0, 1);
+	GEN_B(add_jump((unsigned long)&sqrt, 1, 1), 0, 1);
 	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 
 	mapFPRNew( MIPS_GET_FD(mips), dbl ); // maps to f1 (FP return)

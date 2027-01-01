@@ -16,7 +16,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 
 CODE, TABLE, INFO, GUEST = DST, DELTA, DELTA+0x1100, DELTA+0x1200
 EXTERNAL = """ag_clock_mem ag_clock_interpret ag_clock_status
-    ag_clock_cop1 ag_clock_eret ag_return __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
+    ag_clock_cop1 ag_clock_eret ag_return __udivmoddi4 sqrt ag_sqrtf round roundf ceil ceilf
     floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages ag_widen""".split()
 # Spread the addresses so that both halves and their carries are covered.
 ADDRESS = {name: 0x00a07ff0 + i*0x12344 for i, name in enumerate(EXTERNAL)}
@@ -53,7 +53,8 @@ extern PowerPC_block **block_table[1024];
 extern unsigned long ram_size, ram_mask, count_per_op;
 extern int dynarec_tlb_tier;
 double sqrt(double), round(double), ceil(double), floor(double);
-float sqrtf(float), roundf(float), ceilf(float), floorf(float);
+void ag_sqrtf(void);
+float roundf(float), ceilf(float), floorf(float);
 unsigned int get_src_pc(void);
 """)
     (tmp/"routines.c").write_text('#include "env.h"\n' + cache[cache.index("#if defined(__powerpc__)"):])

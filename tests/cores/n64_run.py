@@ -10,6 +10,7 @@ end, and a due interrupt has to end the run at the next branch. Jumps out of the
 function run as they are written and as RecompCache_Link() changes them.
 """
 from pathlib import Path
+import math
 import random
 import re
 import struct
@@ -187,8 +188,15 @@ class Mips:
             x, y = (struct.unpack_from(">d", self.fpr, 8*i) if rs == 17 else struct.unpack_from(">f", self.fpr, self.single(i))
                     for i in (rd, rt))
             x, y, rule = x[0], y[0], w & 7
+            before = self.fcc
             self.fcc = int(rule & 4 and x < y or rule & 2 and x == y or rule & 1 and (x != x or y != y) and not w & 8)
             self.fccs += 1
+            if w & 63 == 4:
+                self.fcc, self.fccs = before, self.fccs-1
+                fs, fd = self.single(rd), self.single(w >> 6 & 31)
+                x, = struct.unpack_from(">f", self.fpr, fs)
+                self.fpr[fd:fd+4] = struct.pack(">f", math.sqrt(x)) if x >= 0 else bytes.fromhex("7fc00000") if x < 0 else \
+                    (int.from_bytes(self.fpr[fs:fs+4], "big") | 1 << 22).to_bytes(4, "big")
         elif op == 17:
             fs = self.single(rd)
             if rs == 0:
@@ -281,6 +289,8 @@ def generate(rng, size, pc):
             rt = rng.choice(free[:-1])
             return [16 << 26 | rng.choice([rt << 16 | 9 << 11, rt << 16 | 9 << 11, 4 << 21 | rt << 16 | 9 << 11,
                                            4 << 21 | rt << 16 | 12 << 11])]
+        if kind < .415:
+            return [17 << 26 | 16 << 21 | rng.randrange(12, 24) << 11 | rng.randrange(12, 24) << 6 | 4]
         if kind < .44:
             return [17 << 26 | rng.choice([0, 4]) << 21 | rng.choice(free[:-1]) << 16 | rng.randrange(12, 24) << 11]
         op = rng.choice([32, 33, 35, 35, 36, 37, 39, 55, 40, 41, 43, 43, 43, 63, 49, 57, 53, 61])
@@ -345,7 +355,7 @@ class Machine:
         link = [f"--defsym={n}={a:#x}" for n, a in names.items()]
         link += [f"--defsym=r4300={rc.GUEST:#x}", f"--defsym=code_buffer={rc.CODE:#x}",
                  f"--defsym=code_addr_buffer={rc.TABLE:#x}"]
-        self.state = build(tmp, False, extra=(tmp/"converter.c", *(CORE/n for n in rc.SOURCES), CORE/"store_watch.S", CORE/"guest_clock.S"),
+        self.state = build(tmp, False, extra=(tmp/"converter.c", *(CORE/n for n in rc.SOURCES), CORE/"store_watch.S", CORE/"guest_clock.S", CORE/"square_root.S"),
                            linker=link, assembly="register_pool.S",
                            flags=("-I", tmp, "-I", CORE, "-fwrapv", "-w"))
         cpu = self.cpu = self.state[0]

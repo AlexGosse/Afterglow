@@ -215,7 +215,8 @@ ag_triangle_wrapped:
 	/* Whether a triangle is drawn with the game's own projection. It is
 	 * not when every vertex has w > 0 and is too near for it, or every
 	 * vertex lies exactly on the near plane of a depth-buffered draw. The
-	 * first vertex that is neither decides, so usually one division does.
+	 * first vertex that is neither decides. Too near means B/w - A < -1,
+	 * which is B < (A-1)*w here, without a division. f1 is A-1, f2 is B.
 	 * r3..5 vertices, r6 depth supplied, r7 projection row 2. */
 	.macro nearby v,depth,near,own
 	lfs 3,12(\v)
@@ -229,9 +230,8 @@ ag_triangle_wrapped:
 .Lon\@:
 	cmpwi \near,0
 	beq .Lfar\@
-	fdivs 5,2,3
-	fsubs 5,5,1
-	fcmpu 0,5,6
+	fmuls 5,1,3
+	fcmpu 0,2,5
 	blt .Lnext\@
 	li \near,0
 .Lfar\@:
@@ -249,6 +249,7 @@ ag_triangle_projected:
 	lfs 0,0(9)
 	lfs 6,4(9)
 	li 8,1
+	fadds 1,1,6
 	nearby 3,6,8,.Lown
 	nearby 4,6,8,.Lown
 	nearby 5,6,8,.Lown
@@ -313,6 +314,7 @@ ag_add_triangle:
 	li 8,1
 	lfs 6,4(7)
 	li 0,1
+	fadds 1,1,6
 	nearby 4,3,8,.Lchosen
 	nearby 5,3,8,.Lchosen
 	nearby 6,3,8,.Lchosen

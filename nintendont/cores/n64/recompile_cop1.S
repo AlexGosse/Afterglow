@@ -149,14 +149,34 @@
 	done
 
 	enter SQRT_FP
-	bl flushRegisters
-	read_fpr 11
-	bl invalidateRegisters
-	library sqrtf,sqrt
+	cmpwi 30,0
+	bne 1f
+	read_fpr 11			/* ag_sqrtf keeps everything but f0 */
+	mr 29,3
 	field 6
 	mr 4,30
 	bl mapFPRNew
-	const32 3,(0x80010000+LR_SLOT)
+	mr 28,3
+	const32 3,0xfc000090		/* fmr f0,fs */
+	rlwimi 3,29,11,16,20
+	bl set_next_dst
+	addr 3,ag_sqrtf
+	bl ag_emit_call
+	const32 3,0xfc000090		/* fmr fd,f0 */
+	rlwimi 3,28,21,6,10
+	bl set_next_dst
+	b 2f
+1:	bl flushRegisters
+	read_fpr 11
+	bl invalidateRegisters
+	addr 3,sqrt
+	bl ag_emit_call
+	const32 3,0x4fdef182		/* crclr 4*cr7+eq: the unit is on */
+	bl set_next_dst
+	field 6
+	mr 4,30
+	bl mapFPRNew
+2:	const32 3,(0x80010000+LR_SLOT)
 	const32 4,0x7c0803a6
 	bl ag_emit_pair
 	leave SQRT_FP

@@ -134,15 +134,17 @@ ag_freed:
 	.globl ag_recent
 	.bss
 	.balign 32
-ag_recent:
-	.space 256*16
+	.space 28
+.Lgeneration:
 	.space 4
+ag_recent:
+	.space 2048*16
 	.text
 	begin ag_forget_entries
-	lis 4,(ag_recent+256*16)@ha
-	lwz 5,(ag_recent+256*16)@l(4)
+	lis 4,.Lgeneration@ha
+	lwz 5,.Lgeneration@l(4)
 	addi 5,5,1
-	stw 5,(ag_recent+256*16)@l(4)
+	stw 5,.Lgeneration@l(4)
 	blr
 	finish ag_forget_entries
 

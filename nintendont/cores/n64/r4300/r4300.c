@@ -176,6 +176,9 @@ void init_blocks()
      {
 	invalid_code_set(i, 1);
      }
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+	ag_forget_entries();	// The dispatcher keeps them from one picture to the next
+#endif
 #ifndef PPC_DYNAREC
    block_set(0xa4000000>>12, calloc(1, sizeof(precomp_block)));
    block_at(0xa4000000>>12)->start = 0xa4000000;

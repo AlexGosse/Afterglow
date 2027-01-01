@@ -55,7 +55,7 @@ Seven corrections apply to both versions:
 - When a game's thread uses the floating-point unit for the first time, it goes on at the right instruction. After a run of loads or stores that are converted as one, all but the last were lost.
 - A branch that is not taken steps over its delay slot if that is converted a second time for other branches. The distance was taken from the first time, and it was wrong whenever the second one came out longer or shorter.
 
-The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
+The dispatcher keeps up to 2,048 recent entry points with their code address, also from one picture to the next. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
 `n64.core` shrinks from 499,232 to 479,392 bytes. None of this has been measured on a Wii.
 
@@ -76,7 +76,7 @@ A few things that translated code does all the time are shorter now. Both conver
 
 `tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
 
-In Dolphin, one picture of Goose 64 takes 29% less work than in Update 45, and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 10%.
+In Dolphin, one picture of Goose 64 takes 33% less work than in Update 45, and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 10%.
 
 ### Triangles and the texture hash
 

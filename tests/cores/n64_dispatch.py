@@ -276,6 +276,9 @@ void replay(const unsigned *ops,unsigned n,unsigned lru,unsigned retry){
     fpr_odd_base=0x1020;
     rdram=(unsigned long*)0x100000;
     tailfunc=0;
+#ifndef AFTERGLOW_PORTABLE
+    ag_forget_entries();    // as init_blocks() does
+#endif
     dynarec(0x80004000);
     if(remain || (long long)r4300.gpr[7]!=(int)(0x12345678*7) || (regs && r4300.gpr[5]!=0x123456789ll))__builtin_trap();
     if(returns) {

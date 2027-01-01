@@ -55,7 +55,7 @@ Seven corrections apply to both versions:
 - When a game's thread uses the floating-point unit for the first time, it goes on at the right instruction. After a run of loads or stores that are converted as one, all but the last were lost.
 - A branch that is not taken steps over its delay slot if that is converted a second time for other branches. The distance was taken from the first time, and it was wrong whenever the second one came out longer or shorter.
 
-The dispatcher keeps up to 2,048 recent entry points with their code address, also from one picture to the next. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
+The dispatcher keeps up to 4,096 recent entry points with their code address, also from one picture to the next. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
 `n64.core` shrinks from 499,232 to 479,392 bytes. None of this has been measured on a Wii.
 

@@ -20,6 +20,14 @@
 1:
 	.endm
 
+	/* Pairs of signed shorts, GQR7 is set in n64.c. */
+	.macro qload fd,disp,ra,one,gqr
+	.long (56<<26)|((\fd)<<21)|(\ra<<16)|(\one<<15)|(\gqr<<12)|(\disp)
+	.endm
+	.macro qstore fs,disp,ra,gqr
+	.long (60<<26)|((\fs)<<21)|(\ra<<16)|(\gqr<<12)|(\disp)
+	.endm
+
 	/* Forward iteration is significant for overlapping audio buffers. */
 	.macro mix name,mode
 	entry \name
@@ -36,6 +44,63 @@
 	beqlr
 	add 4,4,3
 	addi 4,4,94
+	.if \mode < 2
+	.if \mode == 1
+	cmpwi 7,0
+	beqlr				/* silence */
+	.endif
+	/* Eight samples at a time as pairs of floats, where no pair spans two
+	 * words and no sample is read again after it was written. The chip
+	 * limits them when it stores. It cuts off towards zero and the
+	 * product has 24 bits, so a mix can be off by one from the shift. */
+	xori 0,4,2
+	xori 9,5,2
+	subf 10,5,4
+	or 0,0,9
+	addi 10,10,-1
+	andi. 0,0,3
+	cmplwi 1,10,15
+	srwi 8,6,3
+	bne 2f
+	cmpwi 8,0
+	blt 1,2f
+	beq 2f
+	mtctr 8
+	.if \mode == 1
+	stwu 1,-16(1)
+	li 0,2
+	sth 7,8(1)
+	sth 0,10(1)
+	qload 0,8,1,1,7
+	qload 1,10,1,1,3
+	fmuls 0,0,1			/* gain / 32768 */
+	addi 1,1,16
+	.endif
+	addi 4,4,2
+	addi 5,5,2
+4:	.irp n,0,1,2,3
+	qload 1+\n,4*\n,5,0,7
+	qload 5+\n,4*\n,4,0,7
+	.endr
+	addi 5,5,16
+	.irp n,0,1,2,3
+	.if \mode == 1
+	.long (4<<26)|((1+\n)<<21)|((1+\n)<<16)|((5+\n)<<11)|(14<<1)	/* ps_madds0 */
+	.else
+	.long (4<<26)|((1+\n)<<21)|((1+\n)<<16)|((5+\n)<<11)|(21<<1)	/* ps_add */
+	.endif
+	.endr
+	.irp n,0,1,2,3
+	qstore 1+\n,4*\n,4,7
+	.endr
+	addi 4,4,16
+	bdnz 4b
+	andi. 6,6,7
+	addi 4,4,-2
+	addi 5,5,-2
+	beqlr
+	mtctr 6
+	.endif
 2:
 	.if \mode == 2
 	lhau 8,2(4)
@@ -154,7 +219,33 @@
 	mr 3,10
 	mr 4,9
 	.endif
-	b memcpy
+	/* Nearly always whole doublewords in both places */
+	or 0,3,4
+	srwi. 6,5,5
+	andi. 0,0,7
+	cmpwi 1,6,0
+	bne 2f
+	beq 1,3f
+	mtctr 6
+1:	.irp n,0,1,2,3
+	lfd \n,8*\n(4)
+	.endr
+	addi 4,4,32
+	.irp n,0,1,2,3
+	stfd \n,8*\n(3)
+	.endr
+	addi 3,3,32
+	bdnz 1b
+3:	rlwinm. 6,5,29,30,31
+	beqlr
+	mtctr 6
+4:	lfd 0,0(4)
+	addi 4,4,8
+	stfd 0,0(3)
+	addi 3,3,8
+	bdnz 4b
+	blr
+2:	b memcpy
 	endfn \name
 	.endm
 	dma alist_load,0
@@ -163,9 +254,41 @@
 	entry alist_clear
 	cmpwi 5,0
 	beqlr
-	mtctr 5
+	clrlwi 7,4,20
 	addi 3,3,96
+	add 8,7,5
 	li 6,0
+	cmplwi 8,4096
+	cmplwi 1,5,20
+	bgt 3f				/* wraps */
+	blt 1,3f
+	/* Bytes up to a whole word, 16 at a time, then the last ones. */
+	add 7,7,3
+	neg 8,7
+	clrlwi. 8,8,30
+	beq 1f
+	mtctr 8
+	subf 5,8,5
+	addi 7,7,-1
+2:	stbu 6,1(7)
+	bdnz 2b
+	addi 7,7,1
+1:	srwi 8,5,4
+	mtctr 8
+1:	stw 6,0(7)
+	stw 6,4(7)
+	stw 6,8(7)
+	stw 6,12(7)
+	addi 7,7,16
+	bdnz 1b
+	andi. 5,5,15
+	beqlr
+	mtctr 5
+	addi 7,7,-1
+2:	stbu 6,1(7)
+	bdnz 2b
+	blr
+3:	mtctr 5
 4:
 	clrlwi 7,4,20
 	addi 4,4,1
@@ -178,8 +301,46 @@
 	entry \name
 	cmpwi 6,0
 	beqlr
-	mtctr 6
 	addi 3,3,96
+	.if \half == 0
+	/* 16 bytes at a time if nothing wraps and none of them is read again
+	 * after it was written. */
+	clrlwi 7,5,20
+	clrlwi 8,4,20
+	add 9,7,6
+	add 10,8,6
+	subf 11,7,8
+	cmplwi 7,9,4096
+	cmplwi 1,10,4096
+	addi 11,11,-1
+	srwi. 12,6,4
+	cmplwi 6,11,15
+	cror 2,2,29
+	cror 2,2,5
+	cror 2,2,24
+	beq 7f
+	mtctr 12
+	add 7,7,3
+	add 8,8,3
+	rlwinm 12,6,0,16,27
+6:	lwz 9,0(7)
+	lwz 10,4(7)
+	lwz 11,8(7)
+	lwz 0,12(7)
+	addi 7,7,16
+	stw 9,0(8)
+	stw 10,4(8)
+	stw 11,8(8)
+	stw 0,12(8)
+	addi 8,8,16
+	bdnz 6b
+	add 5,5,12
+	add 4,4,12
+	andi. 6,6,15
+	beqlr
+7:
+	.endif
+	mtctr 6
 5:
 	clrlwi 7,5,20
 	clrlwi 8,4,20

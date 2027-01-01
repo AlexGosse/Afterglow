@@ -10,6 +10,7 @@ from unicorn import Uc, UC_ARCH_PPC, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
 from unicorn.ppc_const import UC_PPC_REG_MSR
 from nes_engine import BASE, STOP, DST, DELTA, invoke
 from n64 import CORE, ZIG
+from n64_graphics import model_paired_transfers
 
 OPS = ("add", "mix", "multQ44", "interleave", "clear", "move",
        "copy_every_other_sample", "load", "save", "resample", "resample_zoh")
@@ -166,6 +167,22 @@ def check_dispatch(machines, rng):
     print("PASS N64 command dispatch, segment access, invalid commands and overload")
 
 
+def check_moves(machines, rng):
+    cases = 0
+    for i in range(700):
+        src = rng.choice([0, 100, 4000, 70000]) + rng.randrange(40)
+        dst = src + (i % 41 - 20 if i % 2 else rng.choice([-700, 300, 4096, 8001]))
+        buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096), DELTA: rng.randbytes(4096)}
+        n = rng.choice([1, 15, 16, 17, 31, 48, rng.randrange(600)])
+        for op, args in (("alist_move", (dst & 65535, src & 65535, n)), ("alist_clear", (dst & 65535, n)),
+                         ("alist_add", ((dst & 1023) * 2, (src & 1023) * 2, n)),
+                         ("alist_load", (dst & 1023, src & 2047, n)), ("alist_save", (dst & 1023, src & 2047, n))):
+            ref, native = [invoke(m, op, (DST, *args), buffers, False) for m in machines]
+            assert ref[0] == native[0], (op, args)
+            cases += 1
+    print("PASS moves, clears and transfers at any distance", cases)
+
+
 def check_blocks(machines, rng):
     cases = 0
     for count in (0, 1, 2, 3, 8):
@@ -317,7 +334,8 @@ void *memcpy(void *d, const void *s, unsigned n) {
 }
 """)
         machines = [build(tmp, p) for p in (True, False)]
-    rng = random.Random(132)
+    model_paired_transfers(machines[1], ("alist_add", "alist_mix"))
+    rng, off = random.Random(132), 0
     for i in range(240):
         buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
                    DELTA: rng.randbytes(4096)}
@@ -329,21 +347,36 @@ void *memcpy(void *d, const void *s, unsigned n) {
         q = (-128, -1, 0, 1, 127)[i % 5]
         start = (4094, 65534, 64)[i % 3]
         out = 2 if i < 40 else (0 if i < 120 else (i // 16 % 4) * 2)
-        args = ((2, src, n), (2, src, n, gain), (2, n, q), (out, src, 2048, n),
+        # Whole words go two samples at a time, quiet ones without a limit.
+        to = (2, 2, 0, 4, 6)[i // 3 % 5]
+        if i % 4:
+            quiet = struct.unpack(">2048h", buffers[DST][96:96+4096])
+            buffers[DST] = buffers[DST][:96]+struct.pack(">2048h", *(v >> (3 if i % 4 > 1 or j % 50 else 0) for j, v in enumerate(quiet)))
+        args = ((to, src, n), (to, src, n, gain), (2, n, q), (out, src, 2048, n),
                 (start, n), (start, src, n), (start, src, n),
                 (src+3, 107, n), (src+3, 107, n))
         for op, params in zip(OPS[:-2], args, strict=True):
-            measure = i in (30, 70) and op not in ("load", "save")
+            measure = i in (30, 70, 86) and op not in ("load", "save")
             ref, native = [invoke(m, "alist_"+op, (DST, *params), buffers, measure)
                            for m in machines]
-            assert ref[0] == native[0], (op, params)
+            if op == "mix" and params[2] > 15:
+                # Floats may differ by one from the C code's shift.
+                for key in ref[0]:
+                    x, y = (struct.unpack(f">{len(v[key])//2}h", v[key]) for v in (ref[0], native[0]))
+                    assert all(abs(a-b) < 2 for a, b in zip(x, y)), (op, params)
+                    off += sum(a != b for a, b in zip(x, y))
+            else:
+                assert ref[0] == native[0], (op, params)
             if measure:
                 print(op, "instructions C / PPC", ref[1], native[1])
+    assert off
+    print("off by one:", off)
     print("PASS N64 RSP 2160 mixer, interleave, wrapping, DMA and overlap comparisons")
     check_resampling(machines, rng)
     check_transfers(machines, rng)
     check_decoder(machines, rng)
     check_dispatch(machines, rng)
+    check_moves(machines, rng)
     check_blocks(machines, rng)
     check_envelope(machines, rng)
     check_filter(machines, rng)

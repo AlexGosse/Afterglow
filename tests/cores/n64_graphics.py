@@ -644,8 +644,12 @@ def model_paired_transfers(state, kernels=None):
             cpu.reg_write(reg, int.from_bytes(bits, "big"))
             lane[reg] = 1.0 if single else values[1] * scale
         else:
-            assert quant == 0
+            assert quant in (0, 7)
             first, = struct.unpack(">d", cpu.reg_read(reg).to_bytes(8, "big"))
+            if quant == 7:
+                values = [first] if single else [first, lane[reg]]
+                cpu.mem_write(addr, b"".join(struct.pack(">h", max(-32768, min(32767, int(v)))) for v in values))
+                return
             data = struct.pack(">f", first)
             if not single:
                 data += struct.pack(">f", lane[reg])

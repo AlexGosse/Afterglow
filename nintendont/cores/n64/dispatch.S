@@ -35,12 +35,12 @@
 	pageblock
 	.endm
 
-	/* 2048 entries of 16 bytes, found by the address within 8 KiB: guest PC,
+	/* 4096 entries of 16 bytes, found by the address within 16 KiB: guest PC,
 	 * generation, function, code. The valid generation is before them. Only
 	 * direct-mapped PCs, a mapped page can change under its address.
 	 * r3 is the entry and r6 the generation that is valid now. */
 	.macro recent
-	rlwinm 3,22,2,17,27
+	rlwinm 3,22,2,16,27
 	lwz 6,-4(18)
 	add 3,18,3
 	.endm
@@ -337,7 +337,7 @@ dynarec:
 	.type ag_return,@function
 ag_return:
 	rlwinm 5,3,30,22,31
-	rlwinm 7,3,2,17,27
+	rlwinm 7,3,2,16,27
 	mullw 5,5,16
 	cmpwi 4,0
 	lwzux 9,7,18

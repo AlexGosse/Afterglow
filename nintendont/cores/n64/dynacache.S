@@ -138,7 +138,7 @@ ag_freed:
 .Lgeneration:
 	.space 4
 ag_recent:
-	.space 2048*16
+	.space 4096*16
 	.text
 	begin ag_forget_entries
 	lis 4,.Lgeneration@ha

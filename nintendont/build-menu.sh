@@ -118,7 +118,7 @@ asset images/player4_point.png pointer4.png 4d8d0d027efe3b2538512eed9fbb3367a0e5
 packed=
 if [[ -z $ag_flags ]]; then
   python3 "$root/nintendont/pack-pictures.py" loader/data
-  packed=-DAG_PACKED
+  packed="-DAG_PACKED -DAG_BAND"
 fi
 git add -Af
 git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"

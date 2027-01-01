@@ -18,6 +18,8 @@
 #define LAYERS	16
 #define EARLIER	2048		// frames
 
+/* On the Wii band.S does the work, two values at a time. Without AG_BAND
+ * (on a PC, in the reference builds) this file's own loops do it, in whole numbers. */
 typedef struct {
 	const unsigned char *data;
 	unsigned int left;		// samples still to decode
@@ -48,10 +50,16 @@ typedef struct { unsigned int frames, rounds, layers; const unsigned char *instr
 /* the room */
 #define LINES 8
 static const int size_[LINES] = { 1009, 1201, 1433, 1657, 1949, 2281, 2617, 2999 };
-static float line_[LINES][3000], keep_[LINES], dark_[LINES];
-static int at_[LINES];
 #define EARLY 2048
-static float early_[EARLY];
+#ifdef AG_BAND
+#define TWICE	32		// so many floats at the start of a ring are there again after its end, for a whole tick in one go
+#define SIDE	73		// frames by which the right side hears the echoes later
+#else
+#define TWICE	0
+#endif
+static float line_[LINES][3000 + TWICE], keep_[LINES], dark_[LINES];
+static int at_[LINES];
+static float early_[EARLY + TWICE];
 static int earlyAt;
 static float squash = 1, loud;		// a gentle hand on the level
 
@@ -67,6 +75,18 @@ static const short stepSize[89] = {
 	230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,
 	2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,
 	20350,22385,24623,27086,29794,32767 };
+
+#ifdef AG_BAND
+#define FASTEST	(16 << 12)	// the highest pitch, in steps
+static int change[89][16];	// the change << 15 | the next index * 64
+static float echo_[128 + TWICE] __attribute__((aligned(32)));
+static float both[TICK * 2] __attribute__((aligned(32))), room[TICK] __attribute__((aligned(32)));
+extern const unsigned int *ag_band_decode(short *to, const unsigned char *data, unsigned int nibble, int n, int *state, const int (*table)[16]);
+extern void ag_band_voice(float *both, float *room, const short *s, const short (*curve)[4], unsigned int pos, unsigned int step, const float *gains);
+extern void ag_band_early(const float *const *p, const float *k);
+extern void ag_band_tail(float *const *line, float *state, const float *tail, float *both, const float *k);
+extern float ag_band_out(short *out, const float *dry, const float *wet, const float *k, float level, float step);
+#endif
 
 static unsigned int u32(const unsigned char *p) { return (unsigned int)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 static unsigned int u16(const unsigned char *p) { return p[0] << 8 | p[1]; }
@@ -146,6 +166,15 @@ int AgBand_Open(const void *data, unsigned int size)
 		curve[i][3] = (short)floorf(16384 * (.5f * x3 - .5f * x2) + .5f);
 		curve[i][1] = 16384 - curve[i][0] - curve[i][2] - curve[i][3];
 	}
+#ifdef AG_BAND
+	for (i = 0; i < 89 * 16; i++)
+	{
+		const int s = stepSize[i >> 4], code = i & 15, to = (int)(i >> 4) + ((code & 4) ? ((code & 3) + 1) * 2 : -1);
+		const int q = (s >> 3) + ((code & 4) ? s : 0) + ((code & 2) ? s >> 1 : 0) + ((code & 1) ? s >> 2 : 0);
+		change[i >> 4][code] = ((code & 8) ? -q : q) * 32768 + (to < 0 ? 0 : to > 88 ? 88 : to) * 64;
+	}
+	memset(echo_, 0, sizeof echo_);
+#endif
 	for (i = 0; i < LINES; i++)
 	{
 		keep_[i] = powf(10, -3.f * size_[i] / (32000 * 1.8f));
@@ -294,6 +323,10 @@ static void begin(const unsigned char *n)
 	v->hist[2] = decode(v);
 	v->hist[3] = decode(v);
 	v->step = (unsigned int)(u32(z + 8) * powf(2, (key - z[12]) / 12.f) + .5f);
+#ifdef AG_BAND
+	if (v->step > FASTEST)
+		v->step = FASTEST;
+#endif
 	g = (float)strength / z[19];
 	v->gain = g * g * u16(in + 4) / 4096.f;
 	pan = ((signed char)in[6] + (signed char)in[8] * (key - 64) / 24.f) / 100.f;
@@ -306,11 +339,48 @@ static void begin(const unsigned char *n)
 	v->now = v->gain;
 }
 
+#ifdef AG_BAND
+static void mix(Voice *v, unsigned int step, float g)
+{
+	static short s[4 + FASTEST / 4096 * TICK * 5 / 4] __attribute__((aligned(32)));
+	static float gains[8] __attribute__((aligned(32)));
+	const unsigned int end = v->pos + step * TICK, n = end >> 12, real = n < v->left ? n : v->left;
+	const float more = (g - v->now) / TICK, to = 4 / 16384.f;
+	int state[2];
+	memcpy(s, v->hist, sizeof v->hist);
+	state[0] = v->value;
+	state[1] = v->index * 64;
+	ag_band_decode(s + 4, v->data, v->nibble, real, state, change);
+	memset(s + 4 + real, 0, (n - real) * sizeof *s);
+	v->value = state[0];
+	v->index = state[1] / 64;
+	v->nibble += real;
+	v->left -= real;
+	gains[0] = v->now;
+	gains[1] = v->now + more;
+	gains[2] = gains[3] = more * 2;
+	gains[4] = v->l * to;
+	gains[5] = v->r * to;
+	gains[6] = gains[7] = v->send * to;
+	ag_band_voice(both, room, s, (const short (*)[4])curve, v->pos, step, gains);
+	memcpy(v->hist, s + n, sizeof v->hist);
+	v->pos = end & 4095;
+	v->now = g;
+}
+#endif
+
+#ifdef AG_BAND
+static void play(Voice *v)	// one tick
+#else
 static void play(Voice *v, int *l, int *r, int *room)	// one tick
+#endif
 {
 	float g = v->gain, bend = 0;
+#ifndef AG_BAND
 	int i, a, gl, gr, gs;
-	unsigned int step = v->step, pos = v->pos;
+	unsigned int pos = v->pos;
+#endif
+	unsigned int step = v->step;
 	if (v->flags & 1)	// swells toward the first third, then eases
 	{
 		const float x = v->length ? (float)v->ticks / v->length : 1;
@@ -332,6 +402,9 @@ static void play(Voice *v, int *l, int *r, int *room)	// one tick
 			v->on = 0;
 	}
 	v->ticks++;
+#ifdef AG_BAND
+	mix(v, step, g);
+#else
 	a = (int)(v->now * 4096 * 8);		// the level moves in a straight line through the tick
 	i = (int)(g * 4096 * 8);
 	v->now = g;
@@ -362,14 +435,63 @@ static void play(Voice *v, int *l, int *r, int *room)	// one tick
 		}
 	}
 	v->pos = pos;
+#endif
 	if (!v->left && !v->hist[0] && !v->hist[1] && !v->hist[2] && !v->hist[3])
 		v->on = 0;
 }
 
+#ifdef AG_BAND
+/* one tick of the room, and out with it all. Gives the sum of the squares */
+static float finish(short *out, float to)
+{
+	static const float echoes[9] = { 1e-9f, .30f, -.22f, .20f, -.15f, .12f, .85f, -.55f, .30f }, tail[3] = { .58f, .25f, .60f }, edge[3] = { 24000, .3f, .7f };
+	static float wet[TICK * 2] __attribute__((aligned(32))), into[TICK] __attribute__((aligned(32))), state[16] __attribute__((aligned(32)));
+	const int e = earlyAt, w = e & 127;
+	const float *p[14];
+	float *line[LINES];
+	int i;
+	#define E(n) &early_[(e - (n)) & (EARLY - 1)]
+	p[0] = room; p[1] = early_ + e;
+	p[2] = E(352); p[3] = E(544); p[4] = E(790); p[5] = E(992); p[6] = E(1312);
+	p[7] = E(300); p[8] = E(701); p[9] = E(640);
+	p[10] = echo_ + w; p[11] = echo_ + ((w - SIDE) & 127);
+	p[12] = wet; p[13] = into;
+	#undef E
+	ag_band_early(p, echoes);
+	if (e == 0)
+		memcpy(early_ + EARLY, early_, TICK * sizeof *early_);
+	if (w == 0)
+		memcpy(echo_ + 128, echo_, TICK * sizeof *echo_);
+	earlyAt = (e + TICK) & (EARLY - 1);
+	for (i = 0; i < LINES; i++)
+	{
+		line[i] = line_[i] + at_[i];
+		state[i] = dark_[i];
+		state[8 + i] = .42f * keep_[i];
+	}
+	ag_band_tail(line, state, into, wet, tail);
+	for (i = 0; i < LINES; i++)
+	{
+		const int a = at_[i], end = a + TICK, over = end - size_[i];
+		dark_[i] = state[i];
+		if (a < TICK)
+			memcpy(line_[i] + size_[i] + a, line_[i] + a, (TICK - a) * sizeof(float));
+		if (over > 0)
+			memcpy(line_[i], line_[i] + size_[i], over * sizeof(float));
+		at_[i] = over >= 0 ? over : end;
+	}
+	return ag_band_out(out, both, wet, edge, squash / 4, to / 4);
+}
+#endif
+
 void AgBand_Render(short *out, int frames)
 {
+#ifdef AG_BAND
+	int i;
+#else
 	static int l[TICK], r[TICK], room[TICK];
 	int i, k;
+#endif
 	if (!ready)
 	{
 		memset(out, 0, frames * 4);
@@ -393,13 +515,21 @@ void AgBand_Render(short *out, int frames)
 				if (plays >> i & 1)
 					begin(n + next_[i] * 12);
 		}
+#ifdef AG_BAND
+		memset(both, 0, sizeof both);
+#else
 		memset(l, 0, sizeof l);
 		memset(r, 0, sizeof r);
+#endif
 		memset(room, 0, sizeof room);
 		for (i = 0; i < VOICES; i++)
 			if (voice[i].on)
 			{
+#ifdef AG_BAND
+				play(&voice[i]);
+#else
 				play(&voice[i], l, r, room);
+#endif
 #ifdef AGBAND_TEST
 				busy++;
 #endif
@@ -414,6 +544,11 @@ void AgBand_Render(short *out, int frames)
 			to = 1;
 #endif
 		to = (to - squash) / TICK;
+#ifdef AG_BAND
+		most = finish(out, to);
+		out += TICK * 2;
+		squash += to * TICK;
+#else
 		for (k = 0; k < TICK; k++)
 		{
 			const float in = room[k] * agbandRoom + 1e-9f;
@@ -454,6 +589,7 @@ void AgBand_Render(short *out, int frames)
 			*out++ = a > 32767 ? 32767 : a < -32767 ? -32767 : (short)a;
 			*out++ = b > 32767 ? 32767 : b < -32767 ? -32767 : (short)b;
 		}
+#endif
 		most /= squash * squash * 2 * TICK * 1073741824.f;
 		loud += (most - loud) * .004f;		// about a quarter of a second
 		now_ += TICK;

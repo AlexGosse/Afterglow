@@ -41,12 +41,17 @@ def s64(x):
     return x-(1 << 64) if x >> 63 else x
 
 
+class Cop1Off(Exception):
+    pass
+
+
 class Mips:
     """The instructions that generate() uses, on big-endian memory."""
-    def __init__(self, gpr, fpr, fr, ram, count=0, limit=0, per_op=2, epc=0):
+    def __init__(self, gpr, fpr, fr, ram, count=0, limit=0, per_op=2, epc=0, cop1=True):
         self.r, self.fpr, self.fr, self.ram, self.io = list(gpr), bytearray(fpr), fr, bytearray(ram), {}
         self.stores, self.steps = [], 0
         self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
+        self.cop1 = cop1
 
     def single(self, i):
         return 8*i+4 if not i & 1 or self.fr else 8*i-8
@@ -96,6 +101,8 @@ class Mips:
         a, b, out = r[rs], r[rt], None
         self.steps += 1
         self.counts[pc] = self.count
+        if op in (17, *FP) and not self.cop1:
+            raise Cop1Off
         if op == 0:
             f, sa = w & 63, w >> 6 & 31
             if f == 8:
@@ -149,13 +156,19 @@ class Mips:
             if w == ERET:
                 self.counts[at+4] = self.count = self.count+self.per_op & M32
                 return self.epc
+            link = self.r[31]
             to = self.step(w, at)
             self.count = self.count+self.per_op & M32
             at += 4
             if to is None and w >> 26 not in BRANCHES:
                 continue
             if to is not False:
-                self.step(code[(at-pc) >> 2], at)
+                try:
+                    self.step(code[(at-pc) >> 2], at)
+                except Cop1Off:
+                    # JAL sets its link after the slot. It runs again anyway.
+                    self.r[31] = link
+                    raise
             self.count = self.count+self.per_op & M32
             at = to or at+4
             # JR ends the function, wherever it goes.
@@ -164,6 +177,7 @@ class Mips:
         return at
 
 
+VECTOR = 0x80000180
 ERET, BRANCHES = 0x42000018, (2, 3, 4, 5, 6, 7, 20, 21, 22, 23)
 TYPES = {0: 35, 1: 33, 2: 32, 3: 55, 4: 39, 5: 37, 6: 36, 7: 49, 8: 53, 14: 43, 15: 41, 16: 40, 17: 63, 18: 57, 19: 61}
 SIZE = {32: 1, 36: 1, 40: 1, 33: 2, 37: 2, 41: 2, 35: 4, 39: 4, 43: 4, 49: 4, 57: 4, 55: 8, 63: 8, 53: 8, 61: 8}
@@ -296,7 +310,11 @@ class Machine:
         cpu.reg_write(UC_PPC_REG_3, 0)
 
     def dyna_check_cop1_unusable(self, cpu, *_):
-        raise AssertionError("COP1 is on")
+        assert not self.expected.cop1
+        self.clock(cpu.reg_read(UC_PPC_REG_3))
+        self.word(LAST_PC, VECTOR)
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, VECTOR)
 
     def check_interupt(self, cpu, *_):
         assert self.word(LLBIT) == 0 and self.word(STATUS) == self.status & ~2
@@ -328,7 +346,7 @@ class Machine:
         struct.pack_into(">32Q", state, 8, *gpr)
         state[FPR_DATA:FPR_DATA+256] = fpr
         per_op = expected.per_op
-        self.expected, self.move, self.moved, self.status = expected, move, 0, 0x20000002 | fr << 26
+        self.expected, self.move, self.moved, self.status = expected, move, 0, expected.cop1 << 29 | 2 | fr << 26
         for offset, value in {STATUS: self.status, NEXT: expected.limit, EPC: expected.epc, LLBIT: 1,
                               COUNT: 0xbad0bad0, LAST_PC: 0xbad0bad0}.items():
             struct.pack_into(">I", state, offset, value)
@@ -465,8 +483,13 @@ def main():
         # Count starts anywhere, and the next interrupt is far away or soon.
         start, per_op = rng.getrandbits(32), rng.choice([1, 2, 2, 3])
         limit = start+(rng.randrange(-20, 100) if rng.random() < .3 else 0x40000000) & M32
-        model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20))
-        end = model.end = model.run(code, pc)
+        model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20),
+                     rng.random() > .15)
+        try:
+            end = model.run(code, pc)
+        except Cop1Off:
+            end = VECTOR
+        model.end = end
         # MFC0 and MTC0 would show that Count was moved.
         move = not any(w >> 26 == 16 and w >> 11 & 31 == 9 for w in code)
         got = machine.run(code, pc, gpr, fpr, fr, bytes(ram), pages, trial < 300, model, start, move)

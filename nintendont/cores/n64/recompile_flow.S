@@ -333,33 +333,49 @@
 	b unmapRegisterTemp
 
 	/* COP1 may be off. Check once per mapping, and always in a delay
-	 * slot, where the check is skipped by branches to what follows. */
+	 * slot, where the check is skipped by branches to what follows.
+	 * Live registers are only written back when it is off. r3 is how many
+	 * instructions were read as one, the exception belongs to the first. */
 	begin ag_genCheckFP
+	li 3,1
+	finish ag_genCheckFP
+	begin ag_check_fp_run
 	get 4,ag_delay_slot
 	lis 5,ag_fp_check@ha
 	lwz 6,ag_fp_check@l(5)
 	or. 0,4,6
 	stw 4,ag_fp_check@l(5)
 	beqlr
-	stwu 1,-16(1)
+	stwu 1,-1712(1)
 	mflr 0
-	stw 0,20(1)
-	bl flushRegisters
-	get 4,ag_delay_slot
-	cmpwi 4,0
-	bne 1f
-	bl reset_code_addr
-1:	srcpc 6,7,8
+	stw 0,1716(1)
+	stw 31,1708(1)
+	stw 30,1704(1)
+	stw 3,8(1)
+	addi 3,1,16
+	bl snapshotRegisters
+	const32 3,(0x801c0000+STATUS)
+	const32 4,0x74002000		/* andis. r0,r0,0x2000 */
+	bl ag_emit_pair
+	li 3,0
+	bl add_jump_special
+	get 30,ag_ppc_dst
+	mr 31,3
+	lis 4,0x4082			/* bne cr0,past the call */
+	rlwimi 4,3,2,16,29
+	mr 3,4
+	bl set_next_dst
+	addi 3,1,16
+	bl emitFlushOf
+	srcpc 6,7,8
+	lwz 9,8(1)
+	addi 9,9,-1
+	slwi 9,9,2
+	subf 6,9,6
 	get 12,ag_delay_slot
 	address 7,8,6,3
-	open 3
-	const32 4,(0x801c0000+STATUS)
-	const32 5,0x74002000		/* andis. r0,r0,0x2000 */
-	const32 6,0x40820020		/* bne +8 */
 	oris 12,12,0x3880		/* li r4,delay slot */
-	put 3,4
-	put 3,5
-	put 3,6
+	open 3
 	put 3,7
 	put 3,12
 	put 3,8
@@ -369,11 +385,19 @@
 	const32 3,(0x80010000+LR_SLOT)
 	const32 4,0x7c0803a6
 	const32 5,0x4e800020
-	lwz 0,20(1)
+	bl ag_emit_triple
+	get 4,ag_ppc_dst
+	mr 3,31
+	subf 4,30,4
+	srawi 4,4,2
+	bl set_jump_special
+	lwz 0,1716(1)
+	lwz 31,1708(1)
+	lwz 30,1704(1)
 	mtlr 0
-	addi 1,1,16
-	b ag_emit_triple
-	finish ag_genCheckFP
+	addi 1,1,1712
+	blr
+	finish ag_check_fp_run
 
 	/* Leave the function for guest address r3, through a branch that the
 	 * trampoline can link once the target is compiled. The room for the

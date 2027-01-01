@@ -269,7 +269,8 @@
 	li 25,VIRTUAL
 7:	andi. 0,0,FPR
 	beq 8f
-	bl ag_genCheckFP
+	mr 3,30
+	bl ag_check_fp_run
 8:	rlwinm 6,25,0,30,31
 	lbz 0,15(15)
 	cmpwi 6,PHYSICAL+VIRTUAL

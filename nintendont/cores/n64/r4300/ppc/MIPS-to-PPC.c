@@ -55,6 +55,7 @@ static void genJumpTo(unsigned int loc, unsigned int type);
 static void genCheckCount(void);
 static void genInterruptExit(unsigned int pc);
 static void genCheckFP(void);
+static void genCheckFPRun(int count);
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed);
 void RecompCache_Update(PowerPC_func*);
 static int inline mips_is_jump(MIPS_instr);
@@ -4356,22 +4357,28 @@ static void genInterruptExit(unsigned int pc){
 }
 
 // Check whether we need to take a FP unavailable exception
-static void genCheckFP(void){
+// count is how many source instructions were swallowed: the exception belongs to the first
+static void genCheckFPRun(int count){
 	if(FP_need_check || isDelaySlot){
-		flushRegisters();
-		if(!isDelaySlot) reset_code_addr(); // Calling this makes no sense in the context of the delay slot
+		// Registers are only written back on the way out, as with the memory fast path
+		const unsigned int pc = get_src_pc() - 4*(count-1);
+		RegCacheState live;
+		snapshotRegisters(&live);
 		// lwz r0, 12*4(r4300.reg_cop0)
 		GEN_LWZ(R0, (12*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
 		// andis. r0, r0, 0x2000
 		GEN_ANDIS(R0, R0, 0x2000);
 		// bne cr0, end
-		GEN_BNE(CR0, 8, 0, 0);
+		int usable = add_jump_special(0);
+		PowerPC_instr* start = get_curr_dst();
+		GEN_BNE(CR0, usable, 0, 0);
+		emitFlushOf(&live);
 		// Load the current PC as arg 1 (upper half)
-		GEN_LIS(R3, extractUpper16(get_src_pc()));
+		GEN_LIS(R3, extractUpper16(pc));
 		// Pass in whether this instruction is in the delay slot as arg 2
 		GEN_LI(R4, isDelaySlot);
 		// Current PC (lower half)
-		GEN_ADDI(R3, R3, extractLower16(get_src_pc()));
+		GEN_ADDI(R3, R3, extractLower16(pc));
 		// Call dyna_check_cop1_unusable
 		GEN_B(add_jump((unsigned long)(&ag_clock_cop1), 1, 1), 0, 1);
 		// Load the old LR
@@ -4380,11 +4387,13 @@ static void genCheckFP(void){
 		GEN_MTLR(R0);
 		// Return to trampoline
 		GEN_BLR(0);
+		set_jump_special(usable, get_curr_dst() - start);
 		// Don't check for the rest of this mapping
 		// Unless this instruction is in a delay slot
 		FP_need_check = isDelaySlot;
 	}
 }
+static void genCheckFP(void){ genCheckFPRun(1); }
 
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed){
 	int isPhysical = 1, isVirtual = 1, isUnsafe = 1;
@@ -4439,7 +4448,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		isUnsafe = 0;
 
 	if(type == MEM_LWC1 || type == MEM_LDC1 || type == MEM_SWC1 || type == MEM_SDC1)
-		genCheckFP();
+		genCheckFPRun(count);
 
 #if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 	// Keep the register cache live across the rdram fast path

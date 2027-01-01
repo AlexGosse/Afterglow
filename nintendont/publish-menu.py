@@ -25,8 +25,9 @@ base = Path('card/apps/wiiflow')
 menu = (base / 'boot.dol').read_bytes()
 if len(point) != 65 or point not in menu or b'sd:/wiiflow/trace.txt' in menu:
     sys.exit('Unexpected signing key or Dolphin test build.')
-files = {'boot.dol', 'games.dol', 'bins/ext_booter.bin', *(f'cores/{name}.core' for name in ('nes','snes','gba','n64'))}
-if {p.relative_to(base).as_posix() for p in base.rglob('*') if p.is_file()} != files:
+files = {'wiiflow/boot.dol', 'wiiflow/games.dol', 'wiiflow/bins/ext_booter.bin', 'nintendont/boot.dol',
+         *(f'wiiflow/cores/{name}.core' for name in ('nes','snes','gba','n64'))}
+if {p.relative_to('card/apps').as_posix() for p in Path('card').rglob('*') if p.is_file()} != files:
     sys.exit('Missing or unexpected build outputs.')
 games = (base / 'games.dol').read_bytes()
 if not 1000000 < len(games) < 12000000 or b'RSBE01' not in games:
@@ -34,6 +35,9 @@ if not 1000000 < len(games) < 12000000 or b'RSBE01' not in games:
 starter = (base / 'bins/ext_booter.bin').read_bytes()
 if not 200000 <= len(starter) <= 524288 or b'WiiFlow External Booter' not in starter:
     sys.exit('Unexpected Wii game starter.')
+gamecube = Path('card/apps/nintendont/boot.dol').read_bytes()
+if not 1000000 < len(gamecube) < 4000000 or b'Nintendont' not in gamecube:
+    sys.exit('Unexpected GameCube game starter.')
 
 with tempfile.TemporaryDirectory() as tmp:
     secret = Path(tmp) / 'key.pem'
@@ -52,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     signature = Path(tmp) / 'signature'
     signature.write_bytes(base64.b64decode(sig.strip(),validate=True))
     subprocess.run(['openssl','dgst','-sha256','-verify',public,'-signature',signature],input=body,check=True)
-    if body.count(b'\nfile ') != 7:
-        sys.exit('Expected seven file entries.')
+    if body.count(b'\nfile ') != 8:
+        sys.exit('Expected eight file entries.')
     (dest/'afterglow.txt').replace(manifest)
 print('Verified update', number)

@@ -8,6 +8,10 @@ Each patch is separate. Apply one per clean copy, with `git apply`.
 | `melee-fast-start.patch` | the same | Faster start up to character select, for Melee NTSC 1.02. The normal read speed limit applies after that. A tap of the console's power button goes back to the menu. The PDF + 1/2F lag code no longer forces 480p |
 | `melee-settings.patch` | the same | Opens the settings screen and keeps auto boot on for Melee |
 | `gamecube-fast-start.patch` | Nintendont, `7a183459939653cb7bcf59ab137c2758a9f9fae0` | Faster starts for other GameCube games, and the same power button |
+| `arm/patch-scan.patch` | `kernel/` of both, after the patches above and with plain line ends in `kernel/Patch.c` | Finds the places to patch in a GameCube game with the ARM assembly in `arm/`. Copy the other files of that folder into `kernel/` and add `PatchScan.o PatchScanAsm.o` to its Makefile |
+| `booter/game-scan.patch` | WiiFlow's `resources/wiiflow_game_booter`, after `launch-video.patch` | The same for Wii games, with `booter/GameScan.S` |
+
+[build-menu.sh](build-menu.sh) does all of this for the menu, the Wii game starter and the Nintendont for other GameCube games.
 
 The start menu also needs these files in `loader/data/`:
 
@@ -27,6 +31,6 @@ The music is read from `sd:/wiiflow/sounds/music.agband`, see `sound/`.
 
 ## Updates from GitHub
 
-When changing the menu, increment the integer `UPDATE_NUMBER` in `start-menu.patch` in the same commit. Keep the patch hunk lengths accurate and test it against the pinned upstream revision. Push the tested changes to `main`. The [menu workflow](../.github/workflows/menu.yml) builds the menu and four matching cores. It keeps the verified update 28 Wii game launcher and games list. Changes to other applications require their own build steps.
+When changing the menu, increment the integer `UPDATE_NUMBER` in `start-menu.patch` in the same commit. Keep the patch hunk lengths accurate and test it against the pinned upstream revision. Push the tested changes to `main`. The [menu workflow](../.github/workflows/menu.yml) builds the menu, four matching cores, the games list, the Wii game starter and the Nintendont for GameCube games other than Melee. Changes to other applications require their own build steps.
 
 The publish job uses the repository signing secret and verifies the result against the menu's public key. It publishes a new numbered folder and `afterglow-v2.txt` together on `updates`. It refuses reused numbers. Leave the original `afterglow.txt` and the update 28 folder intact for older installations. Check the build and publish jobs before announcing an update. Never commit signing credentials.

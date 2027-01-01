@@ -1,0 +1,181 @@
+"""The searches through a game's program: GameScan.S (Wii games) and PatchScan (GameCube games, on the ARM processor)."""
+from pathlib import Path
+import os
+import random
+import re
+import struct
+import subprocess
+import tempfile
+
+from elftools.elf.elffile import ELFFile
+from unicorn import Uc, UC_ARCH_ARM, UC_ARCH_PPC, UC_MODE_ARM, UC_MODE_BIG_ENDIAN, UC_MODE_PPC32
+from unicorn import arm_const as A, ppc_const as P
+
+ROOT = Path(__file__).resolve().parents[2]
+ZIG = os.getenv("ZIG", "zig")
+DATA, END, TOP, STOP = 0x200000, 0x280000, 0x3F0000, 0x3F8000
+BLR = 0x4E800020
+
+
+class Cpu:
+    def __init__(self, tmp, name, target, cpu, sources, arm):
+        objects = []
+        for source in sources:
+            objects.append(tmp / (Path(source).stem + name + ".o"))
+            subprocess.run([ZIG, "cc", "-target", target, "-mcpu=" + cpu, "-O2", "-ffreestanding", "-fno-sanitize=all",
+                            "-I", tmp, "-c", source, "-o", objects[-1]], check=True)
+        out = tmp / (name + ".elf")
+        subprocess.run([ZIG, "ld.lld", "-m", "armelfb_linux_eabi" if arm else "elf32ppc", "--image-base=0x100000", "-e", "0",
+                        "-o", out, *objects], check=True)
+        elf = ELFFile(out.open("rb"))
+        self.symbols = {s.name: s["st_value"] for s in elf.get_section_by_name(".symtab").iter_symbols()}
+        self.u = Uc(UC_ARCH_ARM, UC_MODE_ARM | UC_MODE_BIG_ENDIAN) if arm else Uc(UC_ARCH_PPC, UC_MODE_PPC32 | UC_MODE_BIG_ENDIAN)
+        if arm:
+            self.u.ctl_set_cpu_model(A.UC_CPU_ARM_926)
+        self.u.mem_map(0, 0x400000)
+        for p in elf.iter_segments():
+            if p["p_type"] == "PT_LOAD":
+                self.u.mem_write(p["p_vaddr"], p.data())
+        get = (lambda n: getattr(A, "UC_ARM_REG_" + n)) if arm else (lambda n: getattr(P, "UC_PPC_REG_" + n))
+        self.args = [get(f"R{i}") for i in range(4)] if arm else [get(str(i)) for i in range(3, 9)]
+        self.saved = [get(f"R{i}") for i in range(4, 12)] if arm else [get(str(i)) for i in range(13, 32)]
+        self.sp, self.lr = get("SP" if arm else "1"), get("LR")
+
+    def call(self, name, *args):
+        for reg, value in zip(self.args, args):
+            self.u.reg_write(reg, value)
+        keep = [0x11110000 + i for i in range(len(self.saved))]
+        for reg, value in zip(self.saved, keep):
+            self.u.reg_write(reg, value)
+        self.u.reg_write(self.sp, TOP)
+        self.u.reg_write(self.lr, STOP)
+        self.u.emu_start(self.symbols[name], STOP, count=20000000)
+        assert [self.u.reg_read(r) for r in self.saved] == keep and self.u.reg_read(self.sp) == TOP, name
+        return self.u.reg_read(self.args[0])
+
+
+def first(start, end, step, test):
+    while start < end and not test(start):
+        start += step
+    return start
+
+
+def wii(cpu, rng):
+    home = [0x9A3F005E, 0x801D0060, 0x3AB50001, 0x3CA0CC01]
+    for n in range(400):
+        words = [rng.choice([rng.getrandbits(32), 0x60000000, 0, 0x94210000 | rng.getrandbits(16), 0x7C0802A6]) for _ in range(rng.choice([1, 20, 90, 700]))]
+        for _ in range(rng.randrange(3)):
+            words[rng.randrange(len(words))] = rng.choice(home)
+        data = struct.pack(f">{len(words)}I", *words) + bytes(16)
+        cpu.u.mem_write(DATA, data)
+        at = lambda p, size=4: int.from_bytes(data[p - DATA:p - DATA + size], "big")
+        p = DATA + rng.randrange(min(len(words) * 4, 64)) // rng.choice([1, 4]) * rng.choice([1, 4]) % (len(words) * 4)
+        end = DATA + len(words) * 4 - rng.choice([0, 0, 1, 2, 3])
+        for _ in range(12):
+            four = [rng.choice(words + [1, 2]) for _ in range(4)]
+            got = cpu.call("GameScan_Two", p, end, *four[:2])
+            assert got == first(p, end, 4, lambda q: at(q) in four[:2])
+            assert cpu.call("GameScan_Four", p, end, *four) == first(p, end, 4, lambda q: at(q) in four)
+            mask = rng.choice([0xFFFF0000, 0xFF1F0000])
+            assert cpu.call("GameScan_Mask", p, end, mask, four[0] & mask) == first(p, end, 4, lambda q: at(q) & mask == four[0] & mask)
+            p = min(got + 4, end)
+        want = [q for q in range(DATA, end & ~3, 4) if at(q) in home or at(q) & 0xFFFF8000 == 0x94218000 and at(q + 4) == 0x7C0802A6]
+        got, p = [], DATA
+        while (p := cpu.call("GameScan_Home", p, end & ~3)) < end & ~3:
+            got.append(p)
+            p += 4
+        assert got == want
+    for n in range(300):
+        data = bytes(rng.choice([0, 0, 8, 12, 16, 22, 11, 23, 255]) for _ in range(rng.randrange(1, 200))) + bytes(8)
+        cpu.u.mem_write(DATA, data)
+        end = DATA + len(data) - 8
+        assert cpu.call("GameScan_Filter", DATA, end) == first(DATA, end, 1, lambda q: 12 <= data[q - DATA + 3] <= 22 and not data[q - DATA + 7])
+    for n in range(400):
+        words = [0x94210000 | 0xFFE0, 0x7C0802A6] + [0x60000000] * (rng.choice([0xBE, 0xBF, 0xC0, 0x33E, 0x33F, 0x400]) + rng.randrange(-1, 2)) + [0] * 2
+        for _ in range(rng.randrange(4)):
+            words[rng.randrange(2, len(words))] = 0x2800FFFF | rng.randrange(32) << 16
+        if rng.random() < .5:
+            i = rng.choice([rng.randrange(2, len(words) - 1), 0xBF, 0xC0, 0xC1])
+            words[i:i + 2] = [0x9421FF00, 0x7C0802A6]
+        cpu.u.mem_write(DATA, struct.pack(f">{len(words)}I", *words))
+        last, i, none = len(words) - 2, 2, 0
+        while i < last and i < 0x340 and not (words[i] & 0xFFFF8000 == 0x94218000 and words[i + 1] == 0x7C0802A6):
+            none += words[i] & 0xFFE0FFFF == 0x2800FFFF
+            i += 1
+        assert cpu.call("GameScan_Pad", DATA, DATA + last * 4) == (i >= 0xC0 and none >= 2)
+
+
+def gamecube(cpu, rng):
+    source = (ROOT / "nintendont/arm/PatchScan.c").read_text()
+    known = [int(w, 16) for w in re.findall(r"\{ (0x[0-9A-F]{8}), [A-Z]+ \}", source)]
+    assert len(known) > 30
+    cpu.call("PatchScan_Init", 0)
+    cpu.call("PatchScan_PiReg", 5)
+    low, op = cpu.symbols["PatchScan_Low"], cpu.symbols["PatchScan_Op"]
+    lows, ops = cpu.u.mem_read(low, 256), cpu.u.mem_read(op, 64)
+    small = 0x20
+
+    def stop(w, after):
+        bits = lows[(w ^ w >> 8) & 0xFF] & ops[w >> 26]
+        return bits & ~small or bits and w < 0x100 and after >> 24 == 2
+    assert all(stop(w, 0) for w in known)
+    for n in range(300):
+        words = [rng.choice([rng.getrandbits(32), 0x60000000, rng.randrange(256), 0x80010000 | rng.getrandbits(8), 0x02800000])
+                 for _ in range(rng.choice([2, 30, 500]))]
+        for _ in range(rng.randrange(4)):
+            words[rng.randrange(len(words))] = rng.choice(known + [0x029F0000 | rng.getrandbits(16), 0x3C00CC00 | rng.randrange(1024) << 16])
+        cpu.u.mem_write(DATA, struct.pack(f">{len(words) + 1}I", *words, 0x02000000))
+        words.append(0x02000000)
+        end = DATA + len(words) * 4 - 4
+        i = 0
+        while i < len(words) - 1:
+            got = (cpu.call("PatchScan_Next", DATA + i * 4, end, low, op) - DATA) // 4
+            want = next((j for j in range(i, len(words) - 1) if words[j] >> 16 == 0x029F or stop(words[j], words[j + 1])), len(words) - 1)
+            # the word before 0x029F is looked at too, unless the search began behind it
+            if want < len(words) - 1 and words[want] >> 16 == 0x029F and want > i:
+                want -= 1
+            assert got == want, (got, want)
+            i = got + 1
+        p = DATA
+        while p < end:
+            got = cpu.call("PatchScan_Lis", p, end)
+            assert got == first(p, end, 4, lambda q: words[(q - DATA) // 4] & 0xFC00FFFF == 0x3C00CC00)
+            p = got + 4
+    branches = [0x40800000, 0x41800000, 0x40810000, 0x41820000]
+    for n in range(300):
+        many = rng.choice([None, 0x80010008, 0x90010008, 0x7C0802A6, 0x38600000, 0x48000001, 0x48000000])
+        words = [many if many and rng.random() < .98 else rng.choice([rng.getrandbits(32), rng.choice(branches) | rng.randrange(65536),
+                 rng.randrange(0x7C, 0x98) << 24, 0x48000000 | rng.getrandbits(26), rng.choice([0x38, 0x3C, 0x40, 0x41]) << 24 | rng.randrange(1 << 18)])
+                 for _ in range(rng.choice([5, 100, 1900]))]
+        words = [0 if w == BLR else w for w in words] + [BLR, 0, 0]
+        length = (len(words) - rng.choice([1, 2, 3, 4])) * 4
+        cpu.u.mem_write(DATA, struct.pack(f">{len(words)}I", *words))
+        cpu.u.mem_write(END, b"\xFF" * 48)
+        cpu.call("MPattern", DATA, length, END)
+        loads = stores = calls = branch = moves = i = 0
+        while i <= length:
+            w = words[i // 4]
+            calls += w & 0xFC000003 == 0x48000001
+            branch += w & 0xFC000003 == 0x48000000 or w & 0xFFFF0000 in branches
+            loads += w & 0xFC000000 == 0x80000000 or w >> 24 in (0x38, 0x3C)
+            stores += w & 0xFC000000 in (0x90000000, 0x94000000)
+            moves += w >> 24 == 0x7C
+            if w == BLR:
+                break
+            i += 4
+        pattern = struct.unpack(">12I", cpu.u.mem_read(END, 48))
+        assert pattern == (i, loads, stores, calls, branch, moves, *[0] * 6), (pattern, i, loads, stores, calls, branch, moves)
+        # no function that is looked for may be passed over
+        cpu.call("PatchScan_Add", END, 1)
+        assert cpu.call("PatchScan_Known", END) & 0xFF == 1
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    (tmp / "global.h").write_text("typedef unsigned int u32; typedef unsigned char u8; typedef _Bool bool;\n#define false 0\n#define true 1\n")
+    (tmp / "Patch.h").write_text("typedef struct { u32 Length, Loads, Stores, FCalls, Branch, Moves, Rest[6]; } FuncPattern;\n")
+    (tmp / "string.h").write_text("static inline void *memset(void *p, int c, __SIZE_TYPE__ n) { volatile unsigned char *b = p; while (n--) *b++ = c; return p; }\n")
+    wii(Cpu(tmp, "wii", "powerpc-freestanding-eabi", "750", [ROOT / "nintendont/booter/GameScan.S"], False), random.Random(1))
+    arm = ROOT / "nintendont/arm"
+    gamecube(Cpu(tmp, "gamecube", "armeb-freestanding-eabi", "arm926ej_s", [arm / "PatchScanAsm.S", arm / "PatchScan.c"], True), random.Random(2))
+print("Searches through Wii and GameCube programs match")

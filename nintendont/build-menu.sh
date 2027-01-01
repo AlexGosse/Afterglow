@@ -19,6 +19,16 @@ git clone -q --depth 1 -b v1.13.3 https://github.com/project-slippi/Nintendont.g
 cd menu
 test "$(git rev-parse HEAD)" = bea169ecd170f9b49b73c49e831189afd0dc8c9b
 git apply --whitespace=nowarn "$root/nintendont/start-menu.patch"
+# Look for the places to patch in a GameCube game with ARM assembly. Reference builds keep the C search.
+patch_scan() {
+  [[ -z $ag_flags ]] || return 0
+  cp "$root"/nintendont/arm/PatchScan{.c,.h,Asm.S} kernel/
+  sed -i 's/\r$//' kernel/Patch.c
+  git apply --whitespace=nowarn "$root/nintendont/arm/patch-scan.patch"
+  sed -i 's/ Patch\.o / Patch.o PatchScan.o PatchScanAsm.o /;s/\tPatch\.o /\tPatch.o PatchScan.o PatchScanAsm.o /' kernel/Makefile
+  test "$(grep -c PatchScanAsm.o kernel/Makefile)" = 1
+}
+patch_scan
 # Build the last Wii loading stage from the same pinned WiiFlow revision as the games menu.
 git init -q "$root/build-menu/flow"
 (
@@ -52,6 +62,11 @@ git init -q "$root/build-menu/flow"
   git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
   if [[ -n $ag_flags ]]; then
     sed -i "/^CXXFLAGS[[:space:]]*=/a CXXFLAGS += $ag_flags" Makefile
+  else
+    # The same for Wii games, in PowerPC assembly.
+    cp "$root"/nintendont/booter/GameScan.{S,h} source/
+    sed -i 's/\r$//' source/{apploader,homemenu,patchcode,videopatch}.c
+    git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/booter/game-scan.patch"
   fi
   sed -i "/^CFLAGS[[:space:]]*=/a CFLAGS += $ppc_flags" Makefile
   # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
@@ -109,3 +124,16 @@ cp loader/loader.dol "$root/card/apps/wiiflow/boot.dol"
 for core in nes snes n64 gba; do
   cp "loader/cores-out/$core.core" "$root/card/apps/wiiflow/cores/"
 done
+# GameCube games other than Melee start in a Nintendont of their own.
+git init -q "$root/build-menu/gamecube"
+cd "$root/build-menu/gamecube"
+git fetch --depth=1 -q https://github.com/FIX94/Nintendont.git 7a183459939653cb7bcf59ab137c2758a9f9fae0
+git checkout -q --detach FETCH_HEAD
+test "$(git rev-parse HEAD)" = 7a183459939653cb7bcf59ab137c2758a9f9fae0
+git apply --whitespace=nowarn "$root/nintendont/gamecube-fast-start.patch"
+patch_scan
+git add -Af
+git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
+make -j4
+mkdir -p "$root/card/apps/nintendont"
+cp loader/loader.dol "$root/card/apps/nintendont/boot.dol"

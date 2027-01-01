@@ -1,0 +1,213 @@
+diff --git a/source/apploader.c b/source/apploader.c
+index f006882..f8e5fcf 100644
+--- a/source/apploader.c
++++ b/source/apploader.c
+@@ -53,6 +53,7 @@ static struct
+ 	s32 padding;// [7] 4 bytes
+ } apploader_hdr ATTRIBUTE_ALIGN(32);// 16+4+4+4+4=32 bytes
+ 
++#include "GameScan.h"
+ extern void BeforeGameRead(void *dst, int len);
+ bool homeInstalled = false;
+ bool usesMEM2 = false;	/* the game brought something along for the second memory */
+@@ -393,7 +394,9 @@ static bool Remove_001_Protection(void *Address, int Size)
+ 	u8 *Addr_end = Address + Size;
+ 	u8 *Addr;
+ 
+-	for(Addr = Address; Addr <= Addr_end - sizeof SearchPattern; Addr += 4)
++	u8 *const last = Addr_end - sizeof SearchPattern;
++
++	for(Addr = Address; (Addr = (u8*)GameScan_Two(Addr, last + 1, 0x4082000C, 0x4082000C)) <= last; Addr += 4)
+ 	{
+ 		if(memcmp(Addr, SearchPattern, sizeof SearchPattern) == 0) 
+ 		{
+diff --git a/source/homemenu.c b/source/homemenu.c
+index 765c2e6..275cc24 100644
+--- a/source/homemenu.c
++++ b/source/homemenu.c
+@@ -6,6 +6,7 @@
+ #include "homemenu.h"
+ #include "homemenu_bin.h"
+ #include "gecko.h"
++#include "GameScan.h"
+ 
+ #define BLR		0x4E800020
+ #define HEAD	((struct HomeHead*)HOME_AT)
+@@ -140,11 +141,15 @@ void HomeMenu_Look(void *Address, int Size)
+ 		return;
+ 	if(!network)
+ 	{
+-		const char *s;
+-		for(s = Address; !network && s < (const char*)end - 16; s++)
+-			network = *s == '/' && memcmp(s, "/dev/net/ip/top", 16) == 0;
++		/* wherever it begins, one of these four words of it is in step */
++		const u32 *w;
++		for(w = first; !network && (w = GameScan_Four(w, end, 0x2F646576, 0x6465762F, 0x65762F6E, 0x762F6E65)) < end; w++)
++		{
++			const char *const s = (const char*)w - (*w == 0x2F646576 ? 0 : *w == 0x6465762F ? 1 : *w == 0x65762F6E ? 2 : 3);
++			network = s >= (const char*)Address && s < (const char*)end - 16 && memcmp(s, "/dev/net/ip/top", 16) == 0;
++		}
+ 	}
+-	for(p = first; p < end - 16; p++)
++	for(p = first; (p = (u32*)GameScan_Home(p, end - 16)) < end - 16; p++)
+ 	{
+ 		if(*p == kpadWords[0] || *p == kpadOldWords[0])
+ 		{
+@@ -161,7 +166,7 @@ void HomeMenu_Look(void *Address, int Size)
+ 		}
+ 		else if(isStart(p))
+ 		{
+-			const u32 size = memcmp(p, openWords, sizeof(openWords)) == 0 ? 0 : isKpadRead(p, end);
++			const u32 size = memcmp(p, openWords, sizeof(openWords)) == 0 || !GameScan_Pad(p, end) ? 0 : isKpadRead(p, end);
+ 			if(size != 0)
+ 			{
+ 				stride = size;
+diff --git a/source/patchcode.c b/source/patchcode.c
+index 0956942..b86089a 100644
+--- a/source/patchcode.c
++++ b/source/patchcode.c
+@@ -28,6 +28,7 @@
+ #include "patchcode.h"
+ #include "memory.h"
+ #include "gecko.h"
++#include "GameScan.h"
+ #include "homemenu.h"
+ #include "../../../source/defines.h"
+ 
+@@ -215,9 +216,18 @@ bool dogamehooks(void *addr, u32 len, bool channel)
+ 	void *addr_start = addr;
+ 	void *addr_end = addr+len;
+ 	bool hookpatched = false;
++	static const u32 *const hooks[8] = {multidolhooks, viwiihooks, kpadhooks, joypadhooks, gxdrawhooks, gxflushhooks, ossleepthreadhooks, axnextframehooks};
++	const u32 hook = hooks[hooktype < 8 ? hooktype : 0][0];
++	const u32 multi = channel ? multidolchanhooks[0] : multidolhooks[0];
+ 
+ 	while(addr_start < addr_end)
+ 	{
++		if(hooktype == 2)
++			addr_start = (void*)GameScan_Four(addr_start, addr_end, hook, kpadoldhooks[0], multi, multi);
++		else if(hooktype != 0)
++			addr_start = (void*)GameScan_Two(addr_start, addr_end, hook, multi);
++		if(addr_start >= addr_end)
++			break;
+ 		switch(hooktype)
+ 		{
+ 			case 0x00:
+@@ -320,7 +330,7 @@ void langpatcher(void *addr, u32 len)
+ 	void *addr_start = addr;
+ 	void *addr_end = addr+len;
+ 
+-	while(addr_start < addr_end)
++	while((addr_start = (void*)GameScan_Two(addr_start, addr_end, langpatch[0], langpatch[0])) < addr_end)
+ 	{
+ 		if(memcmp(addr_start, langpatch, sizeof(langpatch))==0)
+ 			if(configbytes[0] != 0xCD)
+@@ -387,7 +397,9 @@ bool PatchReturnTo(void *Address, int Size, u32 id)
+     void *Addr = Address;
+     void *Addr_end = Address + Size;
+ 
+-    while(Addr <= Addr_end - 12)
++    void *const last = Addr_end - 12;
++
++    while((Addr = (void*)GameScan_Two(Addr, last + 1, 0x38800002, 0x4D657472)) <= last)
+     {
+         // find a safe place for the patch to hang out
+         if(!ad[3] && memcmp(Addr, SearchPattern2, 12) == 0)
+@@ -420,7 +432,7 @@ bool PatchReturnTo(void *Address, int Size, u32 id)
+         found = 0;
+         oldSDK = 1;
+ 
+-        while(Addr <= Addr_end - 12)
++        while((Addr = (void*)GameScan_Two(Addr, last + 1, 0x38C00002, 0x38C00002)) <= last)
+         {
+             // find __OSLaunchMenu() and remember some addresses in it
+             if(memcmp(Addr, SearchPatternB, 12) == 0)
+@@ -549,7 +561,7 @@ bool PatchPowerButton(void *Address, int Size)
+ 	/* End of OSShutdownSystem():
+ 	 * -1 bl OSDisableScheduler   0 li r3,5   1 bl __OSShutdownDevices   2 bl OSEnableScheduler   3 bl __OSLaunchMenu
+ 	 *  4 b 9f   5 bl OSDisableScheduler   6 li r3,2   7 bl __OSShutdownDevices   8 bl __OSShutdownToSBY   9: */
+-	for(p = start + 1; p < end - 32; p++)
++	for(p = start + 1; (p = (u32*)GameScan_Two(p, end - 32, PPC_LI_R3(5), PPC_LI_R3(5))) < end - 32; p++)
+ 	{
+ 		if(*p != PPC_LI_R3(5) || p[4] != 0x48000014 || p[6] != PPC_LI_R3(2))
+ 			continue;
+@@ -1478,6 +1490,12 @@ void patch_vfilters(void *addr, u32 len, u8 *vfilter)
+ 	u8 *addr_start = (u8 *)addr;
+ 	while (len >= sizeof(GXRModeObj))
+ 	{
++		/* 640, 608 and 512 are wide like this */
++		const u32 skip = (u8*)GameScan_Mask(addr_start + 4, addr_start + len - sizeof(GXRModeObj) + 5, 0xFF1F0000, 0x02000000) - 4 - addr_start;
++		if(skip > len - sizeof(GXRModeObj))
++			break;
++		addr_start += skip;
++		len -= skip;
+ 		GXRModeObj *vidmode = (GXRModeObj *)addr_start;
+ 		if ((memcmp(vidmode->sample_pattern, PATTERN, 24) == 0 || memcmp(vidmode->sample_pattern, PATTERN_AA, 24) == 0) &&
+ 			(vidmode->fbWidth == 640 || vidmode->fbWidth == 608 || vidmode->fbWidth == 512) &&
+@@ -1509,7 +1527,7 @@ void patch_vfilters_rogue(void *addr, u32 len, u8 *vfilter)
+ 	};
+ 	u8 *addr_start = (u8 *)addr;
+ 	u8 *addr_end = addr_start + len - 8;
+-	while (addr_start <= addr_end)
++	while ((addr_start = (u8 *)GameScan_Filter(addr_start, addr_end + 1)) <= addr_end)
+ 	{
+ 		u8 known_vfilter[7];
+ 		for (int i = 0; i < 7; i++)
+@@ -1540,7 +1558,7 @@ void deflicker_patch(void *addr, u32 len)
+ 		0x99498000, 0x91098000, 0x41820040};
+ 	u8 *addr_start = (u8 *)addr;
+ 	u8 *addr_end = addr_start + len - sizeof(SearchPattern);
+-	while (addr_start <= addr_end)
++	while ((addr_start = (u8 *)GameScan_Two(addr_start, addr_end + 1, SearchPattern[0], SearchPattern[0])) <= addr_end)
+ 	{
+ 		if (memcmp(addr_start, SearchPattern, sizeof(SearchPattern)) == 0)
+ 		{
+diff --git a/source/videopatch.c b/source/videopatch.c
+index 3ad4565..c3b9286 100644
+--- a/source/videopatch.c
++++ b/source/videopatch.c
+@@ -1,6 +1,7 @@
+ // Inspired by WiiPower's "video toy", but simpler
+ 
+ #include "videopatch.h"
++#include "GameScan.h"
+ 
+ #include <string.h>
+ #include <types.h>
+@@ -721,6 +722,12 @@ static GXRModeObj* NTSC2PAL60[] = {
+     0,0
+ };
+ 
++/* All video modes here are 640 wide. Gives how far the next one may be, more than Size if there is none. */
++static u32 nextMode(const u8 *Addr, u32 Size)
++{
++    return (const u8*)GameScan_Mask(Addr + 4, Addr + Size - sizeof(GXRModeObj) + 5, 0xFFFF0000, 0x02800000) - 4 - Addr;
++}
++
+ static void applyVideoPatch(void *Address, u32 Size, GXRModeObj* rmode, bool patchAll)
+ {
+     u8 *Addr = (u8 *)Address;
+@@ -729,6 +736,11 @@ static void applyVideoPatch(void *Address, u32 Size, GXRModeObj* rmode, bool pat
+ 
+     while(Size >= sizeof(GXRModeObj))
+     {
++        const u32 skip = nextMode(Addr, Size);
++        if(skip > Size - sizeof(GXRModeObj))
++            break;
++        Addr += skip;
++        Size -= skip;
+         // Video mode pattern found
+         if( (((GXRModeObj*)Addr)->fbWidth == 0x0280 && ((GXRModeObj*)Addr)->viWidth == 0x02c4) || // TVEurgb60Hz480Prog
+             (((GXRModeObj*)Addr)->fbWidth == 0x0280 && ((GXRModeObj*)Addr)->viWidth == 0x0280) )  // All other video modes
+@@ -765,6 +777,11 @@ static bool Search_and_patch_Video_Modes(void *Address, u32 Size, GXRModeObj* Ta
+ 
+     while(Size >= sizeof(GXRModeObj))
+     {
++        const u32 skip = nextMode(Addr, Size);
++        if(skip > Size - sizeof(GXRModeObj))
++            break;
++        Addr += skip;
++        Size -= skip;
+         for(i = 0; Table[i]; i+=2)
+         {
+             if(compare_videomodes(Table[i], (GXRModeObj*)Addr))

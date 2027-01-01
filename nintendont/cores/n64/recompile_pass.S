@@ -27,7 +27,7 @@ ag_scan_mips:
 	/* BEQ through BGTZ and their likely variants (opcodes 4..7,20..23). */
 	andi. 12,11,12
 	cmpwi 12,4
-	beq .Lbranch
+	beq .Lcompare
 	cmpwi 11,17
 	beq .Lcop1
 	cmpwi 11,16
@@ -39,6 +39,7 @@ ag_scan_mips:
 	blr
 .Lcop1:
 	rlwinm 12,10,11,27,31
+	li 0,0
 	cmpwi 12,8
 	beq .Lbranch
 .Lnext:
@@ -51,7 +52,7 @@ ag_scan_mips:
 	blr
 .Llow:
 	cmpwi 11,1
-	beq .Lbranch
+	beq .Lregimm
 	blt .Lspecial
 	/* Absolute J/JAL targets must be on this page and at or after
 	 * the current function start. The top four PC bits are implicit. */
@@ -74,15 +75,41 @@ ag_scan_mips:
 	bne .Lnext
 	addi 3,9,2
 	blr
+	/* What follows a branch that is always taken, or is returned to,
+	 * starts anew. After others the registers stay mapped. r0 is not zero
+	 * for the former. */
+.Lregimm:
+	rlwinm 12,10,11,27,31		/* rs */
+	cntlzw 12,12
+	rlwinm 0,10,0,11,11		/* links */
+	rlwimi 0,12,27,31,31		/* rs is r0 */
+	b .Lbranch
+.Lcompare:
+	rlwinm 12,10,11,27,31
+	andi. 0,11,2
+	bne 1f
+	rlwinm 0,10,16,27,31		/* rt, or r0 for BLEZ and BGTZ */
+	b 2f
+1:	li 0,0
+2:	xor 12,12,0
+	cntlzw 0,12
+	srwi 0,0,5
 .Lbranch:
 	extsh 12,10
 	add 12,12,9
 	addi 12,12,1
 	cmplw 12,6
-	blt .Lcontinue
+	blt 1f
 	cmplwi 12,1024
-	bge .Lcontinue
+	bge 1f
 	stbx 7,5,12
+1:	cmpwi 0,0
+	bne .Lcontinue
+	addi 9,9,2
+	addi 3,3,8
+	cmplwi 9,1024
+	blt .Lread
+	b .Lpage
 .Lcontinue:
 	addi 9,9,2
 	addi 3,3,8

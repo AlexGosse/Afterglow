@@ -105,5 +105,8 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 #define TagHi r4300.reg_cop0[29]
 #define ErrorEPC r4300.reg_cop0[30]
 
+// Where the last ERET went, for entries that are only valid then. See add_resume_point().
+extern unsigned int ag_resume_pc;
+
 #endif
 

@@ -220,9 +220,24 @@ void end_rare(void){
 	ppc_dst = main_dst;
 }
 
+// Entries in the rare code for the instruction after a branch. Bit 0 of their address says that
+// they are only for going on after an interrupt: the registers hold what they held then.
+static short resume_points[1024];
+static int   resume_count;
+
+// Make the rare code written next the entry for the next instruction. Returns whether it is one:
+// not at the end, and not where code can be entered anyway.
+int add_resume_point(void){
+	if(src >= src_last || is_j_dst(1)) return 0;
+	code_addr[src-src_first] = (PowerPC_instr*)((unsigned int)ppc_dst | 1);
+	resume_points[resume_count++] = src-src_first;
+	return 1;
+}
+
 static void reset_rare(void){
 	rare_dst = rare_buffer;
 	rare_jump = 0;
+	resume_count = 0;
 }
 
 // Put it here. The code before it has to go around it, unless it cannot get here.
@@ -242,6 +257,9 @@ static void place_rare(int go_around){
 		jump->new_jump = to - jump->dst_instr;
 		jump->type &= ~JUMP_TYPE_FAR;
 	}
+	while(resume_count)
+		if((unsigned int)code_addr[resume_points[--resume_count]] & 1)
+			code_addr[resume_points[resume_count]] += ppc_dst - rare_buffer;
 	ppc_dst += words;
 	rare_dst = rare_buffer;
 	rare_jump = current_jump;
@@ -406,7 +424,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	int i;
 	for(i=0; i<src-src_first; ++i)
 		if(code_addr[i])
-			code_addr[i] = func->code + (code_addr[i] - code_buffer);
+			code_addr[i] += func->code - code_buffer;
 	for(i=0; i<current_jump; ++i)
 		jump_table[i].dst_instr = func->code +
 		                          (jump_table[i].dst_instr - code_buffer);
@@ -638,7 +656,11 @@ static int pass0(PowerPC_block* ppc_block){
 				isJmpDst[ index + 1 + bd ] = 1;
 			}
 			--src;
-			if(index + 2 < 1024)
+			// What follows a branch that is always taken, or is returned to, starts anew.
+			// After others the registers stay mapped, see branch().
+			if(index + 2 < 1024 &&
+			   (opcode == MIPS_OPCODE_B ? MIPS_GET_RS(*(src-1)) == 0 || (MIPS_GET_RT(*(src-1)) & 0x10) :
+			    opcode != MIPS_OPCODE_COP1 && MIPS_GET_RS(*(src-1)) == ((opcode & 2) ? 0 : MIPS_GET_RT(*(src-1)))))
 				isJmpDst[ index + 2 ] = 1;
 		} else if(opcode == MIPS_OPCODE_R &&
 		          (MIPS_GET_FUNC(*src) == MIPS_FUNC_JR ||

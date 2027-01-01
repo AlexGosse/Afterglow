@@ -109,17 +109,17 @@
 	lwz 3,0(9)
 	addi 9,9,4
 	stw 0,ag_delay_next@l(6)
-	xori 10,8,1
+	clrlwi 10,8,31
 	stw 9,ag_src@l(7)
-	cntlzw 10,10
 	rlwinm 5,3,8,24,29
-	srwi 10,10,5
 	lis 7,ag_delay_slot@ha
 	stw 10,ag_delay_slot@l(7)
 	addis 5,5,.Lprimary@ha
 	lwz 5,.Lprimary@l(5)
 	cmpwi 8,0
+	cmpwi 1,8,3			/* keep the registers */
 	mtctr 5
+	cror 2,2,6
 	beqctr
 	stwu 1,-16(1)
 	mflr 0
@@ -243,13 +243,15 @@
 	b set_next_dst
 
 	/* Convert the delay slot ahead of the branch. Returns the number of
-	 * words it took. MIPS uses zero as its NOP. */
+	 * words it took. MIPS uses zero as its NOP. r3 is 1 to flush the
+	 * registers after it or 3 to keep them. */
 .Ldelay:
 	stwu 1,-16(1)
 	mflr 0
 	get 5,ag_ppc_dst
 	stw 0,20(1)
 	stw 5,8(1)
+	stw 3,12(1)
 	lis 4,ag_src@ha
 	lwz 5,ag_src@l(4)
 	lwz 3,0(5)
@@ -261,7 +263,7 @@
 1:	bl ag_is_jump
 	cmpwi 3,0
 	bne 2f
-	li 3,1
+	lwz 3,12(1)
 	lis 4,ag_delay_next@ha
 	stw 3,ag_delay_next@l(4)
 	bl convert
@@ -359,21 +361,9 @@
 	/* Compare Count after the instruction read last with the next
 	 * interrupt, in cr0. */
 .Lcheck_count:
-	stwu 1,-16(1)
-	mflr 0
-	stw 0,20(1)
-	bl mapRegisterTemp
-	stw 3,8(1)
 	ticks_here 6,7,8
-	oris 4,6,(0x3400+CLOCK)		/* addic. tmp,clock,ticks */
-	rlwimi 4,3,21,6,10
-	mr 3,4
-	bl set_next_dst
-	lwz 3,8(1)
-	lwz 0,20(1)
-	mtlr 0
-	addi 1,1,16
-	b unmapRegisterTemp
+	oris 3,6,(0x3400+CLOCK)		/* addic. r0,clock,ticks */
+	b set_next_dst
 
 	/* COP1 may be off. Check once per mapping, and always in a delay
 	 * slot, where the check is skipped by branches to what follows.
@@ -521,29 +511,91 @@
 	b ag_emit_triple
 
 	/* Return to the trampoline if .Lcheck_count found an interrupt, for
-	 * the instruction after the one read last. */
+	 * the instruction after the one read last. r3 is a snapshot of the
+	 * registers. */
 .Linterrupt_exit:
 	stwu 1,-16(1)
 	mflr 0
 	stw 0,20(1)
+	stw 3,8(1)
+	li 3,0
+	li 4,0
+	bl add_jump_far
+	stw 3,12(1)
+	lis 4,0x4080			/* bge cr0,the way out */
+	rlwimi 4,3,2,16,29
+	mr 3,4
+	bl set_next_dst
+	lwz 3,12(1)
+	get 5,ag_ppc_dst
+	stw 5,12(1)
+	bl begin_rare
+	lwz 3,8(1)
+	bl emitFlushOf
 	li 3,0
 	bl ag_clock_carry
-	stw 3,8(1)
-	cmpwi 3,0
-	const32 3,0x41800010		/* blt cr0,+4 */
-	beq 1f
-	addi 3,3,4
-1:	bl set_next_dst
-	lwz 3,8(1)
 	bl ag_emit_clock
 	srcpc 6,4,5
 	addi 6,6,4
 	address 3,4,6,3
 	const32 5,0x4e800020
-	lwz 0,20(1)
+	bl ag_emit_triple
+	/* An interrupt comes back here, and then everything is as it was.
+	 * Load the registers again. */
+	bl add_resume_point
+	cmpwi 3,0
+	beq 3f
+	lwz 3,8(1)
+	bl emitReloadOf
+	openv 5
+	lwz 8,8(1)
+	addr 9,ag_pointer_owner
+	li 7,1
+1:	lbzx 6,9,7
+	slwi 3,6,5
+	add 3,3,8
+	lwz 3,20(3)
+	slwi 0,7,1
+	cmpw 3,0
+	bne 2f
+	addi 10,7,HOST_PTR
+	slwi 6,6,3
+	addis 6,6,0x801c
+	addi 6,6,GPR+4			/* lwz ptr,the register */
+	rlwimi 6,10,21,6,10
+	stwu 6,4(5)
+	cmpwi 7,3
+	const32 6,0x5400023e		/* rlwinm ptr,ptr,0,8,31 */
+	beq 4f
+	const32 6,0x6c008000		/* xoris ptr,ptr,0x8000 */
+4:	rlwimi 6,10,21,6,10
+	rlwimi 6,10,16,11,15
+	stwu 6,4(5)
+	beq 5f
+	const32 6,(0x7c000040+(RAM_SIZE<<11))	/* cmplw cr1+k,ptr,r14 */
+	addi 0,7,1
+	rlwimi 6,0,23,6,8
+	rlwimi 6,10,16,11,15
+	stwu 6,4(5)
+5:	const32 6,(0x7c000214+(29<<11))	/* add ptr,ptr,r29 */
+	rlwimi 6,10,21,6,10
+	rlwimi 6,10,16,11,15
+	stwu 6,4(5)
+2:	addi 7,7,1
+	cmpwi 7,4
+	blt 1b
+	closev 5,6,7,8
+	li 3,1
+	lwz 4,12(1)
+	bl add_jump_far
+	lis 4,0x4800
+	rlwimi 4,3,2,6,29
+	mr 3,4
+	bl set_next_dst
+3:	lwz 0,20(1)
 	mtlr 0
 	addi 1,1,16
-	b ag_emit_triple
+	b end_rare
 
 	/* r3 host register for the guest's, holding the PC plus r4. */
 .Lset_link:
@@ -557,55 +609,77 @@
 	mr 4,8
 	b ag_emit_pair
 
-	/* r3 distance in instructions, r4 condition, r5 link, r6 likely. */
+	/* r3 distance in instructions, r4 condition, r5 link, r6 likely.
+	 * The registers stay mapped where the branch is not taken. Only the
+	 * way to the destination writes them back, and the way out for an
+	 * interrupt. */
+	.set LIVE,16
+	.set FP_CHECK,1692
+	.set SKIP,1696
+	.set BRANCH_FRAME,1712
+	/* Past the jump unless the condition holds. */
+	.macro unless
+	li 3,0
+	bl add_jump_special
+	stw 3,SKIP(1)
+	get 27,ag_ppc_dst
+	rlwimi 30,3,2,16,29
+	mr 3,30
+	bl set_next_dst
+	.endm
 .Lbranch:
 	frame
+	stwu 1,-BRANCH_FRAME(1)
 	mr 31,3
 	addis 4,4,.Lunless@ha
 	lwz 30,.Lunless@l(4)
-	mr 29,5
 	mr 28,6
-	bl flushRegisters
-	cmpwi 29,0
+	cmpwi 5,0
 	beq 1f
 	li 3,31
 	bl mapRegisterNew
 	li 4,8
 	bl .Lset_link
-	bl flushRegisters
+1:	get 4,ag_fp_check
+	stw 4,FP_CHECK(1)
+	/* r26 is 0 for an empty delay slot, 2 if it holds a jump or else 1. */
+	get 4,ag_src
+	lwz 26,0(4)
+	mr 3,26
+	bl ag_is_jump
+	cmpwi 26,0
+	beq 1f
+	addi 26,3,1
 1:	cmpwi 28,0
+	addi 3,1,LIVE
 	beq 2f
-	li 3,0
-	bl add_jump_special
-	mr 27,3
-	mr 4,30
-	rlwimi 4,3,2,16,29
-	mr 3,4
-	bl set_next_dst
-2:	bl .Ldelay
-	mr 26,3
-	cmpwi 28,0
-	beq 3f
-	/* Constants set in a skipped delay slot are not known after it. */
-	bl clearRegisterConstants
-	mr 3,27
-	addi 4,26,1
-	bl set_jump_special
+	/* Likely: past the delay slot too, where things are as they are here. */
+	bl snapshotRegisters
+	lis 4,ag_pointer_owner@ha
+	lwz 5,ag_pointer_owner@l(4)
+	get 6,ag_pointer_used
+	stw 5,8(1)
+	stw 6,12(1)
+	unless
+	li 3,3
+	bl .Ldelay
+	bl .Lcheck_count
+	bl flushRegisters
+	b 3f
+2:	li 3,3
+	bl .Ldelay
+	bl .Lcheck_count
+	addi 3,1,LIVE
+	bl snapshotRegisters
+	unless
+	addi 3,1,LIVE
+	bl emitFlushOf
 3:	mr 3,31
 	li 4,0
 	bl is_j_out
-	mr 29,3
-	bl .Lcheck_count
-	li 3,0
-	bl add_jump_special
-	get 27,ag_ppc_dst
-	mr 28,3
-	rlwimi 30,3,2,16,29
-	mr 3,30
-	bl set_next_dst
+	cmpwi 3,0
 	srcpc 3,4,5
 	slwi 6,31,2
-	cmpwi 29,0
 	add 3,3,6
 	beq .Lnear
 	bl .Lleave
@@ -615,24 +689,40 @@
 	li 5,0
 	bl .Ljump_near
 6:	get 4,ag_ppc_dst
-	mr 3,28
+	lwz 3,SKIP(1)
 	subf 4,27,4
 	srawi 4,4,2
 	bl set_jump_special
+	cmpwi 28,0
+	beq 7f
+	addi 3,1,LIVE
+	bl restoreRegisters
+	lwz 5,8(1)
+	lwz 6,12(1)
+	lis 4,ag_pointer_owner@ha
+	stw 5,ag_pointer_owner@l(4)
+	lis 4,ag_pointer_used@ha
+	stw 6,ag_pointer_used@l(4)
+	bl .Lcheck_count
+7:	lwz 3,FP_CHECK(1)
+	lis 4,ag_fp_check@ha
+	stw 3,ag_fp_check@l(4)
+	addi 3,1,LIVE
 	bl .Linterrupt_exit
-.Lslot:
-	cmpwi 26,0
-	beq 4f
 	is_target 3,4,5
 	cmpwi 3,0
-	beq 5f
+	beq 9f
+	cmpwi 26,1
+	bgt 9f
+	blt 8f
 	li 3,0
 	li 4,0
 	bl is_j_out
 	cmpwi 3,0
-	bne 5f
+	bne 9f
 	/* The slot has run already if the branch was not taken. It may take
 	 * another number of words this time, so convert fills this in. */
+	bl flushRegisters
 	li 3,1
 	bl add_jump_special
 	lis 4,ag_slot_skip@ha
@@ -645,9 +735,14 @@
 	mr 3,4
 	bl set_next_dst
 	reread_delay
-	b 5f
-4:	bl nop_ignored
-5:	done
+	b 9f
+8:	bl flushRegisters
+	bl nop_ignored
+	li 3,1
+	lis 4,ag_fp_check@ha
+	stw 3,ag_fp_check@l(4)
+9:	addi 1,1,BRANCH_FRAME
+	done
 
 	/* Compare in cr4 as the registers are mapped now. If either is known
 	 * to hold 32 bits, only those are compared. r31 is the MIPS word. */
@@ -825,6 +920,7 @@
 	mr 30,4
 	bl flushRegisters
 	bl reset_code_addr
+	li 3,1
 	bl .Ldelay
 	mr 26,3
 	bl .Lcheck_count
@@ -870,6 +966,7 @@
 	rlwimi 4,3,21,6,10
 	mr 3,4
 	bl set_next_dst
+	li 3,1
 	bl .Ldelay
 	mr 26,3
 	.if \link

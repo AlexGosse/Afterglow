@@ -53,7 +53,7 @@ static void genCallInterp(MIPS_instr);
 static void genJumpTo(unsigned int loc, unsigned int type);
 extern PowerPC_func* current_func;
 static void genCheckCount(void);
-static void genInterruptExit(void);
+static void genInterruptExit(const RegCacheState* live);
 static void genClockCarryBack(int back);
 static void genCheckFP(void);
 static void genCheckFPRun(int count);
@@ -134,13 +134,14 @@ static int delaySlotNext, isDelaySlot;
 static int slotSkip;
 static PowerPC_instr* slotSkipFrom;
 // This should be called before the jump is recompiled
-static inline int check_delaySlot(void){
+//   how: 1 to have the registers flushed after it, 3 to keep them as they are
+static inline int check_delaySlot(int how){
 	if(peek_next_src() == 0){ // MIPS uses 0 as a NOP
 		get_next_src();   // Get rid of the NOP
 		return 0;
 	} else {
 		if(mips_is_jump(peek_next_src())) return CONVERT_WARNING;
-		delaySlotNext = 1;
+		delaySlotNext = how;
 		convert(); // This just moves the delay slot instruction ahead of the branch
 		return 1;
 	}
@@ -210,6 +211,10 @@ static void genCmpi64(int cr, int _ra, short immed){
 	}
 }
 
+// Which register each host pointer belongs to, and the one used last, see genHostAccess
+typedef struct { unsigned char owner[4]; int used; } PointerState;
+static PointerState pointerState;
+
 typedef enum { NONE=0, EQ, NE, LT, GT, LE, GE } condition;
 // Branch a certain offset (possibly conditionally, linking, or likely)
 //   offset: N64 instructions from current N64 instruction to branch
@@ -230,7 +235,6 @@ static void genJumpNear(int dst, int absolute, unsigned int target){
 
 static int branch(short offset, condition cond, int link, int likely){
 
-	int likely_id;
 	// Condition codes for bc (and their negations) 
 	int bo, bi, nbo;
 	switch(cond){
@@ -258,8 +262,6 @@ static int branch(short offset, condition cond, int link, int likely){
 	}
 	(void)bo;
 
-	flushRegisters();
-
 	if(link){
 		// Set LR to next instruction
 		int lr = mapRegisterNew(MIPS_REG_LR);
@@ -267,32 +269,37 @@ static int branch(short offset, condition cond, int link, int likely){
 		GEN_LIS(lr, extractUpper16(get_src_pc()+8));
 		// la	lr, pc@l(lr)
 		GEN_ADDI(lr, lr, extractLower16(get_src_pc()+8));
-		flushRegisters();
 	}
 
+	// The registers stay mapped where the branch isn't taken. Only the way to the destination
+	// writes them back, and the way out for an interrupt.
+	RegCacheState live;
+	PointerState pointers;
+	const int needCheck = FP_need_check;
+	const MIPS_instr slot = peek_next_src();
+	int not_taken;
+	PowerPC_instr* jump;
 	if(likely){
-		// b[!cond] <past delay to update_count>
-		likely_id = add_jump_special(0);
-		GEN_BC(likely_id, 0, 0, nbo, bi);
+		// b[!cond] <past the delay slot and the jump>, where things are as they are here
+		snapshotRegisters(&live);
+		pointers = pointerState;
+		not_taken = add_jump_special(0);
+		jump = get_curr_dst();
+		GEN_BC(not_taken, 0, 0, nbo, bi);
+		check_delaySlot(3);
+		// Sets cr0 to (cycle_count ? 0)
+		genCheckCount();
+		flushRegisters();
+	} else {
+		check_delaySlot(3);
+		genCheckCount();
+		snapshotRegisters(&live);
+		// b[!cond] <past the jump>
+		not_taken = add_jump_special(0);
+		jump = get_curr_dst();
+		GEN_BC(not_taken, 0, 0, nbo, bi);
+		emitFlushOf(&live);
 	}
-
-	// Check the delay slot, and note how big it is
-	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot();
-	int delaySlot = get_curr_dst() - preDelay;
-	// A likely branch skips the delay slot when not taken, so constants it set aren't known
-	if(likely) clearRegisterConstants();
-
-	if(likely) set_jump_special(likely_id, delaySlot+1);
-
-	// Sets cr0 to (cycle_count ? 0)
-	genCheckCount();
-
-	// b[!cond] <past the jump>
-	//   Note: if there's a delay slot, I will branch to the branch over it
-	int not_taken = add_jump_special(0);
-	PowerPC_instr* jump = get_curr_dst();
-	GEN_BC(not_taken, 0, 0, nbo, bi);
 
 #ifndef INTERPRET_BRANCH
 	// If we're jumping out, we need to trampoline using genJumpTo
@@ -307,24 +314,35 @@ static int branch(short offset, condition cond, int link, int likely){
 	}
 #endif // INTERPRET_BRANCH
 	set_jump_special(not_taken, get_curr_dst() - jump);
+	if(likely){
+		restoreRegisters(&live);
+		pointerState = pointers;
+		genCheckCount();
+	}
+	FP_need_check = needCheck;
 	// The branch isn't taken, but we need to check interrupts
-	genInterruptExit();
+	genInterruptExit(&live);
 
 	// Let's still recompile the delay slot in place in case its branched to
 	// Unless the delay slot is in the next block, in which case there's nothing to skip
 	//   Testing is_j_out with an offset of 0 checks whether the delay slot is out
-	if(delaySlot){
-		if(is_j_dst(0) && !is_j_out(0, 0)){
-			// Step over the already executed delay slot if the branch isn't taken
-			// b <past the delay slot>
-			//   It may take another number of instructions this time, so convert() fills this in
-			slotSkip = add_jump_special(1);
-			slotSkipFrom = get_curr_dst();
-			GEN_B(slotSkip, 0, 0);
-			unget_last_src();
-			delaySlotNext = 2;
+	if(!slot){
+		if(is_j_dst(0)){
+			flushRegisters();
+			nop_ignored();
+			FP_need_check = 1;
 		}
-	} else nop_ignored();
+	} else if(!mips_is_jump(slot) && is_j_dst(0) && !is_j_out(0, 0)){
+		// Step over the already executed delay slot if the branch isn't taken
+		// b <past the delay slot>
+		//   It may take another number of instructions this time, so convert() fills this in
+		flushRegisters();
+		slotSkip = add_jump_special(1);
+		slotSkipFrom = get_curr_dst();
+		GEN_B(slotSkip, 0, 0);
+		unget_last_src();
+		delaySlotNext = 2;
+	}
 
 #ifdef INTERPRET_BRANCH
 	return INTERPRETED;
@@ -366,7 +384,7 @@ static int (*gen_ops[64])(MIPS_instr);
 
 int convert(void){
 	int needFlush = delaySlotNext;
-	isDelaySlot = (delaySlotNext == 1);
+	isDelaySlot = delaySlotNext & 1;
 	delaySlotNext = 0;
 
 	MIPS_instr mips = get_next_src();
@@ -443,7 +461,7 @@ int convert(void){
 #endif
 	int result = gen_ops[MIPS_GET_OPCODE(mips)](mips);
 
-	if(needFlush){
+	if(needFlush && needFlush != 3){
 		flushRegisters();
 		if(slotSkipFrom){
 			set_jump_special(slotSkip, get_curr_dst() - slotSkipFrom);
@@ -480,7 +498,7 @@ static int J(MIPS_instr mips){
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot();
+	check_delaySlot(1);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Sets cr0 to (cycle_count ? 0)
@@ -521,7 +539,7 @@ static int JAL(MIPS_instr mips){
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot();
+	check_delaySlot(1);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Sets cr0 to (cycle_count ? 0)
@@ -1936,7 +1954,7 @@ static int JR(MIPS_instr mips){
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot();
+	check_delaySlot(1);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	invalidateRegisters();
@@ -1971,7 +1989,7 @@ static int JALR(MIPS_instr mips){
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot();
+	check_delaySlot(1);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Set LR to next instruction
@@ -4374,9 +4392,7 @@ static void genJumpTo(unsigned int loc, unsigned int type){
 
 // Compares Count after the instruction read last with the next interrupt, in cr0
 static void genCheckCount(void){
-	int tmp = mapRegisterTemp();
-	GEN_ADDIC_(tmp, DYNAREG_CLOCK, get_src_ticks());
-	unmapRegisterTemp(tmp);
+	GEN_ADDIC_(R0, DYNAREG_CLOCK, get_src_ticks());
 }
 
 // What the clock has to gain when the address of an instruction is given to other code: nothing,
@@ -4397,13 +4413,37 @@ static void genClockCarryBack(int back){
 }
 
 // Return to the trampoline for the interrupt found by genCheckCount, or go on here
-static void genInterruptExit(void){
+static void genInterruptExit(const RegCacheState* live){
 	unsigned int pc = get_src_pc()+4;
-	GEN_BLT(CR0, clock_carry(0) ? 5 : 4, 0, 0);
+	int due = add_jump_far(0, 0);
+	GEN_BGE(CR0, due, 0, 0);
+	PowerPC_instr* go_on = get_curr_dst();
+	begin_rare(due);
+	emitFlushOf(live);
 	genClockCarry(0);
 	GEN_LIS(R3, extractUpper16(pc));
 	GEN_ADDI(R3, R3, extractLower16(pc));
 	GEN_BLR(0);
+	// An interrupt comes back here, and then everything is as it was. Load the registers again.
+	if(add_resume_point()){
+		int k;
+		emitReloadOf(live);
+		for(k = 1; k < 4; k++){
+			const int owner = pointerState.owner[k], ptr = DYNAREG_PTR + k;
+			if(live->regMap[owner].constant != 2*k) continue;
+			GEN_LWZ(ptr, (owner*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+			if(k < 3){
+				GEN_XORIS(ptr, ptr, 0x8000);
+				GEN_CMPL(CR1 + k, ptr, DYNAREG_RAMSIZE);
+			} else {
+				GEN_RLWINM(ptr, ptr, 0, 8, 31);
+			}
+			GEN_ADD(ptr, ptr, DYNAREG_RDRAM);
+		}
+		int back = add_jump_far(1, go_on);
+		GEN_B(back, 0, 0);
+	}
+	end_rare();
 }
 
 // Check whether we need to take a FP unavailable exception
@@ -4478,15 +4518,13 @@ static void genSlowAccess(memType type, int count, int reverse, int _rt){
 // and 2, CR1+k says "less" if the register really is in RDRAM. That is checked once, and every
 // access branches on it. Pointer 3 is for the registers that are not checked. The displacement
 // can reach 32 KB past either end, so RDRAM has that much room around it (n64.c).
-static unsigned char pointerOwner[4];
-static int pointerUsed;
 
 static int pickPointer(void){
 	int k;
 	for(k = 1; k < 3; k++)
-		if(getRegisterPointer(pointerOwner[k]) != k) return k;
-	k = 3 - pointerUsed;
-	setRegisterPointer(pointerOwner[k], 0);
+		if(getRegisterPointer(pointerState.owner[k]) != k) return k;
+	k = 3 - pointerState.used;
+	setRegisterPointer(pointerState.owner[k], 0);
 	return k;
 }
 
@@ -4500,7 +4538,11 @@ static int isBaseUsedAgain(int base){
 	for(i = 0; i < 16 && peek_src(i, &w); i++){
 		const unsigned int op = w >> 26;
 		if(op >= 32 && MIPS_GET_RS(w) == base && (POINTER_OPS >> (op-32) & 1)) return 1;
-		if(mips_is_jump(w)) return 0;
+		// What is known stays known where a branch isn't taken
+		if(mips_is_jump(w)){
+			if((op & 0x3c) == 4 || (op & 0x3c) == 20) continue;
+			return 0;
+		}
 		// Close enough to what an instruction writes. A wrong guess only costs time.
 		if((op ? op < 40 && MIPS_GET_RT(w) == base : MIPS_GET_RD(w) == base)) return 0;
 	}
@@ -4521,10 +4563,10 @@ static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt
 	if(isUnsafe || tlbTier || isNew) rs = mapRegister(_rs);
 	if(k){
 		if(isNew){
-			pointerOwner[k] = _rs;
+			pointerState.owner[k] = _rs;
 			setRegisterPointer(_rs, k);
 		}
-		if(k < 3) pointerUsed = k;
+		if(k < 3) pointerState.used = k;
 	}
 	if(isNew){
 		if(isChecked){

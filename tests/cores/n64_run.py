@@ -163,8 +163,8 @@ class Mips:
         r[0] = 0
         return out
 
-    def run(self, code, pc):
-        at = pc
+    def run(self, code, pc, at=None):
+        at = at or pc
         # The translated function ends with the page, except for a last delay slot.
         while pc <= at < min(pc+4*len(code), (pc | 0xfff)+1):
             w = code[(at-pc) >> 2]
@@ -190,6 +190,13 @@ class Mips:
             if not w >> 26 or s32(self.count-self.limit) >= 0:
                 break
         return at
+
+
+    def go_on(self, code, pc, at=None):
+        try:
+            self.end = self.run(code, pc, at or self.end)
+        except Cop1Off:
+            self.end = VECTOR
 
 
 VECTOR = 0x80000180
@@ -281,7 +288,7 @@ class Machine:
         cpu.mem_map(0x00a00000, 0x300000)
         cpu.mem_map(RAM, RAM_SIZE)
         self.rng = random.Random(5)
-        self.freed, self.followed = [], 0
+        self.freed, self.followed, self.resumed = [], 0, 0
         self.odd = names["fpr_odd_base"]
         for name in CALLED:
             cpu.mem_write(names[name], bytes.fromhex("4e800020"))
@@ -452,6 +459,24 @@ class Machine:
         hook = cpu.hook_add(UC_HOOK_CODE, one, begin=rc.CODE, end=rc.CODE+0x20000) if count else None
         try:
             cpu.emu_start(entry, STOP, count=1_000_000)
+            # Interrupts come back, to code that finds only the guest's state as it was.
+            while (end := cpu.reg_read(UC_PPC_REG_3)) == expected.end and cpu.reg_read(UC_PPC_REG_LR) == STOP \
+                    and pc <= end < pc+4*len(code) and expected.count != expected.counts.get(end):
+                entry, = struct.unpack_from(">I", out[rc.TABLE], end-pc)
+                if not entry & 1:
+                    break
+                later = self.rng.choice([1, 9, 200])*per_op
+                later += expected.count-expected.limit & M32
+                cpu.mem_write(STATE+NEXT, struct.pack(">I", self.word(NEXT)+later & M32))
+                cpu.reg_write(UC_PPC_REG_0+17, cpu.reg_read(UC_PPC_REG_0+17)-later & M32)
+                expected.limit = expected.limit+later & M32
+                expected.go_on(code, pc)
+                self.destroy()
+                for i in (23, 24, 25):
+                    cpu.reg_write(UC_PPC_REG_0+i, self.rng.getrandbits(32))
+                cpu.reg_write(UC_PPC_REG_CR, self.rng.getrandbits(32) & ~2 | (~self.status >> 29 & 1) << 1)
+                self.resumed += 1
+                cpu.emu_start(entry & ~1, STOP, count=1_000_000)
         except Exception as e:
             at = cpu.reg_read(UC_PPC_REG_PC)
             raise AssertionError((hex(at), str(e), hex(pc), hex(expected.end), hex(expected.limit-start & M32), [hex(w) for w in code], cpu.mem_read(at-16, 20).hex(" ", 4),
@@ -577,16 +602,12 @@ def main():
         model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20),
                      rng.random() > .15)
         model.tlb = tlb
-        try:
-            end = model.run(code, pc)
-        except Cop1Off:
-            end = VECTOR
-        model.end = end
+        model.go_on(code, pc, pc)
         # MFC0 and MTC0 would show that Count was moved.
         move = not any(w >> 26 == 16 and w >> 11 & 31 == 9 for w in code)
         got = machine.run(code, pc, gpr, fpr, fr, bytes(ram), pages, trial < 300, model, start, move)
         early += limit != start+0x40000000 & M32
-        where = (trial, hex(pc), [hex(w) for w in code])
+        where, end = (trial, hex(pc), [hex(w) for w in code]), model.end
         for i, (x, y) in enumerate(zip(model.r, got[0])):
             assert x == y, (*where, "r%d" % i, hex(x), hex(y), "ends", hex(end), hex(got[3]), hex(limit-start & M32), per_op)
         for i in range(0, 256, 4):
@@ -615,8 +636,8 @@ def main():
         if trial < 300:
             guest += model.steps
             host += got[4]
-    assert slow and freed and cleared and machine.followed
-    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code,", machine.followed, "linked jumps.",
+    assert slow and freed and cleared and machine.followed and machine.resumed
+    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code,", machine.followed, "linked jumps,", machine.resumed, "interrupts returned.",
           f"300 measured: {host} PPC for {guest} MIPS instructions ({host/guest:.2f} each)")
 
 

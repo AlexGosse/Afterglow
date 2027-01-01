@@ -857,7 +857,7 @@
 4:	cmpwi 22,3
 	beq 5f
 	lis 6,ag_pointer_used@ha
-	stb 22,ag_pointer_used@l(6)
+	stw 22,ag_pointer_used@l(6)
 5:	andi. 0,25,FRESH
 	beq 7f
 	andi. 0,25,VIRTUAL
@@ -1104,10 +1104,13 @@ srcpc 9,7,8
 	/* The pointer that no register has, or else the one used less lately,
 	 * which is taken from its register. */
 	.bss
+	.balign 4
+	.globl ag_pointer_owner
+	.globl ag_pointer_used
 ag_pointer_owner:
 	.space 4
 ag_pointer_used:
-	.space 1
+	.space 4
 	.text
 .Lpick:
 	lis 6,ag_pointer_owner@ha
@@ -1124,7 +1127,7 @@ ag_pointer_used:
 	addi 3,3,1
 	cmpwi 3,3
 	blt 1b
-	lbz 8,4(6)
+	lwz 8,4(6)
 	li 0,0
 	subfic 3,8,3
 	lbzx 7,6,3
@@ -1167,9 +1170,17 @@ ag_pointer_used:
 	bne 8f
 2:	mr 3,6
 	bl ag_is_jump
+	srwi 4,6,26
 	cmpwi 3,0
+	beq 5f
+	/* What is known stays known where a branch is not taken. */
+	rlwinm 4,4,0,26,29
+	cmpwi 4,4
+	cmpwi 1,4,20
+	cror 2,2,6
 	bne 9f
-	srwi. 4,6,26
+	b 4f
+5:	cmpwi 4,0
 	rlwinm 0,6,21,27,31
 	beq 3f
 	cmplwi 4,40

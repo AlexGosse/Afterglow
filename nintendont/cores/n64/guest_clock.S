@@ -94,11 +94,20 @@ ag_clock_mem:
 	stw 3,STATUS(28)
 	bl check_interupt
 	lwz 3,EPC(28)
+	lis 4,ag_resume_pc@ha
 	lwz 0,20(1)
 	stw 3,LAST_PC(28)
+	stw 3,ag_resume_pc@l(4)
 	mtlr 0
 	addi 1,1,16
 	blr
+
+	.bss
+	.balign 4
+	.globl ag_resume_pc
+ag_resume_pc:
+	.space 4
+	.text
 
 	/* JR and JALR jump here with the address in r3, and with Count minus
 	 * the next interrupt in r4. The assembly dispatcher has its own. */

@@ -139,6 +139,8 @@ dynarec:
 	entry
 	cmpwi 25,0
 	beq .Lhole
+	andi. 0,25,1
+	bne .Lresume
 	srwi 4,22,30
 	cmpwi 4,2
 	bne .Lfound
@@ -264,6 +266,8 @@ dynarec:
 	b .Ltranslated
 .Linterrupt:
 	li 26,0
+	lis 4,ag_resume_pc@ha
+	stw 22,ag_resume_pc@l(4)
 	bl gen_interupt
 	lwz 22,0(28)
 	b .Lnext
@@ -288,6 +292,16 @@ dynarec:
 	bl invalidate_block
 	pageblock
 	b .Llookup
+	/* This entry is only for going on after an interrupt. */
+.Lresume:
+	lis 4,ag_resume_pc@ha
+	lwz 5,ag_resume_pc@l(4)
+	li 0,0
+	cmpw 5,22
+	bne .Lhole
+	stw 0,ag_resume_pc@l(4)
+	subi 25,25,1
+	b .Lfound
 .Lhole:
 	pageblock
 .Lcompile:
@@ -308,6 +322,7 @@ dynarec:
 	mr 3,21
 	bl RecompCache_Update
 	entry
+	clrrwi 25,25,1
 	b .Lready
 #endif
 	.size dynarec,.-dynarec

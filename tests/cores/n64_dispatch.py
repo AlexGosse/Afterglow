@@ -23,6 +23,7 @@ def prepare(tmp):
 #define calloc N64_Calloc
 typedef unsigned u32;
 extern unsigned long *rdram;
+extern unsigned int ag_resume_pc;
 void *N64_Calloc(unsigned,unsigned);
 void release(int);
 void init_block(PowerPC_block*);
@@ -166,6 +167,10 @@ PowerPC_func *recompile_block(PowerPC_block *b,unsigned a){
         f->code_addr=state->entries[i];
         insert_func(&b->funcs,f);
     }
+    // Some of the others can only be entered after an interrupt.
+    else if(f->code_addr[(a&15)>>2] && !((unsigned)f->code_addr[(a&15)>>2]&1))__builtin_trap();
+    if(f==&state->funcs[i]) for(unsigned j=0;j<4;j++)
+        if((a>>4^a>>6^j)&1) f->code_addr[j]=(PowerPC_instr*)((unsigned)targets[j]|1);
     f->code_addr[(a&15)>>2]=targets[(a&15)>>2];
     f->lru=r4300.nextLRU-1;
     record(15,(unsigned)b->mips_code);
@@ -187,7 +192,8 @@ void RecompCache_Link(PowerPC_func *src,PowerPC_instr *site,PowerPC_func *dst,Po
 void gen_interupt(void){
     state->irq++;
     record(17,r4300.pc);
-    r4300.pc=0x80004180;
+    // Without an exception the guest goes on where it was.
+    if(state->irq&1) r4300.pc=0x80004180;
     r4300.next_interrupt=Count+0x10000;
 }
 unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, PowerPC_func *f,unsigned zero,unsigned clock){
@@ -197,7 +203,7 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
         // The fast way says nothing about where it went, the code knows.
         pc=expected;
         f=find_func(&block_at(pc>>12)->funcs,pc);
-        if(!f || f->code_addr[(pc&15)>>2]!=targets[entry])__builtin_trap();
+        if(!f || f->code_addr[(pc&15)>>2]!=targets[entry])__builtin_trap();     // not one of those with a 1
     }
     if(returns && !state->overflow && r4300.nextLRU-f->lru>1)__builtin_trap();
     Count=clock+r4300.next_interrupt+((pc&0xfff)>>2)*count_per_op;
@@ -226,6 +232,7 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
     if(flags&16) r4300.next_interrupt=Count;
     if(flags&32) fpr_odd_base ^= 12;
     if(flags&64) rdram+=1;
+    if(flags&512) ag_resume_pc=next;    // ERET
     if(!--remain) r4300.stop=1;
     Count+=2;
     left.due=Count-r4300.next_interrupt;
@@ -321,7 +328,7 @@ def main():
         ops=[]
         for i in range(384):
             address=rng.choice([0x80004000,0x80005000,0x6000])+4*rng.randrange(24)
-            flags=rng.randrange(512) if not i%7 else rng.randrange(2)
+            flags=rng.randrange(1024) if not i%7 else rng.randrange(2)
             ops.append((0x1000 if i%41==0 else address,flags))
         check(ops,0x7ffffff0,1,"mixed dispatch" if trial==0 else None)
     # The same through ag_return, which goes straight to recent entries. Without
@@ -331,7 +338,7 @@ def main():
     check([(0x80004000+0x1000*far.randrange(6)+4*far.randrange(8),0) for i in range(1500)],0,2,"fast, shared slots")
     for trial in range(48):
         ops=[]
-        allowed=(0,1,4,8,16,32,64) if trial%2 else (0,2,4,8,16,32,64,128,256)
+        allowed=(0,1,4,8,16,32,64,512) if trial%2 else (0,2,4,8,16,32,64,128,256,512)
         for i in range(384):
             address=rng.choice([0x80004000,0x80005000,0xa0004000,0x6000])+4*rng.randrange(24)
             flags=rng.choice(allowed)|rng.choice(allowed) if not i%7 else trial%2 and not i%5

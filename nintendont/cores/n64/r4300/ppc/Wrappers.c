@@ -149,13 +149,23 @@ void dynarec(unsigned int address){
 
 		PowerPC_func* func = find_func(&block_at(address>>12)->funcs, address);
 
-		if(!func || !func->code_addr[(address-func->start_addr)>>2]){
+		PowerPC_instr* code = func ? func->code_addr[(address-func->start_addr)>>2] : NULL;
+		// Some entries are only for going on after an interrupt
+		if((unsigned int)code & 1){
+			if(ag_resume_pc == address){
+				ag_resume_pc = 0;
+				code = (PowerPC_instr*)((unsigned int)code & ~1);
+			} else code = NULL;
+		}
+
+		if(!code){
 			block_at(address>>12)->mips_code = (MIPS_instr*)fast_mem_access(paddr & ~0xFFF);
 #ifdef PROFILE
 			start_section(COMPILER_SECTION);
 #endif
 			//print_gecko("Recompile %08X\r\n",address);
 			func = recompile_block(block_at(address>>12), address);
+			code = func->code_addr[(address-func->start_addr)>>2];
 #ifdef PROFILE
 			end_section(COMPILER_SECTION);
 #endif
@@ -165,11 +175,6 @@ void dynarec(unsigned int address){
 #endif
 		}
 
-		int index = (address - func->start_addr)>>2;
-
-		// Recompute the block offset
-		PowerPC_instr *code = (PowerPC_instr *)func->code_addr[index];
-		
 		// Create a link if possible
 		if(link_branch && !func_was_freed(last_func))
 			RecompCache_Link(last_func, link_branch, func, code);
@@ -181,6 +186,7 @@ void dynarec(unsigned int address){
 			// Check for interrupts
 			if(cp0_cycle_count >= 0){
 				link_branch = NULL;
+				ag_resume_pc = address;
 				gen_interupt();
 				address = r4300.pc;
 			}

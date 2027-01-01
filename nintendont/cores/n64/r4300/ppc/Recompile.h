@@ -109,6 +109,8 @@ int        add_jump_far(int is_j, PowerPC_instr* to);
 // which is a jump into the code that begins here
 void       begin_rare(int which);
 void       end_rare(void);
+// Makes the rare code written next the entry for going on here after an interrupt
+int        add_resume_point(void);
 
 int  func_was_freed(PowerPC_func*);
 void clear_freed_funcs(void);

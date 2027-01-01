@@ -31716,16 +31716,17 @@ index 0000000..6887c2d
 +#endif
 diff --git a/loader/include/back.h b/loader/include/back.h
 new file mode 100644
-index 0000000..b0808e8
+index 0000000..f7a9f2a
 --- /dev/null
 +++ b/loader/include/back.h
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,18 @@
 +#pragma once
 +#include <gctypes.h>
 +/* A quick way back from a game.
 + * GameCube games come back by restarting the console, which goes through the power-on screen (BootMii's, with the
 + * settings in /bootmii/games.cfg). While such a game runs, "autostart=N" in that file is 1 instead of N seconds.
 + * The menu puts N back as soon as it runs again. Without that file, or with other text in it, nothing is changed.
++ * The first time, a longer N becomes 1 for good: the menu's opening hides the loading, the power-on screen only waits.
 + * SD card only, main thread only, a few milliseconds each. */
 +
 +/* Just before leaving for a program. restarts: it comes back by restarting the console (Nintendont, Melee). */
@@ -39808,10 +39809,10 @@ index 0000000..1c6e7b1
 +#endif
 diff --git a/loader/source/back.c b/loader/source/back.c
 new file mode 100644
-index 0000000..4213a7d
+index 0000000..e1b963c
 --- /dev/null
 +++ b/loader/source/back.c
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,112 @@
 +#include <string.h>
 +#include "global.h"
 +#include "ff_utf8.h"
@@ -39819,6 +39820,7 @@ index 0000000..4213a7d
 +
 +#define POWERON_CFG	"sd:/bootmii/games.cfg"
 +#define AWAY_FILE	"sd:/wiiflow/away.txt"
++#define SHORT_FILE	"sd:/wiiflow/power_on_wait.txt"
 +#define SHORT_WAIT	'1'
 +
 +static const WCHAR AWAY_FILE_W[] = { 's','d',':','/','w','i','i','f','l','o','w','/','a','w','a','y','.','t','x','t',0 };	// as AWAY_FILE
@@ -39895,16 +39897,33 @@ index 0000000..4213a7d
 +	return readAway() != 0;
 +}
 +
++/* Waiting on the power-on screen loads nothing, so its time is cut to the shortest it knows. That happens once: the
++ * note says so and keeps the time that was there, and whoever sets another one afterwards keeps it. */
++static void shortenOnce(void)
++{
++	const char wait = powerOnWait(0);
++	UINT put = 0;
++	bool ok;
++	FIL f;
++	if (wait <= SHORT_WAIT || f_open_char(&f, SHORT_FILE, FA_WRITE|FA_CREATE_NEW) != FR_OK)
++		return;
++	ok = f_write(&f, &wait, 1, &put) == FR_OK && put == 1;
++	if (f_close(&f) == FR_OK && ok)
++		powerOnWait(SHORT_WAIT);
++}
++
 +bool Back_Arriving(void)
 +{
 +	const char wait = readAway();
-+	if (wait == 0)
-+		return false;
-+	/* the note goes last: if this is cut short, the next start does it again */
-+	if (wait >= '1' && wait <= '9' && powerOnWait(wait) == 0 && powerOnWait(0) != 0)
-+		return true;
-+	f_unlink(AWAY_FILE_W);
-+	return true;
++	if (wait != 0)
++	{
++		/* the note goes last: if this is cut short, the next start does it again */
++		if (wait >= '1' && wait <= '9' && powerOnWait(wait) == 0 && powerOnWait(0) != 0)
++			return true;
++		f_unlink(AWAY_FILE_W);
++	}
++	shortenOnce();
++	return wait != 0;
 +}
 diff --git a/loader/source/big.c b/loader/source/big.c
 new file mode 100644
@@ -51276,10 +51295,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..4271d40
+index 0000000..b5569c1
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3299 @@
+@@ -0,0 +1,3307 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -51974,6 +51993,9 @@ index 0000000..4271d40
 +/* ------------------------------------------------------- against burn-in */
 +static Calm calm;
 +static float opens = -1;	// seconds since the opening began; -1: there is none, or it is over
++static float opensHeld = 0;	// and the seconds its sun stood still, because the menu behind it wasn't loaded yet
++#define OPENS_HOLD	3.f	// no longer than this: a drive that isn't there is looked for even longer
++static volatile bool settled = false;	// the favorite and the games list are there
 +static float skyFrom;	// a different sky each time
 +
 +/* The part of the screen that everything is drawn into from here on, as if it were the whole: x, y, width and
@@ -52769,7 +52791,7 @@ index 0000000..4271d40
 +static void drawOpening(void)
 +{
 +	static const SkyColor sunTop = { 255, 216, 128 }, sunMid = { 255, 146, 96 }, sunLow = { 255, 96, 146 }, white = { 255, 244, 226 };
-+	const float t = opens, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
++	const float t = opens, lit = t + opensHeld, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
 +	const float up = 1 - (1 - rise) * (1 - rise) * (1 - rise);
 +	const float r = 84 + (13 - 84) * fly, x = 320 + (64 - 320) * fly, y = (278 + r) + (182 - 278 - r) * up;
 +	const float sunY = y + (29 - y) * fly, ground = fly > 0 ? 1000 : 278;
@@ -52816,7 +52838,7 @@ index 0000000..4271d40
 +		Sky_End(true);
 +	}
 +	if (rise > 0)
-+		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(t * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
++		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(lit * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
 +	if (rise > 0)
 +		Sky_Sun(x, sunY, r, Sky_Part(.62f + (1 - up) * 1.5f), ground, sunTop, sunLow, 1);
 +	// the line of light it comes from
@@ -52846,7 +52868,7 @@ index 0000000..4271d40
 +	// the name: white hot at first, then in the logo's colors
 +	for (i = 0; i < 9; i++)
 +	{
-+		const float on = part(t, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(t, .95f + i * .065f, 1.4f + i * .065f);
++		const float on = part(lit, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(lit, .95f + i * .065f, 1.4f + i * .065f);
 +		const float size = 1 + (25 / 64.f - 1) * fly, left = (320 - WORD_W / 2.f) * gone + 85 * fly, base = 372 * gone + 38 * fly;
 +		const float at = (letter[i][2] + letter[i][1] * .5f) / WORD_W;
 +		const SkyColor own = at < .45f ? Sky_Mix(sunTop, sunMid, at / .45f) : Sky_Mix(sunMid, sunLow, (at - .45f) / .55f), c = Sky_Mix(own, white, hot);
@@ -53318,7 +53340,11 @@ index 0000000..4271d40
 +					AgSound_Volumes(AGSOUND_MUSIC_DEFAULT, 0);
 +				if (opens == 0)
 +					AgSound_Intro(snd_intro_bin, snd_intro_bin_size);
-+				opens += step;
++				// the sun and the name stay until what they hide is loaded; a button still skips this
++				if (opens < OPENS_FLY && opens + step >= OPENS_FLY && !settled && opensHeld < OPENS_HOLD)
++					opensHeld += step;
++				else
++					opens += step;
 +			}
 +			if (opens >= OPENS_END || page != HOST_NONE || picked != NOTHING || calm.dark > 0)
 +			{
@@ -54294,6 +54320,7 @@ index 0000000..4271d40
 +				Launch_AheadStart(GAMES_APP);
 +			Quick_Mark(QUICK_LIST);
 +		}
++		settled = true;
 +		workAt = SOUND_NEXT;
 +	}
 +	if (workAt == SOUND_NEXT)

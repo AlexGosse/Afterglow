@@ -30,11 +30,12 @@ typedef _Bool bool;
 #define SYSTEMS 4
 enum {FR_OK,FA_READ,FA_OPEN_EXISTING,AT_GAME};
 typedef struct { u32 pos; } FIL;
-struct Params {char path[256],sys[8]; u32 len,magic,patch,fail,shortRead;};
+struct Params {char path[256],sys[8]; u32 len,magic,patch,fail,shortRead,ahead;};
 struct Trace {
     char name[256],path[4][256];
     u32 probes,opens,closes,ok,slash,stream,reads,watchdog,seeks,streamOK;
     u32 lengths[40],offsets[40];
+    u32 misplaced;
 };
 static struct Params *in;
 static struct Trace *out;
@@ -80,6 +81,7 @@ static int f_lseek(FIL *f,u32 offset){out->seeks++;f->pos=offset;return 0;}
 static int f_read(FIL *f,void *to,u32 n,UINT *got){
     u32 i=out->reads++;
     out->lengths[i]=n;out->offsets[i]=(u32)to-(u32)ENGINE_ROOM;
+    if(f->pos!=out->offsets[i])out->misplaced++;
     if(!f->pos)*(u32*)to=in->magic;
     *got=n-(in->shortRead==i+1);
     f->pos+=*got;
@@ -87,6 +89,8 @@ static int f_read(FIL *f,void *to,u32 n,UINT *got){
 }
 """ + probe + read + """
 static bool lookStart(u32 size) { return false; }	/* rom_look.py */
+static struct { char path[256]; bool bad; u32 size, have; } ahead;
+static void Play_AheadDrop(void) { }
 static bool lookChunk(FIL *file, void *out, u32 size) { return false; }
 static void lookEnd(bool good) { }
 """ + load + """
@@ -97,7 +101,11 @@ void entry(struct Params *p,struct Trace *q){
     in=p;out=q;
     for(unsigned i=0;i<sizeof(*q);i++)((volatile u8*)q)[i]=0;
     romOpen=false;stem[0]=0;
+    ahead.bad=false;ahead.size=p->len;ahead.have=p->ahead;
+    for(unsigned i=0;i<256;i++)((volatile char*)ahead.path)[i]=p->path[i];
+    if(p->ahead)*(u32*)ENGINE_ROOM=p->magic;
     out->ok=load();
+    const u32 misplaced=out->misplaced;
     for(int i=0;(out->name[i]=stem[i]);i++);
     if(romOpen){
         if(out->ok){
@@ -108,6 +116,7 @@ void entry(struct Params *p,struct Trace *q){
         }
         f_close(&romFile);
     }
+    out->misplaced=misplaced;
 }
 """
     state = compile_test(tmp,body,"rom_load.S")
@@ -123,9 +132,9 @@ def main():
         def compare(path=b"sd:/roms/test.rev.1.z64",system=b"N64",size=0x4000000,
                     magic=0x80371240,patch=0,fail=0,short=0):
             nonlocal total
-            data=struct.pack(">256s8s5I",path,system,size,magic,patch,fail,short)
-            ref,_=run(state,"portable",(SRC,DST),data,1640,DST)
-            new,_=run(state,"native",(SRC,DST),data,1640,DST)
+            data=struct.pack(">256s8s6I",path,system,size,magic,patch,fail,short,0)
+            ref,_=run(state,"portable",(SRC,DST),data,1644,DST)
+            new,_=run(state,"native",(SRC,DST),data,1644,DST)
             a,b=(struct.unpack_from(">90I",v,1280) for v in (ref,new))
             assert ref[:1280]==new[:1280] and a[:6]==b[:6], (path,system,size,a[:10],b[:10])
             if magic in (0x504b0304,0x377abcaf):
@@ -153,6 +162,19 @@ def main():
         for _ in range(128):
             path=b"sd:/"+bytes(rng.choices(b"ab./ c0123",k=rng.randrange(250)))
             compare(path,patch=rng.randrange(6))
+        for n in range(200):    # a part of the game, or all of it, was read ahead
+            n64=rng.random()<.3
+            size=rng.randrange(0x40,0x2020000//512)*512 if rng.random()<.8 else rng.randrange(256,0x2020000)
+            first=min(size,0x110000) if n64 else size
+            have=rng.choice([0,first,min(first,rng.randrange(1,257)*0x20000),min(first,0x600000)])
+            data=struct.pack(">256s8s6I",b"sd:/a.gba",b"N64" if n64 else b"GBA",size,0x12345678,0,0,0,have)
+            new,_=run(state,"native",(SRC,DST),data,1644,DST)
+            b=struct.unpack_from(">91I",new,1280)
+            assert b[3] and not b[90],(size,have,b)
+            if n64 and size>first:
+                continue        # more reads follow, from the stream
+            assert sum(b[10:10+b[6]])==first-have,(size,have,b)
+            total+=1
         print("PASS",total,"ROM loads: exact probes, byte ranges, errors and fallback")
         print("Three N64 reads: 3 -> 1 seeks. 32 MiB archive fallback: 32 -> 1 MiB read.")
 

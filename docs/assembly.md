@@ -125,6 +125,8 @@ Translated Thumb code (`JITCompiler.cpp`) can read from the cartridge now. The t
 
 The engine needs the CRC-32 of the whole game and looks for the names of the libraries for saving in it, which decides how the game saves. It did that after the file had been read. Now a thread of the menu does both (`ppc/rom_look.S`, 5 instructions for a byte) while the main thread waits for the drive. In Dolphin the work after reading a 32 MB game went from 327 to 8 ms. `tests/cores/rom_look.py` compares the assembly with zlib.
 
+Games that the menu plays itself are also read ahead: in the games list the one that has been selected for a quarter of a second, and on the home screen the favorite (`Play_Ahead()` in `play.c`). They go where they are played later, 128 KB at a time, after the covers and everything else the menu has to do, and A only reads what is still missing. If the favorite is a GameCube or Wii game, its program and data stay in memory and only the first 6 MB of the other game are read ahead. Of an N64 game it is the 1,088 KB that it starts with. In Dolphin a 32 MB game that was selected for a second is loaded about 30 ms after A. `tests/cores/rom_load.py` checks that each byte comes from its place in the file, however much came before.
+
 `cores/gba/tiles.S` mixes lines with blending, fades and windows. A background has one priority for the whole line, so the layers are sorted once and the first opaque pixel is the front one. The pixel behind it is only looked for when it is needed. `tests/cores/gba_mix.py` compares random lines with a plain C version.
 
 In Dolphin a test program with four layers, 128 sprites and its own mixer took 12.7 ms per picture instead of all of the 16.7 ms there are. Not measured on a Wii.

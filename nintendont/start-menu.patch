@@ -32944,10 +32944,10 @@ index 0000000..eac52c8
 +#endif
 diff --git a/loader/include/play.h b/loader/include/play.h
 new file mode 100644
-index 0000000..247d518
+index 0000000..fd273fb
 --- /dev/null
 +++ b/loader/include/play.h
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,39 @@
 +/* Games of older consoles inside the menu: an engine (engine.h) runs them, and everything around it is the menu's own.
 + * It is a page like the others (pagehost.h), so a game grows out of its cover and goes back into it. GPLv2. */
 +#ifndef __PLAY_H__
@@ -32972,6 +32972,11 @@ index 0000000..247d518
 +/* MAIN THREAD */
 +enum { PLAY_NOTHING, PLAY_DONE, PLAY_CANT };
 +int Play_Main(void);			/* plays what is wanted, until it is left. PLAY_CANT: the usual emulator should do it */
++
++/* Reads a game ahead, a piece at a time: where it is played later, up to top. False: nothing left to do. Whatever else
++ * uses that memory (from ENGINE_ROOM on, engine.h) calls Play_AheadDrop() before. */
++bool Play_Ahead(const char *sys, const char *path, const u8 *top);
++void Play_AheadDrop(void);
 +
 +/* given by quickmenu.c; DRAWING THREAD */
 +void Quick_DrawStarting(float waited);	/* what is shown while a game is read, for so many seconds already */
@@ -33202,10 +33207,10 @@ index 0000000..7cc4439
 +#endif
 diff --git a/loader/include/shelf.h b/loader/include/shelf.h
 new file mode 100644
-index 0000000..46c51b9
+index 0000000..e33f43c
 --- /dev/null
 +++ b/loader/include/shelf.h
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,33 @@
 +/* The games list inside the start menu, from sd:/wiiflow/shelf.txt. The games list program (games.dol) writes
 + * that file and stays the way to everything that isn't in here. GPLv2. */
 +#ifndef __SHELF_H__
@@ -33220,6 +33225,7 @@ index 0000000..46c51b9
 +void Shelf_OneCover(void);	// gives their memory back, but for the selected game's
 +bool Shelf_Valid(void);		// the list can be used, and the games list program isn't needed for it
 +bool Shelf_Program(char *path, u32 size);	// what the selected game starts with; false: nothing selected for long enough
++bool Shelf_Rom(char *sys, u32 sysSize, char *path, u32 size);	// the same for a game that the menu plays itself: its system and where it is
 +const char *Shelf_Line(int i);	// a game's line, as in home_favorites.txt; NULL: no such game
 +/* for covers.c: the list is final and may be added to; a game (its path) got its small picture; and then the file */
 +bool Shelf_Settled(void);
@@ -44568,10 +44574,10 @@ index 0000000..e11b898
 +#endif
 diff --git a/loader/source/launch.c b/loader/source/launch.c
 new file mode 100644
-index 0000000..25d11f7
+index 0000000..89ea96a
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,501 @@
+@@ -0,0 +1,504 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -44587,6 +44593,7 @@ index 0000000..25d11f7
 +#include "grrlib.h"
 +#include "ff_utf8.h"
 +#include "launch.h"
++#include "play.h"
 +#include "quickmenu.h"
 +#include "tap.h"
 +#include "power.h"
@@ -44643,6 +44650,7 @@ index 0000000..25d11f7
 +	if (f_open_char(&f, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
 +		return false;
 +	size = f_size(&f);
++	Play_AheadDrop();
 +	if (size > DOL_MAX || f_read(&f, DOL_ADDR, size, &got) != FR_OK || got != size)
 +		size = 0;
 +	f_close(&f);
@@ -44665,6 +44673,7 @@ index 0000000..25d11f7
 +
 +void Launch_AheadStart(const char *path)
 +{
++	Play_AheadDrop();
 +	if (secondOpen)
 +		f_close(&second);
 +	secondOpen = false;
@@ -48945,10 +48954,10 @@ index 0000000..5025b62
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..0d71fc7
+index 0000000..8826748
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2490 @@
+@@ -0,0 +1,2586 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -50954,11 +50963,22 @@ index 0000000..0d71fc7
 +_Static_assert(sizeof(game.path) <= sizeof(stem) && sizeof(stem) == 256, "ROM path capacity");
 +extern const char *ag_rom_path(const char *, char *, int (*)(const char *));
 +extern u32 ag_rom_preload(FIL *, u8 *, u32, u32, u32, u32, bool (*)(FIL *, void *, u32));
++static u32 cameAhead = 0;	/* so much of the game is there already, see Play_Ahead() */
 +static bool romChunk(FIL *file, void *out, u32 size)
 +{
++	const u32 from = (u8*)out - ENGINE_ROOM;
 +	UINT got = 0;
++	u32 there = 0;
 +	at(AT_GAME);
-+	return f_read(file, out, size, &got) == FR_OK && got == size;
++	if (cameAhead >= from && cameAhead != 0)
++	{
++		there = cameAhead - from < size ? cameAhead - from : size;
++		if (there == size)
++			return true;
++		if (f_lseek(file, cameAhead) != FR_OK)
++			return false;
++	}
++	return f_read(file, (u8*)out + there, size - there, &got) == FR_OK && got == size - there;
 +}
 +#else
 +static bool hasMore(void)
@@ -51111,12 +51131,32 @@ index 0000000..0d71fc7
 +}
 +
 +#ifdef AG_ROM_PPC
-+/* A GBA game's engine wants the CRC-32 of the whole file and the first name of a library for saving in it. A thread of
-+ * its own finds both while the main thread waits for the drive. It only touches what has come. */
++/* A GBA game's engine wants the CRC-32 of the whole file and the first name of a library for saving in it. Both are found
++ * while the file is read: after each piece when it is read ahead, and later in a thread of its own while the main thread
++ * waits for the drive. This only touches what has come. */
 +extern void ag_rom_tables(u32 *);
 +extern u32 ag_rom_look(u32 *, const u8 *, u32, bool);
 +#define LOOK_STACK	0x2000
-+static struct { u32 *tables, size, crc, name; volatile u32 come; volatile bool ends; bool good; lwp_t thread; sem_t more; } look;
++static struct { u32 *tables, size, done, crc, name; volatile u32 come; volatile bool ends; bool good; lwp_t thread; sem_t more; } look;
++
++static void lookDrop(void)
++{
++	free(look.tables);
++	look.tables = NULL;
++}
++
++static bool lookNew(const char *sys, u32 size)
++{
++	lookDrop();
++	if (strcmp(sys, "GBA") != 0 || (look.tables = memalign(32, 2049 * 4 + LOOK_STACK)) == NULL)
++		return false;
++	ag_rom_tables(look.tables);
++	look.tables[2048] = 0;
++	look.size = size;
++	look.done = 0;
++	look.name = CORE_NO_NAME;
++	return true;
++}
 +
 +static bool isName(const u8 *p)
 +{
@@ -51128,35 +51168,35 @@ index 0000000..0d71fc7
 +	return false;
 +}
 +
++/* come: so much of the file is there. last: and that is all. */
++static void lookOn(u32 come, bool last)
++{
++	const u32 to = come & ~7;
++	u32 done = look.done, at;
++	while (done < to)
++	{
++		done += ag_rom_look(look.tables, ENGINE_ROOM + done, to - done, look.name == CORE_NO_NAME);
++		if (done == to || (done + 16 > come && !last))
++			break;	/* the end of the name is still to come */
++		for (at = done; at < done + 8 && look.name == CORE_NO_NAME; at += 4)
++			if (at + 12 <= look.size && isName(ENGINE_ROOM + at))
++				look.name = at;
++		done += ag_rom_look(look.tables, ENGINE_ROOM + done, 8, false);
++	}
++	look.done = done;
++}
++
 +static void *looking(void *unused)
 +{
-+	u32 done = 0;
 +	bool last;
-+	ag_rom_tables(look.tables);
-+	look.tables[2048] = 0;
 +	do
 +	{
-+		u32 to;
 +		LWP_SemWait(look.more);
 +		last = look.ends;
 +		__sync_synchronize();
-+		to = look.come & ~7;
-+		while (done < to)
-+		{
-+			done += ag_rom_look(look.tables, ENGINE_ROOM + done, to - done, look.name == CORE_NO_NAME);
-+			if (done < to)
-+			{
-+				u32 at;
-+				if (done + 16 > look.come && !last)
-+					break;	/* the end of the name is still to come */
-+				for (at = done; at < done + 8 && look.name == CORE_NO_NAME; at += 4)
-+					if (at + 12 <= look.size && isName(ENGINE_ROOM + at))
-+						look.name = at;
-+				done += ag_rom_look(look.tables, ENGINE_ROOM + done, 8, false);
-+			}
-+		}
++		lookOn(look.come, last);
 +	} while (!last);
-+	look.crc = crc32(look.tables[2048], ENGINE_ROOM + done, look.size - done);
++	look.crc = crc32(look.tables[2048], ENGINE_ROOM + look.done, look.size - look.done);
 +	return NULL;
 +}
 +
@@ -51170,15 +51210,14 @@ index 0000000..0d71fc7
 +	return true;
 +}
 +
++/* goes on with what was found while the game was read ahead */
 +static bool lookStart(u32 size)
 +{
 +	look.good = false;
-+	if (strcmp(game.sys, "GBA") != 0 || (look.tables = memalign(32, 2049 * 4 + LOOK_STACK)) == NULL)
++	if ((cameAhead == 0 || look.tables == NULL) && !lookNew(game.sys, size))
 +		return false;
-+	look.size = size;
 +	look.come = 0;
 +	look.ends = false;
-+	look.name = CORE_NO_NAME;
 +	if (LWP_SemInit(&look.more, 0, 1000) == 0)
 +	{
 +		/* below everything else */
@@ -51186,19 +51225,19 @@ index 0000000..0d71fc7
 +			return true;
 +		LWP_SemDestroy(look.more);
 +	}
-+	free(look.tables);
++	lookDrop();
 +	return false;
 +}
 +
 +static void lookEnd(bool good)
 +{
 +	if (!good)
-+		look.size = look.come;
++		look.size = look.done;	/* it isn't used */
 +	look.ends = true;
 +	LWP_SemPost(look.more);
 +	LWP_JoinThread(look.thread, NULL);
 +	LWP_SemDestroy(look.more);
-+	free(look.tables);
++	lookDrop();
 +	look.good = good;
 +}
 +#endif
@@ -51212,6 +51251,69 @@ index 0000000..0d71fc7
 +#else
 +	return false;
 +#endif
++}
++
++/* ------------------------------------------------------------ reading ahead */
++static struct { char path[256]; FIL file; bool open, bad; u32 size, have; } ahead;
++
++void Play_AheadDrop(void)
++{
++	if (ahead.open)
++		f_close(&ahead.file);
++	ahead.open = ahead.bad = false;
++	ahead.size = ahead.have = 0;
++	ahead.path[0] = 0;
++#ifdef AG_ROM_PPC
++	lookDrop();
++#endif
++}
++
++bool Play_Ahead(const char *sys, const char *path, const u8 *top)
++{
++	UINT got = 0;
++	u32 i, n, want;
++	for (i = 0; i < SYSTEMS && strcmp(systems[i].sys, sys) != 0; i++);
++	if (state != OFF || i == SYSTEMS || path[0] == 0 || strlen(path) >= sizeof(ahead.path))
++		return false;
++	if (strcmp(ahead.path, path) != 0)
++	{
++		Play_AheadDrop();
++		Launch_AheadDrop();
++		strcpy(ahead.path, path);	/* also when it can't be read: then not again and again */
++	}
++	else if (ahead.bad)
++		return false;
++	if (!ahead.open && ahead.have == 0)
++	{
++		ahead.open = f_open_char(&ahead.file, path, FA_READ|FA_OPEN_EXISTING) == FR_OK;
++		ahead.size = ahead.open ? f_size(&ahead.file) : 0;
++		ahead.bad = ahead.size < 0x100 || ahead.size > systems[i].most;
++	}
++	want = systems[i].keep == CORE_N64_KEEP && ahead.size > CORE_N64_PRELOAD ? CORE_N64_PRELOAD : ahead.size;
++	if (want > top - ENGINE_ROOM)
++		want = top - ENGINE_ROOM;
++	if (ahead.bad || ahead.have >= want)
++	{
++		if (ahead.open)
++			f_close(&ahead.file);
++		ahead.open = false;
++		return false;
++	}
++	if (!ahead.open)	/* there is more room now */
++	{
++		ahead.open = f_open_char(&ahead.file, path, FA_READ|FA_OPEN_EXISTING) == FR_OK;
++		ahead.bad = !ahead.open || f_lseek(&ahead.file, ahead.have) != FR_OK;
++	}
++	n = want - ahead.have < 0x20000 ? want - ahead.have : 0x20000;
++	if (!ahead.bad)
++		ahead.bad = f_read(&ahead.file, ENGINE_ROOM + ahead.have, n, &got) != FR_OK || got != n ||
++			(ahead.have == 0 && (memcmp(ENGINE_ROOM, "PK\3\4", 4) == 0 || memcmp(ENGINE_ROOM, "7z\xBC\xAF", 4) == 0));
++#ifdef AG_ROM_PPC
++	if (!ahead.bad && (ahead.have == 0 ? lookNew(sys, ahead.size) : look.tables != NULL))
++		lookOn(ahead.have + n, false);
++#endif
++	ahead.have = ahead.bad ? 0 : ahead.have + n;
++	return true;
 +}
 +
 +static bool load(void)
@@ -51238,10 +51340,12 @@ index 0000000..0d71fc7
 +	size = f_size(&f);
 +	const u32 keep = systems[sysAt].keep;
 +	const u32 early = keep == CORE_N64_KEEP ? CORE_N64_PRELOAD : keep;	/* the rest of an N64 game comes while it runs */
++	cameAhead = !ahead.bad && ahead.size == size && strcmp(ahead.path, game.path) == 0 ? ahead.have : 0;
 +	const bool looks = lookStart(size);
 +	first = ag_rom_preload(&f, ENGINE_ROOM, size, early, systems[sysAt].most, early, looks ? lookChunk : romChunk);
 +	if (looks)
 +		lookEnd(first == size);
++	Play_AheadDrop();	/* the engine may change the game */
 +	if (!first)
 +	{
 +		f_close(&f);
@@ -51250,6 +51354,7 @@ index 0000000..0d71fc7
 +#else
 +	if (sysAt == SYSTEMS || slash == NULL)
 +		return false;
++	Play_AheadDrop();
 +	dot = strrchr(slash, '.');
 +	snprintf(stem, sizeof(stem), "%.*s", (int)(dot != NULL ? (size_t)(dot - slash - 1) : strlen(slash + 1)), slash + 1);
 +	if (hasMore() || f_open_char(&f, game.path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
@@ -51584,10 +51689,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..2f02169
+index 0000000..5d948da
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3330 @@
+@@ -0,0 +1,3342 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -54559,11 +54664,22 @@ index 0000000..2f02169
 +
 +static enum { FAVORITE_FIRST, SHELF, SOUND_NEXT, REST } workAt = FAVORITE_FIRST;
 +
++/* The home screen's favorite is a game that the menu plays itself. */
++static bool favoriteInside(void)
++{
++	return engines && !melee && !program && !gamecube && Play_Knows(fav.sys) && !OldEmu_Is(fav.path);
++}
++
 +/* Everything else is done: in the games list the program of the selected game is read ahead, an emulator for example,
 + * and otherwise the games list program again. */
 +static bool aheadForGames(void)
 +{
-+	char path[256];
++	char path[256], sys[8];
++	/* a game that the menu plays itself: all of it, or what fits below what the favorite needs (launch.c) */
++	if (page == HOST_GAMES && engines && Shelf_Rom(sys, sizeof(sys), path, sizeof(path)))
++		return Play_Ahead(sys, path, melee || gamecube || program ? (u8*)0x91000000 : ENGINE_ROOM_END);
++	if (page == HOST_NONE && favoriteInside())
++		return Play_Ahead(fav.sys, fav.path, ENGINE_ROOM_END);
 +	if (page != HOST_GAMES || !Shelf_Program(path, sizeof(path)))
 +	{
 +		if (page != HOST_NONE || gamesListChanged || !listAsked)
@@ -54628,7 +54744,7 @@ index 0000000..2f02169
 +		{
 +			// for the disc, a game's options, and when the list has to be made again
 +			listAsked = true;
-+			if (!gamesListChanged && !resident(GAMES_APP) && !Launch_AheadIs(GAMES_APP))
++			if (!gamesListChanged && !(Shelf_Valid() && favoriteInside()) && !resident(GAMES_APP) && !Launch_AheadIs(GAMES_APP))
 +				Launch_AheadStart(GAMES_APP);
 +			Quick_Mark(QUICK_LIST);
 +		}
@@ -54712,6 +54828,7 @@ index 0000000..2f02169
 +	meleeReady = false;
 +	Read_Clear();
 +	Launch_AheadDrop();
++	Play_AheadDrop();
 +	wiimotes = false;
 +	Draw_Wait();
 +	refreshing = true;
@@ -54920,10 +55037,10 @@ index 0000000..2f02169
 +}
 diff --git a/loader/source/readahead.c b/loader/source/readahead.c
 new file mode 100644
-index 0000000..7de6b42
+index 0000000..3dd6a77
 --- /dev/null
 +++ b/loader/source/readahead.c
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,259 @@
 +/* Reads the start of the favorite game into memory while the menu is on the
 + * screen. common/include/Preload.h is for Melee, in this build's own kernel;
 + * common/include/Ahead.h is for the other games, in the build of the regular
@@ -54935,6 +55052,7 @@ index 0000000..7de6b42
 +#include "exi.h"
 +#include "ff_utf8.h"
 +#include "readahead.h"
++#include "play.h"
 +#include "../../common/include/Preload.h"
 +#include "../../common/include/Ahead.h"
 +
@@ -54989,6 +55107,7 @@ index 0000000..7de6b42
 +
 +static void begin(int what, u32 from, u32 to)
 +{
++	Play_AheadDrop();
 +	kind = what;
 +	now = have = 0;
 +	addr = from;
@@ -55701,10 +55820,10 @@ index 0000000..94e3bb0
 +}
 diff --git a/loader/source/shelf.c b/loader/source/shelf.c
 new file mode 100644
-index 0000000..2305cbd
+index 0000000..eac73ea
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1323 @@
+@@ -0,0 +1,1343 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -56496,6 +56615,26 @@ index 0000000..2305cbd
 +	memcpy(path, c, n);
 +	path[n] = 0;
 +	return true;
++}
++
++/* the same for a game that the menu plays itself: where it is */
++bool Shelf_Rom(char *sys, u32 sysSize, char *path, u32 size)
++{
++	const int i = sel;
++	const char *c;
++	u32 n;
++	int tabs;
++	if (state != VALID || rested < .25f || i >= count)
++		return false;
++	for (c = items[i].line, tabs = 0; *c != 0 && tabs < 3; c++)
++		tabs += *c == '\t';
++	n = strcspn(c, "\t");
++	if (n == 0 || n >= size)
++		return false;
++	snprintf(sys, sysSize, "%.*s", (int)strcspn(items[i].line, "\t"), items[i].line);
++	memcpy(path, c, n);
++	path[n] = 0;
++	return Play_Knows(sys) && !OldEmu_Is(path);
 +}
 +
 +/* ------------------------------------------------------------ the drawing thread */

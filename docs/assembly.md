@@ -95,6 +95,20 @@ For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6
 
 `tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. Memory and results were the same each time. Reference builds leave both patches out.
 
+## Startup
+
+The start menu used to read its 17 pictures from PNG files before it could show anything. `nintendont/pack-pictures.py` now packs them during the build, already in the graphics chip's own 4x4 tiles, and `unpack.S` unpacks them there. `boot.dol` grows by about 190 KB, which has to be read from the card first.
+
+Before the drives can be used, two searches go over the Wii's system software: 6 MB for the place that checks file access, and IOS 58 for five places to patch. [ios_scan.S](../nintendont/ppc/ios_scan.S) passes over what begins like none of them. It takes the words it looks for from the patterns in `main.c` and `Patches.c`, so there is no second list to keep up to date. The C code still compares and patches.
+
+| Work | Before | After |
+|---|---:|---:|
+| Reading the pictures, in Dolphin | 188.6 ms | 8.2 ms |
+| Search for file access, 64 KB without a match | 459,337 instructions | 124,934 |
+| Search in IOS 58, 64 KB without a match | 951,559 instructions | 184,389 |
+
+The pictures are the same in every pixel. Dolphin can't run the searches, and it counts no time for waiting for memory. Times on a Wii are not known. `tests/cores/startup.py` covers all three routines. Reference builds keep the PNGs and the C searches.
+
 ## What ships
 
 Run `python tools/assembly/inventory.py 00a41c2 --list-asm` from the repository root to reproduce this update 36 baseline. Omit the revision for the latest commit. The script reads Git objects without changing the checkout. It requires Python 3 and Git.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
- * Broadway ARM7TDMI interpreter for ARM code in the GBA's own memory (regions 2 and 3), where sound mixers and
+ * Broadway ARM7TDMI interpreter for ARM code in the GBA's own memory (regions 0, 2 and 3), where sound mixers and
  * other busy loops live. Code there never uses the cartridge's prefetch queue, which leaves a fixed fetch time.
  *
  * int ag_arm_run(const ArmContext *)    1: the next event is due, 0: GBA-arm.cpp has to do the next instruction.
@@ -508,7 +508,7 @@ arm_half:
 	rlwinm	4, 3, 27, 30, 31	/* 1 LDRH, 2 LDRSB, 3 LDRSH */
 	cmpwi	5, 0
 	cmpwi	1, 4, 2
-	beq-	arm_bail
+	beql-	arm_cartridge16
 	and	0, 9, 0
 	beq	1, 7f
 	andi.	4, 9, 1
@@ -559,6 +559,20 @@ arm_storehalf:
 	add	4, 4, 12
 	addi	4, 4, 2
 	next
+/* Page 8 isn't in the table because of the clock some cartridges have. Only halfwords at C4, C6 and C8 reach it. */
+arm_cartridge16:
+	rlwinm	4, 9, 28, 12, 31
+	cmpwi	4, 12
+	beq-	arm_bail
+arm_cartridge:
+	srwi	4, 9, 24
+	lwz	5, 36(26)
+	cmpwi	4, 8
+	lwz	0, 1024 + 36(26)
+	bne-	arm_bail
+	cmpwi	5, 0
+	bnelr
+	b	arm_bail
 /* A page with translated code: only regions 2 and 3 have those, and the others share their flags' places. */
 arm_translated:
 	rlwinm	0, 9, 8, 24, 30
@@ -614,10 +628,10 @@ arm_translated:
 	lwz	5, 0(4)
 	lwz	0, 1024(4)
 	cmpwi	5, 0
+	beql-	arm_cartridge
 	.if \b == 0
 	rlwinm	0, 0, 0, 0, 29
 	.endif
-	beq-	arm_bail
 	and	0, 9, 0
 	.if \b
 	lbzx	5, 5, 0

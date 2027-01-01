@@ -2614,7 +2614,7 @@ static inline insnfunc_t armHandlerPpc(u32 opcode)
 
 #if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
 #define AG_ARM_RUN
-// Runs ARM code from the work RAM until the next event (1) or until there is
+// Runs ARM code from the work RAM or the BIOS until the next event (1) or until there is
 // an instruction that only the handlers above can do (0). See arm.S.
 extern "C" int ag_arm_run(const void*);
 
@@ -2647,7 +2647,7 @@ int armExecute()
 		}
 #ifdef AG_ARM_RUN
 		// Not in the last 64 KB of a region, whose end is another one's start.
-		else if ((armNextPC >> 25) == 1 && !busPrefetchCount && reg[15].I == armNextPC + 4 &&
+		else if (((armNextPC >> 25) == 1 || armNextPC < 0x4000) && !busPrefetchCount && reg[15].I == armNextPC + 4 &&
 		         !(armNextPC & 3) && (armNextPC & 0xFF0000) != 0xFF0000) {
 			busPrefetch = false;
 			if (ag_arm_run(&armContext)) {

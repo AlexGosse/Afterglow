@@ -1,4 +1,4 @@
-"""Random ARM programs in the GBA's work RAM: arm.S with GBA-arm.cpp against GBA-arm.cpp alone.
+"""Random ARM programs in the GBA's work RAM and BIOS: arm.S with GBA-arm.cpp against GBA-arm.cpp alone.
 
 Both run the same programs from event to event. Registers, flags, the two fetched instructions, the time and all of
 the memory have to be the same after each.
@@ -15,7 +15,7 @@ from gba_arm import alu
 from gba_gb_render import CODE, INPUT, OUT, STACK
 from gba_thumb import STOP, build_interpreter
 
-WORK, INNER, FLAGS, IO, PROGRAM = INPUT, INPUT + 0x40000, 0x3d0000, 0x3e0000, 0x3c0000
+WORK, INNER, FLAGS, IO, PROGRAM, ROM, BIOS = INPUT, INPUT + 0x40000, 0x3d0000, 0x3e0000, 0x3c0000, 0x500000, 0x3f0000
 WORDS, ALL = 25, 0x81000  # with the video memory
 
 source = alu + """
@@ -26,6 +26,7 @@ extern "C" void PREF_run(u32 steps) {
     for (unsigned i=0; i<1024; ++i) ioReadable[i]=1;
     for (unsigned i=0; i<256; ++i) cpuBitsSet[i]=__builtin_popcount(i);
     GBA_InitMemoryPages();
+    bios=(u8*)0x3f0000; map[0]={bios,0x3fff};
     map[2]={workRAM,0x3ffff}; map[3]={internalRAM,0x7fff}; map[4]={ioMem,0x3ff}; map[8]={rom,0x1ffffff};
     for (unsigned r=0; r<16; ++r) reg[r].I=in[r];
     gbaFlags.N=in[16]&1; gbaFlags.Z=in[17]&1; gbaFlags.C=in[18]&1; gbaFlags.V=in[19]&1;
@@ -46,8 +47,8 @@ extern "C" void PREF_run(u32 steps) {
 """
 
 
-def program(rng, base, length, wild):
-    """r0 to r3 and r13 point somewhere, r11 is small; the rest holds anything."""
+def program(rng, length, cartridge):
+    """r0 to r3 and r13 point somewhere, r11 is small; the rest holds anything. r3 is only read in the cartridge."""
     free = [4, 5, 6, 7, 8, 9, 10, 12, 14]
     some = lambda: rng.randrange(16)
     out = []
@@ -78,6 +79,7 @@ def program(rng, base, length, wild):
             pre, up, load = rng.randrange(2), rng.randrange(2), rng.randrange(2)
             write = rng.randrange(2) if pre else 0
             rn = rng.choice([0, 1, 2, 3, 13])
+            load |= rn == 3 and cartridge
             if load and rng.random() < .05 and (write or not pre):
                 write, pre = 0, 1           # Rn is never lost: another one is loaded
             reg = rd if load else some() % 15
@@ -101,7 +103,7 @@ def program(rng, base, length, wild):
         elif kind < .96:
             load = rng.randrange(2)
             code = 4 << 25 | rng.randrange(4) << 23 | rng.randrange(2) << 21 | load << 20
-            code |= rng.choice([0, 1, 2, 3, 13]) << 16
+            code |= rng.choice([0, 1, 2, 13] if cartridge else [0, 1, 2, 3, 13]) << 16
             code |= sum(1 << r for r in (free if load else range(15)) if rng.randrange(3) == 0) or 1 << 4
         else:
             target = rng.randrange(length)
@@ -117,15 +119,20 @@ def main(count=250, start=0, single=0):
         cpu, symbols = build_interpreter(Path(tmp), source)
     image = bytes(cpu.mem_read(CODE, STOP - CODE))
     fill = random.Random(5).randbytes(ALL)
+    cpu.mem_write(ROM, random.Random(6).randbytes(0x20000))
     steps, total, skipped = 600 if single else 40, 0, 0
     for seed in range(start, start + count):
         rng = random.Random(seed)
         base = rng.choice([0x03000000, 0x02000000]) + rng.choice([0x1000, 0x7f000, 0x6000 + rng.randrange(64) * 4, 0x7ff0])
-        code = program(rng, base, rng.choice([8, 30, 120]), seed % 3 == 0)
+        if seed % 5 == 4:
+            base = 0x100
+        code = program(rng, rng.choice([8, 30, 120]), seed % 2)
         places = [0x03002000, 0x03003000, 0x02010000, 0x02020000, 0x07000100, 0x03007f00, 0x0203fff8, 0x05000080, 0x06000400]
         regs = [rng.choice([0, 1, 0x80000000, 0xffffffff, rng.randrange(1 << 32)]) for _ in range(16)]
         for r in (0, 1, 2, 3, 13):
             regs[r] = rng.choice(places[:4] if rng.random() < .6 else places) + rng.choice([0, 0, 0, 2, 1])
+        if seed % 2:
+            regs[3] = rng.choice([0x080000c0, 0x08000200, 0x0800c0c0, 0x09000000, 0x0a000300]) + rng.randrange(5)
         regs[11] = rng.randrange(33)
         regs[15] = base
         slices = [rng.choice([1, 2, 7, 60, 300, 1200]) for _ in range(steps)]
@@ -134,7 +141,10 @@ def main(count=250, start=0, single=0):
         state = struct.pack(">21I", *regs, *(rng.randrange(2) for _ in range(5))) + struct.pack(f">{steps}I", *slices)
         flags = bytes(rng.randrange(40) == 0 for _ in range(1024)) * 64 if seed % 4 == 0 else bytes(65536)
         memory = bytearray(fill)
+        cpu.mem_write(BIOS, struct.pack(f"<{len(code)}I", *code))
         for i, word in enumerate(code):
+            if not base >> 24:
+                break
             at = base + i * 4
             at = at & 0x7ffc | 0x40000 if base >> 24 == 3 else at & 0x3fffc
             memory[at:at + 4] = word.to_bytes(4, "little")
@@ -177,7 +187,7 @@ def main(count=250, start=0, single=0):
         assert am == bm, (seed, [hex(i) for i in range(ALL) if am[i] != bm[i]][:8])
         total += a[(steps - 1) * WORDS + 21]
     assert skipped < count / 5, skipped
-    print(f"PASS {count - skipped} random ARM programs in work RAM, {total} cycles: registers, flags, time and memory")
+    print(f"PASS {count - skipped} random ARM programs in work RAM and the BIOS, {total} cycles: registers, flags, time and memory")
 
 
 if __name__ == "__main__":

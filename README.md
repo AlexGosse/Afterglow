@@ -4,9 +4,9 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**Update 46** keeps the opening on screen until the menu is loaded, prepares its pictures faster, includes experimental PowerPC routines with the whole N64 recompiler, and starts N64 games while the rest of the file still loads. N64 games take less work per picture, and Wii and GameCube games less work before they start. It still needs physical Wii testing.
+**Update 47** reads NES, SNES, N64 and Game Boy games ahead while they are selected, so they open almost at once. In test programs, Game Boy Advance games take about a quarter less work per picture, and N64 games about half the work per picture that they took in Update 45. Covers load with fewer reads, GameCube games need less preparation before they start, and GameCube games on the SD card no longer wait for a USB drive. All of this was measured in an emulator or estimated. It still needs physical Wii testing.
 
-## Using Update 46
+## Using Update 47
 
 - The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
 - Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.

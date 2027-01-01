@@ -17,13 +17,15 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 - Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. The launcher checks for a physical console button signal before honoring a system power event. Wii titles and separate programs handle their own input.
 - **Settings → Startup → Open Afterglow** controls the SD-card startup program on supported BootMii installations. Press A to review, then A to confirm or B to cancel. Installing this update leaves startup alone. See the [startup guide](power-on/README.md) before switching.
 
+- Games can be in any folder of the SD card or USB drive (FAT32, or exFAT for everything but Wii games). Afterglow looks through both in the background and adds what it finds. **Settings → Games → Look for games again** starts that by hand. See [Finding games](docs/finding-games.md).
+
 ## Updates
 
 **Update 29 changes the release signing key.** Wiis on update 28 need a [one-time transfer from a PC](local-testing/README.md#one-time-update-from-28-to-29). Earlier versions can use Settings → Updates → Get an update from GitHub to reach 28 first. The original signed update list remains available for those consoles.
 
-From update 29 onward, use Settings → Updates → Get an update from GitHub. The Wii checks the signature and each file from the [updates branch](../../tree/updates). After installing 29, use Settings → Covers → Look again now to retry previously missed box art.
+From update 29 onward, use Settings → Updates → Get an update from GitHub. The Wii checks the signature and each file from the [updates branch](../../tree/updates). After installing 29, use Settings → Games → Look for covers again to retry previously missed box art.
 
-Box art isn't part of this repository or of an update. While Games is open and Wi-Fi is set up, the Wii loads the covers that are missing on its card: for Wii and GameCube games from [GameTDB](https://www.gametdb.com), for older games from [libretro-thumbnails](https://github.com/libretro-thumbnails). Settings, Covers turns that off. The branch `updates` holds lists of the pictures' names in `covers/`, so that the Wii finds the right one.
+Box art isn't part of this repository or of an update. While Games is open and Wi-Fi is set up, the Wii loads the covers that are missing on its card: for Wii and GameCube games from [GameTDB](https://www.gametdb.com), for older games from [libretro-thumbnails](https://github.com/libretro-thumbnails). Settings, Games turns that off. The branch `updates` holds lists of the pictures' names in `covers/`, so that the Wii finds the right one.
 
 There is no installer for a Wii without Afterglow yet. An update holds only the programs, not everything a new card needs.
 

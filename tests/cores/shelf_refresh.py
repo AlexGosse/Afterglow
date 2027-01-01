@@ -16,7 +16,7 @@ def build(tmp):
     lists = scope[scope.index("typedef struct { char *text; Item *items;"):scope.index("static List fresh;")]
     retain = scope[scope.index("#ifdef AG_SHELF_NAV\n\tag_shelf_retain"):scope.index("\ttaken = false;")]
     rebind = scope[scope.index("#ifdef AG_SHELF_NAV\n\tag_shelf_rebind"):]
-    lines = scope[scope.index("#ifdef AG_SHELF_NAV\n\tag_shelf_lines"):]
+    lines = scope[scope.index("#ifdef AG_SHELF_NAV\n\tif (line != NULL)\n\t\tag_shelf_lines"):]
     c = """
 typedef unsigned char u8;
 typedef unsigned int u32;

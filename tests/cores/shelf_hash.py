@@ -14,9 +14,9 @@ def build(tmp):
     src = "\n".join(line[1:] for line in text.splitlines() if line.startswith("+"))
     hashes = src[src.index("#define FNV_START"):src.index("/* Lines that were changed")]
     cover = src[src.index("#ifdef AG_FIX_PPC\nextern u32 ag_fix_cover_hash"):src.index("typedef struct { FIL file;", src.index("static u32 coverHash("))]
-    scan = src[src.index("bool Shelf_Check(void)\n{"):]
+    scan = src[src.index("static bool hashFolder(const char *name, u32 *h)\n{"):]
     folder = scan[scan.index("#ifdef AG_SHELF_NAV"):scan.index("\t\tsum = 0;")]
-    finish = scan[scan.index("#ifdef AG_SHELF_NAV", scan.index("sum += hashName")):scan.index("folderNow++;")]
+    finish = scan[scan.index("#ifdef AG_SHELF_NAV", scan.index("sum += hashName")):scan.index("return true;", scan.index("sum += hashName"))]
     code = """
 typedef unsigned char u8;
 typedef unsigned short WCHAR;
@@ -28,17 +28,19 @@ typedef unsigned int u32;
 """ + hashes + cover + """
 typedef struct { const WCHAR *name; const char *bytes; } Row;
 void entry(Row *rows, u32 *out, int count, u32 hash) {
-    u32 sum = 0;
+    u32 sum = 0, *const at = &hash;
     int i;
     for (int j=0; j<count; j++) {
-        const char **folder = &rows[j].bytes;
-        int folderNow = 0;
+        const char *name = rows[j].bytes;
+        { u32 *const h = at;
 """ + folder + """
+        }
         *out++ = hash;
         *out++ = coverHash(rows[j].bytes);
-        u32 h = hashName(rows[j].name);
-        *out++ = h;
-        if (rows[j].name[0] != '.') sum += h;
+        u32 *const h = at;
+        u32 file = hashName(rows[j].name);
+        *out++ = file;
+        if (rows[j].name[0] != '.') sum += file;
 """ + finish + """
         *out++ = hash;
     }

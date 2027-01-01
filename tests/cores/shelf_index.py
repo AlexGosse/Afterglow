@@ -70,7 +70,7 @@ void *memset(void *p, int v, unsigned n) {
 }
 #endif
 """ + table + fields + index + """
-enum { FIX_DONE, FIX_CANT, FIX_ONCE, DEV_USB=0 };
+enum { FIX_DONE, FIX_CANT, FIX_ONCE, DEV_USB=0, KEPT=1 };
 void entry(const char **had, int hadCount, int names, u8 *out, void *buffer, int folders) {
     const char **line=had, **folder=had+hadCount, **all=(const char **)(out+20);
     u8 *seen = (u8 *)(all+hadCount);

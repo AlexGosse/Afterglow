@@ -27,6 +27,10 @@
 	.macro qstore fs,disp,ra,gqr
 	.long (60<<26)|((\fs)<<21)|(\ra<<16)|(\gqr<<12)|(\disp)
 	.endm
+	/* Operation 12 ps_muls0, 14 ps_madds0, 15 ps_madds1, 21 ps_add, 25 ps_mul */
+	.macro pair_math op,d,a,c,b=0
+	.long (4<<26)|((\d)<<21)|((\a)<<16)|((\b)<<11)|((\c)<<6)|(\op<<1)
+	.endm
 
 	/* Forward iteration is significant for overlapping audio buffers. */
 	.macro mix name,mode
@@ -85,9 +89,9 @@
 	addi 5,5,16
 	.irp n,0,1,2,3
 	.if \mode == 1
-	.long (4<<26)|((1+\n)<<21)|((1+\n)<<16)|((5+\n)<<11)|(14<<1)	/* ps_madds0 */
+	pair_math 14,1+\n,1+\n,0,5+\n
 	.else
-	.long (4<<26)|((1+\n)<<21)|((1+\n)<<16)|((5+\n)<<11)|(21<<1)	/* ps_add */
+	pair_math 21,1+\n,1+\n,0,5+\n
 	.endif
 	.endr
 	.irp n,0,1,2,3
@@ -942,6 +946,77 @@
 	lha 25,2(3)
 	lha 26,4(3)
 	lha 27,6(3)
+	/* Pairs of floats if the buffers are the same or whole lines of 16
+	 * bytes apart, and if an inversion is one: 0, or -1, -2 or -4. The
+	 * last bits may differ from the integers below. */
+	xor 28,5,9
+	xor 29,6,9
+	or 28,28,29
+	xor 30,7,9
+	xor 31,8,9
+	or 28,28,30
+	addi 29,9,2
+	or 28,28,31
+	clrlwi 29,29,30
+	clrlwi 28,28,28
+	or 28,28,29
+	.irp r,24,25,26,27
+	addi 29,\r,4
+	rlwinm 29,29,0,0,28
+	or 28,28,29
+	.endr
+	cmpwi 28,0
+	bne .LenvGroup
+	.irp n,0,1,2,3
+	srawi 28,24+\n,31
+	ori 28,28,1
+	sth 28,8+2*\n(1)
+	.endr
+	.irp r,5,6,7,8,9
+	addi \r,\r,2
+	.endr
+	mtctr 10
+	lhz 21,0(11)
+	lhz 22,2(11)
+	lhz 23,4(11)
+	lhz 24,0(12)
+	lhz 25,2(12)
+	lhz 26,4(12)
+	qload 10,8,1,0,7		/* signs, left and right */
+	qload 11,12,1,0,7
+.LenvPairs:
+	qload 0,0,11,0,3
+	qload 1,4,11,1,3
+	add 21,21,24
+	add 22,22,25
+	pair_math 25,0,0,10		/* gains for dry */
+	add 23,23,26
+	sth 21,0(11)
+	pair_math 12,2,0,1
+	sth 22,2(11)
+	sth 23,4(11)
+	pair_math 25,2,2,11		/* and wet */
+	.macro channels base,offset,gain,op
+	qload 5,\offset,\base,0,7
+	qload 6,\offset+4,\base,0,7
+	pair_math \op,5,3,\gain,5
+	pair_math \op,6,4,\gain,6
+	qstore 5,\offset,\base,7
+	qstore 6,\offset+4,\base,7
+	.endm
+	.irp o,0,8
+	qload 3,\o,9,0,7
+	qload 4,\o+4,9,0,7
+	channels 5,\o,0,14
+	channels 6,\o,0,15
+	channels 7,\o,2,14
+	channels 8,\o,2,15
+	.endr
+	.irp r,5,6,7,8,9
+	addi \r,\r,16
+	.endr
+	bdnz .LenvPairs
+	b .LenvDone
 .LenvGroup:
 	li 3,8
 	mtctr 3
@@ -981,6 +1056,7 @@
 	.endr
 	addic. 10,10,-1
 	bne .LenvGroup
+.LenvDone:
 	.irp r,21,22,23,24,25,26,27,28,29,30,31
 	lwz \r,4*\r-64(1)
 	.endr

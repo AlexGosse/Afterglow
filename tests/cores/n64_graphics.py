@@ -622,6 +622,8 @@ def model_paired_transfers(state, kernels=None):
             elif op in (14, 15):  # ps_madds0/1
                 k = pair(6)[op-14]
                 vals = [x*k + y for x, y in zip(pair(16), pair(11))]
+            elif op == 25:  # ps_mul
+                vals = [x*y for x, y in zip(pair(16), pair(6))]
             elif op == 21:
                 vals = [x+y for x, y in zip(pair(16), pair(11))]
             elif xo == 40:

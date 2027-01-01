@@ -203,17 +203,29 @@ def check_blocks(machines, rng):
 
 
 def check_envelope(machines, rng):
+    worst = 0
     for i in range(256):
         buffers = {DST: rng.randbytes(96+4096), DELTA: rng.randbytes(20)}
         n = (0, 1, 7, 8, 9, 64, 127, 256)[i % 8]
+        if i % 3:       # real inversions, and sometimes quiet samples
+            buffers[DELTA] = buffers[DELTA][:12]+struct.pack(">4h", *rng.choices((0, -1), k=2), rng.choice((0, -4)), rng.choice((0, -2)))
+        if i % 3 > 1:
+            samples = struct.unpack(">2048h", buffers[DST][96:])
+            buffers[DST] = buffers[DST][:96]+struct.pack(">2048h", *(v >> 3 for v in samples))
         for swap in (0, 1):
             args = (DST, swap, n, DELTA, (i // 8) % 4)
             a, b = [invoke(m, "env", args, buffers, i == 7 and not swap) for m in machines]
-            assert a[0] == b[0], (i, args)
+            if i % 3:
+                # Floats can differ a little, and more often if channels share a buffer.
+                x, y = (struct.unpack(">2048h", m[0][DST][96:]) for m in (a, b))
+                worst = max(worst, max(abs(v-w) for v, w in zip(x, y)))
+                assert worst < 10 and a[0][DELTA] == b[0][DELTA] and a[0][DST][:96] == b[0][DST][:96], (i, args, worst)
+            else:
+                assert a[0] == b[0], (i, args)
             if a[1]:
                 print("NEAD envelope C / PPC", a[1], b[1])
             buffers = {key: bytes(value) for key, value in a[0].items()}
-    print("PASS 512 RSP envelope blocks, gain wrapping, shared outputs and wet channel swap")
+    print("PASS 512 RSP envelope blocks, at most", worst, "apart, gain wrapping, shared outputs and wet channel swap")
 
 
 def check_filter(machines, rng):
@@ -334,7 +346,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
 }
 """)
         machines = [build(tmp, p) for p in (True, False)]
-    model_paired_transfers(machines[1], ("alist_add", "alist_mix"))
+    model_paired_transfers(machines[1], ("alist_add", "alist_mix", "alist_envmix_nead"))
     rng, off = random.Random(132), 0
     for i in range(240):
         buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),

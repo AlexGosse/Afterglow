@@ -47,7 +47,18 @@ guest1: li 3,1
 guest2: li 3,2
     b 1f
 guest3: li 3,3
-1:  mr 4,27
+    // Like a block with one call to C: bring Count up to date first, and
+    // leave with the clock for the next PC. After a PC change by C code the
+    // dispatcher must not look at it.
+1:  lwz 4,0(28)
+    lwz 5,944(28)
+    stw 4,4(28)
+    clrrwi 4,4,2
+    srwi 4,4,1
+    add 4,4,17
+    add 4,4,5
+    stw 4,332(28)
+    mr 4,27
     mr 5,28
     mr 6,29
     mr 7,30
@@ -62,7 +73,16 @@ guest3: li 3,3
     cmpwi 4,3,3
     andi. 4,3,1
     clrrwi 3,3,2
-    beqlr
+    lwz 5,332(28)
+    lwz 6,944(28)
+    lwz 7,2772(28)
+    srwi 8,3,1
+    subf 5,6,5
+    cmpwi 1,7,0
+    subf 17,8,5
+    beq 1,2f
+    lis 17,0x1234
+2:  beqlr
 linksite:
     blrl
     trap
@@ -72,6 +92,7 @@ linksite:
 extern PowerPC_instr guest0[], guest1[], guest2[], guest3[], linksite[];
 static PowerPC_instr *const targets[]={guest0,guest1,guest2,guest3};
 unsigned long *rdram;
+unsigned long count_per_op=2;
 unsigned int fpr_odd_base;
 unsigned char *const invalid_code=(unsigned char*)0x400020;
 PowerPC_block **block_table[1024];

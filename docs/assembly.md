@@ -36,25 +36,37 @@ The default build runs the whole MIPS to PowerPC translator in assembly. `recomp
 
 | Generated guest code | C instructions | Assembly instructions |
 |---|---:|---:|
-| Integer | 1,140,766 | 671,654 |
-| Loads and stores | 3,426,489 | 1,836,277 |
-| Floating point | 1,028,806 | 677,462 |
-| COP0 | 671,429 | 428,114 |
-| Branches | 2,551,655 | 1,546,674 |
-| Mixed | 1,998,077 | 1,249,655 |
+| Integer | 1,138,597 | 671,008 |
+| Loads and stores | 3,907,353 | 1,911,263 |
+| Floating point | 1,026,568 | 676,321 |
+| COP0 | 668,114 | 426,990 |
+| Branches | 2,704,792 | 1,567,552 |
+| Mixed | 2,101,967 | 1,264,563 |
 
 These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
 
-Four corrections apply to both versions:
+Five corrections apply to both versions:
 
 - A run of accesses ends at the end of the function instead of reading past it.
 - Runs at negative offsets are merged, and a run no longer continues from `0x7ffc` to `0x8000`.
 - `SC` writes 0 to its register when the link was lost.
 - `DDIV` stores the corrected sign of the remainder.
+- The upper half of a register whose lower half was only read comes from memory. It was made up from the sign before, which is wrong for a 64-bit value.
 
 The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 310,453 instructions instead of 372,166, including the modeled guest code. When six pages compete for the same entries the count rises from 307,073 to 327,137. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
-`n64.core` shrinks from 499,232 to 475,328 bytes. None of this has been measured on a Wii.
+`n64.core` shrinks from 499,232 to 476,608 bytes. None of this has been measured on a Wii.
+
+### Translated game code
+
+Two things that translated code does all the time are shorter now. Both converters write the same new code, and both builds use the two assembly files that go with it.
+
+- After a store to RAM, one byte per 4 KiB page (`code_pages`) says whether compiled code may be near. Only then does `ag_store_watch` in `store_watch.S` look for a function that was written over. It keeps all registers, so loads and stores no longer empty the register cache.
+- `r17` holds `Count - next_interrupt - (pc >> 2) * count_per_op`. Straight code does not change that, and a jump adds a constant. A taken branch inside a function needs 7 instructions for time and interrupts instead of 17, and no memory access. `Count` and `last_pc` in memory are old while translated code runs. Every call from translated code to C that may look at them **has to go through `guest_clock.S`**, which brings them up to date first and works out `r17` again afterwards.
+
+`tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches.
+
+In Dolphin, one picture of Goose 64 takes 8% less work than in Update 45. The translated code itself takes 17% less. The program with 100 turning cubes, which spends most of its time on graphics, gains 3%.
 
 ### Triangles and the texture hash
 

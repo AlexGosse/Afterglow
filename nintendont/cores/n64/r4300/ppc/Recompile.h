@@ -81,6 +81,11 @@ typedef struct {
 	uint           type;
 } jump_node;
 
+// One flag for each 4 KB of RDRAM, set while compiled code may come from there. Code that is
+// stored over goes through ag_store_watch, which clears the flag of a page without functions.
+#define CODE_PAGES 2048
+extern unsigned char code_pages[CODE_PAGES];
+
 MIPS_instr get_next_src(void);
 MIPS_instr peek_next_src(void);
 int        has_next_src(void);

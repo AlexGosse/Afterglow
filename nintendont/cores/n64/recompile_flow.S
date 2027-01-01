@@ -298,70 +298,35 @@
 1:
 	.endm
 
-	/* Add the instructions since last_pc to Count. r3: 0 leaves it at
-	 * that, 1 also compares with the next interrupt in cr3, 2 does so but
-	 * leaves last_pc to the caller. */
-.Lcount:
+	/* reg = (reg >> 2) * count_per_op, the clock_ticks of an address. */
+	.macro ticks reg,tmp
+	get \tmp,count_per_op
+	srwi \reg,\reg,2
+	mullw \reg,\reg,\tmp
+	.endm
+
+	/* Compare Count after the instruction read last with the next
+	 * interrupt, in cr3. */
+.Lcheck_count:
 	stwu 1,-16(1)
 	mflr 0
 	stw 0,20(1)
-	stw 3,8(1)
 	bl mapRegisterTemp
 	srcpc 6,7,8
 	addi 6,6,4
-	lwz 12,8(1)
-	get 11,count_per_op
+	ticks 6,7
 	address 7,8,6,0
 	rlwimi 7,3,21,6,10
+	oris 7,7,CLOCK			/* addis tmp,clock,ticks@ha */
 	rlwimi 8,3,21,6,10
 	rlwimi 8,3,16,11,15
-	openv 5
-	stwu 7,4(5)
-	const32 9,(0x801c0000+PC_LAST)	/* lwz r0,last_pc */
-	stwu 9,4(5)
-	stwu 8,4(5)
-	cmpwi 12,2
-	beq 1f
-	const32 9,(0x901c0000+PC_LAST)
-	rlwimi 9,3,21,6,10
-	stwu 9,4(5)
-1:	const32 9,0x7c000050		/* subf r0,r0,tmp */
-	rlwimi 9,3,11,16,20
-	stwu 9,4(5)
-	const32 10,(0x801c0000+COUNT)
-	rlwimi 10,3,21,6,10
-	stwu 10,4(5)
-	cmpwi 11,2
-	const32 9,0x5400f0be		/* srwi r0,r0,2 */
-	bne 2f
-	const32 9,0x5400f87e		/* srwi r0,r0,1 */
-2:	stwu 9,4(5)
-	cmplwi 11,2
-	beq 3f
-	cmplwi 11,1
-	beq 3f
-	lis 9,0x1c00			/* mulli r0,r0,count_per_op */
-	rlwimi 9,11,0,16,31
-	stwu 9,4(5)
-3:	const32 9,0x7c000214		/* add r0,r0,tmp */
-	rlwimi 9,3,11,16,20
-	stwu 9,4(5)
-	cmpwi 12,0
-	beq 4f
-	const32 9,(0x801c0000+NEXT_INTERRUPT)
-	rlwimi 9,3,21,6,10
-	stwu 9,4(5)
-4:	const32 9,(0x901c0000+COUNT)
-	stwu 9,4(5)
-	beq 5f
-	const32 9,0x7c000050		/* subf tmp,tmp,r0 */
-	rlwimi 9,3,21,6,10
-	rlwimi 9,3,16,11,15
-	stwu 9,4(5)
 	lis 9,0x2d80			/* cmpwi cr3,tmp,0 */
 	rlwimi 9,3,16,11,15
-	stwu 9,4(5)
-5:	closev 5,6,7,8
+	open 5
+	put 5,7
+	put 5,8
+	put 5,9
+	close 5,6,7
 	lwz 0,20(1)
 	mtlr 0
 	addi 1,1,16
@@ -399,7 +364,7 @@
 	put 3,12
 	put 3,8
 	close 3,4,5
-	addr 3,dyna_check_cop1_unusable
+	addr 3,ag_clock_cop1
 	bl ag_emit_call
 	const32 3,(0x80010000+LR_SLOT)
 	const32 4,0x7c0803a6
@@ -411,49 +376,117 @@
 	finish ag_genCheckFP
 
 	/* Leave the function for guest address r3, through a branch that the
-	 * trampoline can link once the target is compiled. */
+	 * trampoline can link once the target is compiled. The room for the
+	 * linked function is 10 words before it, see RecompCache_Link. */
 .Lleave:
 	address 7,8,3,3
+	srcpc 9,10,11
+	addi 9,9,4
+	ticks 9,10
+	mr 10,3
+	ticks 10,11
+	subf 9,10,9
+	clock_add 4,5,9
 	open 3
-	lis 4,0x6000			/* room for the linked function */
-	const32 5,(0x807c0000+NEXT_LRU)
-	const32 6,(0x907e0000+FUNC_LRU)	/* this function was used last */
-	const32 9,0x38030001		/* addi r0,r3,1 */
-	const32 10,(0x901c0000+NEXT_LRU)
-	const32 11,0x4c8c0020		/* bgelr cr3 */
-	const32 12,(0x907c0000+PC_LAST)
+	lis 6,0x6000
+	const32 9,(0x807c0000+NEXT_LRU)
+	const32 10,(0x907e0000+FUNC_LRU)	/* this function was used last */
+	const32 11,0x38030001		/* addi r0,r3,1 */
+	const32 12,(0x901c0000+NEXT_LRU)
 	put 3,4
-	put 3,4
-	put 3,5
+	put 3,6
 	put 3,6
 	put 3,9
 	put 3,10
-	put 3,7
-	put 3,8
 	put 3,11
 	put 3,12
-	const32 4,0x4e800021		/* blrl */
-	put 3,4
-	close 3,5,6
-	blr
-	.set LEAVE_SIZE,11
-
-	/* Leave for the address saved by JR and JALR. */
-.Lleave_register:
-	const32 3,(0x807c0000+LOCAL_RS)
-	const32 4,0x4e800020
-	b ag_emit_pair
-
-	/* r3 guest address: store it in last_pc and return on an interrupt. */
-.Lset_pc:
-	address 7,8,3,3
-	open 3
-	const32 9,(0x907c0000+PC_LAST)
-	const32 10,0x4c8c0020
 	put 3,7
 	put 3,8
-	put 3,9
-	put 3,10
+	put 3,5
+	const32 4,0x4c8c0020		/* bgelr cr3 */
+	const32 5,0x4e800021		/* blrl */
+	put 3,4
+	put 3,5
+	close 3,5,6
+	blr
+	.set LEAVE_SIZE,12
+
+	/* Leave for the address saved by JR and JALR. The clock has to fit
+	 * that address, which is only known when this runs. */
+.Lleave_register:
+	srcpc 9,10,11
+	addi 9,9,4
+	ticks 9,10
+	clock_add 4,5,9
+	get 11,count_per_op
+	openv 3
+	const32 6,(0x807c0000+LOCAL_RS)
+	stwu 6,4(3)
+	stwu 4,4(3)
+	cmplwi 11,2
+	const32 6,0x5460f0be		/* rlwinm r0,r3,30,2,31 */
+	bne 1f
+	const32 6,0x5460f87c		/* rlwinm r0,r3,31,1,30 */
+1:	stwu 6,4(3)
+	beq 2f
+	cmplwi 11,1
+	beq 2f
+	lis 6,0x1c00			/* mulli r0,r0,count_per_op */
+	rlwimi 6,11,0,16,31
+	stwu 6,4(3)
+2:	stwu 5,4(3)
+	const32 6,0x7e208850		/* subf clock,r0,clock */
+	stwu 6,4(3)
+	const32 6,0x4e800020
+	stwu 6,4(3)
+	closev 3,5,6,7
+	blr
+
+	/* Jump to guest address r3 in this function: r4 and r5 are what
+	 * add_jump takes. On an interrupt, return with the target instead. */
+.Ljump_near:
+	stwu 1,-16(1)
+	mflr 0
+	stw 0,20(1)
+	stw 3,8(1)
+	srcpc 6,7,8
+	addi 6,6,4
+	subf 6,3,6
+	get 7,count_per_op
+	srawi 6,6,2
+	mullw 6,6,7
+	clrlwi 6,6,16
+	oris 6,6,(0x3800+CLOCK*33)	/* addi clock,clock,ticks */
+	const32 7,0x408c0008		/* bge cr3,+2 */
+	open 8
+	put 8,6
+	put 8,7
+	close 8,6,7
+	mr 3,4
+	mr 4,5
+	bl .Lemit_jump
+	lwz 6,8(1)
+	address 3,4,6,3
+	const32 5,0x4e800020
+	lwz 0,20(1)
+	mtlr 0
+	addi 1,1,16
+	b ag_emit_triple
+	.set NEAR_SIZE,6
+
+	/* Return to the trampoline if .Lcheck_count found an interrupt, for
+	 * the instruction after the one read last. */
+.Linterrupt_exit:
+	srcpc 6,4,5
+	addi 6,6,4
+	address 7,8,6,3
+	open 3
+	const32 4,0x418c0010		/* blt cr3,+4 */
+	const32 5,0x4e800020
+	put 3,4
+	put 3,7
+	put 3,8
+	put 3,5
 	close 3,5,6
 	blr
 
@@ -507,38 +540,25 @@
 	li 4,0
 	bl is_j_out
 	mr 29,3
-	cntlzw 3,3
-	srwi 3,3,5
-	addi 3,3,1
-	bl .Lcount
+	bl .Lcheck_count
+	srcpc 3,4,5
+	slwi 6,31,2
 	cmpwi 29,0
+	add 29,3,6
 	beq .Lnear
 	addi 3,30,((LEAVE_SIZE+1)*4)
 	bl set_next_dst
-	srcpc 3,4,5
-	slwi 6,31,2
-	add 3,3,6
+	mr 3,29
 	bl .Lleave
-	srcpc 6,4,5
-	addi 6,6,4
-	address 3,4,6,3
-	const32 5,0x4c8c0020
-	bl ag_emit_triple
-	b .Lslot
+	b 6f
 .Lnear:
-	/* Each path stores its own last_pc and checks for an interrupt. */
-	addi 3,30,(6*4)
+	addi 3,30,((NEAR_SIZE+1)*4)
 	bl set_next_dst
-	srcpc 3,4,5
-	slwi 6,31,2
-	add 3,3,6
-	bl .Lset_pc
-	mr 3,31
-	li 4,0
-	bl .Lemit_jump
-	srcpc 3,4,5
-	addi 3,3,4
-	bl .Lset_pc
+	mr 3,29
+	mr 4,31
+	li 5,0
+	bl .Ljump_near
+6:	bl .Linterrupt_exit
 .Lslot:
 	cmpwi 26,0
 	beq 4f
@@ -738,8 +758,7 @@
 	bl reset_code_addr
 	bl .Ldelay
 	mr 26,3
-	li 3,1
-	bl .Lcount
+	bl .Lcheck_count
 	.if \link
 	li 3,31
 	bl mapRegisterNew
@@ -759,10 +778,9 @@
 	bl .Lleave
 	b 4f
 3:	mr 3,30
-	bl .Lset_pc
-	clrlwi 3,31,6
-	li 4,1
-	bl .Lemit_jump
+	clrlwi 4,31,6
+	li 5,1
+	bl .Ljump_near
 4:	delay_in_place 0
 	finish ag_convert_\op
 	.endm
@@ -785,8 +803,6 @@
 	bl set_next_dst
 	bl .Ldelay
 	mr 26,3
-	li 3,0
-	bl .Lcount
 	.if \link
 	rlwinm 3,31,21,27,31
 	bl mapRegisterNew
@@ -821,7 +837,7 @@
 	put 3,8
 	put 3,10
 	close 3,4,5
-	addr 3,decodeNInterpret
+	addr 3,ag_clock_interpret
 	bl ag_emit_call
 	bl .Lcheck_result
 	/* Writes to Status, which can move the odd FPRs, go to .Lstatus. */
@@ -887,10 +903,32 @@
 	lwz 5,8(1)
 	lis 4,0x801c
 	rlwinm 5,5,23,25,29
+	cmpwi 5,(COUNT-COP0)
+	beq 1f
 	addi 5,5,COP0
 	rlwimi 4,3,21,6,10
 	or 3,4,5
 	bl set_next_dst
+	b .Lreturn
+
+	/* Count = next_interrupt + clock + the ticks up to here. */
+1:	srcpc 6,7,8
+	ticks 6,7
+	address 7,8,6,0
+	rlwimi 7,3,21,6,10
+	oris 7,7,CLOCK			/* addis rt,clock,ticks@ha */
+	rlwimi 8,3,21,6,10
+	rlwimi 8,3,16,11,15
+	const32 9,(0x801c0000+NEXT_INTERRUPT)
+	const32 10,0x7c000214		/* add rt,rt,r0 */
+	rlwimi 10,3,21,6,10
+	rlwimi 10,3,16,11,15
+	open 5
+	put 5,9
+	put 5,7
+	put 5,8
+	put 5,10
+	close 5,6,7
 	b .Lreturn
 
 .Leret:
@@ -898,30 +936,16 @@
 	mflr 0
 	stw 0,20(1)
 	bl flushRegisters
-	li 3,0
-	bl .Lcount
-	open 3
-	const32 4,(0x807c0000+STATUS)
-	const32 5,0x546307fa		/* rlwinm r3,r3,0,31,29 */
-	const32 6,(0x93fc0000+LLBIT)
-	const32 7,(0x907c0000+STATUS)
-	put 3,4
-	put 3,5
-	put 3,6
-	put 3,7
-	close 3,8,9
-	addr 3,check_interupt
+	srcpc 6,7,8
+	addi 6,6,4
+	address 3,4,6,3
+	bl ag_emit_pair
+	addr 3,ag_clock_eret
 	bl ag_emit_call
-	open 3
-	const32 4,(0x80010000+LR_SLOT)
-	const32 5,(0x807c0000+EPC)
-	const32 6,0x7c0803a6
-	const32 7,0x4e800020
-	put 3,4
-	put 3,5
-	put 3,6
-	put 3,7
-	close 3,8,9
+	const32 3,(0x80010000+LR_SLOT)
+	const32 4,0x7c0803a6
+	const32 5,0x4e800020
+	bl ag_emit_triple
 .Lreturn:
 	lwz 0,20(1)
 	li 3,0
@@ -1044,7 +1068,7 @@
 	put 3,11
 	put 3,12
 	close 3,4,5
-	addr 3,dyna_cop0_status
+	addr 3,ag_clock_status
 	bl ag_emit_call
 	bl .Lcheck_result
 	bl .Lreload_odd

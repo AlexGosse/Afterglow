@@ -71,15 +71,19 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
 	register void* r30 __asm__("r30") = func;
 	register void* r31 __asm__("r31") = NULL;
 	register unsigned int r27 __asm__("r27") = fpr_odd_base;
+	// What the clock register holds, see guest_clock.S
+	unsigned int clock = Count - r4300.next_interrupt - (r4300.last_pc >> 2) * count_per_op;
 
 	end_section(TRAMP_SECTION);
 
 	__asm__ volatile(
-        "mtctr  %5        \n"
+        "mtctr  %6        \n"
+        "mr     17, %5    \n"
         "bl     1f        \n"
         "mflr   %3        \n"
         "lwz    %2, 12(1) \n"
         "addi   1, 1, 8   \n"
+        "mr     %5, 17    \n"
         "b      2f        \n"
         "1:               \n"
 		"stwu   1, -8(1)  \n"
@@ -87,14 +91,20 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
         "stw    0, 12(1)  \n"
 		"bctr             \n"
         "2:               \n"
-        : "=r" (r3), "=r" (r30), "=r" (return_addr), "=r" (link_branch), "+r" (r27)
+        : "=r" (r3), "=r" (r30), "=r" (return_addr), "=r" (link_branch), "+r" (r27), "+r" (clock)
 		: "r" (code), "r" (r28), "r" (r29), "r" (r30), "r" (r31)
-        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
+        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r17",
 		  "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11", "fr12", "fr13",
           "lr", "ctr", "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7", "ca");
 
 	last_func = r30;
 	link_branch = link_branch == return_addr ? NULL : link_branch - 1;
+
+	// Unless C code changed the PC and left Count right, bring it up to date for the new PC
+	if(!r4300.noCheckInterrupt){
+		r4300.last_pc = (u32)r3;
+		Count = clock + r4300.next_interrupt + (r4300.last_pc >> 2) * count_per_op;
+	}
 
 	return (u32)r3;
 }
@@ -162,7 +172,6 @@ void dynarec(unsigned int address){
 		r4300.pc = address = dyna_run(func, code);
 		
 		if(!r4300.noCheckInterrupt){
-			r4300.last_pc = r4300.pc;
 			// Check for interrupts
 			if(cp0_cycle_count >= 0){
 				link_branch = NULL;

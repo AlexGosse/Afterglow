@@ -1,0 +1,509 @@
+"""Run translated guest functions and compare them with a small MIPS model.
+
+n64_recompile.py shows that the C and assembly converters write the same words.
+This runs those words. Every call out of translated code destroys all registers
+that C may change, so a guest value that is missing from memory before a call or
+not loaded again after it shows up. Stores to pages with compiled code go through
+the real ag_store_watch with a stub behind it, and all calls through the real
+guest_clock.S: Count has to be right for every C function, for MFC0 and at the
+end, and a due interrupt has to end the run at the next branch.
+"""
+from pathlib import Path
+import random
+import struct
+import tempfile
+
+from unicorn import UC_HOOK_CODE
+from unicorn.ppc_const import *
+import n64_recompile as rc
+from n64_dynacache import build, CORE
+from nes_engine import invoke, SRC
+
+RAM, RAM_SIZE = 0x01000000, 0x400000
+STACK, STATE, STOP = 0x00b70000, rc.GUEST, 0x00b7f000
+CODE_PAGES, INVALID, INVALID_TABLE, BLOCKS = 0x00b80000, 0x00b81000, 0x00c00000, 0x00b82000
+FPR_DATA, STATUS, COUNT, NEXT, LAST_PC, EPC, LLBIT = 424, 344, 332, 944, 4, 352, 964
+CALLED = ("dyna_mem", "decodeNInterpret", "dyna_cop0_status", "dyna_check_cop1_unusable", "check_interupt",
+          "invalidate_func_range")
+M32, M64 = 0xffffffff, (1 << 64)-1
+
+
+def s32(x):
+    x &= M32
+    return x-(1 << 32) if x >> 31 else x
+
+
+def sext(x):
+    return s32(x) & M64
+
+
+def s64(x):
+    return x-(1 << 64) if x >> 63 else x
+
+
+class Mips:
+    """The instructions that generate() uses, on big-endian memory."""
+    def __init__(self, gpr, fpr, fr, ram, count=0, limit=0, per_op=2, epc=0):
+        self.r, self.fpr, self.fr, self.ram, self.io = list(gpr), bytearray(fpr), fr, bytearray(ram), {}
+        self.stores, self.steps = [], 0
+        self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
+
+    def single(self, i):
+        return 8*i+4 if not i & 1 or self.fr else 8*i-8
+
+    def load(self, a, n):
+        if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
+            a &= 0x1fffffff
+            return int.from_bytes(self.ram[a:a+n], "big")
+        return int.from_bytes(bytes(self.io.get(a+i, (a+i)*7 & 255) for i in range(n)), "big")
+
+    def store(self, a, n, v):
+        data = (v & ((1 << 8*n)-1)).to_bytes(n, "big")
+        if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
+            a &= 0x1fffffff
+            self.ram[a:a+n] = data
+        else:
+            self.io.update((a+i, b) for i, b in enumerate(data))
+
+    def access(self, op, a, rt):
+        r = self.r
+        if op in (32, 33, 35, 36, 37, 39, 55):
+            n = {32: 1, 36: 1, 33: 2, 37: 2, 35: 4, 39: 4, 55: 8}[op]
+            v = self.load(a, n)
+            if op in (32, 33, 35):
+                v = (v ^ (1 << 8*n-1))-(1 << 8*n-1) & M64
+            r[rt] = v
+        elif op in (40, 41, 43, 63):
+            n = {40: 1, 41: 2, 43: 4, 63: 8}[op]
+            self.store(a, n, r[rt])
+            if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
+                self.stores.append((a, n))      # float stores are not watched
+        elif op == 49:
+            self.fpr[self.single(rt):self.single(rt)+4] = self.load(a, 4).to_bytes(4, "big")
+        elif op == 57:
+            self.store(a, 4, int.from_bytes(self.fpr[self.single(rt):self.single(rt)+4], "big"))
+        elif op == 53:
+            self.fpr[8*rt:8*rt+8] = self.load(a, 8).to_bytes(8, "big")
+        else:
+            assert op == 61
+            self.store(a, 8, int.from_bytes(self.fpr[8*rt:8*rt+8], "big"))
+        r[0] = 0
+
+    def step(self, w, pc):
+        """Returns a branch target, False for a likely branch not taken, or None."""
+        r, op, rs, rt, rd = self.r, w >> 26, w >> 21 & 31, w >> 16 & 31, w >> 11 & 31
+        imm = (w & 0xffff)-((w & 0x8000) << 1)
+        a, b, out = r[rs], r[rt], None
+        self.steps += 1
+        self.counts[pc] = self.count
+        if op == 0:
+            f, sa = w & 63, w >> 6 & 31
+            if f == 8:
+                return a & M32
+            r[rd] = {
+                0: lambda: sext(b << sa), 2: lambda: sext((b & M32) >> sa), 3: lambda: sext(s32(b) >> sa),
+                4: lambda: sext(b << (a & 31)), 6: lambda: sext((b & M32) >> (a & 31)), 7: lambda: sext(s32(b) >> (a & 31)),
+                33: lambda: sext(a+b), 35: lambda: sext(a-b), 36: lambda: a & b, 37: lambda: a | b,
+                38: lambda: a ^ b, 39: lambda: ~(a | b) & M64, 42: lambda: int(s64(a) < s64(b)),
+                43: lambda: int(a < b), 45: lambda: a+b & M64, 47: lambda: a-b & M64,
+            }[f]()
+        elif op in (4, 5, 6, 7, 20, 21, 22, 23):
+            taken = {0: a == b, 1: a != b, 2: s64(a) <= 0, 3: s64(a) > 0}[op & 3]
+            return pc+4+4*imm if taken else False if op >= 20 else None
+        elif op in (2, 3):
+            if op == 3:
+                r[31] = sext(pc+8)
+            return pc & 0xf0000000 | (w & 0x3ffffff) << 2
+        elif op == 16:
+            assert rs == 0 and rd == 9 or rs == 4 and rd in (9, 12)
+            if rs == 0:
+                r[rt] = sext(self.count)
+            elif rd == 9:
+                self.count = b & M32
+        elif op == 9:
+            r[rt] = sext(a+imm)
+        elif op == 10:
+            r[rt] = int(s64(a) < imm)
+        elif op == 11:
+            r[rt] = int(a < imm & M64)
+        elif op in (12, 13, 14):
+            r[rt] = {12: a & (w & 0xffff), 13: a | w & 0xffff, 14: a ^ w & 0xffff}[op]
+        elif op == 15:
+            r[rt] = sext(w << 16)
+        elif op == 17:
+            fs = self.single(rd)
+            if rs == 0:
+                r[rt] = sext(int.from_bytes(self.fpr[fs:fs+4], "big"))
+            else:
+                assert rs == 4
+                self.fpr[fs:fs+4] = (b & M32).to_bytes(4, "big")
+        else:
+            self.access(op, a+imm & M32, rt)
+        r[0] = 0
+        return out
+
+    def run(self, code, pc):
+        at = pc
+        while pc <= at < pc+4*len(code):
+            w = code[(at-pc) >> 2]
+            if w == ERET:
+                self.counts[at+4] = self.count = self.count+self.per_op & M32
+                return self.epc
+            to = self.step(w, at)
+            self.count = self.count+self.per_op & M32
+            at += 4
+            if to is None and w >> 26 not in BRANCHES:
+                continue
+            if to is not False:
+                self.step(code[(at-pc) >> 2], at)
+            self.count = self.count+self.per_op & M32
+            at = to or at+4
+            # JR ends the function, wherever it goes.
+            if not w >> 26 or s32(self.count-self.limit) >= 0:
+                break
+        return at
+
+
+ERET, BRANCHES = 0x42000018, (2, 3, 4, 5, 6, 7, 20, 21, 22, 23)
+TYPES = {0: 35, 1: 33, 2: 32, 3: 55, 4: 39, 5: 37, 6: 36, 7: 49, 8: 53, 14: 43, 15: 41, 16: 40, 17: 63, 18: 57, 19: 61}
+SIZE = {32: 1, 36: 1, 40: 1, 33: 2, 37: 2, 41: 2, 35: 4, 39: 4, 43: 4, 49: 4, 57: 4, 55: 8, 63: 8, 53: 8, 61: 8}
+WIDE = (12, 13, 14, 15)
+FP = (49, 57, 53, 61)
+BASES = (16, 17, 18, 29)
+
+
+def generate(rng, size, pc):
+    """Bases stay pointers, r12 to r15 take 64 bits, the rest 32 bits.
+    The converter narrows a 64-bit value that a 32-bit instruction reads, which
+    games do not do. Singles and doubles do not share registers, as the converter does not keep the other half."""
+    free = rng.sample([*range(2, 12), *range(19, 26), 28, 30], rng.choice([4, 7, 12]))+[0]
+    code = []
+
+    def plain():
+        reg = lambda: rng.choice(free)
+        kind = rng.random()
+        if kind < .35:
+            if rng.random() < .5:
+                return [rc.i_type(rng.choice([9, 9, 10, 11, 12, 13, 14, 15]), reg(), rng.choice(free[:-1]), rng.getrandbits(16))
+                       ]
+            return [rc.r_type(rng.choice([0, 2, 3, 4, 6, 7, 33, 33, 35, 36, 37, 38, 39, 42, 43]),
+                              reg(), reg(), rng.choice(free[:-1]), rng.randrange(32))]
+        if kind < .39:
+            return [rc.r_type(rng.choice([36, 37, 38, 45, 47]), rng.choice(WIDE), rng.choice(WIDE), rng.choice(WIDE))]
+        if kind < .41:
+            rt = rng.choice(free[:-1])
+            return [16 << 26 | rng.choice([rt << 16 | 9 << 11, rt << 16 | 9 << 11, 4 << 21 | rt << 16 | 9 << 11,
+                                           4 << 21 | rt << 16 | 12 << 11])]
+        if kind < .44:
+            return [17 << 26 | rng.choice([0, 4]) << 21 | rng.choice(free[:-1]) << 16 | rng.randrange(12, 24) << 11]
+        op = rng.choice([32, 33, 35, 35, 36, 37, 39, 55, 40, 41, 43, 43, 43, 63, 49, 57, 53, 61])
+        n, base = SIZE[op], rng.choice(BASES)
+        rt = rng.choice(WIDE if op in (39, 55, 63) else free if op >= 40 else free[:-1]) if op not in FP else rng.randrange(6)*2 if n == 8 else rng.randrange(12, 24)
+        imm = rng.randrange(-12, 12)*n
+        out = [rc.i_type(op, base, rt, imm)]
+        while rng.random() < .4:
+            rt += 2 if op in FP else 1
+            imm += n
+            if rt > 30 or (rt in WIDE) != (op in (39, 55, 63)) and op not in FP or rt in BASES and op not in FP or op in (53, 61) and rt > 10:
+                break
+            out.append(rc.i_type(op, base, rt, imm))
+        return out
+
+    while len(code) < size:
+        if rng.random() < .15 and len(code) < size-8:
+            op = rng.choice([4, 5, 6, 7, 20, 21, 22, 23])
+            rt = rng.choice(free) if op & 3 < 2 else 0
+            ahead = rng.randrange(1, size-len(code)-2)
+            if rng.random() < .1:
+                code.append(3 << 26 | pc+4*(len(code)+1+ahead) >> 2 & 0x3ffffff)
+            else:
+                code.append(rc.i_type(op, rng.choice(free), rt, ahead if rng.random() < .9 else 0x1000+rng.randrange(0x6000)))
+            code.append(rng.choice([[0], plain()])[0])
+        else:
+            code += plain()
+    # A forward branch may end anywhere before the return.
+    code = code[:size]
+    if code[-1] >> 26 in BRANCHES:
+        code[-1] = 0
+    return code+rng.choice([[rc.r_type(8, 31), 0], [rc.r_type(8, 31), 0], plain()[:1]+[rc.r_type(8, 31)]+plain()[:1],
+                            [2 << 26 | rng.getrandbits(26), 0], [ERET, 0]])
+
+
+class Machine:
+    def __init__(self, tmp):
+        names = dict(rc.ADDRESS)
+        for name in [n for n in names if n.startswith("ag_")]:
+            del names[name]
+        names.update((n, 0x00b7e000+16*i) for i, n in enumerate(CALLED))
+        names.update(code_pages=CODE_PAGES, invalid_code=INVALID, block_table=BLOCKS)
+        link = [f"--defsym={n}={a:#x}" for n, a in names.items()]
+        link += [f"--defsym=r4300={rc.GUEST:#x}", f"--defsym=code_buffer={rc.CODE:#x}",
+                 f"--defsym=code_addr_buffer={rc.TABLE:#x}"]
+        self.state = build(tmp, False, extra=(tmp/"converter.c", *(CORE/n for n in rc.SOURCES), CORE/"store_watch.S", CORE/"guest_clock.S"),
+                           linker=link, assembly="register_pool.S",
+                           flags=("-I", tmp, "-I", CORE, "-fwrapv", "-w"))
+        cpu = self.cpu = self.state[0]
+        cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
+        cpu.mem_map(0x00a00000, 0x300000)
+        cpu.mem_map(RAM, RAM_SIZE)
+        self.rng = random.Random(5)
+        self.freed = []
+        self.odd = names["fpr_odd_base"]
+        for name in CALLED:
+            cpu.mem_write(names[name], bytes.fromhex("4e800020"))
+            cpu.hook_add(UC_HOOK_CODE, getattr(self, name), begin=names[name], end=names[name])
+        cpu.mem_write(INVALID, struct.pack(">I", INVALID_TABLE))
+
+    def destroy(self):
+        for i in (0, *range(3, 13)):
+            self.cpu.reg_write(UC_PPC_REG_0+i, self.rng.getrandbits(32))
+        for i in range(14):
+            self.cpu.reg_write(UC_PPC_REG_FPR0+i, self.rng.getrandbits(64))
+        self.cpu.reg_write(UC_PPC_REG_CTR, self.rng.getrandbits(32))
+
+    def invalidate_func_range(self, cpu, *_):
+        self.freed.append((cpu.reg_read(UC_PPC_REG_3), cpu.reg_read(UC_PPC_REG_4)))
+        self.destroy()
+
+    def word(self, offset, value=None):
+        if value is not None:
+            self.cpu.mem_write(STATE+offset, struct.pack(">I", value & M32))
+        return struct.unpack(">I", self.cpu.mem_read(STATE+offset, 4))[0]
+
+    def clock(self, pc, after=0):
+        """What C code sees. It may also move Count and the next interrupt."""
+        got = self.word(LAST_PC), self.word(COUNT)-self.moved & M32
+        count = self.expected.counts[pc-after]+(after and self.expected.per_op) & M32
+        assert got == (pc, count), (hex(pc), got, count)
+        if self.move:
+            by = self.rng.randrange(-4, 0x100)*2
+            self.moved += by
+            self.word(COUNT, self.word(COUNT)+by)
+            self.word(NEXT, self.word(NEXT)+by)
+
+    def decodeNInterpret(self, cpu, *_):
+        w, pc = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(2))
+        assert w >> 21 == 16 << 5 | 4 and w >> 11 & 31 == 9
+        self.clock(pc)
+        self.word(COUNT, self.word(8+8*(w >> 16 & 31)+4))
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, 0)
+
+    def dyna_cop0_status(self, cpu, *_):
+        self.clock(cpu.reg_read(UC_PPC_REG_3))
+        self.word(STATUS, self.status)
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, 0)
+
+    def dyna_check_cop1_unusable(self, cpu, *_):
+        raise AssertionError("COP1 is on")
+
+    def check_interupt(self, cpu, *_):
+        assert self.word(LLBIT) == 0 and self.word(STATUS) == self.status & ~2
+        self.clock(self.word(LAST_PC))
+        self.destroy()
+
+    def dyna_mem(self, cpu, *_):
+        addr, rt, count, kind, pc, slot, reverse = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(7))
+        op, model = TYPES[kind], self.model
+        self.clock(pc, 4)           # it gets the address after the access
+        model.r = list(struct.unpack(">32Q", cpu.mem_read(STATE+8, 256)))
+        model.fpr = bytearray(cpu.mem_read(STATE+FPR_DATA, 256))
+        model.ram = self.view
+        before = len(model.stores)
+        for i in reversed(range(count)) if reverse else range(count):
+            model.access(op, addr+i*SIZE[op] & M32, rt+i*(2 if op in FP else 1))
+        del model.stores[before:]
+        cpu.mem_write(STATE+8, struct.pack(">32Q", *model.r))
+        cpu.mem_write(STATE+FPR_DATA, bytes(model.fpr))
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, 0)
+        self.slow += 1
+
+    def run(self, code, pc, gpr, fpr, fr, ram, pages, count, expected, start, move):
+        cpu = self.cpu
+        page = bytearray(4*1040)
+        struct.pack_into(f">{len(code)}I", page, pc & 0xfff, *code)
+        state = bytearray(2824)
+        struct.pack_into(">32Q", state, 8, *gpr)
+        state[FPR_DATA:FPR_DATA+256] = fpr
+        per_op = expected.per_op
+        self.expected, self.move, self.moved, self.status = expected, move, 0, 0x20000002 | fr << 26
+        for offset, value in {STATUS: self.status, NEXT: expected.limit, EPC: expected.epc, LLBIT: 1,
+                              COUNT: 0xbad0bad0, LAST_PC: 0xbad0bad0}.items():
+            struct.pack_into(">I", state, offset, value)
+        data = {SRC: bytes(page), rc.CODE: bytes(0x20000), rc.TABLE: bytes(0x1000), rc.INFO: bytes(32),
+                STATE: bytes(state)}
+        out, _ = invoke(self.state, "replay", (SRC, pc, per_op-1 << 2), data, False)
+        words = struct.unpack_from(">I", out[rc.INFO])[0]
+        entry, = struct.unpack_from(">I", out[rc.TABLE], 0)
+        assert entry == rc.CODE
+
+        class View:
+            """RDRAM as the model's bytearray."""
+            def __getitem__(_, s):
+                return cpu.mem_read(RAM+s.start, s.stop-s.start)
+
+            def __setitem__(_, s, v):
+                cpu.mem_write(RAM+s.start, bytes(v))
+        self.view, self.model, self.slow, self.freed = View(), Mips(gpr, fpr, fr, b""), 0, []
+        cpu.mem_write(RAM, ram)
+        self.pages(pages)
+        keep = {i: 0xabc00000+i for i in range(14, 27) if i != 17}
+        for i, v in keep.items():
+            cpu.reg_write(UC_PPC_REG_0+i, v)
+        odd = STATE+FPR_DATA-(0 if fr else 12)
+        cpu.mem_write(self.odd, struct.pack(">I", odd))
+        for i, v in {1: STACK, 17: start-expected.limit-(pc >> 2)*per_op & M32, 27: odd, 28: STATE, 29: RAM, 30: 0x00b7d000, 31: 0}.items():
+            cpu.reg_write(UC_PPC_REG_0+i, v)
+        cpu.mem_write(STACK+12, struct.pack(">I", STOP))
+        cpu.reg_write(UC_PPC_REG_LR, STOP)
+        steps = 0
+
+        def one(*_):
+            nonlocal steps
+            steps += 1
+        hook = cpu.hook_add(UC_HOOK_CODE, one, begin=rc.CODE, end=rc.CODE+0x20000) if count else None
+        try:
+            cpu.emu_start(entry, STOP, count=1_000_000)
+        except Exception as e:
+            at = cpu.reg_read(UC_PPC_REG_PC)
+            raise AssertionError((hex(at), str(e), hex(pc), hex(expected.end), hex(expected.limit-start & M32), [hex(w) for w in code], cpu.mem_read(at-16, 20).hex(" ", 4),
+                                  [hex(cpu.reg_read(UC_PPC_REG_0+i)) for i in range(32)]))
+        if hook:
+            cpu.hook_del(hook)
+        assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0+1) == STACK
+        assert all(cpu.reg_read(UC_PPC_REG_0+i) == v for i, v in keep.items())
+        end = cpu.reg_read(UC_PPC_REG_3)
+        clock = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(end >> 2)*per_op-self.moved & M32
+        state = cpu.mem_read(STATE, 2824)
+        return (struct.unpack_from(">32Q", state, 8), bytes(state[FPR_DATA:FPR_DATA+256]),
+                bytes(cpu.mem_read(RAM, RAM_SIZE)), end, steps, words, clock)
+
+    def pages(self, pages):
+        """Give each listed page a tree of functions, and flag it as recompile_block() does."""
+        cpu = self.cpu
+        flags, table, slots = bytearray(2048), bytearray(b"\1"*0x100000), bytearray(4096)
+        at, heap = 0x00b90000, bytearray()
+        block = {}
+
+        def put(data):
+            heap.extend(data)
+            return at+len(heap)-len(data)
+        for page, functions in pages.items():
+            root = 0
+            for start, end in functions:
+                func = put(struct.pack(">II", start, end))
+                node = put(struct.pack(">III", func, 0, 0))
+                if not root:
+                    root = node
+                    continue
+                here = root
+                while True:
+                    other, = struct.unpack_from(">I", heap, here-at)
+                    side = 4 if start < struct.unpack_from(">I", heap, other-at)[0] else 8
+                    child, = struct.unpack_from(">I", heap, here-at+side)
+                    if not child:
+                        struct.pack_into(">I", heap, here-at+side, node)
+                        break
+                    here = child
+            block[page] = put(struct.pack(">III", 0, page << 12, root))
+            table[page] = 0
+            index = page & 2047
+            flags[index] = 1
+            if index:
+                flags[index-1] = 1
+        for high in {p >> 10 for p in block}:
+            entries = [block.get(high << 10 | i, 0) for i in range(1024)]
+            struct.pack_into(">I", slots, high*4, put(struct.pack(">1024I", *entries)))
+        cpu.mem_write(at, bytes(heap))
+        cpu.mem_write(CODE_PAGES, bytes(flags))
+        cpu.mem_write(INVALID_TABLE, bytes(table))
+        cpu.mem_write(BLOCKS, bytes(slots))
+
+
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        rc.setup(tmp)
+        machine = Machine(tmp)
+    rng = random.Random(64)
+    guest = host = slow = freed = cleared = early = 0
+    for trial in range(1500):
+        pc = rng.choice([0x80000000, 0x80246000, 0xa0007000])+4*rng.randrange(600)
+        code = generate(rng, rng.randrange(6, 60), pc)
+        ram = bytearray(RAM_SIZE)
+        gpr = [0]+[rng.choice([sext(rng.getrandbits(32)), rng.getrandbits(64 if i in WIDE else 31), rng.randrange(4), M64])
+                   for i in range(1, 32)]
+        gpr[31] = sext(0x80001000)
+        spots = []
+        for base in BASES:
+            spot = rng.choice([0x80000000, 0xa0000000])+8*rng.randrange(20, RAM_SIZE//8-20)
+            if rng.random() < .2:
+                spot = (spot & ~0xfff)+rng.choice([0, 8, 16])+0x1000*(spot & 0x3fffff < 0x1000)
+            if rng.random() < .15:
+                spot = 0xa4001000+8*rng.randrange(100)
+            else:
+                spots.append(spot)
+                low = (spot & 0x1fffffff)-128
+                ram[low:low+256] = rng.randbytes(256)
+            gpr[base] = sext(spot)
+        # Compiled functions around some of those places.
+        pages = {}
+        for spot in spots:
+            if rng.random() < .5:
+                for page in (spot >> 12, (spot >> 12)+1 if rng.random() < .3 else spot >> 12):
+                    cuts = sorted(rng.sample(range(0, 0x1001, 4), 8))
+                    if rng.random() < .5:
+                        low = max(0, (spot & 0xfff)-40)
+                        cuts = sorted({low, low+4, low+28, *cuts})
+                    pairs = [(page*0x1000+a, page*0x1000+b) for a, b in zip(cuts[::2], cuts[1::2])]
+                    rng.shuffle(pairs)
+                    other = page ^ 0x20000 if rng.random() < .2 else page
+                    pages[other] = pairs if rng.random() < .85 else []
+        fpr, fr = rng.randbytes(256), rng.randrange(2)
+        # Count starts anywhere, and the next interrupt is far away or soon.
+        start, per_op = rng.getrandbits(32), rng.choice([1, 2, 2, 3])
+        limit = start+(rng.randrange(-20, 100) if rng.random() < .3 else 0x40000000) & M32
+        model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20))
+        end = model.end = model.run(code, pc)
+        # MFC0 and MTC0 would show that Count was moved.
+        move = not any(w >> 26 == 16 and w >> 11 & 31 == 9 for w in code)
+        got = machine.run(code, pc, gpr, fpr, fr, bytes(ram), pages, trial < 300, model, start, move)
+        early += limit != start+0x40000000 & M32
+        where = (trial, hex(pc), [hex(w) for w in code])
+        for i, (x, y) in enumerate(zip(model.r, got[0])):
+            assert x == y, (*where, "r%d" % i, hex(x), hex(y), "ends", hex(end), hex(got[3]), hex(limit-start & M32), per_op)
+        for i in range(0, 256, 4):
+            assert model.fpr[i:i+4] == got[1][i:i+4], (*where, "fpr word", i//4, "FR", fr,
+                                                       model.fpr[i:i+4].hex(), got[1][i:i+4].hex())
+        assert bytes(model.ram) == got[2], (*where, "ram")
+        assert model.io == machine.model.io and end == got[3], where
+        assert got[6] == model.count, (*where, "count", hex(got[6]), hex(model.count))
+        # Whatever was stored over a function must have been reported, unless
+        # the base is one that never points at code.
+        for a, n in model.stores:
+            if any(a < e and a+n > f for f, e in pages.get(a >> 12, ())):
+                covered = any(x <= a and a+n <= x+m for x, m in machine.freed)
+                assert covered or abs(a-(gpr[29] & M32)) < 200, (*where, "unwatched", hex(a), n)
+        for a, n in machine.freed:
+            assert any(a < e and a+n > f for p in (a >> 12, a+n-1 >> 12) for f, e in pages.get(p, ())), \
+                (*where, "reported without need")
+        # A page is only left unwatched when no function can be near it.
+        flags = machine.cpu.mem_read(CODE_PAGES, 2048)
+        for page, functions in pages.items():
+            index = page & 2047
+            assert not functions or flags[index] and (not index or flags[index-1]), (*where, "flag", hex(page))
+            cleared += not flags[index]
+        freed += len(machine.freed)
+        slow += machine.slow
+        if trial < 300:
+            guest += model.steps
+            host += got[4]
+    assert slow and freed and cleared
+    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code.",
+          f"300 measured: {host} PPC for {guest} MIPS instructions ({host/guest:.2f} each)")
+
+
+if __name__ == "__main__":
+    main()

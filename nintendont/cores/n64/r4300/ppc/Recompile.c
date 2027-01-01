@@ -68,6 +68,8 @@ static unsigned char isJmpDst[1024];
 static PowerPC_instr code_buffer[1024*32];
 static PowerPC_instr* code_addr_buffer[1024];
 
+unsigned char code_pages[CODE_PAGES];
+
 PowerPC_func* current_func;
 // Funcs whose code was freed or moved since the trampoline last called clear_freed_funcs.
 // The trampoline must not link a branch that sits in one of these: it would patch freed
@@ -268,6 +270,13 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	}
 	func = handle_overlap(&ppc_block->funcs, func);
 	if(needInsert) insert_func(&ppc_block->funcs, func);
+	// Stores to this page have to be watched from now on, and so do those that start on the
+	// page before and reach into it.
+	const unsigned int code_page = (ppc_block->start_address & 0x1FFFFFFF) >> 12;
+	if((ppc_block->start_address >> 30) == 2 && code_page < CODE_PAGES){
+		code_pages[code_page] = 1;
+		if(code_page) code_pages[code_page-1] = 1;
+	}
 	current_func = func;
 
 	PowerPC_func_hole_node* hole;
@@ -303,9 +312,6 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	// In case we couldn't compile the whole function, use a pad
 	if(need_pad)
 		genJumpPad();
-#ifdef LAZY_GEN_CALLS
-	end_block();
-#endif
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole
@@ -595,13 +601,6 @@ void jump_to(unsigned int address){
 unsigned long jump_target;
 
 static void genJumpPad(void){
-	// noCheckInterrupt = 1
-	GEN_LI(R0, 1);
-	GEN_STW(R0, offsetof(R4300,noCheckInterrupt), DYNAREG_R4300);
-	
-	// TODO: I could link to the next block here
-	//       When I do, I need to ensure that r4300.noCheckInterrupt is cleared
-	
 	// Set the next address to the first address in the next block if
 	//   we've really reached the end of the block, not jumped to the pad
 	GEN_LIS(R3, extractUpper16((void*)(get_src_pc()+4)));

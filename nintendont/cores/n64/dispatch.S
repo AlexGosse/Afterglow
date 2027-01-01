@@ -6,7 +6,9 @@
 	.text
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
 	 * r26 pending branch, r30 source function, r21 destination function.
-	 * r18 recent entries, r19 where the guest code returns to. */
+	 * r18 recent entries, r19 where the guest code returns to.
+	 * r16 count_per_op, r17 the clock of translated code (guest_clock.S).
+	 * It is worked out when that code is entered, from Count in memory. */
 	.macro pageblock
 	rlwinm 5,22,12,20,29
 	rlwinm 6,22,22,20,29
@@ -49,6 +51,8 @@ dynarec:
 	mfcr 0
 	stw 0,16(1)
 	stw 2,20(1)
+	stw 16,88(1)
+	stw 17,92(1)
 	stw 18,80(1)
 	stw 19,84(1)
 	stw 20,32(1)
@@ -67,6 +71,8 @@ dynarec:
 	addi 28,28,r4300@l
 	lis 20,invalid_code@ha
 	lwz 20,invalid_code@l(20)
+	lis 16,count_per_op@ha
+	lwz 16,count_per_op@l(16)
 	lis 18,ag_recent@ha
 	lis 19,.Lreturned@ha
 	addi 18,18,ag_recent@l
@@ -164,6 +170,13 @@ dynarec:
 	lis 5,rdram@ha
 	lwz 27,fpr_odd_base@l(4)
 	lwz 29,rdram@l(5)
+	lwz 6,4(28)
+	lwz 7,332(28)
+	lwz 8,944(28)
+	srwi 6,6,2
+	mullw 6,6,16
+	subf 7,8,7
+	subf 17,6,7
 	mtctr 25
 	mr 30,21
 	stw 19,12(1)
@@ -178,39 +191,39 @@ dynarec:
 	 * checked: pending link, exception, event, stop, dirty pages. */
 	mflr 26
 	lwz 4,2772(28)
-	lwz 5,332(28)
-	lwz 6,944(28)
+	srwi 5,3,2
 	stw 3,0(28)
 	mr 22,3
+	mullw 5,5,16
 	cmpwi 1,4,0
 	cmpw 26,19
 	addi 26,26,-4
 	bne .Lcheck
 	li 26,0
 	bne 1,.Lnext
-	subf. 5,6,5
-	stw 3,4(28)
+	/* Count is r5 past the next interrupt. */
+	add. 5,5,17
 	rlwinm 7,3,2,20,27
-	bge .Linterrupt
+	bge .Lcount
 	lwzux 9,7,18
 	lwz 4,960(28)
 	lwz 8,4(7)
 	lwz 6,256*16(18)
 	cmpw 9,3
 	cmpwi 1,4,0
-	bne .Lnext
+	bne .Lcount
 	cmpw 8,6
-	bne 1,.Lexit
-	bne .Ldispatch
-	srwi 5,3,12
+	bne 1,.Lcount
+	bne .Lcount
+	srwi 11,3,12
 	lwz 10,2768(28)
-	xoris 6,5,2
-	lbzx 5,20,5
+	xoris 6,11,2
+	lbzx 11,20,11
 	lbzx 6,20,6
 	cmpwi 1,10,0
-	or. 5,5,6
-	bne .Ldispatch
-	blt 1,.Ldispatch
+	or. 11,11,6
+	bne .Lcount
+	blt 1,.Lcount
 	lwz 30,8(7)
 	lwz 0,12(7)
 #ifdef USE_RECOMP_CACHE
@@ -229,9 +242,15 @@ dynarec:
 	stw 19,12(1)
 	b .Lenter
 .Lcheck:
+	/* If C code changed the PC, Count and last_pc are right already. */
 	bne 1,.Lnext
+	add 5,5,17
+.Lcount:
+	lwz 6,944(28)
+	cmpwi 5,0
 	stw 22,4(28)
-	subf. 5,6,5
+	add 6,6,5
+	stw 6,332(28)
 	bge .Linterrupt
 .Lnext:
 	lwz 4,960(28)
@@ -245,6 +264,8 @@ dynarec:
 	mtcrf 0x38,0
 	lwz 0,100(1)
 	lwz 2,20(1)
+	lwz 16,88(1)
+	lwz 17,92(1)
 	lwz 18,80(1)
 	lwz 19,84(1)
 	lwz 20,32(1)

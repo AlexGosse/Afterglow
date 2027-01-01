@@ -339,6 +339,7 @@
 	save
 	mr 31,8
 	mr 30,4
+	slwi 29,3,3
 	addi 3,7,free_regs
 	bl ag_take_register
 	cmpwi 3,0
@@ -347,7 +348,10 @@
 4:	stw 3,0(31)
 	cmpwi 30,0
 	bne .Lpair
+	lwz 6,12(31)
 	lwz 7,8(31)
+	cmpwi 6,0
+	beq 7f
 	cmpwi 7,0
 	beq 5f
 	/* Expand a signed 32-bit mapping from the low register. */
@@ -356,6 +360,12 @@
 	ori 7,7,0xfe70
 	rlwimi 7,8,21,6,10
 	rlwimi 7,3,16,11,15
+	mr 3,7
+	b 6f
+	/* A clean register may come from anywhere. Memory has the rest. */
+7:	addis 7,29,0x801c
+	addi 7,7,8
+	rlwimi 7,3,21,6,10
 	mr 3,7
 	b 6f
 5:	lis 7,0x3800

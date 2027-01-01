@@ -49,19 +49,19 @@
 	access mapRegisterNew_Impl,0,4,29,32,55,BURST+LOAD+LOW+KEEP	/* LWU */
 	access mapRegisterNew_Impl,0,2,30,40,311,BURST+LOAD+LOW+KEEP	/* LHU */
 	access mapRegisterNew_Impl,0,1,31,34,119,BURST+LOAD+LOW+KEEP	/* LBU */
-	access mapFPRNew,0,4,29,48,567,BURST+FPR	/* LWC1 */
-	access mapFPRNew,1,8,28,50,631,BURST+FPR	/* LDC1 */
+	access mapFPRNew,0,4,29,48,567,BURST+FPR+KEEP	/* LWC1 */
+	access mapFPRNew,1,8,28,50,631,BURST+FPR+KEEP	/* LDC1 */
 	special .Lll,KEEP
 	special .Llwl,0
 	special .Llwr,0
 	special .Lunaligned64,0
 	special .Lunaligned64,0
-	access mapRegister,0,4,29,36,183,BURST+LOW+WATCH	/* SW */
-	access mapRegister,0,2,30,44,439,BURST+LOW+WATCH	/* SH */
-	access mapRegister,0,1,31,38,247,BURST+LOW+WATCH	/* SB */
-	access ag_map64,0,8,28,36,183,BURST+WATCH+PAIR	/* SD */
-	access mapFPR,0,4,29,52,695,BURST+FPR	/* SWC1 */
-	access mapFPR,1,8,28,54,759,BURST+FPR	/* SDC1 */
+	access mapRegister,0,4,29,36,183,BURST+LOW+KEEP+WATCH	/* SW */
+	access mapRegister,0,2,30,44,439,BURST+LOW+KEEP+WATCH	/* SH */
+	access mapRegister,0,1,31,38,247,BURST+LOW+KEEP+WATCH	/* SB */
+	access ag_map64,0,8,28,36,183,BURST+KEEP+WATCH+PAIR	/* SD */
+	access mapFPR,0,4,29,52,695,BURST+FPR+KEEP	/* SWC1 */
+	access mapFPR,1,8,28,54,759,BURST+FPR+KEEP	/* SDC1 */
 	special .Lsc,0
 	special .Lswl,0
 	special .Lswr,0
@@ -278,7 +278,7 @@
 	beq 9f
 	ori 25,25,HOT
 	b 1f
-9:	andi. 0,25,VIRTUAL+UNSAFE
+9:	andi. 0,25,VIRTUAL
 	beq 1f
 	bl flushRegisters
 	mr 3,30
@@ -404,58 +404,41 @@
 	andi. 0,25,UNSAFE
 	beq .Ljoin
 
-	/* After a store to RDRAM, with its guest address in rd = r3: drop
-	 * any function it wrote over. Most pages hold none. */
-	bl invalidateRegisters
+	/* After a store to RDRAM, with its guest address in rd: pages that
+	 * hold compiled code go to ag_store_watch, which keeps all registers
+	 * and takes the address in CTR and the size in r0. */
 	lbz 6,13(15)
-	mullw 30,30,6
 	openv 5
-	lis 6,.Lwatch@ha
-	addi 6,6,.Lwatch@l
-	li 7,14
-	lis 8,block_table@ha
-	addi 8,8,block_table@l
-	mtctr 7
-	subfic 9,30,0x1000
-	addis 10,8,1
-	addi 10,10,-0x8000
-	srwi 10,10,16
-1:	lwz 7,0(6)
-	addi 6,6,4
+	addr 8,code_pages
+	mullw 9,30,6
+	const32 6,0x5400a57e		/* rlwinm tmp,rd,20,21,31 */
+	rlwimi 6,24,21,6,10
+	rlwimi 6,23,16,11,15
+	stwu 6,4(5)
+	addis 7,8,1
+	addi 7,7,-0x8000
+	srwi 7,7,16
+	oris 7,7,0x3c00			/* addis tmp,tmp,code_pages@ha */
+	rlwimi 7,23,21,6,10
+	rlwimi 7,23,16,11,15
 	stwu 7,4(5)
-	bdnz 1b
-	/* Patch the size, both halves of the table's address and the size. */
-	sth 9,-46(5)
-	sth 10,-34(5)
-	sth 8,-30(5)
-	sth 30,2(5)
+	clrlwi 7,8,16
+	oris 7,7,0x8800			/* lbz r0,code_pages@l(tmp) */
+	rlwimi 7,23,16,11,15
+	stwu 7,4(5)
+	lis 6,0x2f00			/* cmpwi cr6,r0,0 */
+	stwu 6,4(5)
+	const32 7,0x419a0010		/* beq cr6,+4 */
+	stwu 7,4(5)
+	const32 6,0x7c0903a6		/* mtctr rd */
+	rlwimi 6,24,21,6,10
+	stwu 6,4(5)
+	oris 7,9,0x3800			/* li r0,size */
+	stwu 7,4(5)
 	closev 5,6,7,8
-	addr 3,invalidate_func_range
+	addr 3,ag_store_watch
 	bl ag_emit_call
-	const32 3,(0x80010000+LR_SLOT)
-	const32 4,0x7c0803a6
-	bl ag_emit_pair
-	lbz 6,13(15)
-	divwu 30,30,6
 	b .Ljoin
-	.section .rodata
-	.balign 4
-.Lwatch:
-	rlwinm 5,3,0,20,31
-	cmplwi 6,5,0
-	.long 0x4199002c		/* bgt cr6,+11 */
-	rlwinm 5,3,12,20,29
-	addis 5,5,0
-	lwz 5,0(5)
-	rlwinm 6,3,22,20,29
-	lwzx 5,6,5
-	cmpwi 6,5,0
-	.long 0x419a0020		/* beq cr6,+8 */
-	lwz 5,8(5)
-	cmpwi 6,5,0
-	.long 0x419a0014		/* beq cr6,+5 */
-	li 4,0
-	.text
 
 	/* LL and SC keep their flag in the guest state. */
 .Lll:
@@ -720,7 +703,7 @@
 	put 3,10
 	put 3,11
 	close 3,4,5
-	addr 3,dyna_mem
+	addr 3,ag_clock_mem
 	bl ag_emit_call
 	open 3
 	const32 4,(0x80010000+LR_SLOT)

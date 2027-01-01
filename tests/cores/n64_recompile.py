@@ -15,9 +15,9 @@ from n64_dynacache import build, CORE, CPU, PPC
 from nes_engine import invoke, SRC, DST, DELTA
 
 CODE, TABLE, INFO, GUEST = DST, DELTA, DELTA+0x1100, DELTA+0x1200
-EXTERNAL = """dyna_mem invalidate_func_range decodeNInterpret dyna_cop0_status
-    dyna_check_cop1_unusable check_interupt __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
-    floor floorf __fixdfdi __fixsfdi fpr_odd_base block_table tlb_r""".split()
+EXTERNAL = """ag_clock_mem ag_clock_interpret ag_clock_status
+    ag_clock_cop1 ag_clock_eret __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
+    floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages""".split()
 # Spread the addresses so that both halves and their carries are covered.
 ADDRESS = {name: 0x00a07ff0 + i*0x12344 for i, name in enumerate(EXTERNAL)}
 SOURCES = ("register_fp.S", "register_gpr.S", "recompile_alu.S", "recompile_cop1.S",
@@ -62,7 +62,7 @@ unsigned int get_src_pc(void);
     begin = recompile.index("#if defined(__powerpc__) && defined(_BIG_ENDIAN)")
     passes = recompile[recompile.index("int is_j_out("):recompile.index("inline unsigned long update_invalid_addr")]
     pad = recompile[recompile.index("static void genJumpPad(void){"):recompile.index("void invalidate_block(", recompile.index("static void genJumpPad(void){"))]
-    body = recompile[recompile.index("	src = src_first;\n	ppc_dst = code_buffer;"):recompile.index("#ifdef LAZY_GEN_CALLS\n	end_block();")]
+    body = recompile[recompile.index("	src = src_first;\n	ppc_dst = code_buffer;"):recompile.index("	// Allocate the func buffers and copy the code")]
     state = recompile[begin:recompile.index("PowerPC_func* current_func;")]
     for name in ("PowerPC_instr code_buffer[1024*32];", "PowerPC_instr* code_addr_buffer[1024];"):
         assert state.count("static "+name) == 1

@@ -14,6 +14,7 @@
 	.set LLBIT,964
 	.set NEXT_LRU,2768
 	.set TWO16,2776
+	.set CLOCK,17			/* see guest_clock.S */
 	.set FUNC_LRU,12
 	.set LR_SLOT,12
 
@@ -114,6 +115,11 @@
 	oris \hi,\hi,(0x3c00+\rd*32)
 	clrlwi \lo,\value,16
 	oris \lo,\lo,(0x3800+\rd*33)
+	.endm
+	/* The same added to the clock, with rd in both words. */
+	.macro clock_add hi,lo,value
+	address \hi,\lo,\value,CLOCK
+	oris \hi,\hi,CLOCK
 	.endm
 	.macro const32 reg,value
 	lis \reg,(\value)>>16

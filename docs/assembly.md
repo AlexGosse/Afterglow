@@ -111,6 +111,24 @@ The pictures are the same in every pixel. Dolphin can't run the searches, and it
 
 The startup screens hide loading and nothing else. The opening animation keeps its sun on screen until the favorite and the games list are loaded, for 3 seconds at most, because looking for a USB drive that isn't there takes longer. A button still skips it. In Dolphin a start that is loaded in time takes as long as before, and one without a USB drive shows the home screen 2.3 seconds later. The power-on screen loads nothing while it waits, so the menu cuts `autostart` in `/bootmii/games.cfg` from 2 to 9 seconds to 1, once. `/wiiflow/power_on_wait.txt` holds the former value, and a value set afterwards stays. `tests/cores/power_on_wait.py` covers this.
 
+## Menu music
+
+`nintendont/ppc/band.S` plays the menu's music with paired singles, two samples or both channels at a time. One picture's worth of music takes an estimated 170, 329 and 365 thousand cycles for three scenes, against 583, 1,184 and 1,340 thousand before. The samples differ from the same calculation in C by 1 at most. Against the old integer version they differ by up to 48 of 32,768, because that one rounded down. `tests/cores/band.py` covers this.
+
+Unicorn knows no paired singles. `tests/ppc/gekko.py` is a model of the Wii's processor that runs them and estimates cycles. It also turns these instructions into words for Zig's assembler, which doesn't know them either.
+
+## Game Boy Advance
+
+`cores/gba/arm.S` runs ARM code in the work RAM and the BIOS, where games keep their sound mixers. The registers, flags and the time stay in registers until the next event. Code there doesn't use the cartridge's prefetch queue, so each fetch has a fixed time. What it leaves to the C++ handlers is found out before anything has changed: status registers, devices, writes to the program counter and pages with translated Thumb code. ARM code in the cartridge still runs the old way. `tests/cores/gba_arm_run.py` runs random programs with and without it and compares registers, flags, time and memory after each event.
+
+`cores/gba/tiles.S` mixes lines with blending, fades and windows. A background has one priority for the whole line, so the layers are sorted once and the first opaque pixel is the front one. The pixel behind it is only looked for when it is needed. `tests/cores/gba_mix.py` compares random lines with a plain C version.
+
+In Dolphin a test program with four layers, 128 sprites and its own mixer took 12.7 ms per picture instead of all of the 16.7 ms there are. Not measured on a Wii.
+
+## Covers
+
+The games page reads each cover with one read of 34 KB. Before, each took about three reads and 92 KB, because every piece went through cache pages of 32 KB that pushed out the folder and the FAT. In Dolphin 100 covers took 66 ms instead of 124 ms, without the time of a real SD card. A cover in several pieces on the drive is read as before. Reads of 32 KB and more no longer go through the cache pages in general.
+
 ## What ships
 
 Run `python tools/assembly/inventory.py 00a41c2 --list-asm` from the repository root to reproduce this update 36 baseline. Omit the revision for the latest commit. The script reads Git objects without changing the checkout. It requires Python 3 and Git.

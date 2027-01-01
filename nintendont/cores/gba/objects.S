@@ -315,6 +315,10 @@
 	.else
 	andi. 12,18,0xf00
 	beq .Lnormal\@
+	/* Most games switch off the objects that they don't use. */
+	andi. 12,18,0xb00
+	cmpwi 12,0x200
+	beq .Lnext\@
 	andi. 12,18,0xc00
 	cmpwi 12,0xc00
 	bne 1f

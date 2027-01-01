@@ -167,8 +167,10 @@ def main():
                 priority = rng.choice([0, 2, 4, 6, 128]) if sprite else rng.choice([1, 3, 5, 7, 128])
                 return priority << 24 | rng.randrange(0x20000 if sprite else 0x10000)
 
-            bg = b"".join(struct.pack(">240I", *(layer(False) for _ in range(240)))
-                          for _ in range(4 if mode < 3 else 1))
+            # A background has one priority for the whole line, as its control register says.
+            bg = b"".join(struct.pack(">240I", *(pixel if pixel >> 31 else pixel & 0xffffff | priority << 24
+                                                 for pixel in (layer(False) for _ in range(240))))
+                          for priority in (rng.choice([1, 3, 5, 7]) for _ in range(4 if mode < 3 else 1)))
             objects = struct.pack(">240I", *(layer(True) for _ in range(240)))
             cpu.mem_write(RAM, bg)
             cpu.mem_write(PALETTE, objects)
@@ -179,7 +181,7 @@ def main():
                     control |= flag
             if mode < 3:
                 control = rng.randrange(0x4000) & 0x3f3f | ((i % 4) << 6)
-                # Arbitrary per-pixel priorities require the generic mixer.
+                # A line without effects goes to the mixer that sorts by the registers, tested below.
                 if mode == 0 and not control:
                     control = 1
                 if i == 253:

@@ -2189,9 +2189,9 @@ u32 TextureCache_CalculateCRC( u32 t, u32 width, u32 height )
    	if ((gDP.otherMode.textureLUT != G_TT_NONE) || (gSP.textureTile[t]->format == G_IM_FMT_CI))
 	{
 		if (gSP.textureTile[t]->size == G_IM_SIZ_4b)
-			crc = Hash_Calculate( crc, &TMEM[0x100 + (gSP.textureTile[t]->palette << 4)], 128 );
+			crc = Hash_Palette( crc, &TMEM[0x100 + (gSP.textureTile[t]->palette << 4)], 16 );
 		else if ((gSP.textureTile[t]->size == G_IM_SIZ_8b) || (gSP.textureTile[t]->size == G_IM_SIZ_16b))
-			crc = Hash_Calculate( crc, &TMEM[0x100], 2048 );
+			crc = Hash_Palette( crc, &TMEM[0x100], 256 );
 	}
 	return crc;
 }
@@ -2338,9 +2338,9 @@ void TextureCache_UpdateBackground()
    	if (gSP.bgImage.format == G_IM_FMT_CI)
 	{
 		if (gSP.bgImage.size == G_IM_SIZ_4b)
-			crc = Hash_Calculate( crc, &TMEM[0x100 + (gSP.bgImage.palette << 4)], 128 );
+			crc = Hash_Palette( crc, &TMEM[0x100 + (gSP.bgImage.palette << 4)], 16 );
 		else if (gSP.bgImage.size == G_IM_SIZ_8b)
-			crc = Hash_Calculate( crc, &TMEM[0x100], 2048 );
+			crc = Hash_Palette( crc, &TMEM[0x100], 256 );
 	}
 
 	CachedTexture *current = TextureCache_FindBackground(crc, gSP.bgImage.width,

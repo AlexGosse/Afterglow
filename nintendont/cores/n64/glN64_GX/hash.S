@@ -43,6 +43,25 @@ ag_hash:
 	b .Lrow
 	.size ag_hash,.-ag_hash
 
+	/* r3 hash so far, r4 palette in TMEM, r5 entries, an even number. Each
+	 * takes a doubleword, of which textures only use the first two bytes. */
+	.globl ag_hash_palette
+	.type ag_hash_palette,@function
+ag_hash_palette:
+	mr 7,5
+	li 8,1
+	subi 9,4,8
+	srwi 10,5,1
+	start
+	mtctr 10
+1:	lwzu 11,8(9)
+	take 3,12,11
+	lwzu 11,8(9)
+	take 12,3,11
+	bdnz 1b
+	b .Lend
+	.size ag_hash_palette,.-ag_hash_palette
+
 	/* r3 hash so far, r4 TMEM, r5 first doubleword, r6 doublewords from
 	 * one row to the next, r7 bytes of a row, r8 rows. TMEM has 512
 	 * doublewords. A row stops at its end, and the next one may be back

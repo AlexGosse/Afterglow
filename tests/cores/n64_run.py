@@ -246,14 +246,14 @@ TYPES = {0: 35, 1: 33, 2: 32, 3: 55, 4: 39, 5: 37, 6: 36, 7: 49, 8: 53, 14: 43, 
 SIZE = {32: 1, 36: 1, 40: 1, 33: 2, 37: 2, 41: 2, 35: 4, 39: 4, 43: 4, 49: 4, 57: 4, 55: 8, 63: 8, 53: 8, 61: 8}
 WIDE = (12, 13, 14, 15)
 FP = (49, 57, 53, 61)
-BASES = (16, 17, 18, 29)
+BASES = (16, 17, 18, 30, 29, 28)        # the last two are never checked
 
 
 def generate(rng, size, pc):
     """Bases stay pointers, r12 to r15 take 64 bits, the rest 32 bits.
     The converter narrows a 64-bit value that a 32-bit instruction reads, which
     games do not do. Singles and doubles do not share registers, as the converter does not keep the other half."""
-    free = rng.sample([*range(2, 12), *range(19, 26), 28, 30], rng.choice([4, 7, 12]))+[0]
+    free = rng.sample([*range(2, 12), *range(19, 26)], rng.choice([4, 7, 12]))+[0]
     code = []
 
     def plain():
@@ -268,7 +268,7 @@ def generate(rng, size, pc):
         if kind < .37 and rng.random() < .5:
             # Another base, or the same one moved.
             base = rng.choice(BASES)
-            return [rc.i_type(9, base, base if base == 29 else rng.choice(BASES[:3]), rng.randrange(-8, 8)*8)]
+            return [rc.i_type(9, base, base if base in BASES[4:] else rng.choice(BASES[:4]), rng.randrange(-8, 8)*8)]
         if kind < .39:
             return [rc.r_type(rng.choice([36, 37, 38, 39, 45, 47, 20, 22, 23, 56, 58, 59, 60, 62, 63, 63]), rng.choice(WIDE), rng.choice(WIDE),
                               rng.choice(WIDE), rng.choice([0, rng.randrange(32), rng.randrange(32)]))]
@@ -712,7 +712,7 @@ def main():
         # Some games keep data in mapped pages. Two of them next to each other need not be so in RDRAM.
         tlb = {}
         if rng.random() < .25:
-            for base in BASES[:3]:
+            for base in BASES[:4]:
                 spot = gpr[base] & M32
                 if spot >> 30 == 2 and spot & 0x1fffffff < RAM_SIZE:
                     page = rng.randrange(8, 1000)
@@ -782,7 +782,7 @@ def main():
         for a, n, base in model.stores:
             if any(a < e and a+n > f for f, e in pages.get(a >> 12, ())):
                 covered = any(x <= a and a+n <= x+m for x, m in machine.freed) or (a, n) in machine.by_c
-                assert covered or base == 29, (*where, "unwatched", hex(a), n)
+                assert covered or base in BASES[4:], (*where, "unwatched", hex(a), n)
         for a, n in machine.freed:
             assert any(a < e and a+n > f for p in (a >> 12, a+n-1 >> 12) for f, e in pages.get(p, ())), \
                 (*where, "reported without need")

@@ -101,11 +101,17 @@ DWORD CRC_CalculatePalette( DWORD crc, void *buffer, DWORD count )
 // while the game runs. hash.S has the PowerPC version.
 #ifdef AG_GBI_PPC
 extern "C" DWORD ag_hash( DWORD hash, const void *buffer, DWORD count );
+extern "C" DWORD ag_hash_palette( DWORD hash, const void *palette, DWORD entries );
 extern "C" DWORD ag_hash_rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows );
 
 DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
 {
 	return ag_hash( hash, buffer, count );
+}
+
+DWORD Hash_Palette( DWORD hash, const void *palette, DWORD entries )
+{
+	return ag_hash_palette( hash, palette, entries );
 }
 
 DWORD Hash_Rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows )
@@ -150,6 +156,16 @@ DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
 	DWORD state[2] = { 0xDEADBEEF + hash + count, 0xDEADBEEF + hash + count + 1 };
 
 	HashRow( state, (const BYTE*) buffer, count );
+	return HashEnd( state );
+}
+
+// A palette in TMEM has one entry in each doubleword, and textures only use the first two bytes.
+DWORD Hash_Palette( DWORD hash, const void *palette, DWORD entries )
+{
+	DWORD state[2] = { 0xDEADBEEF + hash + entries, 0xDEADBEEF + hash + entries + 1 };
+
+	for (DWORD i = 0; i < entries; i++)
+		HashRow( state, (const BYTE*) palette + 8 * i, 4 );
 	return HashEnd( state );
 }
 

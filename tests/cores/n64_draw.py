@@ -37,6 +37,9 @@ extern "C" DWORD c_hash(DWORD hash, void *p, DWORD n) { return Hash_Calculate(ha
 extern "C" void hash_cpp(const u32 *in, u32 n, u32 *out) { out[0]=c_hash(in[0],(u8*)in+in[1],n); }
 extern "C" DWORD ag_hash(DWORD, const void *, DWORD);
 extern "C" void hash_ppc(const u32 *in, u32 n, u32 *out) { out[0]=ag_hash(in[0],(u8*)in+in[1],n); }
+extern "C" DWORD ag_hash_palette(DWORD, const void *, DWORD);
+extern "C" void palette_cpp(const u32 *in, u32 n, u32 *out) { out[0]=Hash_Palette(in[0],in+1,n); }
+extern "C" void palette_ppc(const u32 *in, u32 n, u32 *out) { out[0]=ag_hash_palette(in[0],in+1,n); }
 extern "C" DWORD ag_hash_rows(DWORD, const void *, DWORD, DWORD, DWORD, DWORD);
 extern "C" void rows_cpp(const u32 *in, const void *tmem, u32 *out) { out[0]=Hash_Rows(in[0],tmem,in[1],in[2],in[3],in[4]); }
 extern "C" void rows_ppc(const u32 *in, const void *tmem, u32 *out) { out[0]=ag_hash_rows(in[0],tmem,in[1],in[2],in[3],in[4]); }
@@ -154,6 +157,14 @@ def main():
         if n in (8, 32, 64, 2048):
             print("hash", n, "bytes C++ / PPC instructions", results[0][1], results[1][1])
 
+    for trial in range(40):
+        n = (16, 256)[trial & 1]
+        seed, used = rng.getrandbits(32), [rng.randbytes(4) for _ in range(n)]
+        results = [invoke(state, name, (SRC, n, DST), {SRC: struct.pack(">I", seed)+b"".join(x+rng.randbytes(4) for x in used), DST: bytes(4)}, True)
+                   for name in ("palette_cpp", "palette_ppc")]
+        assert bytes(results[0][0][DST]) == bytes(results[1][0][DST]), ("palette", n)
+        if trial < 2:
+            print("palette of", n, "C++ / PPC instructions", results[0][1], results[1][1])
     for trial in range(400):
         tmem = rng.randbytes(4096)
         line = rng.randrange(0, 20)

@@ -214,6 +214,8 @@
 1:	cmpwi 28,26
 	add 27,27,17
 	blt 2f
+	cmpwi 28,30			/* compilers use s8 like any other */
+	beq 2f
 	rlwinm 25,25,0,30,28		/* not UNSAFE */
 	cmpwi 26,0
 	bne 2f
@@ -856,11 +858,19 @@
 	andi. 0,25,FRESH
 	beq 4f
 	addis 6,22,ag_pointer_owner@ha
-	stb 28,ag_pointer_owner@l(6)
-	slwi 6,28,5
 	slwi 7,22,1
-	addis 6,6,(ag_gpr_cache+20)@ha
-	stw 7,(ag_gpr_cache+20)@l(6)
+	lis 9,(ag_gpr_cache+20)@ha
+	lbz 8,ag_pointer_owner@l(6)
+	addi 9,9,(ag_gpr_cache+20)@l
+	stb 28,ag_pointer_owner@l(6)
+	slwi 8,8,5			/* only pointer 3 can still have an owner */
+	slwi 6,28,5
+	lwzx 0,9,8
+	cmpw 0,7
+	bne 1f
+	li 0,0
+	stwx 0,9,8
+1:	stwx 7,9,6
 4:	cmpwi 22,3
 	beq 5f
 	lis 6,ag_pointer_used@ha

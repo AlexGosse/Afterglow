@@ -4595,6 +4595,7 @@ static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt
 	if(isUnsafe || tlbTier || isNew) rs = mapRegister(_rs);
 	if(k){
 		if(isNew){
+			if(k == 3 && getRegisterPointer(pointerState.owner[3]) == 3) setRegisterPointer(pointerState.owner[3], 0);
 			pointerState.owner[k] = _rs;
 			setRegisterPointer(_rs, k);
 		}
@@ -4709,7 +4710,8 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	int constant = getRegisterConstant(_rs) + immed;
 	int i;
 	
-	if(_rs >= MIPS_REG_K0){
+	// k0, k1, gp and sp. Compilers use s8 like any other register.
+	if(_rs >= MIPS_REG_K0 && _rs != 30){
 		isUnsafe = 0;
 		if(!isConstant){
 			isConstant = 2;

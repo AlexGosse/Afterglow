@@ -78,7 +78,7 @@ A few things that translated code does all the time are shorter now. Both conver
 
 `tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first, others go to an address in any register. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
 
-In Dolphin, one picture of Goose 64 takes 46% less work than in Update 45 (sound and graphics below included), and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, takes 40% less.
+In Dolphin, one picture of Goose 64 takes 47% less work than in Update 45 (sound and graphics below included), and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, takes 41% less.
 
 ### N64 sound
 
@@ -98,6 +98,8 @@ Each texture is found again by a hash of its data. `glN64_GX/hash.S` takes four 
 
 Adding a triangle is one function, `ag_add_triangle`. It reads the same state as `OGL_AddTriangle()` and hands over to that function before it writes anything if the state has changed, the projection has to be switched or a framebuffer texture repeats.
 
+`triangle.S` computes both coordinates of a texture at once as paired singles. The checksum of a color palette reads one word per entry pair in TMEM (`ag_hash_palette` in `hash.S`), instead of going through the generic row checksum.
+
 Changes to textures used to stay marked while the combiner uses none. Each untextured triangle then set up the blending, the depth test and two empty textures again. `OGL_UpdateStates()` now remembers in `textureWaits` that textures are due, and looks at them as soon as a combiner needs one.
 
 Rectangles draw text and score displays, often many in a row. Each used to set up the projection, viewport, culling, scissor and vertex layout for itself and then put the scene's back. Now the setup stays until something else draws (`OGL_rects`, `enterRects()` and `OGL_LeaveRects()` in `OpenGL.cpp`). **Code that changes one of these without `OGL_ClearVtxDesc()` or `OGL_UpdateStates()` has to call `OGL_LeaveRects()` first.** `tests/cores/n64_rects.py` compares the state at each draw in random lists with a run that leaves after every rectangle. A screen clear in the N64's memory now drops the cached lines once instead of writing them back first and dropping them after.
@@ -108,7 +110,7 @@ Rectangles draw text and score displays, often many in a row. Each used to set u
 |---|---:|---:|
 | 255 vertices with the game's projection, both textures | 35,147 | 5,120 |
 | 255 vertices without it, both textures | 38,475 | 8,183 |
-| 128 triangles added, both textures | 89,797 | 44,100 |
+| 128 triangles added, both textures | 84,171 | 35,914 |
 
 In Dolphin, which models instruction times only roughly, one picture of Goose 64 takes 8% less work than in Update 44 and one of a program with 100 turning cubes 12% less. That includes the dispatcher above. Times on a Wii are not known.
 

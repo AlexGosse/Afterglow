@@ -18,59 +18,51 @@
 	stfd 5,\off+24(3)
 	.endm
 
-	/* Keep all six coordinates in flight. Use f3/f4 as the third
-	 * pair after the last multiply needing the tile shift factors. */
+	/* Paired singles. These assemblers do not all know them. */
+	.macro pair op,f,off,base,gqr
+	.long (\op<<26)|(\f<<21)|(\base<<16)|(\gqr<<12)|(\off)
+	.endm
+	.macro ps_two d,a,b,op
+	.long (4<<26)|(\d<<21)|(\a<<16)|(\b<<11)|(\op<<1)
+	.endm
+	.macro ps_times d,a,c
+	.long (4<<26)|(\d<<21)|(\a<<16)|(\c<<6)|(25<<1)
+	.endm
+	.macro ps_plus d,a,c,b			/* a * c + b */
+	.long (4<<26)|(\d<<21)|(\a<<16)|(\b<<11)|(\c<<6)|(29<<1)
+	.endm
+	.macro both_scales
+	ps_two 1,1,2,528
+	.endm
+
+	/* ((s * shift * f1 - tile + offset) * scale) and the same for t, with
+	 * both scales in f1. What does not depend on the vertex comes first,
+	 * so a coordinate can differ from the C++ one in its last bits. */
 	.macro texture tex,tile,off
-	lfs 3,84(\tex)
-	lfs 4,88(\tex)
-	lfs 11,44(4)
-	lfs 12,48(4)
-	lfs 0,44(5)
-	lfs 13,48(5)
-	fmuls 11,11,3
-	fmuls 12,12,4
-	lfs 7,44(6)
-	lfs 8,48(6)
-	fmuls 0,0,3
-	fmuls 13,13,4
-	lfs 5,56(\tile)
-	lfs 6,60(\tile)
-	fmuls 3,7,3
-	fmuls 4,8,4
-	lfs 7,0(\tex)
-	lfs 8,4(\tex)
-	fmsubs 11,11,1,5
-	fmsubs 12,12,2,6
-	lfs 9,76(\tex)
-	lfs 10,80(\tex)
-	fmsubs 0,0,1,5
-	fmsubs 13,13,2,6
-	fmsubs 3,3,1,5
-	fmsubs 4,4,2,6
-	fadds 11,11,7
-	fadds 12,12,8
-	fadds 0,0,7
-	fadds 13,13,8
-	fadds 3,3,7
-	fadds 4,4,8
-	fmuls 11,11,9
-	fmuls 12,12,10
-	fmuls 0,0,9
-	fmuls 13,13,10
-	fmuls 3,3,9
-	fmuls 4,4,10
-	stfs 11,\off(3)
-	stfs 12,\off+4(3)
-	stfs 0,\off+68(3)
-	stfs 13,\off+72(3)
-	stfs 3,\off+136(3)
-	stfs 4,\off+140(3)
+	pair 56,3,84,\tex,0
+	pair 56,5,56,\tile,0
+	pair 56,7,0,\tex,0
+	pair 56,9,76,\tex,0
+	ps_times 3,3,1
+	ps_two 7,7,5,20				/* a - b */
+	pair 56,11,44,4,0
+	pair 56,12,44,5,0
+	ps_times 3,3,9
+	pair 56,0,44,6,0
+	ps_times 7,7,9
+	ps_plus 11,11,3,7
+	ps_plus 12,12,3,7
+	ps_plus 0,0,3,7
+	pair 60,11,\off,3,0
+	pair 60,12,\off+68,3,0
+	pair 60,0,\off+136,3,0
 	.endm
 
 	.globl ag_emit_triangle
 	.type ag_emit_triangle,@function
 ag_emit_triangle:
 	cmpwi 7,0
+	both_scales
 	copy 4,0
 	copy 5,68
 	copy 6,136
@@ -361,6 +353,7 @@ ag_add_triangle:
 	fmuls 1,1,0
 	fmuls 2,2,0
 1:	addi 9,9,combiner@l
+	both_scales
 	lis 7,cache@ha
 	lwz 0,20(9)			/* usesT0 */
 	addi 7,7,cache@l
@@ -429,9 +422,7 @@ ag_add_triangle:
 	 * GQR2 stores floats as bytes with 1.0 at 256, clamped. Each vertex is
 	 * position, color and three coordinate pairs, 40 bytes, and the pipe
 	 * takes the pieces in any size as long as their order is kept. */
-	.macro pair op,f,off,base,gqr
-	.long (\op<<26)|(\f<<21)|(\base<<16)|(\gqr<<12)|(\off)
-	.endm
+
 	.macro coordinates
 	fmr 6,12
 	fmr 10,12

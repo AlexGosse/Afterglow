@@ -102,19 +102,6 @@ static uint8  mapperFDS_diskaccess;	// disk needs to be accessed at least once b
 
 #define DC_INC    1
 
-void FDSGI(GI h) {
-	switch (h)
-	{
-		case GI_CLOSE: FDSClose(); break;
-		case GI_POWER: FDSInit(); break;
-
-		// Unhandled Cases
-		case GI_RESETM2:
-		case GI_RESETSAVE:
-			break;
-	}
-}
-
 static void FDSStateRestore(int version) {
 	int x;
 
@@ -130,7 +117,6 @@ static void FDSStateRestore(int version) {
 
 void FDSSound();
 void FDSSoundReset(void);
-void FDSSoundStateAdd(void);
 static void RenderSound(void);
 static void RenderSoundHQ(void);
 
@@ -381,25 +367,6 @@ static const int bias_tab[8] = { 0, 1, 2, 4, 0, -4, -2, -1 };
 #define mod_disabled fdso.mod_disabled
 
 #define sweep_bias fdso.sweep_bias
-
-void FDSSoundStateAdd(void) {
-	AddExState(fdso.cwave, 64, 0, "WAVE");
-	AddExState(fdso.mwave, 32, 0, "MWAV");
-	AddExState(amplitude, 2, 0, "AMPL");
-	AddExState(SPSG, 0xB, 0, "SPSG");
-
-	AddExState(&cwave_freq, 4, 1, "CFRQ");
-	AddExState(&cwave_pos, 4, 1, "CPOS");
-
-	AddExState(&mod_freq, 4, 1, "MFRQ");
-	AddExState(&mod_pos, 4, 1, "MPOS");
-	AddExState(&mod_disabled, 1, 1, "MDIS");
-
-	AddExState(&sweep_bias, 4, 1, "BIAS");
-
-	AddExState(&fdso.mod_out, 4, 1, "MOUT");
-	AddExState(&fdso.sample_cache_out, 4, 1, "WOUT");
-}
 
 static DECLFR(FDSSRead) {
 	switch (A & 0xF) {
@@ -835,98 +802,6 @@ static void PostSave(void) {
 		for (b = 0; b < 65500; b++)
 			diskdata[x][b] ^= diskdatao[x][b];
 	}
-}
-
-int FDSLoad(const char *name, FCEUFILE *fp) {
-	int x;
-	
-	// try to load FDS image first
-	FreeFDSMemory();
-	int load_result = SubLoad(fp);
-	switch (load_result)
-	{
-	case 1:
-		FreeFDSMemory();
-		return LOADER_INVALID_FORMAT;
-	case 2:
-		FreeFDSMemory();
-		FCEU_PrintError("Unable to allocate memory.");
-		return LOADER_HANDLED_ERROR;
-	}
-
-	// load FDS BIOS next
-	ResetCartMapping();
-	if(FDSRAM)
-		free(FDSRAM);
-	FDSRAM = NULL;
-	if(CHRRAM)
-		free(CHRRAM);
-	CHRRAM = NULL;
-
-	FDSBIOSsize = 8192;
-	SetupCartPRGMapping(0, FDSBIOS, FDSBIOSsize, 0);
-
-	if (!disableBatteryLoading) {
-		FCEUFILE *tp;
-		char *fn = strdup(FCEU_MakeFName(FCEUMKF_FDS, 0, 0).c_str());
-
-		int x;
-		for (x = 0; x < TotalSides; x++) {
-			diskdatao[x] = (uint8*)FCEU_malloc(65500);
-			memcpy(diskdatao[x], diskdata[x], 65500);
-		}
-	}
-	GameInfo->type = GIT_FDS;
-	GameInterface = FDSGI;
-	isFDS = true;
-
-	SelectDisk = 0;
-	InDisk = 255;
-
-	ResetExState(PreSave, PostSave);
-	FDSSoundStateAdd();
-
-	for (x = 0; x < TotalSides; x++) {
-		char temp[8];
-		snprintf(temp, sizeof(temp), "DDT%d", x);
-		AddExState(diskdata[x], 65500, 0, temp);
-	}
-
-	AddExState(FDSRegs, sizeof(FDSRegs), 0, "FREG");
-	AddExState(&IRQCount, 4, 1, "IRQC");
-	AddExState(&IRQLatch, 4, 1, "IQL1");
-	AddExState(&IRQa, 1, 0, "IRQA");
-	AddExState(&writeskip, 1, 0, "WSKI");
-	AddExState(&DiskPtr, 4, 1, "DPTR");
-	AddExState(&DiskSeekIRQ, 4, 1, "DSIR");
-	AddExState(&SelectDisk, 1, 0, "SELD");
-	AddExState(&InDisk, 1, 0, "INDI");
-	AddExState(&DiskWritten, 1, 0, "DSKW");
-	AddExState(&mapperFDS_control, 1, 0, "CTRG");
-	AddExState(&mapperFDS_filesize, 2, 1, "FLSZ");
-	AddExState(&mapperFDS_block, 1, 0, "BLCK");
-	AddExState(&mapperFDS_blockstart, 2, 1, "BLKS");
-	AddExState(&mapperFDS_blocklen, 2, 1, "BLKL");
-	AddExState(&mapperFDS_diskaddr, 2, 1, "DADR");
-	AddExState(&mapperFDS_diskaccess, 1, 0, "DACC");
-
-	CHRRAMSize = 8192;
-	CHRRAM = (uint8*)FCEU_gmalloc(CHRRAMSize);
-	SetupCartCHRMapping(0, CHRRAM, CHRRAMSize, 1);
-	AddExState(CHRRAM, CHRRAMSize, 0, "CHRR");
-
-	FDSRAMSize = 32768;
-	FDSRAM = (uint8*)FCEU_gmalloc(FDSRAMSize);
-	SetupCartPRGMapping(1, FDSRAM, FDSRAMSize, 1);
-	AddExState(FDSRAM, FDSRAMSize, 0, "FDSR");
-
-	SetupCartMirroring(0, 0, 0);
-
-	FCEU_printf(" Sides: %d\n\n", TotalSides);
-
-	FCEUI_SetVidSystem(0);
-
-	return LOADER_OK;
 }
 
 void FDSClose(void) {

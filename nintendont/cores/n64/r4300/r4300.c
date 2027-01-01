@@ -413,18 +413,6 @@ void cpu_init(void){
    cpu_inited = 1;
 }
 
-void cpu_deinit(void){
-	// No need to check these if we were in the pure interp
-	if(dynacore != 2 && !cpu_inited){
-		for (i=0; i<0x100000; i++) {
-		if (block_at(i)) {
-			deinit_block(block_at(i));
-			free(block_at(i));
-				}
-		}
-	}
-}
-
 /* The memory is another one now (a state was loaded): all recompiled code is out of date. */
 void cpu_restart(void)
 {

@@ -586,20 +586,9 @@ void soundResume()
 	soundPaused = false;
 }
 
-void soundSetVolume( float volume )
-{
-	soundVolume = volume;
-}
-
 float soundGetVolume()
 {
 	return soundVolume;
-}
-
-void soundSetEnable(int channels)
-{
-	soundEnableFlag = channels;
-	apply_muting();
 }
 
 int soundGetEnable()

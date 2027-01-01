@@ -52,29 +52,6 @@
 # define LOCAL_TO_LE_64(x) (x)
 #endif
 
-///endian-flips count bytes.  count should be even and nonzero.
-void FlipByteOrder(uint8 *src, uint32 count)
-{
-	uint8 *start=src;
-	uint8 *end=src+count-1;
-
-	if((count&1) || !count)        return;         /* This shouldn't happen. */
-
-	// Swap each pair once: count/2 swaps. (The loop used to run count times,
-	// which swapped every pair twice and left the bytes exactly as they were.)
-	count>>=1;
-	while(count--)
-	{
-		uint8 tmp;
-
-		tmp=*end;
-		*end=*start;
-		*start=tmp;
-		end--;
-		start++;
-	}
-}
-
 ///writes a little endian 16bit value to the specified file
 int write16le(uint16 b, FILE *fp)
 {
@@ -241,8 +218,6 @@ int write32le(u32 b, EMUFILE *fp)
 	fp->fwrite(s,4);
 	return 4;
 }
-
-void writebool(bool b, EMUFILE* os) { write32le(b?1:0,os); }
 
 int write64le(uint64 b, EMUFILE* os)
 {

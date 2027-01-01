@@ -87,10 +87,8 @@ public:
 	// Counts number of clocks needed until 'count' samples will be available.
 	// If buffer can't even hold 'count' samples, returns number of clocks until
 	// buffer becomes full.
-	blip_time_t count_clocks( long count ) const;
 
 	// Number of raw samples that can be mixed within frame of specified duration.
-	long count_samples( blip_time_t duration ) const;
 
 	// Mixes in 'count' samples from 'buf_in'
 	void mix_samples( blip_sample_t const* buf_in, long count );
@@ -275,7 +273,6 @@ class Silent_Blip_Buffer : public Blip_Buffer {
 public:
 	// The following cannot be used
 	blargg_err_t set_sample_rate( long samples_per_sec, int msec_length );
-	blip_time_t count_clocks( long count ) const;
 	void mix_samples( blip_sample_t const* buf, long count );
 
 	Silent_Blip_Buffer();

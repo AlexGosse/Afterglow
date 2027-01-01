@@ -123,7 +123,6 @@ void note_freed_func(PowerPC_func* func);
  */
 PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr);
 void init_block  (PowerPC_block* ppc_block);
-void deinit_block(PowerPC_block* ppc_block);
 void invalidate_block(PowerPC_block* ppc_block, int is_deinit);
 
 #include "../tables.h"

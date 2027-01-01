@@ -290,12 +290,6 @@ struct PPUREGS {
 } ppur;
 
 int newppu_get_scanline() { return ppur.status.sl; }
-int newppu_get_dot() { return ppur.status.cycle; }
-void newppu_hacky_emergency_reset()
-{
-	if(ppur.status.end_cycle == 0)
-		ppur.reset();
-}
 
 static void makeppulut(void) {
 	int x;
@@ -411,17 +405,6 @@ uint8* FCEUPPU_GetCHR(uint32 vadr, uint32 refreshaddr) {
 			return MMC5BGVRAMADR(vadr);
 		}
 	} else return VRAMADR(vadr);
-}
-
-//likewise for ATTR
-int FCEUPPU_GetAttr(int ntnum, int xt, int yt) {
-	int attraddr = 0x3C0 + ((yt >> 2) << 3) + (xt >> 2);
-	int temp = (((yt & 2) << 1) + (xt & 2));
-	int refreshaddr = xt + yt * 32;
-	if (MMC5Hack && MMC5HackCHRMode == 1)
-		return (MMC5HackExNTARAMPtr[refreshaddr & 0x3ff] & 0xC0) >> 6;
-	else
-		return (vnapage[ntnum][attraddr] & (3 << temp)) >> temp;
 }
 
 //new ppu-----
@@ -559,17 +542,6 @@ void (*FFCEUX_PPUWrite)(uint32 A, uint8 V) = 0;
 //whether to use the new ppu
 int newppu = 0;
 
-void ppu_getScroll(int &xpos, int &ypos) {
-	if (newppu) {
-		ypos = ppur._vt * 8 + ppur._fv + ppur._v * 256;
-		xpos = ppur._ht * 8 + ppur.fh + ppur._h * 256;
-	} else {
-		xpos = ((RefreshAddr & 0x400) >> 2) | ((RefreshAddr & 0x1F) << 3) | XOffset;
-
-		ypos = ((RefreshAddr & 0x3E0) >> 2) | ((RefreshAddr & 0x7000) >> 12);
-		if (RefreshAddr & 0x800) ypos += 240;
-	}
-}
 //---------------
 
 static DECLFR(A2002) {
@@ -1080,16 +1052,6 @@ void FCEUPPU_LineUpdate(void) {
 }
 
 static bool rendersprites = true, renderbg = true;
-
-void FCEUI_SetRenderPlanes(bool sprites, bool bg) {
-	rendersprites = sprites;
-	renderbg = bg;
-}
-
-void FCEUI_GetRenderPlanes(bool& sprites, bool& bg) {
-	sprites = rendersprites;
-	bg = renderbg;
-}
 
 static void CheckSpriteHit(int p);
 
@@ -2250,16 +2212,6 @@ SFORMAT FCEU_NEWPPU_STATEINFO[] = {
 void FCEUPPU_SaveState(void) {
 	TempAddrT = TempAddr;
 	RefreshAddrT = RefreshAddr;
-}
-
-uint32 FCEUPPU_PeekAddress()
-{
-	if (newppu)
-	{
-		return ppur.get_2007access() & 0x3FFF;
-	}
-
-	return RefreshAddr & 0x3FFF;
 }
 
 //---------------------

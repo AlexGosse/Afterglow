@@ -14,46 +14,6 @@ static z_off_t (ZEXPORT *utilGzSeekFunc)(gzFile, z_off_t, int) = NULL;
 
 extern bool cpuIsMultiBoot;
 
-bool utilIsGBAImage(const char * file)
-{
-  cpuIsMultiBoot = false;
-  if(strlen(file) > 4) {
-    const char * p = strrchr(file,'.');
-
-    if(p != NULL) {
-      if((strcasecmp(p, ".agb") == 0) ||
-         (strcasecmp(p, ".gba") == 0) ||
-         (strcasecmp(p, ".bin") == 0) ||
-         (strcasecmp(p, ".elf") == 0))
-        return true;
-      if(strcasecmp(p, ".mb") == 0) {
-        cpuIsMultiBoot = true;
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-bool utilIsGBImage(const char * file)
-{
-  if(strlen(file) > 4) {
-    const char * p = strrchr(file,'.');
-
-    if(p != NULL) {
-      if((strcasecmp(p, ".dmg") == 0) ||
-         (strcasecmp(p, ".gb") == 0) ||
-         (strcasecmp(p, ".gbc") == 0) ||
-         (strcasecmp(p, ".cgb") == 0) ||
-         (strcasecmp(p, ".sgb") == 0))
-        return true;
-    }
-  }
-
-  return false;
-}
-
 void utilWriteInt(gzFile gzFile, int i)
 {
   utilGzWriteBE(gzFile, &i, sizeof(int), sizeof(int));

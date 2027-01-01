@@ -51,16 +51,6 @@ static SFORMAT StateRegs[] =
 
 // VRC7 Sound
 
-void DoVRC7Sound(void) {
-	int32 z, a;
-	if (FSettings.soundq >= 1)
-		return;
-	z = ((SOUNDTS << 16) / soundtsinc) >> 4;
-	a = z - dwave;
-	OPLL_fillbuf(VRC7Sound, &Wave[dwave], a, 1);
-	dwave += a;
-}
-
 void UpdateOPLNEO(int32 *Wave, int Count) {
 	OPLL_fillbuf(VRC7Sound, Wave, Count, 4);
 }
@@ -213,10 +203,4 @@ void Mapper85_Init(CartInfo *info) {
 	GameStateRestore = StateRestore;
 	VRC7_ESI();
 	AddExState(&StateRegs, ~0, 0, 0);
-}
-
-void NSFVRC7_Init(void) {
-	SetWriteHandler(0x9010, 0x901F, VRC7Write);
-	SetWriteHandler(0x9030, 0x903F, VRC7Write);
-	VRC7_ESI();
 }

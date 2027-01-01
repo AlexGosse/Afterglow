@@ -93,18 +93,6 @@ unsigned long add_random_interupt_time(void)
   return randomize_interrupt ? (unsigned long)(rand() & 0x3F) : 0;
 }
 
-void print_queue()
-{
-  interupt_queue *aux;
-  printf("------------------ %x\n", (unsigned int)Count);
-  aux = q;
-  while (aux != NULL) {
-    printf("Count:%x, %x\n", (unsigned int)aux->count, aux->type);
-    aux = aux->next;
-  }
-  printf("------------------\n");
-}
-
 int before_event(unsigned long evt1, unsigned long evt2, int type2)
 {
   unsigned long count = Count;

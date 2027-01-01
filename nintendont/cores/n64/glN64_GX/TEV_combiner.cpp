@@ -187,15 +187,6 @@ void Init_TEV_combine()	//Called at Combiner Init
 	}*/
 }
 
-void Uninit_TEV_combine()	//Never Called...
-{
-/*	for (int i = 0; i < OGL.maxTextureUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE );
-	}*/
-}
-
 void Update_TEV_combine_Colors( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates()
 {
 	//Set Constant TEV registers
@@ -753,24 +744,6 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 	TEVcombiner->numTevStages = currStageA;	//input for GX_SetNumTevStages(u8 num)
 
 	return TEVcombiner;
-}
-
-void BeginTextureUpdate_TEV_combine()	//Called from OGL_UpdateStates() before loading new textures.
-{
-/*	for (int i = 0; i < OGL.maxTextureUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glDisable( GL_TEXTURE_2D );
-	}*/
-}
-
-void EndTextureUpdate_TEV_combine()	//Never called - Set_texture_env_combine() is called instead.
-{
-/*	for (int i = 0; i < ((TexEnvCombiner*)combiner.current->compiled)->usedUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glEnable( GL_TEXTURE_2D );
-	}*/
 }
 
 void Set_TEV_combine( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates() after loading new textures.

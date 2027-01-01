@@ -50,112 +50,10 @@ static char FileExt[2048];	//Includes the . character, as in ".nes"
 char FileBase[2048];
 static char FileBaseDirectory[2048];
 
-
-void ApplyIPS(FILE *ips, FCEUFILE* fp)
-{
-	uint8 header[5];
-	uint32 count=0;
-
-	if(!ips) return;
-
-	char* buf = (char*)FCEU_malloc(fp->size);
-	memcpy(buf,fp->EnsureMemorystream()->buf(),fp->size);
-
-
-	FCEU_printf(" Applying IPS...\n");
-	if(fread(header,1,5,ips)!=5)
-	{
-		goto end;
-	}
-	if(memcmp(header,"PATCH",5))
-	{
-		goto end;
-	}
-
-	while(fread(header,1,3,ips)==3)
-	{
-		uint32 offset=(header[0]<<16)|(header[1]<<8)|header[2];
-		uint16 size;
-
-		if(!memcmp(header,"EOF",3))
-		{
-			FCEU_printf(" IPS EOF:  Did %d patches\n\n",count);
-			goto end;
-		}
-
-		size=fgetc(ips)<<8;
-		size|=fgetc(ips);
-		if(!size)	/* RLE */
-		{
-			char *start;
-			char b;
-			size=fgetc(ips)<<8;
-			size|=fgetc(ips);
-
-			//FCEU_printf("  Offset: %8d  Size: %5d RLE\n",offset,size);
-
-			if((offset+size)>(uint32)fp->size)
-			{
-				// Probably a little slow.
-				char *newbuf=(char *)FCEU_realloc(buf,offset+size);
-				buf=newbuf;
-				memset(buf+fp->size,0,offset+size-fp->size);
-				fp->size=offset+size;
-			}
-			b=fgetc(ips);
-			start=buf+offset;
-			do
-			{
-				*start=b;
-				start++;
-			} while(--size);
-		}
-		else		/* Normal patch */
-		{
-			//FCEU_printf("  Offset: %8d  Size: %5d\n",offset,size);
-			if((offset+size)>(uint32)fp->size)
-			{
-				// Probably a little slow.
-				char *newbuf=(char *)FCEU_realloc(buf,offset+size);
-				buf=newbuf;
-				memset(buf+fp->size,0,offset+size-fp->size);
-				fp->size=offset+size;
-			}
-			if ( fread(buf+offset,1,size,ips) != static_cast<size_t>(size) )
-			{
-				FCEU_printf(" Warn IPS data read came up short!\n");
-			}
-		}
-		count++;
-	}
-	FCEU_printf(" Hard IPS end!\n");
-end:
-	fclose(ips);
-	EMUFILE_MEMORY* ms = new EMUFILE_MEMORY(buf,fp->size);
-	fp->SetStream(ms);
-}
-
 std::string FCEU_MakeIpsFilename(FileBaseInfo fbi) {
 	char ret[FILENAME_MAX] = "";
 	snprintf(ret, sizeof(ret), "%s" PSS "%s%s.ips",fbi.filebasedirectory.c_str(),fbi.filebase.c_str(),fbi.ext.c_str());
 	return ret;
-}
-
-void FCEU_SplitArchiveFilename(std::string src, std::string& archive, std::string& file, std::string& fileToOpen)
-{
-	size_t pipe = src.find_first_of('|');
-	if(pipe == std::string::npos)
-	{
-		archive = "";
-		file = src;
-		fileToOpen = src;
-	}
-	else
-	{
-		archive = src.substr(0,pipe);
-		file = src.substr(pipe+1);
-		fileToOpen = archive;
-	}
 }
 
 FileBaseInfo CurrentFileBase() {
@@ -174,27 +72,10 @@ FileBaseInfo DetermineFileBase(const char *f) {
 }
 
 inline FileBaseInfo DetermineFileBase(const std::string& str) { return DetermineFileBase(str.c_str()); }
-FCEUFILE * FCEU_fopen(const char *path, const char *ipsfn, const char *mode, char *ext, int index, const char** extensions, int* userCancel)
-{
-	return 0;
-}
-
-int FCEU_fclose(FCEUFILE *fp)
-{
-	delete fp;
-	return 1;
-}
 
 uint64 FCEU_fread(void *ptr, size_t size, size_t nmemb, FCEUFILE *fp)
 {
 	return fp->stream->fread((char*)ptr,size*nmemb);
-}
-
-uint64 FCEU_fwrite(void *ptr, size_t size, size_t nmemb, FCEUFILE *fp)
-{
-	fp->stream->fwrite((char*)ptr,size*nmemb);
-	//todo - how do we tell how many bytes we wrote?
-	return nmemb;
 }
 
 int FCEU_fseek(FCEUFILE *fp, long offset, int whence)
@@ -207,11 +88,6 @@ int FCEU_fseek(FCEUFILE *fp, long offset, int whence)
 uint64 FCEU_ftell(FCEUFILE *fp)
 {
 	return fp->stream->ftell();
-}
-
-int FCEU_read16le(uint16 *val, FCEUFILE *fp)
-{
-	return read16le(val,fp->stream);
 }
 
 int FCEU_read32le(uint32 *Bufo, FCEUFILE *fp)
@@ -229,12 +105,6 @@ uint64 FCEU_fgetsize(FCEUFILE *fp)
 	return fp->size;
 }
 
-int FCEU_fisarchive(FCEUFILE *fp)
-{
-	if(fp->archiveIndex==0) return 0;
-	else return 1;
-}
-
 std::string GetMfn() //Retrieves the movie filename from curMovieFilename (for adding to savestate and auto-save files)
 {
 	std::string movieFilenamePart;
@@ -247,27 +117,7 @@ std::string GetMfn() //Retrieves the movie filename from curMovieFilename (for a
 	return movieFilenamePart;
 }
 
-/// Updates the base directory
-void FCEUI_SetBaseDirectory(std::string const & dir)
-{
-	BaseDirectory = dir;
-}
-/// Gets the base directory
-const char *FCEUI_GetBaseDirectory(void)
-{
-	return BaseDirectory.c_str();
-}
-
 static char *odirs[FCEUIOD__COUNT]={0,0,0,0,0,0,0,0,0,0,0,0,0};     // odirs, odors. ^_^
-
-void FCEUI_SetDirOverride(int which, char *n)
-{
-	//	FCEU_PrintError("odirs[%d]=%s->%s", which, odirs[which], n);
-	if (which < FCEUIOD__COUNT)
-	{
-		odirs[which] = n;
-	}
-}
 
 std::string  FCEU_GetPath(int type)
 {
@@ -547,41 +397,4 @@ std::string FCEU_MakeFName(int type, int id1, const char *cd1)
 
 	//convert | to . for archive filenames.
 	return mass_replace(ret,"|",".");
-}
-
-void GetFileBase(const char *f)
-{
-	FileBaseInfo fbi = DetermineFileBase(f);
-	strcpy(FileBase,fbi.filebase.c_str());
-	strcpy(FileBaseDirectory,fbi.filebasedirectory.c_str());
-}
-
-bool FCEU_isFileInArchive(const char *path)
-{
-	bool isarchive = false;
-	FCEUFILE* fp = FCEU_fopen(path,0,"rb",0,0);
-	if(fp) {
-		isarchive = fp->isArchive();
-		delete fp;
-	}
-	return isarchive;
-}
-
-
-
-void FCEUARCHIVEFILEINFO::FilterByExtension(const char** ext)
-{
-	if(!ext) return;
-	int count = size();
-	for(int i=count-1;i>=0;i--) {
-		std::string fext = getExtension((*this)[i].name.c_str());
-		const char** currext = ext;
-		while(*currext) {
-			if(fext == *currext)
-				goto ok;
-			currext++;
-		}
-		this->erase(begin()+i);
-	ok: ;
-	}
 }

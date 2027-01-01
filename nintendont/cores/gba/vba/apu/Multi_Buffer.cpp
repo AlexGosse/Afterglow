@@ -102,15 +102,6 @@ void Tracked_Blip_Buffer::remove_samples( long n )
 	Blip_Buffer::remove_samples( n );
 }
 
-void Tracked_Blip_Buffer::remove_all_samples()
-{
-	long avail = samples_avail();
-	if ( !non_silent() )
-		remove_silence( avail );
-	else
-		remove_samples( avail );
-}
-
 long Tracked_Blip_Buffer::read_samples( blip_sample_t* out, long count )
 {
 	count = Blip_Buffer::read_samples( out, count );

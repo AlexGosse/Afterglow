@@ -814,32 +814,6 @@ void TextureCache_Init()
 	TextureCache_ActivateDummy( 2 );
 }
 
-BOOL TextureCache_Verify()
-{
-	s16 i = 0;
-	CachedTexture *current;
-	
-	current = cache.top;
-
-	while (current)
-	{
-		i++;
-		current = current->lower;
-	}
-	if ((unsigned short)i != cache.numCached) return FALSE;
-
-	i = 0;
-	current = cache.bottom;
-	while (current)
-	{
-		i++;
-		current = current->higher;
-	}
-	if ((unsigned short)i != cache.numCached) return FALSE;
-
-	return TRUE;
-}
-
 // Special case handling because a CachedTexture slot was re-used while a FrameBuffer still referenced it.
 static BOOL _texHeapOwns(const void *ptr)
 {
@@ -2411,11 +2385,6 @@ void TextureCache_Update( u32 t )
 //	TextureCache_ActivateDummy( t );
 
 	cache.cachedBytes += cache.current[t]->textureBytes;
-}
-
-void TextureCache_ActivateNoise( u32 t )
-{
-	//Noise is not being implemented for now.
 }
 
 #if defined(__GX__) && !defined(AG_MODES_PPC)

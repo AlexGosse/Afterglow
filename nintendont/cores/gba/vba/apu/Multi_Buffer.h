@@ -102,7 +102,6 @@ public:
 		blip_ulong non_silent() const;
 
 		// remove_samples( samples_avail() )
-		void remove_all_samples();
 
 	public:
 		BLARGG_DISABLE_NOTHROW

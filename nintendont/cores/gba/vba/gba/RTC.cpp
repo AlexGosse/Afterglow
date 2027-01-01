@@ -44,11 +44,6 @@ void rtcEnable(bool e)
   rtcEnabled = e;
 }
 
-bool rtcIsEnabled()
-{
-  return rtcEnabled;
-}
-
 void rtcEnableWarioRumble(bool e)
 {
   if (e) rtcEnable(true);

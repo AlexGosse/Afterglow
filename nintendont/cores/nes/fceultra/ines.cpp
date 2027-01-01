@@ -1130,64 +1130,6 @@ init_ok:
 	return LOADER_OK;
 }
 
-// bbit edited: the whole function below was added
-int iNesSave(void) {
-	char name[2048];
-
-	strcpy(name, LoadedRomFName);
-	if (strcmp(name + strlen(name) - 4, ".nes") != 0) { //para edit
-		strcat(name, ".nes");
-	}
-
-	return iNesSaveAs(name);
-}
-
-int iNesSaveAs(const char* name)
-{
-	//adelikat: TODO: iNesSave() and this have pretty much the same code, outsource the common code to a single function
-	//caitsith2: done. iNesSave() now gets filename and calls iNesSaveAs with that filename.
-	FILE *fp;
-
-	if ((GameInfo->type != GIT_CART) && (GameInfo->type != GIT_VSUNI)) return 0;
-	if (GameInterface != iNESGI) return 0;
-
-	fp = fopen(name, "wb");
-	if (!fp)
-		return 0;
-
-	if (fwrite(&head, 1, 16, fp) != 16)
-	{
-		fclose(fp);
-		return 0;
-	}
-
-	if (head.ROM_type & 4)
-	{
-		/* Trainer */
-		fwrite(trainerpoo, 512, 1, fp);
-	}
-
-	fwrite(ROM, 0x4000, ROM_size, fp);
-
-	if (head.VROM_size)
-		fwrite(VROM, 0x2000, head.VROM_size, fp);
-
-	fclose(fp);
-	return 1;
-}
-
-//para edit: added function below
-char *iNesShortFName(void) {
-	char *ret;
-
-	if (!(ret = strrchr(LoadedRomFName, '\\')))
-	{
-		if (!(ret = strrchr(LoadedRomFName, '/')))
-			return 0;
-	}
-	return ret + 1;
-}
-
 static int iNES_Init(int num) {
 	BMAPPINGLocal *tmp = bmap;
 

@@ -39,19 +39,16 @@ void FCEU_gfree(void *ptr);
 void *FCEU_amalloc(size_t size, size_t alignment = 256);
 
 //frees memory allocated with FCEU_amalloc
-void FCEU_afree(void* ptr);
 
 //free memory allocated with FCEU_malloc
 void FCEU_free(void *ptr);
 
 //reallocate memory allocated with FCEU_malloc
-void* FCEU_realloc(void* ptr, size_t size);
 
 //don't use these. change them if you find them.
 void *FCEU_dmalloc(size_t size);
 
 //don't use these. change them if you find them.
-void FCEU_dfree(void *ptr);
 
 //aborts the process for fatal errors
 void FCEU_abort(const char* message = nullptr);

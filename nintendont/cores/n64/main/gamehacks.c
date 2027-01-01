@@ -144,11 +144,6 @@ void hack_topgear_od_u() {
 	compare_hword_write_hword(0x80001B4E, 0x80001B4E, 0x0001, 0);
 }
 
-
-void hack_paperboy() {
-	// NOP
-}
-
 void hack_winback() {
 	//NOP
 }
@@ -271,13 +266,6 @@ void hack_pilotwings_j() {
 	compare_byte_write_byte(0x80263D31, 0x3D, 0xFF);
 	compare_byte_write_byte(0x80263D71, 0x3D, 0xFF);
 }
-
-void hack_zelda_oot() {
-	if(zelda_subscreen_address) {
-		rdramb[zelda_subscreen_address] = 2;
-	}
-}
-
 
 // Return a pointer to the game specific hack or 0 if there isn't any
 void *GetGameSpecificHack() {

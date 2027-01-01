@@ -1147,20 +1147,6 @@ void gSPCopyVertex( SPVertex *dest, SPVertex *src )
 	dest->t = src->t;
 }
 
-void gSPInterpolateVertex( SPVertex *dest, f32 percent, SPVertex *first, SPVertex *second )
-{
-	dest->x = first->x + percent * (second->x - first->x);
-	dest->y = first->y + percent * (second->y - first->y);
-	dest->z = first->z + percent * (second->z - first->z);
-	dest->w = first->w + percent * (second->w - first->w);
-	dest->r = first->r + percent * (second->r - first->r);
-	dest->g = first->g + percent * (second->g - first->g);
-	dest->b = first->b + percent * (second->b - first->b);
-	dest->a = first->a + percent * (second->a - first->a);
-	dest->s = first->s + percent * (second->s - first->s);
-	dest->t = first->t + percent * (second->t - first->t);
-}
-
 static inline void addTriangle( s32 v0, s32 v1, s32 v2 )
 {
 	if ((v0 < SP_VERTEX_COUNT) && (v1 < SP_VERTEX_COUNT) && (v2 < SP_VERTEX_COUNT))

@@ -511,30 +511,6 @@ void init_block(PowerPC_block* ppc_block){
 	invalid_code_set(ppc_block->start_address>>12, 0);
 }
 
-void deinit_block(PowerPC_block* ppc_block){
-
-	invalidate_block(ppc_block, 1);
-
-	// We need to mark all equivalent addresses as invalid
-	if(ppc_block->start_address+0x1000 < 0x80000000 || ppc_block->start_address >= 0xc0000000){
-		unsigned long paddr = virtual_to_physical_address(ppc_block->start_address, 2);
-		
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-
-		paddr += 0x1000 - 4;
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-	} else {
-		unsigned long paddr = ppc_block->start_address ^ 0x20000000;
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-	}
-}
-
 int is_j_out(int branch, int is_aa){
 	if(is_aa)
 		return ((branch << 2 | (addr_first & 0xF0000000)) <  addr_first ||
@@ -710,9 +686,6 @@ static int pass0(PowerPC_block* ppc_block){
 
 inline unsigned long update_invalid_addr(unsigned long addr);
 
-void jump_to(unsigned int address){
-	r4300.stop = 1;
-}
 unsigned long jump_target;
 
 static void genJumpPad(void){

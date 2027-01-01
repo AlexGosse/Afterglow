@@ -51,8 +51,6 @@ public:
 
 	virtual ~EMUFILE() {}
 
-	static bool readAllBytes(std::vector<u8>* buf, const std::string& fname);
-
 	bool fail(bool unset=false) { bool ret = failbit; if(unset) unfail(); return ret; }
 	void unfail() { failbit=false; }
 
@@ -103,10 +101,6 @@ public:
 	void write8le(u8 val);
 	size_t read8le(u8* val);
 	u8 read8le();
-	void writedouble(double* val);
-	void writedouble(double val);
-	double readdouble();
-	size_t readdouble(double* val);
 
 	virtual int fseek(int offset, int origin) = 0;
 

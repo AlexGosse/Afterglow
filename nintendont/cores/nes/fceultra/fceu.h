@@ -42,15 +42,9 @@ void ResetMapping(void);
 void ResetNES(void);
 void PowerNES(void);
 
-void SetAutoFireOffset(int offset);
-void SetAutoFirePattern(int onframes, int offframes);
-void GetAutoFirePattern( int *onframes, int *offframes);
-bool GetAutoFireState(int btnIdx);
 void AutoFire(void);
-void FCEUI_RewindToLastAutosave(void);
 
 //mbg 7/23/06
-const char *FCEUI_GetAboutString(void);
 
 extern uint64 timestampbase;
 
@@ -78,9 +72,6 @@ extern  uint8  *RAM;            //shared memory modifications
 extern int EmulationPaused;
 extern int frameAdvance_Delay;
 extern int RAMInitOption;
-
-uint8 FCEU_ReadRomByte(uint32 i);
-void FCEU_WriteRomByte(uint32 i, uint8 value);
 
 extern readfunc ARead[0x10000];
 extern writefunc BWrite[0x10000];
@@ -136,7 +127,6 @@ typedef struct fceu_settings_struct {
 	int lowpass;
 } FCEUS;
 
-int FCEU_TextScanlineOffset(int y);
 int FCEU_TextScanlineOffsetFromBottom(int y);
 
 extern FCEUS FSettings;
@@ -146,8 +136,6 @@ bool CheckFileExists(const char* filename);	//Receives a filename (fullpath) and
 void FCEU_PrintError( __FCEU_PRINTF_FORMAT const char *format, ...)  __FCEU_PRINTF_ATTRIBUTE( 1, 2 );
 void FCEU_printf( __FCEU_PRINTF_FORMAT const char *format, ...)  __FCEU_PRINTF_ATTRIBUTE( 1, 2 );
 void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos, ...)  __FCEU_PRINTF_ATTRIBUTE( 1, 3 );
-void FCEU_DispMessageOnMovie( __FCEU_PRINTF_FORMAT const char *format, ...)  __FCEU_PRINTF_ATTRIBUTE( 1, 2 );
-void FCEU_TogglePPU();
 
 void SetNESDeemph_OldHacky(uint8 d, int force);
 void DrawTextTrans(uint8 *dest, uint32 width, uint8 *textmsg, uint8 fgcolor);

@@ -660,15 +660,6 @@ void FCEUI_SetInput(int port, ESI type, void *ptr, int attrib)
 	SetInputStuff(port);
 }
 
-void FCEUI_SetInputFC(ESIFC type, void *ptr, int attrib)
-{
-	portFC.attrib = attrib;
-	portFC.type = type;
-	portFC.ptr = ptr;
-	SetInputStuffFC();
-}
-
-
 //initializes the input system to power-on state
 void InitializeInput(void)
 {
@@ -692,15 +683,6 @@ void InitializeInput(void)
 	SetInputStuffFC();
 }
 
-
-bool FCEUI_GetInputFourscore()
-{
-	return FSAttached;
-}
-bool FCEUI_GetInputMicrophone()
-{
-	return replaceP2StartWithMicrophone;
-}
 void FCEUI_SetInputFourscore(bool attachFourscore)
 {
 	FSAttached = attachFourscore;
@@ -755,81 +737,12 @@ void FCEU_QSimpleCommand(int cmd)
 	}
 }
 
-void FCEUI_FDSSelect(void)
-{
-	if(!FCEU_IsValidUI(FCEUI_SWITCH_DISK))
-		return;
-
-	// FCEU_DispMessage("Command: Switch disk side", 0);
-	FCEU_QSimpleCommand(FCEUNPCMD_FDSSELECT);
-}
-
-void FCEUI_FDSInsert(void)
-{
-	if(!FCEU_IsValidUI(FCEUI_EJECT_DISK))
-		return;
-
-	// FCEU_DispMessage("Command: Insert/Eject disk", 0);
-	FCEU_QSimpleCommand(FCEUNPCMD_FDSINSERT);
-}
-
-void FCEUI_VSUniToggleDIP(int w)
-{
-	FCEU_QSimpleCommand(FCEUNPCMD_VSUNIDIP0 + w);
-}
-
 void FCEUI_VSUniCoin(void)
 {
 	if(!FCEU_IsValidUI(FCEUI_INSERT_COIN))
 		return;
 
 	FCEU_QSimpleCommand(FCEUNPCMD_VSUNICOIN);
-}
-
-void FCEUI_VSUniCoin2(void)
-{
-	if (!FCEU_IsValidUI(FCEUI_INSERT_COIN))
-		return;
-
-	FCEU_QSimpleCommand(FCEUNPCMD_VSUNICOIN2);
-}
-
-void FCEUI_VSUniService(void)
-{
-	if (!FCEU_IsValidUI(FCEUI_INSERT_COIN))
-		return;
-
-	FCEU_QSimpleCommand(FCEUNPCMD_VSUNISERVICE);
-}
-
-//Resets the frame counter if movie inactive and rom is reset or power-cycle
-void ResetFrameCounter()
-{
-extern EMOVIEMODE movieMode;
-	if(movieMode == MOVIEMODE_INACTIVE)
-		currFrameCounter = 0;
-}
-
-//Resets the NES
-void FCEUI_ResetNES(void)
-{
-	if(!FCEU_IsValidUI(FCEUI_RESET))
-		return;
-
-	FCEU_DispMessage("Command: Soft reset", 0);
-	FCEU_QSimpleCommand(FCEUNPCMD_RESET);
-	ResetFrameCounter();
-}
-
-//Powers off the NES
-void FCEUI_PowerNES(void)
-{
-	if(!FCEU_IsValidUI(FCEUI_POWER))
-		return;
-
-	FCEU_DispMessage("Command: Power switch", 0);
-	FCEU_QSimpleCommand(FCEUNPCMD_POWER);
-	ResetFrameCounter();
 }
 
 const char* FCEUI_CommandTypeNames[]=
@@ -887,7 +800,6 @@ void ToggleFullscreen();
 static void TaseditorRewindOn(void);
 static void TaseditorRewindOff(void);
 static void TaseditorCommand(void);
-extern void FCEUI_ToggleShowFPS();
 
 void LagCounterReset()
 {

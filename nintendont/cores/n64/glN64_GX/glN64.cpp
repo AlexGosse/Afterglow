@@ -101,12 +101,6 @@ static bool leaveOut(void)
 	return true;
 }
 
-void
-_init( void )
-{
-	Config_LoadConfig();
-}
-
 EXPORT void CALL CaptureScreen ( char * Directory )
 {
 	screenDirectory = Directory;

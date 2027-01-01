@@ -393,14 +393,6 @@ void BIOS_Div()
   }
 }
 
-void BIOS_DivARM()
-{
-  u32 temp = reg[0].I;
-  reg[0].I = reg[1].I;
-  reg[1].I = temp;
-  BIOS_Div();
-}
-
 void BIOS_HuffUnComp()
 {
   u32 source = reg[0].I;

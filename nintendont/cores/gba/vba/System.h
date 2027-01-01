@@ -24,7 +24,6 @@ struct EmulatedSystem {
   int emuCount;
 };
 
-extern void systemGbPrint(u8 *,int,int,int,int,int);
 extern void systemDrawScreen();
 // updates the joystick data
 extern bool systemReadJoypads();
@@ -34,11 +33,7 @@ extern u32 systemReadJoypad(int);
 extern void systemCartridgeRumble(bool);
 extern void systemPossibleCartridgeRumble(bool);
 // This should be called once per frame
-extern void updateRumbleFrame();
-extern u32 systemGetClock();
 extern void systemMessage(int, const char *, ...);
-extern void systemSetTitle(const char *);
-extern void systemScreenMessage(const char *);
 extern void systemUpdateMotionSensor();
 extern int  systemGetSensorX();
 extern int  systemGetSensorY();

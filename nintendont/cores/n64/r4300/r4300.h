@@ -84,7 +84,6 @@ extern int no_compiled_jump;
 extern unsigned long count_per_op;
 
 void cpu_init(void);
-void cpu_deinit(void);
 void go();
 void pure_interpreter();
 void compare_core();
@@ -92,8 +91,6 @@ inline void jump_to_func();
 void update_count();
 int check_cop1_unusable();
 void set_fpr_pointers(int newStatus);
-
-void jump_to(unsigned int);
 
 // profiling
 

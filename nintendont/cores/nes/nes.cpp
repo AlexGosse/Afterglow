@@ -33,8 +33,6 @@ extern uint8 *XBuf;
 extern CartInfo iNESCart, UNIFCart;
 extern int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode);
 extern int UNIFLoad(const char *name, FCEUFILE *fp);
-extern int NSFLoad(const char *name, FCEUFILE *fp);
-extern int FDSLoad(const char *name, FCEUFILE *fp);
 extern uint8 *FDSBIOS;
 
 /* asked for by the engine */
@@ -53,17 +51,10 @@ FILE *FCEUD_UTF8fopen(const char *, const char *) { return NULL; }
 EMUFILE_FILE *FCEUD_UTF8_fstream(const char *, const char *) { return NULL; }
 bool FCEUD_ShouldDrawInputAids() { return false; }
 void FCEUD_PrintError(const char *) {}
-void FCEUD_Message(const char *) {}
 void FCEUD_VideoChanged() {}
 static unsigned int keys[256];
 unsigned int *GetKeyboard(void) { return keys; }
-FCEUFILE *FCEUD_OpenArchiveIndex(ArchiveScanRecord&, std::string&, int) { return NULL; }
-FCEUFILE *FCEUD_OpenArchive(ArchiveScanRecord&, std::string&, std::string*) { return NULL; }
-ArchiveScanRecord FCEUD_ScanArchive(std::string) { return ArchiveScanRecord(); }
-int FCEUD_SendData(void *, uint32) { return 1; }
-int FCEUD_RecvData(void *, uint32) { return 0; }
 void FCEUD_NetworkClose(void) {}
-void FCEUD_NetplayText(uint8 *) {}
 #define NOTHING(f) void f(void) {}
 NOTHING(FCEUD_HideMenuToggle)
 NOTHING(FCEUD_TurboOn)
@@ -81,14 +72,8 @@ NOTHING(FCEUD_AviRecordTo)
 NOTHING(FCEUD_AviStop)
 void FCEUI_AviVideoUpdate(const unsigned char *) {}
 int FCEUD_ShowStatusIcon(void) { return 0; }
-bool FCEUI_AviIsRecording(void) { return false; }
 bool FCEUI_AviEnableHUDrecording() { return false; }
-void FCEUI_SetAviEnableHUDrecording(bool) {}
 bool FCEUI_AviDisableMovieMessages() { return true; }
-const char *FCEUD_GetCompilerString() { return NULL; }
-void FCEUI_UseInputPreset(int) {}
-void FCEUD_SoundVolumeAdjust(int) {}
-void FCEUD_SetEmulationSpeed(int) {}
 void GetMouseData(uint32 (&)[3]) {}
 
 static u32 joys;	/* a byte for each controller */

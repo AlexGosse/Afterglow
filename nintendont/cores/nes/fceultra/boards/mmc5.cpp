@@ -889,28 +889,6 @@ void Mapper5_ESI(void) {
 	GameExpSound.HiSync = MMC5HiSync;
 }
 
-void NSFMMC5_Init(void) {
-	memset(&MMC5Sound, 0, sizeof(MMC5Sound));
-	mul[0] = mul[1] = 0;
-	ExRAM = (uint8*)FCEU_gmalloc(1024);
-	Mapper5_ESI();
-	SetWriteHandler(0x5c00, 0x5fef, MMC5_ExRAMWr);
-	SetReadHandler(0x5c00, 0x5fef, MMC5_ExRAMRd);
-	MMC5HackCHRMode = 2;
-	SetWriteHandler(0x5000, 0x5015, Mapper5_SW);
-	SetWriteHandler(0x5205, 0x5206, Mapper5_write);
-	SetReadHandler(0x5205, 0x5206, MMC5_read);
-}
-
-void NSFMMC5_Close(void) {
-	if (WRAM)
-		FCEU_gfree(WRAM);
-	WRAM = NULL;
-	MMC5WRAMsize = 0;
-	FCEU_gfree(ExRAM);
-	ExRAM = NULL;
-}
-
 static void GenMMC5Power(void) {
 
 	PRGBanks.fill(0xFF);

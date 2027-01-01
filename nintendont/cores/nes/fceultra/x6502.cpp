@@ -52,61 +52,6 @@ static X6502_MemHook* readMemHook = nullptr;
 static X6502_MemHook* writeMemHook = nullptr;
 static X6502_MemHook* execMemHook = nullptr;
 
-void X6502_MemHook::Add(enum X6502_MemHook::Type type, void (*func)(unsigned int address, unsigned int value, void *userData), void *userData )
-{
-	X6502_MemHook** hookStart = nullptr;
-
-	switch (type)
-	{
-		case Read:
-			hookStart = &readMemHook;
-		break;
-		case Write:
-			hookStart = &writeMemHook;
-		break;
-		case Exec:
-			hookStart = &execMemHook;
-		break;
-	}
-	if (hookStart == nullptr)
-	{
-		return;
-	}
-
-	if (*hookStart != nullptr)
-	{
-		X6502_MemHook* hook = *hookStart;
-
-		while (hook->next != nullptr)
-		{
-			if ((hook->func == func) && (hook->userData == userData))
-			{
-				// Already registered
-				//printf("LUA MemHook Already Registered\n");
-				hook->refCount++;
-				return;
-			}
-			hook = hook->next;
-		}
-		X6502_MemHook* newHook = new X6502_MemHook();
-		newHook->type = type;
-		newHook->func = func;
-		newHook->userData = userData;
-		newHook->refCount = 1;
-		hook->next = newHook;
-	}
-	else
-	{
-		X6502_MemHook* newHook = new X6502_MemHook();
-		newHook->type = type;
-		newHook->func = func;
-		newHook->userData = userData;
-		newHook->refCount = 1;
-		*hookStart = newHook;
-	}
-	//printf("LUA MemHook Added: %p\n", func);
-}
-
 void X6502_MemHook::Remove(enum X6502_MemHook::Type type, void (*func)(unsigned int address, unsigned int value, void *userData), void *userData )
 {
 	X6502_MemHook** hookStart = nullptr;
@@ -849,31 +794,6 @@ extern int test; test++;
 #endif
    }
   }
-}
-
-//--------------------------
-//---Called from debuggers
-void FCEUI_NMI(void)
-{
- _IRQlow|=FCEU_IQNMI;
-}
-
-void FCEUI_IRQ(void)
-{
- _IRQlow|=FCEU_IQTEMP;
-}
-
-void FCEUI_GetIVectors(uint16 *reset, uint16 *irq, uint16 *nmi)
-{
- fceuindbg=1;
-
- *reset=RdMem(0xFFFC);
- *reset|=RdMem(0xFFFD)<<8;
- *nmi=RdMem(0xFFFA);
- *nmi|=RdMem(0xFFFB)<<8;
- *irq=RdMem(0xFFFE);
- *irq|=RdMem(0xFFFF)<<8;
- fceuindbg=0;
 }
 
 //the opsize table is used to quickly grab the instruction sizes (in bytes)

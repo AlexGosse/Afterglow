@@ -61,11 +61,6 @@ static bool advance, drawn;
 static u32 held[4];
 static const EmulatedSystem *machine;
 
-u32 systemGetClock(void)
-{
-	return ticks_to_millisecs(gettime());
-}
-
 /* The engine is told to stop here, so that every call of frame() makes one picture with the newest buttons. */
 void systemFrame()
 {
@@ -76,13 +71,9 @@ void systemDrawScreen() { drawn = true; }
 bool systemReadJoypads() { return true; }
 u32 systemReadJoypad(int which) { return held[which < 0 ? 0 : which]; }
 void systemGbBorderOn() {}
-void systemGbPrint(u8 *, int, int, int, int, int) {}
 void systemMessage(int, const char *, ...) {}
-void systemScreenMessage(const char *) {}
-void systemSetTitle(const char *) {}
 void systemCartridgeRumble(bool) {}
 void systemPossibleCartridgeRumble(bool) {}
-void updateRumbleFrame() {}
 void systemUpdateMotionSensor() {}	/* games with one are for the usual emulator, see load() */
 int systemGetSensorX() { return 2047; }
 int systemGetSensorY() { return 2047; }

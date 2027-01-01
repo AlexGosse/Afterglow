@@ -10,7 +10,6 @@
 // Manages declicking mode. When enabled, clicks are reduced. Note that clicks
 // are normal for GB and GBC sound hardware.
 void gbSoundSetDeclicking( bool enable );
-bool gbSoundGetDeclicking();
 
 // Effects configuration
 struct gb_effects_config_t
@@ -23,9 +22,7 @@ struct gb_effects_config_t
 };
 
 // Changes effects configuration
-void gbSoundConfigEffects( gb_effects_config_t const& );
 extern gb_effects_config_t gb_effects_config; // current configuration
-
 
 //// GB sound emulation
 

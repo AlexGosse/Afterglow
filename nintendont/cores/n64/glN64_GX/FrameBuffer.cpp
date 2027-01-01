@@ -38,11 +38,6 @@ FrameBuffer *fbUnderConstruction = NULL;
 static FrameBuffer *fbUnderConstruction = NULL;
 #endif
 
-void glN64_FBRead( unsigned long addr )
-{
-	(void)addr;
-}
-
 extern heap_cntrl* GXtexCache;
 
 #ifdef AG_MODES_PPC

@@ -609,22 +609,6 @@ void OPLL_reset(OPLL * opll) {
 	opll->oplltime = 0;
 }
 
-/* Force Refresh (When external program changes some parameters). */
-void OPLL_forceRefresh(OPLL * opll) {
-	int32 i;
-
-	if (opll == NULL)
-		return;
-
-	for (i = 0; i < 12; i++) {
-		UPDATE_PG(&opll->slot[i]);
-		UPDATE_RKS(&opll->slot[i]);
-		UPDATE_TLL(&opll->slot[i]);
-		UPDATE_WF(&opll->slot[i]);
-		UPDATE_EG(&opll->slot[i]);
-	}
-}
-
 void OPLL_set_rate(OPLL * opll, uint32 r) {
 	if (opll->quality)
 		rate = 49716;
@@ -632,11 +616,6 @@ void OPLL_set_rate(OPLL * opll, uint32 r) {
 		rate = r;
 	internal_refresh();
 	rate = r;
-}
-
-void OPLL_set_quality(OPLL * opll, uint32 q) {
-	opll->quality = q;
-	OPLL_set_rate(opll, rate);
 }
 
 /*********************************************************
@@ -826,45 +805,6 @@ void OPLL_fillbuf(OPLL* opll, int32 *buf, int32 len, int shift) {
 		buf++;
 		len--;
 	}
-}
-
-int16 OPLL_calc(OPLL * opll) {
-	if (!opll->quality)
-		return calc(opll);
-
-	while (opll->realstep > opll->oplltime) {
-		opll->oplltime += opll->opllstep;
-		opll->prev = opll->next;
-		opll->next = calc(opll);
-	}
-
-	opll->oplltime -= opll->realstep;
-	opll->out = (int16)(((double)opll->next * (opll->opllstep - opll->oplltime)
-						   + (double)opll->prev * opll->oplltime) / opll->opllstep);
-
-	return (int16)opll->out;
-}
-
-uint32 OPLL_setMask(OPLL * opll, uint32 mask) {
-	uint32 ret;
-
-	if (opll) {
-		ret = opll->mask;
-		opll->mask = mask;
-		return ret;
-	} else
-		return 0;
-}
-
-uint32 OPLL_toggleMask(OPLL * opll, uint32 mask) {
-	uint32 ret;
-
-	if (opll) {
-		ret = opll->mask;
-		opll->mask ^= mask;
-		return ret;
-	} else
-		return 0;
 }
 
 /****************************************************
@@ -1068,11 +1008,3 @@ void OPLL_writeReg(OPLL * opll, uint32 reg, uint32 data) {
 		break;
 	}
 }
-
-void OPLL_writeIO(OPLL * opll, uint32 adr, uint32 val) {
-	if (adr & 1)
-		OPLL_writeReg(opll, opll->adr, val);
-	else
-		opll->adr = val;
-}
-

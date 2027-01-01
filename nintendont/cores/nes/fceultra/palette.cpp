@@ -293,59 +293,6 @@ static void ApplyDeemphasisComplete(pal* pal512)
 	}
 }
 
-bool  FCEUI_GetUserPaletteAvail( void )
-{
-	return palette_user_available;
-}
-
-void FCEUI_SetUserPalette(uint8 *pal, int nEntries)
-{
-	if(!pal)
-	{
-		palette_user_available = false;
-	}
-	else
-	{
-		palette_user_available = true;
-		memcpy(palette_user,pal,nEntries*3);
-
-		//if palette is incomplete, generate deemph entries
-		if(nEntries != 512)
-			ApplyDeemphasisComplete(palette_user);
-	}
-	FCEU_ResetPalette();
-}
-
-void FCEU_LoadGamePalette(void)
-{
-	palette_game_available = false;
-	std::string path = FCEU_MakeFName(FCEUMKF_PALETTE,0,0);
-	FILE* fp = FCEUD_UTF8fopen(path,"rb");
-	if(fp)
-	{
-		int readed = fread(palette_game,1,64*8*3,fp);
-		int nEntries = readed/3;
-		fclose(fp);
-
-		//if palette is incomplete, generate deemph entries
-		if(nEntries != 512)
-			ApplyDeemphasisComplete(palette_game);
-
-		palette_game_available = true;
-	}
-
-	//not sure whether this is needed
-	FCEU_ResetPalette();
-}
-
-void FCEUI_SetNTSCTH(bool en, int tint, int hue)
-{
-	ntsctint=tint;
-	ntschue=hue;
-	ntsccol_enable = en;
-	FCEU_ResetPalette();
-}
-
 //this prepares the 'deemph' palette which was a horrible idea to jam a single deemph palette into 0xC0-0xFF of the 8bpp palette.
 //its needed for GUI and lua and stuff, so we're leaving it, despite having a newer codepath for applying deemph
 static uint8 lastd=0;
@@ -579,69 +526,8 @@ void WritePalette(void)
 	#endif
 }
 
-void FCEUI_GetNTSCTH(int *tint, int *hue)
-{
-	*tint = ntsctint;
-	*hue = ntschue;
-}
-
 static int controlselect=0;
 static int controllength=0;
-
-void FCEUI_NTSCDEC(void)
-{
-	if(ntsccol_enable && GameInfo->type!=GIT_VSUNI &&!PAL && GameInfo->type!=GIT_NSF)
-	{
-		int which;
-		if(controlselect)
-		{
-			if(controllength)
-			{
-				which=controlselect==1?ntschue:ntsctint;
-				which--;
-				if(which<0) which=0;
-				if(controlselect==1)
-					ntschue=which;
-				else ntsctint=which;
-				CalculatePalette();
-			}
-			controllength=360;
-		}
-	}
-}
-
-void FCEUI_NTSCINC(void)
-{
-	if(ntsccol_enable && GameInfo->type!=GIT_VSUNI && !PAL && GameInfo->type!=GIT_NSF)
-		if(controlselect)
-		{
-			if(controllength)
-			{
-				switch(controlselect)
-				{
-				case 1:ntschue++;
-					if(ntschue>128) ntschue=128;
-					CalculatePalette();
-					break;
-				case 2:ntsctint++;
-					if(ntsctint>128) ntsctint=128;
-					CalculatePalette();
-					break;
-				}
-			}
-			controllength=360;
-		}
-}
-
-void FCEUI_NTSCSELHUE(void)
-{
-	if(ntsccol_enable && GameInfo->type!=GIT_VSUNI && !PAL && GameInfo->type!=GIT_NSF){controlselect=1;controllength=360;}
-}
-
-void FCEUI_NTSCSELTINT(void)
-{
-	if(ntsccol_enable && GameInfo->type!=GIT_VSUNI && !PAL && GameInfo->type!=GIT_NSF){controlselect=2;controllength=360;}
-}
 
 void FCEU_DrawNTSCControlBars(uint8 *XBuf)
 {

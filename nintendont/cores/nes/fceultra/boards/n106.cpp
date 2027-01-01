@@ -385,13 +385,6 @@ void Mapper19_ESI(void) {
 	CVBC = 0;
 }
 
-void NSFN106_Init(void) {
-	SetWriteHandler(0xf800, 0xffff, Mapper19_write);
-	SetWriteHandler(0x4800, 0x4fff, Mapper19_write);
-	SetReadHandler(0x4800, 0x4fff, Namco_Read4800);
-	Mapper19_ESI();
-}
-
 static int battery = 0;
 
 static void N106_Power(void) {

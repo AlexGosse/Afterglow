@@ -3,37 +3,23 @@
 void FCEU_CheatResetRAM(void);
 void FCEU_CheatAddRAM(int s, uint32 A, uint8 *p);
 
-void FCEU_LoadGameCheats(FILE *override, int override_existing = 1);
 void FCEU_FlushGameCheats(FILE *override, int nosave);
 void FCEU_SaveGameCheats(FILE *fp, int release = 0);
-int FCEUI_GlobalToggleCheat(int global_enabled);
 void FCEU_ApplyPeriodicCheats(void);
 void FCEU_PowerCheats(void);
-int FCEU_CalcCheatAffectedBytes(uint32 address, uint32 size);
 
 // Trying to find a more efficient way for determining if an address has a cheat
 // each bit of 1 byte represents to 8 bytes in NES
 typedef unsigned char _8BYTECHEATMAP;
 #define CHEATMAP_SIZE 0x10000 / 8
 
-extern int FCEUI_FindCheatMapByte(uint16 address);
 extern void FCEUI_SetCheatMapByte(uint16 address, bool cheat);
-extern void FCEUI_CreateCheatMap(void);
 extern void FCEUI_RefreshCheatMap(void);
-extern void FCEUI_ReleaseCheatMap(void);
 extern unsigned int FrozenAddressCount;
-
-int FCEU_CheatGetByte(uint32 A);
-void FCEU_CheatSetByte(uint32 A, uint8 V);
 
 extern int savecheats;
 extern int globalCheatDisabled;
 extern int disableAutoLSCheats;
-
-int FCEU_DisableAllCheats(void);
-int FCEU_DeleteAllCheats(void);
-
-void FCEU_SetCheatChangeEventCallback( void (*func)(void*) = nullptr, void* userData = nullptr );
 
 struct CHEATF_SUBFAST
 {

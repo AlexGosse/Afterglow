@@ -73,31 +73,9 @@ unsigned int lastu = 0;
 
 std::string AsSnapshotName ="";			//adelikat:this will set the snapshot name when for s savesnapshot as function
 
-void FCEUI_SetSnapshotAsName(std::string name) { AsSnapshotName = name; }
 std::string FCEUI_GetSnapshotAsName() { return AsSnapshotName; }
 
 static void FCEU_DrawPauseCountDown(uint8 *XBuf) { }
-
-void FCEU_KillVirtualVideo(void)
-{
-	if ( XBuf )
-	{
-		FCEU_afree(XBuf); XBuf = NULL;
-	}
-	if ( XBackBuf )
-	{
-		FCEU_afree(XBackBuf); XBackBuf = NULL;
-	}
-	if ( XDBuf )
-	{
-		FCEU_afree(XDBuf); XDBuf = NULL;
-	}
-	if ( XDBackBuf )
-	{
-		FCEU_afree(XDBackBuf); XDBackBuf = NULL;
-	}
-	//printf("Video Core Cleanup\n");
-}
 
 /**
 * Return: Flag that indicates whether the function was succesful or not.
@@ -140,15 +118,6 @@ void FCEU_PutImageDummy(void)
 }
 
 static int dosnapsave=0;
-void FCEUI_SaveSnapshot(void)
-{
-	dosnapsave=1;
-}
-
-void FCEUI_SaveSnapshotAs(void)
-{
-	dosnapsave=2;
-}
 
 static void ReallySnap(void)
 {
@@ -369,25 +338,6 @@ void snapAVI()
 		FCEUI_AviVideoUpdate(XBuf);
 }
 
-void FCEU_DispMessageOnMovie( __FCEU_PRINTF_FORMAT const char *format, ...)
-{
-	va_list ap;
-
-	va_start(ap,format);
-	vsnprintf(guiMessage.errmsg,sizeof(guiMessage.errmsg),format,ap);
-	va_end(ap);
-
-	if ( vidGuiMsgEna )
-	{
-		guiMessage.howlong = 180;
-	}
-	guiMessage.isMovieMessage = true;
-	guiMessage.linesFromBottom = 0;
-
-	if (FCEUI_AviIsRecording() && FCEUI_AviDisableMovieMessages())
-		guiMessage.howlong = 0;
-}
-
 void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos=0, ...)
 {
 	va_list ap;
@@ -454,34 +404,6 @@ static int WritePNGChunk(FILE *fp, uint32 size, const char *type, uint8 *data)
 	if(fwrite(tempo,4,1,fp)!=1)
 		return 0;
 	return 1;
-}
-
-uint32 GetScreenPixel(int x, int y, bool usebackup) {
-
-	uint8 r,g,b;
-
-	if (((x < 0) || (x > 255)) || ((y < 0) || (y > 255)))
-		return -1;
-
-	if (usebackup)
-		FCEUD_GetPalette(XBackBuf[(y*256)+x],&r,&g,&b);
-	else
-		FCEUD_GetPalette(XBuf[(y*256)+x],&r,&g,&b);
-
-
-	return ((int) (r) << 16) | ((int) (g) << 8) | (int) (b);
-}
-
-int GetScreenPixelPalette(int x, int y, bool usebackup) {
-
-	if (((x < 0) || (x > 255)) || ((y < 0) || (y > 255)))
-		return -1;
-
-	if (usebackup)
-		return XBackBuf[(y*256)+x] & 0x3f;
-	else
-		return XBuf[(y*256)+x] & 0x3f;
-
 }
 
 int SaveSnapshot(void)
@@ -581,43 +503,13 @@ PNGerr:
 		fclose(pp);
 	return(0);
 }
-// called when another ROM is opened
-void ResetScreenshotsCounter()
-{
-	lastu = 0;
-}
 
 uint64 FCEUD_GetTime(void);
 uint64 FCEUD_GetTimeFreq(void);
 bool Show_FPS = false;
-// Control whether the frames per second of the emulation is rendered.
-bool FCEUI_ShowFPS()
-{
-	return Show_FPS;
-}
-void FCEUI_SetShowFPS(bool showFPS)
-{
-	if ( Show_FPS != showFPS )
-	{
-		ResetFPS();
-	}
-	Show_FPS = showFPS;
-}
-void FCEUI_ToggleShowFPS()
-{
-	Show_FPS ^= 1;
-
-	ResetFPS();
-}
 
 static uint64 boop_ts = 0;
 static unsigned int boopcount = 0;
-
-void ResetFPS(void)
-{
-	boop_ts = 0;
-	boopcount = 0;
-}
 
 void ShowFPS(void)
 {

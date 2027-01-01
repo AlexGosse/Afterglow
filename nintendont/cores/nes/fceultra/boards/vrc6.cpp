@@ -407,8 +407,3 @@ void Mapper26_Init(CartInfo *info) {
 
 	AddExState(&StateRegs, ~0, 0, 0);
 }
-
-void NSFVRC6_Init(void) {
-	VRC6_ESI();
-	SetWriteHandler(0x8000, 0xbfff, VRC6SW);
-}

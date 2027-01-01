@@ -24,161 +24,15 @@
 #include "xstring.h"
 #include <string>
 
-///Upper case routine. Returns number of characters modified
-int str_ucase(char *str) {
-	unsigned int i=0,j=0; //mbg merge 7/17/06 changed to unsigned int
-
-	while (i < strlen(str)) {
-		if ((str[i] >= 'a') && (str[i] <= 'z')) {
-			str[i] &= ~0x20;
-			j++;
-		}
-		i++;
-	}
-	return j;
-}
-
-
-///Lower case routine. Returns number of characters modified
-int str_lcase(char *str) {
-	unsigned int i=0,j=0; //mbg merge 7/17/06 changed to unsigned int
-
-	while (i < strlen(str)) {
-		if ((str[i] >= 'A') && (str[i] <= 'Z')) {
-			str[i] |= 0x20;
-			j++;
-		}
-		i++;
-	}
-	return j;
-}
-
-
 ///White space-trimming routine
 
-///Removes whitespace from left side of string, depending on the flags set (See STRIP_x definitions in xstring.h)
-///Returns number of characters removed
-int str_ltrim(char *str, int flags) {
-	unsigned int i=0; //mbg merge 7/17/06 changed to unsigned int
-
-	while (str[0]) {
-		if ((flags & STRIP_SP) && (str[0] == ' ')) {
-			i++;
-			strcpy(str,str+1);
-		} else if ((flags & STRIP_TAB) && (str[0] == '\t')) {
-			i++;
-			strcpy(str,str+1);
-		} else if ((flags & STRIP_CR) && (str[0] == '\r')) {
-			i++;
-			strcpy(str,str+1);
-		} else if ((flags & STRIP_LF) && (str[0] == '\n')) {
-			i++;
-			strcpy(str,str+1);
-		} else
-			break;
-	}
-	return i;
-}
-
-
 ///White space-trimming routine
-
-///Removes whitespace from right side of string, depending on the flags set (See STRIP_x definitions in xstring.h)
-///Returns number of characters removed
-int str_rtrim(char *str, int flags) {
-	unsigned int i=0, strl; //mbg merge 7/17/06 changed to unsigned int
-
-	while (strl = strlen(str)) {
-		if ((flags & STRIP_SP) && (str[0] == ' ')) {
-			i++;
-			str[strl] = 0;
-		} else if ((flags & STRIP_TAB) && (str[0] == '\t')) {
-			i++;
-			str[strl] = 0;
-		} else if ((flags & STRIP_CR) && (str[0] == '\r')) {
-			i++;
-			str[strl] = 0;
-		} else if ((flags & STRIP_LF) && (str[0] == '\n')) {
-			i++;
-			str[strl] = 0;
-		} else
-			break;
-	}
-	return i;
-}
-
 
 ///White space-stripping routine
 
-///Removes whitespace depending on the flags set (See STRIP_x definitions in xstring.h)
-///Returns number of characters removed, or -1 on error
-int str_strip(char *str, int flags) {
-	unsigned int i=0,j=0; //mbg merge 7/17/06 changed to unsigned int
-	char *astr,chr;
-
-	if (!strlen(str)) return -1;
-	if (!(flags & (STRIP_SP|STRIP_TAB|STRIP_CR|STRIP_LF))) return -1;
-	if (!(astr = (char*)malloc(strlen(str)+1))) return -1;
-	while (i < strlen(str)) {
-		chr = str[i++];
-		if ((flags & STRIP_SP) && (chr == ' ')) chr = 0;
-		if ((flags & STRIP_TAB) && (chr == '\t')) chr = 0;
-		if ((flags & STRIP_CR) && (chr == '\r')) chr = 0;
-		if ((flags & STRIP_LF) && (chr == '\n')) chr = 0;
-
-		if (chr) astr[j++] = chr;
-	}
-	astr[j] = 0;
-	strcpy(str,astr);
-	free(astr);
-	return j;
-}
-
-
 ///Character replacement routine
 
-///Replaces all instances of 'search' with 'replace'
-///Returns number of characters modified
-int chr_replace(char *str, char search, char replace) {
-	unsigned int i=0,j=0; //mbg merge 7/17/06 changed to unsigned int
-
-	while (i < strlen(str)) {
-		if (str[i] == search) {
-			str[i] = replace;
-			j++;
-		}
-		i++;
-	}
-	return j;
-}
-
-
 ///Sub-String replacement routine
-
-///Replaces all instances of 'search' with 'replace'
-///Returns number of sub-strings modified, or -1 on error
-int str_replace(char *str, const char *search, const char *replace) {
-	unsigned int i=0,j=0; //mbg merge 7/17/06 changed to unsigned int
-	int searchlen,replacelen;
-	char *astr;
-
-	searchlen = strlen(search);
-	replacelen = strlen(replace);
-	if ((!strlen(str)) || (!searchlen)) return -1; //note: allow *replace to have a length of zero!
-	if (!(astr = (char*)malloc(strlen(str)+1))) return -1;
-	while (i < strlen(str)) {
-		if (!strncmp(str+i,search,searchlen)) {
-			if (replacelen) memcpy(astr+j,replace,replacelen);
-			i += searchlen;
-			j += replacelen;
-		}
-		else astr[j++] = str[i++];
-	}
-	astr[j] = 0;
-	strcpy(str,astr);
-	free(astr);
-	return j;
-}
 
 static const struct Base64Table
 {
@@ -255,95 +109,6 @@ std::string BytesToString(const void* data, int len)
 		}
 	}
 	return ret;
-}
-
-///returns -1 if this is not a hex string
-int HexStringToBytesLength(const std::string& str)
-{
-	if(str.size()>2 && str[0] == '0' && toupper(str[1]) == 'X')
-		return str.size()/2-1;
-	else return -1;
-}
-
-int Base64StringToBytesLength(const std::string& str)
-{
-	if(str.size() < 7 || (str.size()-7) % 4 || str.substr(0,7) != "base64:") return -1;
-	
-	size_t c = ((str.size() - 7) / 4) * 3;
-	if(str[str.size()-1] == '=') { --c;
-	if(str[str.size()-2] == '=') --c; }
-	return c;
-}
-
-///parses a string in the same format as BytesToString
-///returns true if success.
-bool StringToBytes(const std::string& str, void* data, int len)
-{
-	if(str.substr(0,7) == "base64:")
-	{
-		// base64
-		unsigned char* tgt = (unsigned char*)data;
-		for(size_t pos = 7; pos < str.size() && len > 0; )
-		{
-			unsigned char input[4], converted[4];
-			for(int i=0; i<4; ++i)
-			{
-				if(pos >= str.size() && i > 0) return false; // invalid data
-				input[i]	 = str[pos++];
-				if(input[i] & 0x80) return false;	  // illegal character
-				converted[i] = Base64Table[input[i]^0x80];
-				if(converted[i] & 0x80) return false; // illegal character
-			}
-			unsigned char outpacket[3] =
-			{
-				static_cast<unsigned char>((converted[0] << 2) | (converted[1] >> 4)),
-				static_cast<unsigned char>((converted[1] << 4) | (converted[2] >> 2)),
-				static_cast<unsigned char>((converted[2] << 6) | (converted[3]))
-			};
-			int outlen = (input[2] == '=') ? 1 : (input[3] == '=' ? 2 : 3);
-			if(outlen > len) outlen = len;
-			memcpy(tgt, outpacket, outlen);
-			tgt += outlen;
-			len -= outlen;
-		}
-		return true;
-	}
-	if(str.size()>2 && str[0] == '0' && toupper(str[1]) == 'X')
-	{
-		// hex
-		int amt = len;
-		int bytesAvailable = str.size()/2;
-		if(bytesAvailable < amt)
-			amt = bytesAvailable;
-		const char* cstr = str.c_str()+2;
-		for(int i=0;i<amt;i++) {
-			char a = toupper(cstr[i*2]);
-			char b = toupper(cstr[i*2+1]);
-			if(a>='A') a=a-'A'+10;
-			else a-='0';
-			if(b>='A') b=b-'A'+10;
-			else b-='0';
-			unsigned char val = ((unsigned char)a<<4)|(unsigned char)b; 
-			((unsigned char*)data)[i] = val;
-		}
-		return true;
-	}
-	
-	if(len==1) {
-		int x = atoi(str.c_str());
-		*(unsigned char*)data = x;
-		return true;
-	} else if(len==2) {
-		int x = atoi(str.c_str());
-		*(unsigned short*)data = x;
-		return true;
-	} else if(len==4) {
-		int x = atoi(str.c_str());
-		*(unsigned int*)data = x;
-		return true;
-	}
-	//we can't handle it
-	return false;
 }
 
 #include <string>
@@ -446,109 +211,6 @@ void splitpath(const char* path, char* drv, char* dir, char* name, char* ext)
 
 static char TempArray[11];
 
-uint16 FastStrToU16(char* s, bool& valid)
-{
-	int i;
-	uint16 v=0;
-	for(i=0; i < 4; i++)
-	{
-		if(s[i] == 0) return v;
-		v<<=4;
-		if(s[i] >= '0' && s[i] <= '9')
-		{
-			v+=s[i]-'0';
-		}
-		else if(s[i] >= 'a' && s[i] <= 'f')
-		{
-			v+=s[i]-'a'+10;
-		}
-		else if(s[i] >= 'A' && s[i] <= 'F')
-		{
-			v+=s[i]-'A'+10;
-		}
-		else
-		{
-			valid = false;
-			return 0xFFFF;
-		}
-	}
-	valid = true;
-	return v;
-}
-
-char *U8ToDecStr(uint8 a)
-{
-	TempArray[0] = '0' + a/100;
-	TempArray[1] = '0' + (a%100)/10;
-	TempArray[2] = '0' + (a%10);
-	TempArray[3] = 0;
-	return TempArray;
-}
-
-char *U16ToDecStr(uint16 a)
-{
-	TempArray[0] = '0' + a/10000;
-	TempArray[1] = '0' + (a%10000)/1000;
-	TempArray[2] = '0' + (a%1000)/100;
-	TempArray[3] = '0' + (a%100)/10;
-	TempArray[4] = '0' + (a%10);
-	TempArray[5] = 0;
-	return TempArray;
-}
-
-char *U32ToDecStr(char* buf, uint32 a)
-{
-	buf[0] = '0' + a/1000000000;
-	buf[1] = '0' + (a%1000000000)/100000000;
-	buf[2] = '0' + (a%100000000)/10000000;
-	buf[3] = '0' + (a%10000000)/1000000;
-	buf[4] = '0' + (a%1000000)/100000;
-	buf[5] = '0' + (a%100000)/10000;
-	buf[6] = '0' + (a%10000)/1000;
-	buf[7] = '0' + (a%1000)/100;
-	buf[8] = '0' + (a%100)/10;
-	buf[9] = '0' + (a%10);
-	buf[10] = 0;
-	return buf;
-}
-char *U32ToDecStr(uint32 a)
-{
-	return U32ToDecStr(TempArray,a);
-}
-char *U32ToDecStr(char* buf, uint32 a, int digits)
-{
-	if (digits < 1)
-		digits = 1;
-	else if (digits > 10)
-		digits = 10;
-
-	for (int i = 1; i <= digits; ++i)
-	{
-		buf[digits - i] = '0' + (a % 10);
-		a /= 10;
-	}
-	buf[digits] = 0;
-	return buf;
-}
-
-char *U16ToHexStr(uint16 a)
-{
-	TempArray[0] = a/4096 > 9?'A'+a/4096-10:'0' + a/4096;
-	TempArray[1] = (a%4096)/256 > 9?'A'+(a%4096)/256 - 10:'0' + (a%4096)/256;
-	TempArray[2] = (a%256)/16 > 9?'A'+(a%256)/16 - 10:'0' + (a%256)/16;
-	TempArray[3] = a%16 > 9?'A'+(a%16) - 10:'0' + (a%16);
-	TempArray[4] = 0;
-	return TempArray;
-}
-
-char *U8ToHexStr(uint8 a)
-{
-	TempArray[0] = a/16 > 9?'A'+a/16 - 10:'0' + a/16;
-	TempArray[1] = a%16 > 9?'A'+(a%16) - 10:'0' + (a%16);
-	TempArray[2] = 0;
-	return TempArray;
-}
-
 std::string stditoa(int n)
 {
 	char tempbuf[16];
@@ -644,19 +306,6 @@ namespace UtfConverter
     }
 }
 
-//convert a std::string to std::wstring
-std::wstring mbstowcs(std::string str) // UTF8->UTF32
-{
-	return UtfConverter::FromUtf8(str);
-}
-
-//convert a std::wstring to std::string
-std::string wcstombs(std::wstring str) // UTF32->UTF8
-{
-	return UtfConverter::ToUtf8(str);
-}
-
-
 //TODO - dont we already have another  function that can do this
 std::string getExtension(const char* input) {
 	char buf[1024];
@@ -670,17 +319,4 @@ std::string getExtension(const char* input) {
 	for(k=0;k<extlen;k++)
 		ext[k]=tolower(ext[k]);
 	return ext;
-}
-
-//strips the file extension off a filename
-std::string StripExtension(std::string filename)
-{
-	return filename.substr(0, filename.find_last_of("."));
-}
-
-//strips the path off a filename
-std::string StripPath(std::string filename)
-{
-	int x = filename.find_last_of("\\") + 1;
-	return filename.substr(x, filename.length() - x);
 }

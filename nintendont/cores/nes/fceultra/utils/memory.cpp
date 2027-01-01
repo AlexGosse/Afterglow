@@ -40,11 +40,6 @@ void *FCEU_amalloc(size_t size, size_t alignment)
 	return ret;
 }
 
-void FCEU_afree(void* ptr)
-{
-	free(ptr);
-}
-
 static void *_FCEU_malloc(size_t size)
 {
 	void* ret = malloc(size);
@@ -90,16 +85,6 @@ void FCEU_free(void *ptr)
 void *FCEU_dmalloc(size_t size)
 {
 	return FCEU_malloc(size);
-}
-
-void FCEU_dfree(void *ptr)
-{
-	return FCEU_free(ptr);
-}
-
-void* FCEU_realloc(void* ptr, size_t size)
-{
-	return realloc(ptr,size);
 }
 
 void FCEU_abort(const char* message)

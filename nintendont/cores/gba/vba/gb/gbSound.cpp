@@ -71,11 +71,6 @@ static void apply_effects()
 	}
 }
 
-void gbSoundConfigEffects( gb_effects_config_t const& c )
-{
-	gb_effects_config = c;
-}
-
 static void apply_volume()
 {
 	soundVolume_ = soundGetVolume();
@@ -163,11 +158,6 @@ void gbSoundSetDeclicking( bool enable )
 			if ( gb_apu->load_state( state ) ) { } // ignore error
 		}
 	}
-}
-
-bool gbSoundGetDeclicking()
-{
-	return declicking;
 }
 
 void gbSoundReset()

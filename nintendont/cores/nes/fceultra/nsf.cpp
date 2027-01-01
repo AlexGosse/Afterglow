@@ -126,39 +126,7 @@ static uint16 LoadAddr; //configuration
 
 NSF_HEADER NSFHeader; //mbg merge 6/29/06 - needs to be global
 
-void NSFMMC5_Close(void);
 static uint8 *ExWRAM=0;
-
-void NSFGI(GI h)
-{
-	switch(h)
-	{
-		case GI_CLOSE:
-			if(NSFDATA) {free(NSFDATA);NSFDATA=0;}
-			if(ExWRAM) {free(ExWRAM);ExWRAM=0;}
-			if(NSFHeader.SoundChip&1) {
-				//   NSFVRC6_Init();
-			} else if(NSFHeader.SoundChip&2) {
-				//   NSFVRC7_Init();
-			} else if(NSFHeader.SoundChip&4) {
-				//   FDSSoundReset();
-			} else if(NSFHeader.SoundChip&8) {
-				NSFMMC5_Close();
-			} else if(NSFHeader.SoundChip&0x10) {
-				//   NSFN106_Init();
-			} else if(NSFHeader.SoundChip&0x20) {
-				//   NSFAY_Init();
-			}
-		break;
-		case GI_RESETM2:
-		case GI_POWER:
-			NSF_init();
-		break;
-		default:
-			//Unhandled cases
-		break;
-	}
-}
 
 // First 32KB is reserved for sound chip emulation in the iNES mapper code.
 
@@ -169,133 +137,6 @@ static INLINE void BANKSET(uint32 A, uint32 bank)
 		memcpy(ExWRAM+(A-0x6000),NSFDATA+(bank<<12),4096);
 	else
 		setprg4(A,bank);
-}
-
-int NSFLoad(const char *name, FCEUFILE *fp)
-{
-	int x;
-
-	FCEU_fseek(fp,0,SEEK_SET);
-	FCEU_fread(&NSFHeader,1,0x80,fp);
-	if(memcmp(NSFHeader.ID,"NESM\x1a",5))
-		return LOADER_INVALID_FORMAT;
-	NSFHeader.SongName[31]=NSFHeader.Artist[31]=NSFHeader.Copyright[31]=0;
-
-	LoadAddr=NSFHeader.LoadAddressLow;
-	LoadAddr|=NSFHeader.LoadAddressHigh<<8;
-
-	if(LoadAddr<0x6000)
-	{
-		FCEUD_PrintError("Invalid load address.");
-		return LOADER_HANDLED_ERROR;
-	}
-	InitAddr=NSFHeader.InitAddressLow;
-	InitAddr|=NSFHeader.InitAddressHigh<<8;
-
-	PlayAddr=NSFHeader.PlayAddressLow;
-	PlayAddr|=NSFHeader.PlayAddressHigh<<8;
-
-	NSFSize=FCEU_fgetsize(fp)-0x80;
-
-	NSFMaxBank=((NSFSize+(LoadAddr&0xfff)+4095)/4096);
-	NSFMaxBank=PRGsize[0]=uppow2(NSFMaxBank);
-
-	if (!(NSFDATA = (uint8 *)FCEU_malloc(NSFMaxBank * 4096)))
-	{
-		FCEU_PrintError("Unable to allocate memory.");
-		return LOADER_HANDLED_ERROR;
-	}
-
-	FCEU_fseek(fp,0x80,SEEK_SET);
-	memset(NSFDATA,0x00,NSFMaxBank*4096);
-	FCEU_fread(NSFDATA+(LoadAddr&0xfff),1,NSFSize,fp);
-
-	NSFMaxBank--;
-
-	BSon=0;
-	for(x=0;x<8;x++)
-	{
-		BSon|=NSFHeader.BankSwitch[x];
-	}
-
-	if(BSon==0)
-	{
-		BankCounter=0x00;
-
- 		if ((NSFHeader.LoadAddressHigh & 0x70) >= 0x70)
-		{
-			//Ice Climber, and other F000 base address tunes need this
-			BSon=0xFF;
-		}
-		else {
-			for(x=(NSFHeader.LoadAddressHigh & 0x70) / 0x10;x<8;x++)
-			{
-				NSFHeader.BankSwitch[x]=BankCounter;
-				BankCounter+=0x01;
-			}
-			BSon=0;
-			}
-	}
-
-	for(x=0;x<8;x++)
-		BSon|=NSFHeader.BankSwitch[x];
-
-	GameInfo->type=GIT_NSF;
-	GameInfo->input[0]=GameInfo->input[1]=SI_GAMEPAD;
-	GameInfo->cspecial=SIS_NSF;
-
-	for(x=0;;x++)
-	{
-		if(NSFROM[x]==0x20)
-		{
-			NSFROM[x+1]=InitAddr&0xFF;
-			NSFROM[x+2]=InitAddr>>8;
-			NSFROM[x+8]=PlayAddr&0xFF;
-			NSFROM[x+9]=PlayAddr>>8;
-			break;
-		}
-	}
-
-	if(NSFHeader.VideoSystem==0)
-		GameInfo->vidsys=GIV_NTSC;
-	else if(NSFHeader.VideoSystem==1)
-		GameInfo->vidsys=GIV_PAL;
-
-	GameInterface=NSFGI;
-
-	strcpy(LoadedRomFName,name);
-
-	FCEU_printf("\nNSF Loaded.\nFile information:\n");
-	FCEU_printf(" Name:       %s\n Artist:     %s\n Copyright:  %s\n\n",NSFHeader.SongName,NSFHeader.Artist,NSFHeader.Copyright);
-	if(NSFHeader.SoundChip)
-	{
-		static const char *tab[6]={"Konami VRCVI","Konami VRCVII","Nintendo FDS","Nintendo MMC5","Namco 106","Sunsoft FME-07"};
-
-		for(x=0;x<6;x++)
-			if(NSFHeader.SoundChip&(1<<x))
-			{
-				FCEU_printf(" Expansion hardware:  %s\n",tab[x]);
-				NSFHeader.SoundChip=1<<x;  /* Prevent confusing weirdness if more than one bit is set. */
-				break;
-			}
-	}
-	if(BSon)
-		FCEU_printf(" Bank-switched.\n");
-	FCEU_printf(" Load address:  $%04x\n Init address:  $%04x\n Play address:  $%04x\n",LoadAddr,InitAddr,PlayAddr);
-	FCEU_printf(" %s\n",(NSFHeader.VideoSystem&1)?"PAL":"NTSC");
-	FCEU_printf(" Starting song:  %d / %d\n\n",NSFHeader.StartingSong,NSFHeader.TotalSongs);
-
-	//choose exwram size and allocate
-	int exwram_size = 8192;
-	if(NSFHeader.SoundChip&4)
-		exwram_size = 32768+8192;
-	//lets just always use this size, for savestate simplicity
-	exwram_size = FIXED_EXWRAM_SIZE;
-	ExWRAM=(uint8*)FCEU_gmalloc(exwram_size);
-
-	FCEUI_SetVidSystem(NSFHeader.VideoSystem);
-
-	return LOADER_OK;
 }
 
 static DECLFR(NSFVectorRead)
@@ -312,12 +153,6 @@ static DECLFR(NSFVectorRead)
 		return(CartBR(A));
 }
 
-void NSFVRC6_Init(void);
-void NSFVRC7_Init(void);
-void NSFMMC5_Init(void);
-void NSFN106_Init(void);
-void NSFAY_Init(void);
-
 //zero 17-apr-2013 - added
 static SFORMAT StateRegs[] = {
 	{&SongReload, 1, "SREL"},
@@ -326,83 +161,6 @@ static SFORMAT StateRegs[] = {
 	{&NSFNMIFlags, 1, "NMIF"},
 	{ 0 }
 };
-
-void NSF_init(void)
-{
-	doreset=1;
-
-	ResetCartMapping();
-	if(NSFHeader.SoundChip&4)
-	{
-		SetupCartPRGMapping(0,ExWRAM,32768+8192,1);
-		setprg32(0x6000,0);
-		setprg8(0xE000,4);
-		memset(ExWRAM,0x00,32768+8192);
-		SetWriteHandler(0x6000,0xDFFF,CartBW);
-		SetReadHandler(0x6000,0xFFFF,CartBR);
-	}
-	else
-	{
-		memset(ExWRAM,0x00,8192);
-		SetReadHandler(0x6000,0x7FFF,CartBR);
-		SetWriteHandler(0x6000,0x7FFF,CartBW);
-		SetupCartPRGMapping(0,NSFDATA,((NSFMaxBank+1)*4096),0);
-		SetupCartPRGMapping(1,ExWRAM,8192,1);
-		setprg8r(1,0x6000,0);
-		SetReadHandler(0x8000,0xFFFF,CartBR);
-	}
-
-	if(BSon)
-	{
-		int32 x;
-		for(x=0;x<8;x++)
-		{
-			if(NSFHeader.SoundChip&4 && x>=6)
-				BANKSET(0x6000+(x-6)*4096,NSFHeader.BankSwitch[x]);
-			BANKSET(0x8000+x*4096,NSFHeader.BankSwitch[x]);
-		}
-	}
-	else
-	{
-		int32 x;
-		for(x=(LoadAddr&0xF000);x<0x10000;x+=0x1000)
-			BANKSET(x,((x-(LoadAddr&0x7000))>>12));
-	}
-
-	SetReadHandler(0xFFFA,0xFFFD,NSFVectorRead);
-
-	SetWriteHandler(0x2000,0x3fff,0);
-	SetReadHandler(0x2000,0x37ff,0);
-	SetReadHandler(0x3836,0x3FFF,0);
-	SetReadHandler(0x3800,0x3835,NSFROMRead);
-
-	SetWriteHandler(0x5ff6,0x5fff,NSF_write);
-
-	SetWriteHandler(0x3ff0,0x3fff,NSF_write);
-	SetReadHandler(0x3ff0,0x3fff,NSF_read);
-
-
-	if(NSFHeader.SoundChip&1) {
-		NSFVRC6_Init();
-	} else if(NSFHeader.SoundChip&2) {
-		NSFVRC7_Init();
-	} else if(NSFHeader.SoundChip&4) {
-		FDSSoundReset();
-	} else if(NSFHeader.SoundChip&8) {
-		NSFMMC5_Init();
-	} else if(NSFHeader.SoundChip&0x10) {
-		NSFN106_Init();
-	} else if(NSFHeader.SoundChip&0x20) {
-		NSFAY_Init();
-	}
-	CurrentSong=NSFHeader.StartingSong;
-	SongReload=0xFF;
-	NSFNMIFlags=0;
-
-	//zero 17-apr-2013 - added
-	AddExState(StateRegs, ~0, 0, 0);
-	AddExState(ExWRAM, FIXED_EXWRAM_SIZE, 0, "ERAM");
-}
 
 static DECLFW(NSF_write)
 {
@@ -630,28 +388,4 @@ void DoNSFFrame(void)
 {
 	if(((NSFNMIFlags&1) && SongReload) || (NSFNMIFlags&2))
 		TriggerNMI();
-}
-
-void FCEUI_NSFSetVis(int mode)
-{
-	vismode=mode;
-}
-
-int FCEUI_NSFChange(int amount)
-{
-	CurrentSong+=amount;
-	if(CurrentSong<1) CurrentSong=1;
-	else if(CurrentSong>NSFHeader.TotalSongs) CurrentSong=NSFHeader.TotalSongs;
-	SongReload=0xFF;
-
-	return(CurrentSong);
-}
-
-//Returns total songs
-int FCEUI_NSFGetInfo(uint8 *name, uint8 *artist, uint8 *copyright, int maxlen)
-{
-	strncpy((char*)name,(char*)NSFHeader.SongName,maxlen); //mbg merge 7/17/06 added casts
-	strncpy((char*)artist,(char*)NSFHeader.Artist,maxlen); //mbg merge 7/17/06 added casts
-	strncpy((char*)copyright,(char*)NSFHeader.Copyright,maxlen); //mbg merge 7/17/06 added casts
-	return(NSFHeader.TotalSongs);
 }

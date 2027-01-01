@@ -215,11 +215,6 @@ void OGL_UpdateViewport()
 		(f32) (gSP.viewport.width * OGL.GXscaleX),(f32) (gSP.viewport.height * OGL.GXscaleY), GXnearZ, GXfarZ);
 }
 
-void OGL_UpdateDepthUpdate()
-{
-	//This should now be taken care of in OGL_UpdateStates()
-}
-
 int OGL_rects;
 
 void OGL_LeaveRects()

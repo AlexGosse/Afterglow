@@ -130,19 +130,6 @@ bool CheckFileExists(const char* filename) {
 	}
 }
 
-void FCEU_TogglePPU(void) {
-	newppu ^= 1;
-	if (newppu) {
-		FCEU_DispMessage("New PPU loaded", 0);
-		FCEUI_printf("New PPU loaded");
-		overclock_enabled = 0;
-	} else {
-		FCEU_DispMessage("Old PPU loaded", 0);
-		FCEUI_printf("Old PPU loaded");
-	}
-	normalscanlines = (dendy ? 290 : 240)+newppu; // use flag as number!
-}
-
 static void FCEU_CloseGame(void)
 {
 	if (GameInfo)
@@ -234,10 +221,6 @@ int EnableAutosave = 0;
 ///a wrapper for unzip.c
 extern "C"
 {
-	FILE *FCEUI_UTF8fopen_C(const char *n, const char *m) 
-	{
-		return ::FCEUD_UTF8fopen(n, m);
-	}
 } // extern C
 
 static DECLFW(BNull) {
@@ -377,175 +360,6 @@ void ResetGameLoaded(void) {
 
 int UNIFLoad(const char *name, FCEUFILE *fp);
 int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode);
-int FDSLoad(const char *name, FCEUFILE *fp);
-int NSFLoad(const char *name, FCEUFILE *fp);
-
-//name should be UTF-8, hopefully, or else there may be trouble
-FCEUGI *FCEUI_LoadGameVirtual(const char *name, int OverwriteVidMode, bool silent)
-{
-	//----------
-	//attempt to open the files
-	FCEUFILE *fp;
-	std::string fullname;	// this name contains both archive name and ROM file name
-	int lastpal = PAL;
-	int lastdendy = dendy;
-
-	const char* romextensions[] = { "nes", "fds", "nsf", 0 };
-
-	// indicator for if the operaton was canceled by user
-	// currently there's only one situation:
-	// the user clicked cancel form the open from archive dialog
-	int userCancel = 0;
-	fp = FCEU_fopen(name, LoadedRomFNamePatchToUse[0] ? LoadedRomFNamePatchToUse : nullptr, "rb", 0, -1, romextensions, &userCancel);
-
-	if (!fp)
-	{
-		// Although !fp, if the operation was canceled from archive select dialog box, don't show the error message;
-		if (!silent && !userCancel)
-			FCEU_PrintError("Error opening \"%s\"!", name);
-
-		return 0;
-	}
-	else if (fp->archiveFilename != "")
-	{
-		fullname.assign(fp->archiveFilename.c_str());
-		fullname.append("|");
-		fullname.append(fp->filename.c_str());
-	}
-	else
-	{
-		fullname.assign(name);
-	}
-
-	// reset loaded game BEFORE it's loading.
-	ResetGameLoaded();
-	//file opened ok. start loading.
-	FCEU_printf("Loading %s...\n\n", fullname.c_str());
-	GetFileBase(fp->filename.c_str());
-	//reset parameters so they're cleared just in case a format's loader doesn't know to do the clearing
-	MasterRomInfoParams = TMasterRomInfoParams();
-
-	if (!AutosaveStatus)
-		AutosaveStatus = (int*)FCEU_dmalloc(sizeof(int) * AutosaveQty);
-	for (AutosaveIndex = 0; AutosaveIndex < AutosaveQty; ++AutosaveIndex)
-		AutosaveStatus[AutosaveIndex] = 0;
-
-	FCEU_CloseGame();
-	GameInfo = new FCEUGI();
-
-	GameInfo->filename = strdup(fp->filename.c_str());
-	if (fp->archiveFilename != "")
-		GameInfo->archiveFilename = strdup(fp->archiveFilename.c_str());
-	GameInfo->archiveCount = fp->archiveCount;
-	GameInfo->archiveIndex = fp->archiveIndex;
-
-	GameInfo->soundchan = 0;
-	GameInfo->soundrate = 0;
-	GameInfo->name = 0;
-	GameInfo->type = GIT_CART;
-	GameInfo->vidsys = GIV_USER;
-	GameInfo->input[0] = GameInfo->input[1] = SI_UNSET;
-	GameInfo->inputfc = SIFC_UNSET;
-	GameInfo->cspecial = SIS_NONE;
-
-	//try to load each different format
-	bool FCEUXLoad(const char *name, FCEUFILE * fp);
-
-	int load_result;
-	load_result = iNESLoad(fullname.c_str(), fp, OverwriteVidMode);
-	if (load_result == LOADER_INVALID_FORMAT)
-	{
-		load_result = NSFLoad(fullname.c_str(), fp);
-		if (load_result == LOADER_INVALID_FORMAT)
-		{
-			load_result = UNIFLoad(fullname.c_str(), fp);
-			if (load_result == LOADER_INVALID_FORMAT)
-			{
-				load_result = FDSLoad(fullname.c_str(), fp);
-			}
-		}
-	}	
-	if (load_result == LOADER_OK)
-	{
-
-		if (OverwriteVidMode)
-			FCEU_ResetVidSys();
-
-		if (GameInfo->type != GIT_NSF && 
-			FSettings.GameGenie && 
-			FCEU_OpenGenie())
-		{
-			FCEUI_SetGameGenie(false);
-		}
-
-		PowerNES();
-
-		if (GameInfo->type != GIT_NSF)
-			FCEU_LoadGamePalette();
-
-		FCEU_ResetPalette();
-		FCEU_ResetMessages();   // Save state, status messages, etc.
-
-		if (!lastpal && PAL) {
-			FCEU_DispMessage("PAL mode set", 0);
-			FCEUI_printf("PAL mode set\n");
-		}
-		else if (!lastdendy && dendy) {
-			// this won't happen, since we don't autodetect dendy, but maybe someday we will?
-			FCEU_DispMessage("Dendy mode set", 0);
-			FCEUI_printf("Dendy mode set\n");
-		}
-		else if ((lastpal || lastdendy) && !(PAL || dendy)) {
-			FCEU_DispMessage("NTSC mode set", 0);
-			FCEUI_printf("NTSC mode set\n");
-		}
-
-		if (GameInfo->type != GIT_NSF && !disableAutoLSCheats)
-			FCEU_LoadGameCheats(0);
-
-		if (AutoResumePlay)
-		{
-			// load "-resume" savestate
-			if (FCEUSS_Load(FCEU_MakeFName(FCEUMKF_RESUMESTATE, 0, 0).c_str(), false))
-				FCEU_DispMessage("Old play session resumed.", 0);
-		}
-
-		ResetScreenshotsCounter();
-
-	}
-	else {
-		if (!silent)
-		{
-			switch (load_result)
-			{
-			case LOADER_UNHANDLED_ERROR:
-				FCEU_PrintError("An error occurred while loading the file.");
-				break;
-			case LOADER_INVALID_FORMAT:
-				FCEU_PrintError("Unknown ROM file format.");
-				break;
-			}
-		}
-
-		delete GameInfo;
-		GameInfo = 0;
-	}
-
-	FCEU_fclose(fp);
-
-	if ( FCEU_StateRecorderIsEnabled() )
-	{
-		FCEU_StateRecorderStart();
-	}
-
-	return GameInfo;
-}
-
-FCEUGI *FCEUI_LoadGame(const char *name, int OverwriteVidMode, bool silent)
-{
-	return FCEUI_LoadGameVirtual(name, OverwriteVidMode, silent);
-}
-
 
 //Return: Flag that indicates whether the function was succesful or not.
 bool FCEUI_Initialize() {
@@ -581,61 +395,9 @@ bool FCEUI_Initialize() {
 	return true;
 }
 
-void FCEUI_Kill(void) {
-	#ifdef _S9XLUA_H
-	FCEU_LuaStop();
-	#endif
-	FCEU_KillVirtualVideo();
-	FCEU_KillGenie();
-	FreeBuffers();
-}
-
 int rapidAlternator = 0;
 //int AutoFirePattern[8] = { 1, 0, 0, 0, 0, 0, 0, 0 };
 int AutoFirePatternLength = 2;
-
-void SetAutoFirePattern(int onframes, int offframes) 
-{
-	//int i;
-	//for (i = 0; i < onframes && i < 8; i++) {
-	//	AutoFirePattern[i] = 1;
-	//}
-	//for (; i < 8; i++) {
-	//	AutoFirePattern[i] = 0;
-	//}
-	//if (onframes + offframes < 2) {
-	//	AutoFirePatternLength = 2;
-	//} else if (onframes + offframes > 8) {
-	//	AutoFirePatternLength = 8;
-	//} else {
-	//	AutoFirePatternLength = onframes + offframes;
-	//}
-	AutoFirePatternLength = onframes + offframes;
-	AFon = onframes; AFoff = offframes;
-}
-
-void GetAutoFirePattern( int *onframes, int *offframes)
-{
-	if ( onframes )
-	{
-		*onframes = AFon;
-	}
-	if ( offframes )
-	{
-		*offframes = AFoff;
-	}
-}
-
-void SetAutoFireOffset(int offset)
-{
-	if (offset < 0 || offset > 8) return;
-	AutoFireOffset = offset;
-}
-
-bool GetAutoFireState(int btnIdx)
-{
-	return rapidAlternator;
-}
 
 void AutoFire(void) 
 {
@@ -804,13 +566,6 @@ void ResetNES(void) {
 int RAMInitSeed = 0;
 int RAMInitOption = 0;
 
-u64 splitmix64(u32 input) {
-	u64 z = (input + 0x9e3779b97f4a7c15);
-	z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
-	z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
-	return z ^ (z >> 31);
-}
-
 static inline u64 xoroshiro128plus_rotl(const u64 x, int k) {
 	return (x << k) | (x >> (64 - k));
 }
@@ -972,20 +727,6 @@ void FCEU_PrintError(const char *format, ...)
 {
 }
 
-void FCEUI_SetRenderedLines(int ntscf, int ntscl, int palf, int pall) {
-	FSettings.UsrFirstSLine[0] = ntscf;
-	FSettings.UsrLastSLine[0] = ntscl;
-	FSettings.UsrFirstSLine[1] = palf;
-	FSettings.UsrLastSLine[1] = pall;
-	if (PAL || dendy) {
-		FSettings.FirstSLine = FSettings.UsrFirstSLine[1];
-		FSettings.LastSLine = FSettings.UsrLastSLine[1];
-	} else {
-		FSettings.FirstSLine = FSettings.UsrFirstSLine[0];
-		FSettings.LastSLine = FSettings.UsrLastSLine[0];
-	}
-}
-
 void FCEUI_SetVidSystem(int a) {
 	FSettings.PAL = a ? 1 : 0;
 	if (GameInfo) {
@@ -1014,95 +755,9 @@ void FCEUI_SetGameGenie(bool a) {
 //	FSettings.SnapName = a;
 //}
 
-int32 FCEUI_GetDesiredFPS(void) {
-	if (PAL || dendy)
-		return(838977920);  // ~50.007
-	else
-		return(1008307711);  // ~60.1
-}
-
 int FCEUI_EmulationPaused(void)
 {
 	return (EmulationPaused & EMULATIONPAUSED_PAUSED);
-}
-
-int FCEUI_EmulationFrameStepped()
-{
-	return (EmulationPaused & EMULATIONPAUSED_FA);
-}
-
-void FCEUI_ClearEmulationFrameStepped()
-{
-	EmulationPaused &= ~EMULATIONPAUSED_FA;
-}
-
-//mbg merge 7/18/06 added
-//ideally maybe we shouldnt be using this, but i need it for quick merging
-void FCEUI_SetEmulationPaused(int val) {
-	EmulationPaused = val;
-	if(EmulationPaused)
-		FCEUD_FlushTrace();
-}
-
-void FCEUI_ToggleEmulationPause(void)
-{
-	EmulationPaused = (EmulationPaused & EMULATIONPAUSED_PAUSED) ^ EMULATIONPAUSED_PAUSED;
-	DebuggerWasUpdated = false;
-	if(EmulationPaused)
-		FCEUD_FlushTrace();
-}
-
-void FCEUI_FrameAdvanceEnd(void) {
-	frameAdvanceRequested = false;
-}
-
-void FCEUI_FrameAdvance(void) {
-	frameAdvance_Delay_count = 0;
-	frameAdvanceRequested = true;
-}
-
-void FCEUI_PauseForDuration(int secs)
-{
-	int framesPerSec;
-
-	// If already paused, do nothing
-	if (EmulationPaused & EMULATIONPAUSED_PAUSED)
-	{
-		return;
-	}
-
-	if (PAL || dendy)
-	{
-		framesPerSec = 50;
-	}
-	else
-	{
-		framesPerSec = 60;
-	}
-	pauseTimer = framesPerSec * secs;
-	EmulationPaused |= EMULATIONPAUSED_TIMER;
-}
-
-int FCEUI_PauseFramesRemaining(void)
-{
-	return (EmulationPaused & EMULATIONPAUSED_TIMER) ? pauseTimer : 0;
-}
-
-bool FCEUI_GetNetPlayPause()
-{
-	return (EmulationPaused & EMULATIONPAUSED_NETPLAY) ? true : false;
-}
-
-void FCEUI_SetNetPlayPause(bool value)
-{
-	if (value)
-	{
-		EmulationPaused |= EMULATIONPAUSED_NETPLAY;
-	}
-	else
-	{
-		EmulationPaused &= ~EMULATIONPAUSED_NETPLAY;
-	}
 }
 
 static int AutosaveCounter = 0;
@@ -1124,30 +779,6 @@ void UpdateAutosave(void) {
 	}
 }
 
-void FCEUI_RewindToLastAutosave(void) {
-	if (!EnableAutosave || !AutoSS)
-		return;
-
-	if (AutosaveStatus[AutosaveIndex] == 1) {
-		char * f;
-		f = strdup(FCEU_MakeFName(FCEUMKF_AUTOSTATE, AutosaveIndex, 0).c_str());
-		FCEUSS_Load(f);
-		free(f);
-		f = nullptr;
-
-		//Set pointer to previous available slot
-		if (AutosaveStatus[(AutosaveIndex + AutosaveQty - 1) % AutosaveQty] == 1) {
-			AutosaveIndex = (AutosaveIndex + AutosaveQty - 1) % AutosaveQty;
-		}
-
-		//Reset time to next Auto-save
-		AutosaveCounter = 0;
-	}
-}
-
-int FCEU_TextScanlineOffset(int y) {
-	return FSettings.FirstSLine * 256;
-}
 int FCEU_TextScanlineOffsetFromBottom(int y) {
 	return (FSettings.LastSLine - y) * 256;
 }
@@ -1211,87 +842,3 @@ virtual void Power() {
 	PPUNTARAM = 0xF;
 }
 };
-
-void FCEUXGameInterface(GI command)
-{
-	switch (command)
-	{
-		case GI_POWER:
-			cart->Power();
-		break;
-		default:
-			// Unhandled cases
-		break;
-	}
-}
-
-bool FCEUXLoad(const char *name, FCEUFILE *fp) {
-	//read ines header
-	iNES_HEADER head;
-	if (FCEU_fread(&head, 1, 16, fp) != 16)
-		return false;
-
-	//validate header
-	if (memcmp(&head, "NES\x1a", 4))
-		return 0;
-
-	int mapper = (head.ROM_type >> 4);
-	mapper |= (head.ROM_type2 & 0xF0);
-
-	//choose what kind of cart to use.
-	cart = (FCEUXCart*)new NROM();
-
-	//fceu ines loading code uses 256 here when the romsize is 0.
-	cart->prgPages = head.ROM_size;
-	if (cart->prgPages == 0) {
-		printf("FCEUX: received zero prgpages\n");
-		cart->prgPages = 256;
-	}
-
-	cart->chrPages = head.VROM_size;
-
-	cart->mirroring = (head.ROM_type & 1);
-	if (head.ROM_type & 8) cart->mirroring = 2;
-
-	//skip trainer
-	bool hasTrainer = (head.ROM_type & 4) != 0;
-	if (hasTrainer) {
-		FCEU_fseek(fp, 512, SEEK_CUR);
-	}
-
-	//load data
-	cart->prgSize = cart->prgPages * 16 * 1024;
-	cart->chrSize = cart->chrPages * 8 * 1024;
-	cart->PRG = new char[cart->prgSize];
-	cart->CHR = new char[cart->chrSize];
-	FCEU_fread(cart->PRG, 1, cart->prgSize, fp);
-	FCEU_fread(cart->CHR, 1, cart->chrSize, fp);
-
-	//setup the emulator
-	GameInterface = FCEUXGameInterface;
-	ResetCartMapping();
-	SetupCartPRGMapping(0, (uint8*)cart->PRG, cart->prgSize, 0);
-	SetupCartCHRMapping(0, (uint8*)cart->CHR, cart->chrSize, 0);
-
-	return true;
-}
-
-uint8 FCEU_ReadRomByte(uint32 i) {
-	extern iNES_HEADER head;
-	if (i < 16)
-		return *((unsigned char*)&head + i);
-	if (i < 16 + PRGsize[0])
-		return PRGptr[0][i - 16];
-	if (i < 16 + PRGsize[0] + CHRsize[0])
-		return CHRptr[0][i - 16 - PRGsize[0]];
-	return 0;
-}
-
-void FCEU_WriteRomByte(uint32 i, uint8 value) {
-	if (i < 16)
-		printf("Sorry, you can't edit the ROM header.\n");
-	if (i < 16 + PRGsize[0])
-		PRGptr[0][i - 16] = value;
-	else if (i < 16 + PRGsize[0] + CHRsize[0])
-		CHRptr[0][i - 16 - PRGsize[0]] = value;
-}

@@ -21,16 +21,9 @@ struct gbCheat {
 void gbCheatsSaveGame(gzFile);
 void gbCheatsReadGame(gzFile, int);
 void gbCheatsReadGameSkip(gzFile, int);
-void gbCheatsSaveCheatList(const char *);
-bool gbCheatsLoadCheatList(const char *);
-bool gbCheatReadGSCodeFile(const char *);
 
 bool gbAddGsCheat(const char *, const char*);
 bool gbAddGgCheat(const char *, const char*);
-void gbCheatRemove(int);
-void gbCheatRemoveAll();
-void gbCheatEnable(int);
-void gbCheatDisable(int);
 u8 gbCheatRead(u16);
 void gbCheatWrite(bool);
 bool gbVerifyGsCode(const char *code);

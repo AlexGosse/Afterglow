@@ -109,51 +109,7 @@ static DECLFW(M176Write_WriteSRAM)
 		CartBW(A,V);
 }
 
-static void M176Power(void)
-{
-	SetReadHandler(0x6000,0x7fff,CartBR);
-	SetWriteHandler(0x6000,0x7fff,M176Write_WriteSRAM);
-	SetReadHandler(0x8000,0xFFFF,CartBR);
-	SetWriteHandler(0xA001,0xA001,M176Write_A001);
-	SetWriteHandler(0x5001,0x5001,M176Write_5001);
-	SetWriteHandler(0x5010,0x5010,M176Write_5010);
-	SetWriteHandler(0x5011,0x5011,M176Write_5011);
-	SetWriteHandler(0x5ff1,0x5ff1,M176Write_5FF1);
-	SetWriteHandler(0x5ff2,0x5ff2,M176Write_5FF2);
-	FCEU_CheatAddRAM(WRAMSIZE >> 10, 0x6000, WRAM);
-
-	we_sram = 0;
-	sbw = 0;
-	prg[0] = 0;
-	prg[1] = 1;
-	prg[2] = (ROM_size-2)&63;
-	prg[3] = (ROM_size-1)&63;
-  Sync();
-}
-
-
-static void M176Close(void)
-{
-  if(WRAM)
-    FCEU_gfree(WRAM);
-  WRAM = NULL;
-}
-
 static void StateRestore(int version)
 {
   Sync();
-}
-
-void Mapper176_Init(CartInfo *info)
-{
-  info->Power=M176Power;
-  info->Close=M176Close;
-
-  GameStateRestore=StateRestore;
-
-  WRAMSIZE=8192;
-  WRAM=(uint8*)FCEU_gmalloc(WRAMSIZE);
-  SetupCartPRGMapping(0x10,WRAM,WRAMSIZE,1);
-  AddExState(WRAM, WRAMSIZE, 0, "WRAM");
-  AddExState(&StateRegs, ~0, 0, 0);
 }

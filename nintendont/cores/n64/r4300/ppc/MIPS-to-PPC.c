@@ -58,7 +58,6 @@ static void genCheckFPRun(int count);
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed);
 void RecompCache_Update(PowerPC_func*);
 static int inline mips_is_jump(MIPS_instr);
-void jump_to(unsigned int);
 void check_interupt();
 extern unsigned long count_per_op;
 

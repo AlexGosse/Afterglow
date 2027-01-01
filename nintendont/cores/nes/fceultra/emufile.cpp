@@ -25,16 +25,6 @@ THE SOFTWARE.
 
 #include <vector>
 
-bool EMUFILE::readAllBytes(std::vector<u8>* dstbuf, const std::string& fname)
-{
-	EMUFILE_FILE file(fname.c_str(),"rb");
-	if(file.fail()) return false;
-	int size = file.size();
-	dstbuf->resize(size);
-	file.fread(&dstbuf->at(0),size);
-	return true;
-}
-
 size_t EMUFILE_MEMORY::_fread(const void *ptr, size_t bytes){
 	u32 remain = len-pos;
 	u32 todo = std::min<u32>(remain,(u32)bytes);
@@ -243,28 +233,4 @@ u8 EMUFILE::read8le()
 	u8 temp = 0;
 	fread(&temp,1);
 	return temp;
-}
-
-void EMUFILE::writedouble(double* val)
-{
-	write64le(double_to_u64(*val));
-}
-void EMUFILE::writedouble(double val)
-{
-	write64le(double_to_u64(val));
-}
-
-double EMUFILE::readdouble()
-{
-	double temp;
-	readdouble(&temp);
-	return temp;
-}
-
-size_t EMUFILE::readdouble(double* val)
-{
-	u64 temp;
-	size_t ret = read64le(&temp);
-	*val = u64_to_double(temp);
-	return ret;
 }

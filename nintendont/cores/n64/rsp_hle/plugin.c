@@ -48,16 +48,6 @@ void HleVerboseMessage(void* UNUSED(user_defined), const char *message, ...)
     /* discard verbose message */
 }
 
-void HleInfoMessage(void* UNUSED(user_defined), const char *message, ...)
-{
-    /* discard informational message */
-}
-
-void HleErrorMessage(void* UNUSED(user_defined), const char *message, ...)
-{
-    /* discard error message */
-}
-
 void HleWarnMessage(void* UNUSED(user_defined), const char *message, ...)
 {
     /* discard warning message */
@@ -85,22 +75,6 @@ void HleProcessAlistList(void* UNUSED(user_defined))
         return;
 
     (*l_ProcessAlistList)();
-}
-
-void HleProcessRdpList(void* UNUSED(user_defined))
-{
-    if (l_ProcessRdpList == NULL)
-        return;
-
-    (*l_ProcessRdpList)();
-}
-
-void HleShowCFB(void* UNUSED(user_defined))
-{
-    if (l_ShowCFB == NULL)
-        return;
-
-    (*l_ShowCFB)();
 }
 
 int HleForwardTask(void* user_defined)

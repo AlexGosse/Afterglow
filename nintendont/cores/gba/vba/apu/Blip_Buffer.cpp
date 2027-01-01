@@ -133,26 +133,6 @@ void Blip_Buffer::end_frame( blip_time_t t )
 	offset_ += t * factor_;
 }
 
-long Blip_Buffer::count_samples( blip_time_t t ) const
-{
-	blip_resampled_time_t last_sample  = resampled_time( t ) >> BLIP_BUFFER_ACCURACY;
-	blip_resampled_time_t first_sample = offset_ >> BLIP_BUFFER_ACCURACY;
-	return long (last_sample - first_sample);
-}
-
-blip_time_t Blip_Buffer::count_clocks( long count ) const
-{
-	if ( !factor_ )
-	{
-		return 0;
-	}
-
-	if ( count > buffer_size_ )
-		count = buffer_size_;
-	blip_resampled_time_t time = (blip_resampled_time_t) count << BLIP_BUFFER_ACCURACY;
-	return (blip_time_t) ((time - offset_ + factor_ - 1) / factor_);
-}
-
 void Blip_Buffer::remove_samples( long count )
 {
 	if ( count )

@@ -34,9 +34,3 @@ static void Write(uint8 V)
 }
 
 static INPUTCFC Famicom3D={0,Write,0,0,0,0};
-
-INPUTCFC *FCEU_InitFamicom3D(void)
-{
-  return(&Famicom3D);
-}
-

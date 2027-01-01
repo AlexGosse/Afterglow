@@ -31621,7 +31621,7 @@ index 9fdffa4..f556ab5 100644
  #endif
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..aac1e3e
+index 0000000..ee517ec
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -42143,6 +42143,51 @@ index 0000000..1390243
 +	return true;
 +}
 +#endif
+diff --git a/loader/source/ff_cache.c b/loader/source/ff_cache.c
+index 6fb6518..8756ec8 100644
+--- a/loader/source/ff_cache.c
++++ b/loader/source/ff_cache.c
+@@ -153,6 +153,21 @@ static CACHE_ENTRY* _FAT_cache_getPage(CACHE *cache,sec_t sector)
+ 	return &(cacheEntries[oldUsed]);
+ }
+ 
++#define DIRECT_LEAST 64	// sectors: a whole page, so that it never takes more reads than before
++
++// How many sectors from here on are in no page, up to numSectors.
++static sec_t notCached(const CACHE *cache,sec_t sector,sec_t numSectors)
++{
++	unsigned int i;
++	for(i=0;i<cache->numberOfPages;i++) {
++		const CACHE_ENTRY *const e = &cache->cacheEntries[i];
++		if(e->sector==CACHE_FREE || sector>=e->sector+e->count || e->sector>=sector+numSectors) continue;
++		if(e->sector<=sector) return 0;
++		numSectors = e->sector-sector;
++	}
++	return numSectors;
++}
++
+ bool _FAT_cache_readSectors(CACHE *cache,sec_t sector,sec_t numSectors,void *buffer)
+ {
+ 	sec_t sec;
+@@ -161,6 +176,18 @@ bool _FAT_cache_readSectors(CACHE *cache,sec_t sector,sec_t numSectors,void *buf
+ 	uint8_t *dest = (uint8_t *)buffer;
+ 
+ 	while(numSectors>0) {
++		// Afterglow: a longer piece goes straight to its place. Through the pages it would take whole pages
++		// from the drive, and the folder and the FAT would have to be read again for the next file.
++		if(numSectors>=DIRECT_LEAST && ((u32)dest & 31)==0) {
++			secs_to_read = notCached(cache,sector,numSectors);
++			if(secs_to_read>=DIRECT_LEAST) {
++				if(!_FAT_disc_readSectors(cache->disc,sector,secs_to_read,dest)) return false;
++				dest += secs_to_read*cache->bytesPerSector;
++				sector += secs_to_read;
++				numSectors -= secs_to_read;
++				continue;
++			}
++		}
+ 		entry = _FAT_cache_getPage(cache,sector);
+ 		if(entry==NULL) return false;
+ 
 diff --git a/loader/source/fpswitch.c b/loader/source/fpswitch.c
 new file mode 100644
 index 0000000..8ebe963
@@ -51431,10 +51476,10 @@ index 0000000..1a42fcc
 +#endif
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..b5569c1
+index 0000000..2f02169
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3307 @@
+@@ -0,0 +1,3330 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -54152,21 +54197,44 @@ index 0000000..b5569c1
 +}
 +
 +/* a THM1 file, as the main menu makes them: 32 bytes, then the picture as the graphics chip wants it */
++#define THUMB_FILE	(32 + COVER_SIZE)
++
++/* All of a small file with one read from the drive, if it lies there in one piece. f_read() would go cluster by cluster. */
++static bool readInOne(FIL *file, void *to)
++{
++	FATFS *const fs = file->obj.fs;
++	DWORD map[4] = { 4 };		// room for one piece: clusters, first one
++	const UINT sector = _MAX_SS == _MIN_SS ? _MIN_SS : fs->ssize;
++	bool ok;
++	file->cltbl = map;
++	ok = f_lseek(file, CREATE_LINKMAP) == FR_OK && map[0] == 4 && map[2] >= 2 &&
++		disk_read(fs->drv, to, fs->database + (map[2] - 2) * fs->csize, (THUMB_FILE + sector - 1) / sector) == RES_OK;
++	file->cltbl = NULL;
++	return ok;
++}
++
 +bool Draw_ReadCover(const char *path, void *pixels)
 +{
-+	static u32 head[8] ATTRIBUTE_ALIGN(32);
 +	FIL file;
 +	UINT got = 0;
-+	bool ok;
++	u32 *all;
++	bool ok = false;
 +
 +	if (path[0] == 0 || f_open_char(&file, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
 +		return false;
-+	ok = f_read(&file, head, sizeof(head), &got) == FR_OK && got == sizeof(head) &&
-+		head[0] == 0x54484D31 && f_size(&file) == sizeof(head) + COVER_SIZE &&
-+		f_read(&file, pixels, COVER_SIZE, &got) == FR_OK && got == COVER_SIZE;
++	all = f_size(&file) == THUMB_FILE ? memalign(32, THUMB_FILE + _MAX_SS) : NULL;
++	if (all != NULL)
++	{
++		ok = readInOne(&file, all) || (f_lseek(&file, 0) == FR_OK && f_read(&file, all, THUMB_FILE, &got) == FR_OK && got == THUMB_FILE);
++		ok = ok && all[0] == 0x54484D31;
++		if (ok)
++		{
++			memcpy(pixels, all + 8, COVER_SIZE);
++			DCFlushRange(pixels, COVER_SIZE);	// each new picture starts with an empty texture cache
++		}
++		free(all);
++	}
 +	f_close(&file);
-+	if (ok)
-+		DCFlushRange(pixels, COVER_SIZE);	// each new picture starts with an empty texture cache
 +	return ok;
 +}
 +

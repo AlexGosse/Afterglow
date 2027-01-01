@@ -99,7 +99,7 @@ index 0675b30..7c6866a 100644
 +	}
  
 diff --git a/loader/source/main.c b/loader/source/main.c
-index 2eab29c..4279c9b 100644
+index 2eab29c..60dbfb8 100644
 --- a/loader/source/main.c
 +++ b/loader/source/main.c
 @@ -42,2 +42,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -126,16 +126,27 @@ index 2eab29c..4279c9b 100644
 +		u = (u32)ag_find_half((const u8*)0x93A00000, (const u8*)0x94000000, u);
 +		for( ; u < 0x94000000; u+=2 )
  		{
-@@ -903,2 +911,4 @@ int main(int argc, char **argv)
+@@ -866,2 +874,10 @@ int main(int argc, char **argv)
+ 			break;
++		//a game that starts by itself, from SD like this program, needs nothing from USB: don't wait for a drive
++		//(up to 10 seconds, without one)
++		if(i == DEV_USB && argsboot && !(ncfg->Config & NIN_CFG_USB) && devices[DEV_SD] &&
++			argv[0] != NULL && strncasecmp(argv[0], "sd:/", 4) == 0)
++		{
++			MARK(5);
++			break;
++		}
+ 		//check SD and USB on Wii and WiiU
+@@ -903,2 +919,4 @@ int main(int argc, char **argv)
  	/* Read IPL Font before doing any patches */
 +	if (!KeepFont_Good())	// the menu left it there
 +	{
  	void *fontbuffer = memalign(32, 0x50000);
-@@ -908,2 +918,3 @@ int main(int argc, char **argv)
+@@ -908,2 +926,3 @@ int main(int argc, char **argv)
  	free(fontbuffer);
 +	}
  	//gprintf("Font: 0x1AFF00 starts with %.4s, 0x1FCF00 with %.4s\n", (char*)0x93100000, (char*)0x93100000 + 0x4D000);
-@@ -1791,4 +1802,3 @@ int main(int argc, char **argv)
+@@ -1791,4 +1810,3 @@ int main(int argc, char **argv)
  	DCInvalidateRange((void*)0x90000000, 0x1000000);
 -	memset((void*)(void*)0x90000000, 0, 0x1000000); //clear ARAM
 -	DCFlushRange((void*)0x90000000, 0x1000000);

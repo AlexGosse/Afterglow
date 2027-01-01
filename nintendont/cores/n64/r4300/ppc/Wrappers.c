@@ -79,7 +79,9 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
 	__asm__ volatile(
         "mtctr  %6        \n"
         "mr     17, %5    \n"
-        "mr     15, %11   \n"
+        "lis    14, ram_size@ha \n"
+        "lwz    14, ram_size@l(14) \n"
+        "lwz    15, 2768(28) \n"
         "bl     1f        \n"
         "mflr   %3        \n"
         "lwz    %2, 12(1) \n"
@@ -93,8 +95,8 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
 		"bctr             \n"
         "2:               \n"
         : "=r" (r3), "=r" (r30), "=r" (return_addr), "=r" (link_branch), "+r" (r27), "+r" (clock)
-		: "r" (code), "r" (r28), "r" (r29), "r" (r30), "r" (r31), "r" (r4300.nextLRU)
-        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r15", "r17",
+		: "r" (code), "r" (r28), "r" (r29), "r" (r30), "r" (r31)
+        : "r0", "r2", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r14", "r15", "r17", "r23", "r24", "r25",
 		  "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11", "fr12", "fr13",
           "lr", "ctr", "cr0", "cr1", "cr2", "cr3", "cr4", "cr5", "cr6", "cr7", "ca");
 

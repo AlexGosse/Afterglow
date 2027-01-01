@@ -140,6 +140,10 @@ LOADS = {32: 1, 33: 2, 34: 0, 35: 4, 36: 1, 37: 2, 38: 0, 39: 4, 40: 1, 41: 2, 4
          26: 0, 27: 0, 44: 0, 45: 0, 48: 0, 56: 0, 49: 4, 53: 8, 57: 4, 61: 8, 55: 8, 63: 8}
 
 
+def rng_pick(rng):
+    return rng.choice([1, 2, 2, 3, 4])
+
+
 class Workload:
     """Instruction mixes. Registers come from a small set to force reuse."""
     def __init__(self, rng, regs):
@@ -154,8 +158,20 @@ class Workload:
             return [i_type(rng.choice([*range(8, 16), 24, 25]), self.reg(), self.reg(), rng.getrandbits(16))]
         return [r_type(rng.choice(INTEGER), self.reg(), self.reg(), self.reg(), rng.randrange(32))]
 
+    def fields(self):
+        """Accesses to one or two structures, which get host pointers."""
+        rng, bases, out = self.rng, [self.reg() for _ in range(rng_pick(self.rng))], []
+        for _ in range(rng.randrange(3, 9)):
+            op = rng.choice(list(LOADS))
+            out.append(i_type(op, rng.choice(bases), self.reg(), rng.choice([rng.randrange(-64, 64)*4, 0x7ff8, 0x7ffc])))
+            if rng.random() < .3:
+                out += self.alu()
+        return out
+
     def memory(self):
         rng = self.rng
+        if rng.random() < .25:
+            return self.fields()
         op = rng.choice(list(LOADS))
         size = LOADS[op]
         base, rt = self.reg(), self.reg()
@@ -248,12 +264,12 @@ class Workload:
 def function(rng, label, pc, first):
     regs = list(range(32)) if rng.random() < .3 else rng.sample(range(32), 7) + [0, 26]
     work = Workload(rng, regs)
-    size = 1024-first if label == "page end" else rng.randrange(40, 160)
+    size = 1024-first if label == "page end" else rng.randrange(600, 900) if label == "long" else rng.randrange(40, 160)
     page = []
     while len(page) < size:
         if label in ("branches", "page end", "mixed", "mapped") and rng.random() < .18:
             page += work.branch(len(page), size, pc)
-        elif label == "memory":
+        elif label in ("memory", "long"):
             page += work.memory()
         elif label == "COP1":
             page += work.cop1()
@@ -281,11 +297,11 @@ def main():
         setup(tmp)
         machines = [compile_recompiler(tmp, p) for p in (True, False)]
     rng = random.Random(6464)
-    for label in ("integer", "memory", "COP1", "COP0", "branches", "mapped", "page end", "mixed"):
+    for label in ("integer", "memory", "COP1", "COP0", "branches", "mapped", "page end", "mixed", "long"):
         tally = [0, 0]
         words = guest = 0
-        for trial in range(60):
-            first = rng.randrange(900, 1020) if label == "page end" else rng.randrange(0, 700)
+        for trial in range(12 if label == "long" else 60):
+            first = rng.randrange(900, 1020) if label == "page end" else rng.randrange(0, 100 if label == "long" else 700)
             segment = rng.choice([0x00400000, 0x7f000000, 0xc0008000] if label == "mapped" or
                                  label == "page end" and trial%2 else
                                  [0x80000000, 0x80246000, 0xa0007000, 0x8000f000, 0x00403000])
@@ -311,7 +327,7 @@ def main():
                     guest += len(code)
                     assert length*4 < 0x20000
                     continue
-                for address in (INFO, TABLE, GUEST, CODE):
+                for address in (CODE, INFO, TABLE, GUEST):
                     x, y = ref[address], out[address]
                     if x != y:
                         pos = next(i for i, v in enumerate(x) if v != y[i]) & ~3
@@ -323,7 +339,7 @@ def main():
                         raise AssertionError((label, trial, hex(address), pos, entry,
                                               x[max(pos-16, 0):pos+16].hex(" ", 4), y[max(pos-16, 0):pos+16].hex(" ", 4)))
         assert tally[1] < tally[0], (label, tally)
-        print("PASS", label, "60 functions,", guest, "MIPS and", words, "PPC words, 15 measured C / PPC", tally)
+        print("PASS", label, trial+1, "functions,", guest, "MIPS and", words, "PPC words, 15 measured C / PPC", tally)
 
 
 if __name__ == "__main__":

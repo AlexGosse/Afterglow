@@ -106,6 +106,11 @@ int has_next_src(void){ return (src_last-src) > 0; }
  void nop_ignored(void){ if(src<src_last){ code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); } }
  // Returns whether the current src instruction is branched to
  int is_j_dst(int i){ return isJmpDst[i + ((get_src_pc()&0xfff)>>2)]; }
+int peek_src(int i, MIPS_instr* w){
+	if(src_last - src <= i || is_j_dst(i+1)) return 0;
+	*w = src[i];
+	return 1;
+}
 // Returns the MIPS PC
 unsigned int get_src_pc(void){ return addr_first + ((src-1-src_first)<<2); }
 unsigned int get_src_ticks(void){ return (((addr_first&0xfff)>>2) + (src-src_first)) * count_per_op; }
@@ -185,6 +190,66 @@ void set_jump_special(int which, int new_jump){
 	jump_node* jump = &jump_table[which];
 	if(!(jump->type & JUMP_TYPE_SPEC)) return;
 	jump->new_jump = new_jump;
+}
+
+// -- Rare code --
+// A BC reaches 8191 words, so what has been collected is put in place before that.
+#define RARE_WORDS 4096
+static PowerPC_instr rare_buffer[RARE_WORDS];
+static PowerPC_instr* rare_dst;
+static PowerPC_instr* rare_from;  // where the code around the first of it was
+static PowerPC_instr* main_dst;
+static unsigned int   rare_jump;  // the first jump that may be one of add_jump_far
+
+int add_jump_far(int is_j, PowerPC_instr* to){
+	int id = add_jump_special(is_j);
+	jump_table[id].type |= JUMP_TYPE_FAR;
+	jump_table[id].old_jump = (int)to;
+	return id;
+}
+
+void begin_rare(int which){
+	main_dst = ppc_dst;
+	if(rare_dst == rare_buffer) rare_from = ppc_dst;
+	ppc_dst = rare_dst;
+	jump_table[which].old_jump = (int)ppc_dst;
+}
+
+void end_rare(void){
+	rare_dst = ppc_dst;
+	ppc_dst = main_dst;
+}
+
+static void reset_rare(void){
+	rare_dst = rare_buffer;
+	rare_jump = 0;
+}
+
+// Put it here. The code before it has to go around it, unless it cannot get here.
+static void place_rare(int go_around){
+	unsigned int i, words = rare_dst - rare_buffer;
+	if(!words) return;
+	if(go_around) GEN_B(words+1, 0, 0);
+	memcpy(ppc_dst, rare_buffer, words * sizeof(PowerPC_instr));
+	for(i = rare_jump; i < current_jump; ++i){
+		jump_node* jump = &jump_table[i];
+		unsigned int at = jump->dst_instr - rare_buffer;
+		if(at < words) jump->dst_instr = ppc_dst + at;
+		if(!(jump->type & JUMP_TYPE_FAR)) continue;
+		PowerPC_instr* to = (PowerPC_instr*)jump->old_jump;
+		at = to - rare_buffer;
+		if(at < words) to = ppc_dst + at;
+		jump->new_jump = to - jump->dst_instr;
+		jump->type &= ~JUMP_TYPE_FAR;
+	}
+	ppc_dst += words;
+	rare_dst = rare_buffer;
+	rare_jump = current_jump;
+}
+
+static inline int is_rare_full(void){
+	return rare_dst - rare_buffer > 2500 ||
+	       (rare_dst != rare_buffer && ppc_dst - rare_from > 4500);
 }
 
 // Converts a sequence of MIPS instructions to a PowerPC block
@@ -292,6 +357,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	src = src_first;
 	ppc_dst = code_buffer; // Use buffer to avoid guessing length
 	current_jump = 0;
+	reset_rare();
 	code_addr = code_addr_buffer;
 	memset(code_addr, 0, addr_last - addr_first);
 
@@ -310,6 +376,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 
 		//ppc_block->code_addr[offset] = dst;
 		convert();
+		if(is_rare_full()) place_rare(1);
 	}
 
 	// Flush any remaining mapped registers
@@ -317,6 +384,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	// In case we couldn't compile the whole function, use a pad
 	if(need_pad)
 		genJumpPad();
+	place_rare(0);
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole

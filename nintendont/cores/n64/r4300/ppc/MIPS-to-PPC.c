@@ -87,6 +87,8 @@ static inline int clock_ticks(unsigned int pc){ return ((pc & 0xfff) >> 2) * cou
 #define AG_RECOMPILE_PPC 1
 int FP_need_check __asm__("ag_fp_check");
 int delaySlotNext __asm__("ag_delay_next");
+int slotSkip __asm__("ag_slot_skip");
+PowerPC_instr* slotSkipFrom __asm__("ag_slot_from");
 int isDelaySlot __asm__("ag_delay_slot");
 _Static_assert(__builtin_offsetof(R4300, last_pc) == 4 &&
                __builtin_offsetof(R4300, gpr) == 8 &&
@@ -128,6 +130,9 @@ static inline short extractLower16(unsigned int address){
 //   is a delay slot (which needs to have its registers flushed)
 //   and the current instruction
 static int delaySlotNext, isDelaySlot;
+// The jump over a delay slot that is converted again in place, until that is done
+static int slotSkip;
+static PowerPC_instr* slotSkipFrom;
 // This should be called before the jump is recompiled
 static inline int check_delaySlot(void){
 	if(peek_next_src() == 0){ // MIPS uses 0 as a NOP
@@ -311,8 +316,11 @@ static int branch(short offset, condition cond, int link, int likely){
 	if(delaySlot){
 		if(is_j_dst(0) && !is_j_out(0, 0)){
 			// Step over the already executed delay slot if the branch isn't taken
-			// b delaySlot+1
-			GEN_B(delaySlot+1, 0, 0);
+			// b <past the delay slot>
+			//   It may take another number of instructions this time, so convert() fills this in
+			slotSkip = add_jump_special(1);
+			slotSkipFrom = get_curr_dst();
+			GEN_B(slotSkip, 0, 0);
 			unget_last_src();
 			delaySlotNext = 2;
 		}
@@ -329,15 +337,21 @@ static int branch(short offset, condition cond, int link, int likely){
 // ag_store_watch, which drops any function that was written over. It keeps every register, takes
 // the address in CTR and the size in R0, and restores LR for the trampoline by itself.
 static void genCheckMemoryRange(int rd, int tmp, int nbytes){
-	GEN_RLWINM(tmp, rd, 20, 21, 31);					// 0  the page within 8 MB
-	GEN_ADDIS(tmp, tmp, extractUpper16((unsigned int)code_pages));		// 1
-	GEN_LBZ(R0, extractLower16((unsigned int)code_pages), tmp);		// 2
-	GEN_CMPI(CR6, R0, 0);								// 3
-	GEN_BEQ(CR6, 4, 0, 0);								// 4  no code there: to 8
-	GEN_MTCTR(rd);										// 5
-	GEN_LI(R0, nbytes);									// 6
-	GEN_B(add_jump((unsigned long)&ag_store_watch, 1, 1), 0, 1);	// 7
-}														// 8
+	GEN_RLWINM(tmp, rd, 20, 21, 31);					// the page within 8 MB
+	GEN_ADDIS(tmp, tmp, extractUpper16((unsigned int)code_pages));
+	GEN_LBZ(R0, extractLower16((unsigned int)code_pages), tmp);
+	GEN_CMPI(CR6, R0, 0);
+	int watched = add_jump_far(0, 0);
+	GEN_BNE(CR6, watched, 0, 0);
+	PowerPC_instr* past = get_curr_dst();
+	begin_rare(watched);
+	GEN_MTCTR(rd);
+	GEN_LI(R0, nbytes);
+	GEN_B(add_jump((unsigned long)&ag_store_watch, 1, 1), 0, 1);
+	int back = add_jump_far(1, past);
+	GEN_B(back, 0, 0);
+	end_rare();
+}
 
 #define check_memory_range(nbytes) genCheckMemoryRange(rd, tmp, nbytes)
 
@@ -422,7 +436,16 @@ int convert(void){
 #endif
 	int result = gen_ops[MIPS_GET_OPCODE(mips)](mips);
 
-	if(needFlush) flushRegisters();
+	if(needFlush){
+		flushRegisters();
+		if(slotSkipFrom){
+			set_jump_special(slotSkip, get_curr_dst() - slotSkipFrom);
+			slotSkipFrom = NULL;
+			// What the delay slot found out this time isn't known if it was stepped over
+			clearRegisterConstants();
+			FP_need_check = 1;
+		}
+	}
 	return result;
 }
 
@@ -4376,9 +4399,9 @@ static void genCheckFPRun(int count){
 		// andis. r0, r0, 0x2000
 		GEN_ANDIS(R0, R0, 0x2000);
 		// bne cr0, end
-		int usable = add_jump_special(0);
-		PowerPC_instr* start = get_curr_dst();
-		GEN_BNE(CR0, usable, 0, 0);
+		int unusable = add_jump_far(0, 0);
+		GEN_BEQ(CR0, unusable, 0, 0);
+		begin_rare(unusable);
 		emitFlushOf(&live);
 		genClockCarry(count);
 		// Load the current PC as arg 1 (upper half)
@@ -4395,13 +4418,199 @@ static void genCheckFPRun(int count){
 		GEN_MTLR(R0);
 		// Return to trampoline
 		GEN_BLR(0);
-		set_jump_special(usable, get_curr_dst() - start);
+		end_rare();
 		// Don't check for the rest of this mapping
 		// Unless this instruction is in a delay slot
 		FP_need_check = isDelaySlot;
 	}
 }
 static void genCheckFP(void){ genCheckFPRun(1); }
+
+// Call dyna_mem for the guest address in R3, with the register cache written back
+static void genSlowAccess(memType type, int count, int reverse, int _rt){
+	GEN_LI(R4, _rt);
+	GEN_LI(R5, count);
+	// Pass PC as arg 5 (upper half)
+	GEN_LIS(R7, (get_src_pc()+4)>>16);
+	// type passed as arg 4
+	GEN_LI(R6, type);
+	// Lower half of PC
+	GEN_ORI(R7, R7, get_src_pc()+4);
+	// isDelaySlot as arg 6
+	GEN_LI(R8, isDelaySlot);
+	// reverse as arg 7
+	GEN_LI(R9, reverse);
+	// call dyna_mem
+	genClockCarry(0);
+	GEN_B(add_jump((unsigned long)&ag_clock_mem, 1, 1), 0, 1);
+	// Load old LR
+	GEN_LWZ(R0, DYNAOFF_LR, R1);
+	// Check whether we need to take an interrupt
+	GEN_CMPI(CR5, R3, 0);
+	// Restore LR
+	GEN_MTLR(R0);
+	// If so, return to trampoline
+	GEN_BNELR(CR5, 0);
+	genClockCarryBack(0);
+}
+
+#ifdef FASTMEM
+// -- Host pointers --
+// When a register points into RDRAM and is used as a base more than once, its host address stays
+// in DYNAREG_PTR+k, and each access is one instruction with the guest's displacement. For k = 1
+// and 2, CR1+k says "less" if the register really is in RDRAM. That is checked once, and every
+// access branches on it. Pointer 3 is for the registers that are not checked. The displacement
+// can reach 32 KB past either end, so RDRAM has that much room around it (n64.c).
+static unsigned char pointerOwner[4];
+static int pointerUsed;
+
+static int pickPointer(void){
+	int k;
+	for(k = 1; k < 3; k++)
+		if(getRegisterPointer(pointerOwner[k]) != k) return k;
+	k = 3 - pointerUsed;
+	setRegisterPointer(pointerOwner[k], 0);
+	return k;
+}
+
+// LB, LH, LW, LBU, LHU, LWU, SB, SH, SW, LWC1, LDC1, LD, SWC1, SDC1 and SD, by opcode - 32
+#define POINTER_OPS 0xA2A20BBBu
+
+// Whether the code goes straight on to another access through this register
+static int isBaseUsedAgain(int base){
+	int i;
+	MIPS_instr w;
+	for(i = 0; i < 16 && peek_src(i, &w); i++){
+		const unsigned int op = w >> 26;
+		if(op >= 32 && MIPS_GET_RS(w) == base && (POINTER_OPS >> (op-32) & 1)) return 1;
+		if(mips_is_jump(w)) return 0;
+		// Close enough to what an instruction writes. A wrong guess only costs time.
+		if((op ? op < 40 && MIPS_GET_RT(w) == base : MIPS_GET_RD(w) == base)) return 0;
+	}
+	return 0;
+}
+
+// Loads and stores that can use a host address, with (k) or without a pointer that stays.
+static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt, int immed, int size,
+                          int k, int isNew, int isChecked, int isUnsafe, int tlbTier){
+	const int cr = k ? CR1 + k : CR0;
+	RegCacheState before, after;
+	int i, ptr = DYNAREG_PTR + k, rd = 0, tmp = 0, rs = 0, bytes = 0, slow = 0;
+	PowerPC_instr* access;
+
+	if(!k){ ptr = mapRegisterTemp(); isNew = 1; }
+	if(isUnsafe || tlbTier) tmp = mapRegisterTemp();
+	if(isUnsafe || tlbTier) rd = mapRegisterTemp();
+	if(isUnsafe || tlbTier || isNew) rs = mapRegister(_rs);
+	if(k){
+		if(isNew){
+			pointerOwner[k] = _rs;
+			setRegisterPointer(_rs, k);
+		}
+		if(k < 3) pointerUsed = k;
+	}
+	if(isNew){
+		if(isChecked){
+			// Below ram_size in KSEG0. KSEG1 takes the long way, games rarely use it for RDRAM.
+			GEN_XORIS(ptr, rs, 0x8000);
+			GEN_CMPL(cr, ptr, DYNAREG_RAMSIZE);
+		} else {
+			GEN_RLWINM(ptr, rs, 0, 8, 31);
+		}
+		GEN_ADD(ptr, ptr, DYNAREG_RDRAM);
+	}
+	if(isChecked){
+		snapshotRegisters(&before);
+		slow = add_jump_far(0, 0);
+		GEN_BGE(cr, slow, 0, 0);
+	}
+	access = get_curr_dst();
+	// A run of registers may take the one of the base
+	const int at = immed || count > 1 ? rd : rs;
+	if(isUnsafe && at == rd) GEN_ADDI(rd, rs, immed);
+
+	for(i = 0; i < count; i++){
+		const int off = immed + bytes;
+		RegMapping pair;
+		int rt;
+		switch(type){
+			case MEM_LW:   rt = mapRegisterNew(_rt + i); GEN_LWZ(rt, off, ptr); bytes += 4; break;
+			case MEM_LWU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LWZ(rt, off, ptr); bytes += 4; break;
+			case MEM_LH:   rt = mapRegisterNew(_rt + i); GEN_LHA(rt, off, ptr); bytes += 2; break;
+			case MEM_LHU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LHZ(rt, off, ptr); bytes += 2; break;
+			case MEM_LB:   rt = mapRegisterNew(_rt + i); GEN_LBZ(rt, off, ptr); GEN_EXTSB(rt, rt); bytes += 1; break;
+			case MEM_LBU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LBZ(rt, off, ptr); bytes += 1; break;
+			case MEM_LD:
+				pair = mapRegister64New(_rt + i);
+				GEN_LWZ(pair.hi, off, ptr); GEN_LWZ(pair.lo, off+4, ptr); bytes += 8; break;
+			case MEM_LWC1: rt = mapFPRNew(_rt + i*2, 0); GEN_LFS(rt, off, ptr); bytes += 4; break;
+			case MEM_LDC1: rt = mapFPRNew(_rt + i*2, 1); GEN_LFD(rt, off, ptr); bytes += 8; break;
+			case MEM_SW:   rt = mapRegister(_rt + i); GEN_STW(rt, off, ptr); bytes += 4; break;
+			case MEM_SH:   rt = mapRegister(_rt + i); GEN_STH(rt, off, ptr); bytes += 2; break;
+			case MEM_SB:   rt = mapRegister(_rt + i); GEN_STB(rt, off, ptr); bytes += 1; break;
+			case MEM_SD:
+				pair = mapRegister64(_rt + i);
+				GEN_STW(pair.hi, off, ptr); GEN_STW(pair.lo, off+4, ptr); bytes += 8; break;
+			case MEM_SWC1: rt = mapFPR(_rt + i*2, 0); GEN_STFS(rt, off, ptr); bytes += 4; break;
+			case MEM_SDC1: rt = mapFPR(_rt + i*2, 1); GEN_STFD(rt, off, ptr); bytes += 8; break;
+			default: break;
+		}
+	}
+	if(isUnsafe) genCheckMemoryRange(at, tmp, bytes);
+
+	if(isChecked){
+		PowerPC_instr* past = get_curr_dst();
+		snapshotRegisters(&after);
+		begin_rare(slow);
+		if(isNew){
+			// KSEG1 after all?
+			GEN_RLWINM(ptr, rs, 0, 3, 1);
+			GEN_XORIS(ptr, ptr, 0x8000);
+			GEN_CMPL(cr, ptr, DYNAREG_RAMSIZE);
+			GEN_ADD(ptr, ptr, DYNAREG_RDRAM);
+			int again = add_jump_far(0, access);
+			GEN_BLT(cr, again, 0, 0);
+		}
+		if(tlbTier){
+			// Look the page up in tlb_LUT_r. If it maps into rdram, load from there. Else go on
+			// to dyna_mem. The pointer is made again for each access then, as cr stays as it is.
+			const unsigned int lut = (unsigned int)tlb_r;
+			GEN_ADDI(rd, rs, immed);
+			if(count > 1){
+				// The whole burst has to stay inside the page
+				GEN_RLWINM(R0, rd, 0, 20, 31);
+				GEN_CMPLI(CR0, R0, 0x1000 - count*size);
+				GEN_BGT(CR0, 13, 0, 0);
+			}
+			GEN_RLWINM(tmp, rd, 12, 20, 29);			// the upper 10 bits * 4
+			GEN_ADDIS(tmp, tmp, (lut + 0x8000) >> 16);
+			GEN_LWZ(tmp, (short)(lut & 0xFFFF), tmp);	// tlb_r[page >> 10]
+			GEN_RLWINM(R0, rd, 22, 20, 29);				// (page & 1023) * 4
+			GEN_LWZX(tmp, tmp, R0);
+			// 0x80000000 | paddr when mapped, 0 when not, so one check covers both
+			GEN_XORIS(tmp, tmp, 0x8000);
+			GEN_CMPL(CR0, tmp, DYNAREG_RAMSIZE);
+			GEN_BGE(CR0, 5, 0, 0);
+			GEN_RLWIMI(tmp, rd, 0, 20, 31);				// the offset in the page
+			GEN_ADDI(ptr, tmp, -immed);
+			GEN_ADD(ptr, ptr, DYNAREG_RDRAM);
+			int found = add_jump_far(1, access);
+			GEN_B(found, 0, 0);
+		}
+		emitFlushOf(&before);
+		// The guest register is in memory now, wherever it was
+		GEN_LWZ(R3, (_rs*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		GEN_ADDI(R3, R3, immed);
+		genSlowAccess(type, count, reverse, _rt);
+		emitReloadOf(&after);
+		int back = add_jump_far(1, past);
+		GEN_B(back, 0, 0);
+		end_rare();
+	}
+	if(isUnsafe || tlbTier){ unmapRegisterTemp(rd); unmapRegisterTemp(tmp); }
+	if(!k) unmapRegisterTemp(ptr);
+}
+#endif
 
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed){
 	int isPhysical = 1, isVirtual = 1, isUnsafe = 1;
@@ -4457,6 +4666,26 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 
 	if(type == MEM_LWC1 || type == MEM_LDC1 || type == MEM_SWC1 || type == MEM_SDC1)
 		genCheckFPRun(count);
+
+#ifdef FASTMEM
+	// By type, LW to SDR: log2 of the size, or 9 without a host pointer
+	static const unsigned char sizes[] = { 2,1,0,3,2,1,0,2,3, 9,9,9,9,9, 2,1,0,3,2,3, 9,9,9,9,9 };
+	if(isPhysical && (isVirtual || isConstant == 2) && isConstant != 1 && sizes[type] < 9 &&
+	   immed + (count << sizes[type]) <= 32767 && immed > -32768){
+		int k = getRegisterPointer(_rs), isNew = 0;
+		if(k == 3 && isVirtual) k = 0;
+		else if(!k && isBaseUsedAgain(_rs)){
+			k = isVirtual ? pickPointer() : 3;
+			isNew = 1;
+		}
+#ifndef FASTMEM_TLB_TIER
+		const int tlbTier = 0;
+#endif
+		genHostAccess(type, count, reverse, _rs, _rt, immed, 1 << sizes[type], k, isNew, isVirtual,
+		              isUnsafe, tlbTier && isVirtual);
+		return;
+	}
+#endif
 
 #if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 	// Keep the register cache live across the rdram fast path
@@ -4856,13 +5085,13 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 			{
 				int rt = mapRegister(_rt);
 				GEN_LWZ(R0, offsetof(R4300,llbit), DYNAREG_R4300);
-				GEN_CMPLI(CR2, R0, 0);
-				GEN_BEQ(CR2, 3, 0, 0);	// to the mfcr, so that rt becomes 0
+				GEN_CMPLI(CR7, R0, 0);
+				GEN_BEQ(CR7, 3, 0, 0);	// to the mfcr, so that rt becomes 0
 				GEN_RLWINM(tmp, rd, 0, 8, 29);
 				GEN_STWUX(rt, tmp, DYNAREG_RDRAM);
 				if(isUnsafe) check_memory_range(4);
 				GEN_MFCR(tmp);
-				GEN_RLWINM(mapRegisterNewUnsigned(_rt), tmp, 10, 31, 31);
+				GEN_RLWINM(mapRegisterNewUnsigned(_rt), tmp, 31, 31, 31);
 				GEN_STW(DYNAREG_ZERO, offsetof(R4300,llbit), DYNAREG_R4300);
 				break;
 			}
@@ -4968,30 +5197,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		} else
 #endif
 			invalidateRegisters();
-		GEN_LI(R4, _rt);
-		GEN_LI(R5, count);
-		// Pass PC as arg 5 (upper half)
-		GEN_LIS(R7, (get_src_pc()+4)>>16);
-		// type passed as arg 4
-		GEN_LI(R6, type);
-		// Lower half of PC
-		GEN_ORI(R7, R7, get_src_pc()+4);
-		// isDelaySlot as arg 6
-		GEN_LI(R8, isDelaySlot);
-		// reverse as arg 7
-		GEN_LI(R9, reverse);
-		// call dyna_mem
-		genClockCarry(0);
-		GEN_B(add_jump((unsigned long)&ag_clock_mem, 1, 1), 0, 1);
-		// Load old LR
-		GEN_LWZ(R0, DYNAOFF_LR, R1);
-		// Check whether we need to take an interrupt
-		GEN_CMPI(CR5, R3, 0);
-		// Restore LR
-		GEN_MTLR(R0);
-		// If so, return to trampoline
-		GEN_BNELR(CR5, 0);
-		genClockCarryBack(0);
+		genSlowAccess(type, count, reverse, _rt);
 #if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 		if(hotNoFlush){
 			// No interrupt

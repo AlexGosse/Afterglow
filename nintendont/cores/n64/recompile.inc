@@ -16,6 +16,8 @@
 	.set TWO16,2776
 	.set CLOCK,17			/* see guest_clock.S */
 	.set CODE_FUNC,30
+	.set HOST_PTR,22		/* pointer k is r22+k, see genHostAccess */
+	.set RAM_SIZE,14
 	.set FUNC_LRU,12
 	.set LR_SLOT,12
 

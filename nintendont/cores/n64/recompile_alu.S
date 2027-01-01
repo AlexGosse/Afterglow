@@ -36,6 +36,7 @@ ag_convert_\op:
 	add 6,6,25
 	lwz \value,28(6)
 	lwz \known,20(6)
+	clrlwi \known,\known,31
 	b 2f
 1:	li \value,0
 	li \known,1
@@ -106,6 +107,7 @@ ag_convert_\op:
 	beq 1f
 	add 6,6,25
 	lwz 28,20(6)
+	clrlwi 28,28,31
 	lwz 30,24(6)
 	lwz 23,28(6)
 	b 2f
@@ -246,6 +248,7 @@ ag_convert_\op:
 	beq 1f
 	add \ptr,\ptr,25
 	lwz \known,20(\ptr)
+	clrlwi \known,\known,31
 1:
 	.endm
 

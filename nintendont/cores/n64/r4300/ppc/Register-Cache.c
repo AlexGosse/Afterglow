@@ -339,8 +339,11 @@ RegMapping mapConstant64New(int gpr, int constant){
 
 int isRegisterConstant(int reg){
 	// Always constant for r0
-	return reg ? regMap[reg].constant : 1;
+	return reg ? regMap[reg].constant & 1 : 1;
 }
+
+int getRegisterPointer(int reg){ return regMap[reg].constant >> 1; }
+void setRegisterPointer(int reg, int which){ regMap[reg].constant = which << 1; }
 
 long getRegisterConstant(int gpr){
 	return getRegisterConstant64(gpr);

@@ -33,7 +33,7 @@ typedef struct {
 	int sign;         // Whether the value is sign-extended to 64 bits
 	int dirty;        // if register must be flushed to memory
 	int lru;          // higher is newer
-	int constant;     // Nonzero means there is a constant value mapped
+	int constant;     // 1 means there is a constant value mapped, 2k that host pointer k points at it
 	long long value;  // Value if this mapping holds a constant
 } RegState;
 
@@ -89,6 +89,10 @@ int mapConstantNew(int gpr, int constant, int sign);
 // Create a mapping for a 64-bit register (gpr) to 2 HW registers (returned)
 // The value mapped may have a constant value (constant) to be set later
 RegMapping mapConstant64New(int gpr, int constant);
+// Host pointers to what a register points at in RDRAM, see genHostAccess. They are forgotten
+// just like constants: when the register changes, and where code can be entered.
+int getRegisterPointer(int reg);
+void setRegisterPointer(int reg, int which);
 // Return whether a register (reg) has a constant value mapped to it
 int isRegisterConstant(int reg);
 // Get the constant value held by a 32-bit register (gpr)

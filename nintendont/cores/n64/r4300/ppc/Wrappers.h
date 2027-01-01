@@ -36,6 +36,9 @@
 extern unsigned int fpr_odd_base;
 // Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op, see guest_clock.S
 #define DYNAREG_CLOCK   17
+// Host pointers into RDRAM, see genHostAccess. C functions keep them.
+#define DYNAREG_PTR     22	// pointer k is 22+k
+#define DYNAREG_RAMSIZE 14
 // What jumps between functions store as the LRU stamp of the destination
 #define DYNAREG_LRU     15
 

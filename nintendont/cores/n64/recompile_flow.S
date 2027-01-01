@@ -127,7 +127,24 @@
 	bctrl
 	stw 3,8(1)
 	bl flushRegisters
-	lwz 0,20(1)
+	lis 5,ag_slot_from@ha
+	lwz 4,ag_slot_from@l(5)
+	li 0,0
+	cmpwi 4,0
+	beq 1f
+	/* A branch steps over this slot, and then what was found out here is
+	 * not known. */
+	stw 0,ag_slot_from@l(5)
+	get 5,ag_ppc_dst
+	get 3,ag_slot_skip
+	subf 4,4,5
+	srawi 4,4,2
+	bl set_jump_special
+	bl clearRegisterConstants
+	li 3,1
+	lis 4,ag_fp_check@ha
+	stw 3,ag_fp_check@l(4)
+1:	lwz 0,20(1)
 	lwz 3,8(1)
 	mtlr 0
 	addi 1,1,16
@@ -376,7 +393,6 @@
 	mflr 0
 	stw 0,1716(1)
 	stw 31,1708(1)
-	stw 30,1704(1)
 	stw 3,8(1)
 	addi 3,1,16
 	bl snapshotRegisters
@@ -384,13 +400,14 @@
 	const32 4,0x74002000		/* andis. r0,r0,0x2000 */
 	bl ag_emit_pair
 	li 3,0
-	bl add_jump_special
-	get 30,ag_ppc_dst
+	bl add_jump_far
 	mr 31,3
-	lis 4,0x4082			/* bne cr0,past the call */
+	lis 4,0x4182			/* beq cr0,the call */
 	rlwimi 4,3,2,16,29
 	mr 3,4
 	bl set_next_dst
+	mr 3,31
+	bl begin_rare
 	addi 3,1,16
 	bl emitFlushOf
 	lwz 3,8(1)
@@ -414,14 +431,9 @@
 	const32 4,0x7c0803a6
 	const32 5,0x4e800020
 	bl ag_emit_triple
-	get 4,ag_ppc_dst
-	mr 3,31
-	subf 4,30,4
-	srawi 4,4,2
-	bl set_jump_special
+	bl end_rare
 	lwz 0,1716(1)
 	lwz 31,1708(1)
-	lwz 30,1704(1)
 	mtlr 0
 	addi 1,1,1712
 	blr
@@ -622,10 +634,18 @@
 	bl is_j_out
 	cmpwi 3,0
 	bne 5f
-	/* The slot has run already if the branch was not taken. */
-	addi 4,26,1
-	lis 3,0x4800
-	rlwimi 3,4,2,6,29
+	/* The slot has run already if the branch was not taken. It may take
+	 * another number of words this time, so convert fills this in. */
+	li 3,1
+	bl add_jump_special
+	lis 4,ag_slot_skip@ha
+	stw 3,ag_slot_skip@l(4)
+	get 5,ag_ppc_dst
+	lis 4,ag_slot_from@ha
+	stw 5,ag_slot_from@l(4)
+	lis 4,0x4800
+	rlwimi 4,3,2,6,29
+	mr 3,4
 	bl set_next_dst
 	reread_delay
 	b 5f

@@ -99,7 +99,7 @@ def invoke(state, name, args, buffers, measure):
     if measure:
         handle = cpu.hook_add(UC_HOOK_BLOCK, block)
         cpu.ctl_flush_tb()
-    cpu.emu_start(symbols[name], STOP, count=2_000_000)
+    cpu.emu_start(symbols[name], STOP, count=10_000_000)
     if measure:
         cpu.hook_del(handle)
         cpu.ctl_flush_tb()

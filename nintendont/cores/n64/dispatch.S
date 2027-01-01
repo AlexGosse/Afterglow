@@ -7,9 +7,10 @@
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
 	 * r26 pending branch, r30 source function, r21 destination function.
 	 * r18 recent entries, r19 where the guest code returns to.
-	 * r15 the LRU stamp that linked jumps store,
+	 * r14 ram_size, r15 the LRU stamp that linked jumps store,
 	 * r16 count_per_op, r17 the clock of translated code (guest_clock.S).
 	 * It is worked out when that code is entered, from Count in memory. */
+	/* Translated code changes r23, r24 and r25. */
 	.macro pageblock
 	rlwinm 5,22,12,20,29
 	rlwinm 6,22,22,20,29
@@ -49,6 +50,7 @@ dynarec:
 	mflr 0
 	stwu 1,-96(1)
 	stw 0,100(1)
+	stw 14,28(1)
 	stw 15,24(1)
 	mfcr 0
 	stw 0,16(1)
@@ -73,7 +75,9 @@ dynarec:
 	addi 28,28,r4300@l
 	lis 20,invalid_code@ha
 	lwz 20,invalid_code@l(20)
+	lis 14,ram_size@ha
 	lis 16,count_per_op@ha
+	lwz 14,ram_size@l(14)
 	lwz 16,count_per_op@l(16)
 	lis 18,ag_recent@ha
 	lis 19,.Lreturned@ha
@@ -223,6 +227,7 @@ dynarec:
 	mtcrf 0x38,0
 	lwz 0,100(1)
 	lwz 2,20(1)
+	lwz 14,28(1)
 	lwz 15,24(1)
 	lwz 16,88(1)
 	lwz 17,92(1)

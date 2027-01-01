@@ -21,6 +21,7 @@ from n64_dynacache import build, CORE
 from nes_engine import invoke, SRC
 
 RAM, RAM_SIZE = 0x01000000, 0x400000
+TLB = 0x00bf0000
 LRU, OWN, TO, DONE, JUMP = 0x00012345, 0x00b7d6a8, 0x00b7d800, 0x00b7e800, 0x00b7f100
 STACK, STATE, STOP = 0x00b70000, rc.GUEST, 0x00b7f000
 CODE_PAGES, INVALID, INVALID_TABLE, BLOCKS = 0x00b80000, 0x00b81000, 0x00c00000, 0x00b82000
@@ -51,20 +52,26 @@ class Mips:
     """The instructions that generate() uses, on big-endian memory."""
     def __init__(self, gpr, fpr, fr, ram, count=0, limit=0, per_op=2, epc=0, cop1=True):
         self.r, self.fpr, self.fr, self.ram, self.io = list(gpr), bytearray(fpr), fr, bytearray(ram), {}
-        self.stores, self.steps = [], 0
+        self.stores, self.steps, self.base = [], 0, 0
         self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
-        self.cop1 = cop1
+        self.cop1, self.tlb = cop1, {}
 
     def single(self, i):
         return 8*i+4 if not i & 1 or self.fr else 8*i-8
 
+    def physical(self, a):
+        # Pages that are mapped into RDRAM
+        return self.tlb.get(a >> 12, a >> 12) << 12 | a & 0xfff
+
     def load(self, a, n):
+        a = self.physical(a)
         if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
             a &= 0x1fffffff
             return int.from_bytes(self.ram[a:a+n], "big")
         return int.from_bytes(bytes(self.io.get(a+i, (a+i)*7 & 255) for i in range(n)), "big")
 
     def store(self, a, n, v):
+        a = self.physical(a)
         data = (v & ((1 << 8*n)-1)).to_bytes(n, "big")
         if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
             a &= 0x1fffffff
@@ -83,8 +90,9 @@ class Mips:
         elif op in (40, 41, 43, 63):
             n = {40: 1, 41: 2, 43: 4, 63: 8}[op]
             self.store(a, n, r[rt])
+            # The game's own handlers deal with code in mapped pages.
             if (a >> 30) == 2 and a & 0x1fffffff < RAM_SIZE:
-                self.stores.append((a, n))      # float stores are not watched
+                self.stores.append((a, n, self.base))      # float stores are not watched
         elif op == 49:
             self.fpr[self.single(rt):self.single(rt)+4] = self.load(a, 4).to_bytes(4, "big")
         elif op == 57:
@@ -147,6 +155,7 @@ class Mips:
                 assert rs == 4
                 self.fpr[fs:fs+4] = (b & M32).to_bytes(4, "big")
         else:
+            self.base = rs
             self.access(op, a+imm & M32, rt)
         r[0] = 0
         return out
@@ -205,6 +214,10 @@ def generate(rng, size, pc):
                        ]
             return [rc.r_type(rng.choice([0, 2, 3, 4, 6, 7, 33, 33, 35, 36, 37, 38, 39, 42, 43]),
                               reg(), reg(), rng.choice(free[:-1]), rng.randrange(32))]
+        if kind < .37 and rng.random() < .5:
+            # Another base, or the same one moved.
+            base = rng.choice(BASES)
+            return [rc.i_type(9, base, base if base == 29 else rng.choice(BASES[:3]), rng.randrange(-8, 8)*8)]
         if kind < .39:
             return [rc.r_type(rng.choice([36, 37, 38, 45, 47]), rng.choice(WIDE), rng.choice(WIDE), rng.choice(WIDE))]
         if kind < .41:
@@ -376,6 +389,11 @@ class Machine:
 
     def run(self, code, pc, gpr, fpr, fr, ram, pages, count, expected, start, move):
         cpu = self.cpu
+        table = bytearray(4096)
+        for page, to in expected.tlb.items():
+            struct.pack_into(">I", table, page*4, to << 12)
+        cpu.mem_write(TLB, bytes(table))
+        cpu.mem_write(rc.ADDRESS["tlb_r"], struct.pack(">I", TLB)+struct.pack(">I", TLB+4096)*1023)
         page = bytearray(4*1120)
         struct.pack_into(f">{len(code)}I", page, pc & 0xfff, *code)
         state = bytearray(2824)
@@ -388,7 +406,7 @@ class Machine:
             struct.pack_into(">I", state, offset, value)
         data = {SRC: bytes(page), rc.CODE: bytes(0x20000), rc.TABLE: bytes(0x1000), rc.INFO: bytes(32),
                 STATE: bytes(state)}
-        out, _ = invoke(self.state, "replay", (SRC, pc, per_op-1 << 2), data, False)
+        out, _ = invoke(self.state, "replay", (SRC, pc, per_op-1 << 2 | (2 if expected.tlb else 0)), data, False)
         words = struct.unpack_from(">I", out[rc.INFO])[0]
         entry, = struct.unpack_from(">I", out[rc.TABLE], 0)
         assert entry == rc.CODE
@@ -402,14 +420,15 @@ class Machine:
             def __setitem__(_, s, v):
                 cpu.mem_write(RAM+s.start, bytes(v))
         self.view, self.model, self.slow, self.freed = View(), Mips(gpr, fpr, fr, b""), 0, []
+        self.model.tlb = expected.tlb
         cpu.mem_write(RAM, ram)
         self.pages(pages)
-        keep = {i: 0xabc00000+i for i in range(14, 27) if i not in (15, 17)}
+        keep = {i: 0xabc00000+i for i in range(14, 27) if i not in (14, 15, 17, 23, 24, 25)}
         for i, v in keep.items():
             cpu.reg_write(UC_PPC_REG_0+i, v)
         odd = STATE+FPR_DATA-(0 if fr else 12)
         cpu.mem_write(self.odd, struct.pack(">I", odd))
-        for i, v in {1: STACK, 15: LRU, 17: start-expected.limit-(pc >> 2 & 1023)*per_op & M32, 27: odd, 28: STATE, 29: RAM, 30: 0x00b7d000, 31: 0}.items():
+        for i, v in {1: STACK, 14: RAM_SIZE, 15: LRU, 17: start-expected.limit-(pc >> 2 & 1023)*per_op & M32, 27: odd, 28: STATE, 29: RAM, 30: 0x00b7d000, 31: 0}.items():
             cpu.reg_write(UC_PPC_REG_0+i, v)
         cpu.mem_write(STACK+12, struct.pack(">I", STOP))
         cpu.reg_write(UC_PPC_REG_LR, STOP)
@@ -491,7 +510,10 @@ def main():
         pc = rng.choice([0x80000000, 0x80246000, 0xa0007000])+4*rng.randrange(600)
         if rng.random() < .15:
             pc = (pc & ~0xfff)+0x1000-4*rng.randrange(1, 40)
-        code = generate(rng, rng.randrange(6, 60), pc)
+        size = rng.randrange(6, 60)
+        if not trial % 25:          # long enough to get rare code in several places
+            pc, size = pc & ~0xfff, 900
+        code = generate(rng, size, pc)
         ram = bytearray(RAM_SIZE)
         gpr = [0]+[rng.choice([sext(rng.getrandbits(32)), rng.getrandbits(64 if i in WIDE else 31), rng.randrange(4), M64])
                    for i in range(1, 32)]
@@ -508,6 +530,20 @@ def main():
                 low = (spot & 0x1fffffff)-128
                 ram[low:low+256] = rng.randbytes(256)
             gpr[base] = sext(spot)
+        # Some games keep data in mapped pages. Two of them next to each other need not be so in RDRAM.
+        tlb = {}
+        if rng.random() < .25:
+            for base in BASES[:3]:
+                spot = gpr[base] & M32
+                if spot >> 30 == 2 and spot & 0x1fffffff < RAM_SIZE:
+                    page = rng.randrange(8, 1000)
+                    apart = rng.choice([1, 1, 5])
+                    tlb.update((page+i, (spot >> 12)+i*apart & 0x3ff | 0x80000) for i in (-1, 0, 1)
+                               if rng.random() < .8)
+                    gpr[base] = page << 12 | (spot & 0xfff if rng.random() < .5 else 8*rng.randrange(3))
+                    for to in tlb.values():         # runs that go on in the other page
+                        low = (to & 0x3ff) << 12
+                        ram[low:low+64], ram[low+4032:low+4096] = rng.randbytes(64), rng.randbytes(64)
         # Compiled functions around some of those places.
         pages = {}
         for spot in spots:
@@ -527,6 +563,7 @@ def main():
         limit = start+(rng.randrange(-20, 100) if rng.random() < .3 else 0x40000000) & M32
         model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20),
                      rng.random() > .15)
+        model.tlb = tlb
         try:
             end = model.run(code, pc)
         except Cop1Off:
@@ -547,10 +584,10 @@ def main():
         assert got[6] == model.count, (*where, "count", hex(got[6]), hex(model.count))
         # Whatever was stored over a function must have been reported, unless
         # the base is one that never points at code.
-        for a, n in model.stores:
+        for a, n, base in model.stores:
             if any(a < e and a+n > f for f, e in pages.get(a >> 12, ())):
                 covered = any(x <= a and a+n <= x+m for x, m in machine.freed)
-                assert covered or abs(a-(gpr[29] & M32)) < 200, (*where, "unwatched", hex(a), n)
+                assert covered or base == 29, (*where, "unwatched", hex(a), n)
         for a, n in machine.freed:
             assert any(a < e and a+n > f for p in (a >> 12, a+n-1 >> 12) for f, e in pages.get(p, ())), \
                 (*where, "reported without need")

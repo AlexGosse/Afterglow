@@ -84,7 +84,7 @@ linksite:
 extern PowerPC_instr guest0[], guest1[], guest2[], guest3[], linksite[];
 static PowerPC_instr *const targets[]={guest0,guest1,guest2,guest3};
 unsigned long *rdram;
-unsigned long count_per_op=2;
+unsigned long count_per_op=2, ram_size=0x400000;
 unsigned int fpr_odd_base;
 unsigned char *const invalid_code=(unsigned char*)0x400020;
 PowerPC_block **block_table[1024];

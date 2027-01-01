@@ -354,9 +354,6 @@ void gen_interupt()
 				dpc_register.do_on_unfreeze |= DELAY_UPDATESCREEN;
 			else
 				updateScreen();
-#ifdef PROFILE
-      refresh_stat();
-#endif
       new_vi();
 
       r4300.vi_field ^= (vi_register.vi_status >> 6) & 1;

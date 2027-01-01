@@ -15,10 +15,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA */
 
 #include "blargg_source.h"
 
-#ifdef BLARGG_ENABLE_OPTIMIZER
-	#include BLARGG_ENABLE_OPTIMIZER
-#endif
-
 Multi_Buffer::Multi_Buffer( int spf ) : samples_per_frame_( spf )
 {
 	length_                 = 0;

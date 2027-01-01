@@ -43,12 +43,6 @@
 #endif
 
 //TODO - we really need some kind of global platform-specific options api
-#ifdef __WIN_DRIVER__
-#include "drivers/win/main.h"
-#include "drivers/win/cheat.h"
-#include "drivers/win/ram_search.h"
-#include "drivers/win/ramwatch.h"
-#endif
 
 #include <string>
 #include <cstdio>
@@ -167,21 +161,12 @@ static int SubWrite(EMUFILE* os, SFORMAT *sf)
 			os->fwrite(sf->desc,4);
 			write32le(sf->s&(~FCEUSTATE_FLAGS),os);
 
-#ifdef FCEU_LITTLE_ENDIAN
-			if(sf->s&RLSB)
-				FlipByteOrder((uint8*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
-#endif
-
 			if(sf->s&FCEUSTATE_INDIRECT)
 				os->fwrite(*(char **)sf->v,sf->s&(~FCEUSTATE_FLAGS));
 			else
 				os->fwrite((char*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
 
 			//Now restore the original byte order.
-#ifdef FCEU_LITTLE_ENDIAN
-			if(sf->s&RLSB)
-				FlipByteOrder((uint8*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
-#endif
 		}
 		sf++;
 	}
@@ -246,10 +231,6 @@ static bool ReadStateChunk(EMUFILE* is, SFORMAT *sf, int size)
 			else
 				is->fread((char *)tmp->v,tmp->s&(~FCEUSTATE_FLAGS));
 
-#ifdef FCEU_LITTLE_ENDIAN
-			if(tmp->s&RLSB)
-				FlipByteOrder((uint8*)tmp->v,tmp->s&(~FCEUSTATE_FLAGS));
-#endif
 		}
 		else
 			is->fseek(tsize,SEEK_CUR);
@@ -338,13 +319,6 @@ static bool ReadStateChunks(EMUFILE* is, int32 totalsize)
 
 				//MBG TODO - can this be moved to a better place?
 				//does it even make sense, displaying XBuf when its XBackBuf we just loaded?
-#ifdef __WIN_DRIVER__
-				if(ret)
-				{
-					FCEUD_BlitScreen(XBuf);
-					UpdateFCEUWindow();
-				}
-#endif
 
 			}
 			break;
@@ -654,12 +628,6 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	return(x);
 }
 
-#ifdef __QT_DRIVER__
-// Qt Driver NetPlay state load handler. This is to control state loading
-// during netplay, only hosts can load states and clients can request loads.
-bool NetPlayStateLoadReq(EMUFILE* is);
-#endif
-
 bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 {
 	if(!is) return false;
@@ -684,13 +652,6 @@ bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 		if(!ret && backup) FCEUSS_LoadFP(&msBackupSavestate,SSLOADPARAM_NOBACKUP);
 		return ret;
 	}
-
-#ifdef __QT_DRIVER__
-	if ( NetPlayStateLoadReq(is) )
-	{
-		return false;
-	}
-#endif
 
 	size_t totalsize  = FCEU_de32lsb(header + 4);
 	int stateversion  = FCEU_de32lsb(header + 8);
@@ -843,10 +804,6 @@ bool FCEUSS_Load(const char *fname, bool display_message)
 		}
 		#endif
 
-#ifdef __WIN_DRIVER__
-		Update_RAM_Search(); // Update_RAM_Watch() is also called.
-#endif
-
 		//Update input display if movie is loaded
 		extern uint32 cur_input_display;
 		extern uint8 FCEU_GetJoyJoy(void);
@@ -922,11 +879,7 @@ void AddExState(void *v, uint32 s, int type, const char *desc)
 			std::string desc = tmp;
 			if(names.find(desc) != names.end())
 			{
-#ifdef _MSC_VER
-				MessageBox(NULL,"OH NO!!! YOU HAVE AN INVALID SFORMAT! POST A BUG TICKET ALONG WITH INFO ON THE ROM YOURE USING\n","OOPS",MB_OK);
-#else
 				printf("OH NO!!! YOU HAVE AN INVALID SFORMAT! POST A BUG TICKET ALONG WITH INFO ON THE ROM YOURE USING\n");
-#endif
 				exit(0);
 			}
 			names[desc] = true;
@@ -1033,30 +986,6 @@ void FCEUI_LoadState(const char *fname, bool display_message)
 		newppu_hacky_emergency_reset();
 
 		//mbg todo netplay
-#if 0 
-		if(FCEUnetplay)
-		{
-			char *fn = strdup(FCEU_MakeFName(FCEUMKF_NPTEMP, 0, 0).c_str());
-			FILE *fp;
-
-			if((fp = fopen(fn," wb")))
-			{
-				if(FCEUSS_SaveFP(fp,0))
-				{
-					fclose(fp);
-					FCEUNET_SendFile(FCEUNPCMD_LOADSTATE, fn);
-				}
-				else
-				{
-					fclose(fp);
-				}
-
-				unlink(fn);
-			}
-
-			free(fn);
-		}
-#endif
 		freshMovie = false;		//The movie has been altered so it is no longer fresh
 	} else
 	{

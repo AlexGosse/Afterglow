@@ -38,11 +38,7 @@
 #include "flashram.h"
 #include "Saves.h"
 
-#ifdef HW_RVL
 #include "MEM2.h"
-#else
-#include "ARAM.h"
-#endif
 static unsigned char *const flashram = (unsigned char*)(FLASHRAM_LO);
 
 bool flashramWritten = false;

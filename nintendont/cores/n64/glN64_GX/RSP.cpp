@@ -9,17 +9,11 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include <stdio.h>
 #include "../gui/DEBUG.h"
-#endif // __GX__
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
-#endif
 
 #include <math.h>
 #include <string.h>
@@ -48,95 +42,6 @@ RSPInfo		RSP;
 void RSP_LoadMatrix( f32 mtx[4][4], u32 address )
 {
 //	f32 recip = 1.5258789e-05f;
-#ifndef __LINUX__
-	__asm {
-		mov		esi, dword ptr [RDRAM];
-		add		esi, dword ptr [address];
-		mov		edi, dword ptr [mtx];
-
-		mov		ecx, 4
-LoadLoop:
-		fild	word ptr [esi+02h]
-		movzx	eax, word ptr [esi+22h]
-		mov		dword ptr [edi], eax
-		fild	dword ptr [edi]
-		fmul	dword ptr [recip]
-		fadd
-		fstp	dword ptr [edi]
-
-		fild	word ptr [esi+00h]
-		movzx	eax, word ptr [esi+20h]
-		mov		dword ptr [edi+04h], eax
-		fild	dword ptr [edi+04h]
-		fmul	dword ptr [recip]
-		fadd
-		fstp	dword ptr [edi+04h]
-
-		fild	word ptr [esi+06h]
-		movzx	eax, word ptr [esi+26h]
-		mov		dword ptr [edi+08h], eax
-		fild	dword ptr [edi+08h]
-		fmul	dword ptr [recip]
-		fadd
-		fstp	dword ptr [edi+08h]
-
-		fild	word ptr [esi+04h]
-		movzx	eax, word ptr [esi+24h]
-		mov		dword ptr [edi+0Ch], eax
-		fild	dword ptr [edi+0Ch]
-		fmul	dword ptr [recip]
-		fadd
-		fstp	dword ptr [edi+0Ch]
-
-		add		esi, 08h
-		add		edi, 10h
-		loop	LoadLoop
-	}
-#else // !__LINUX__
-# ifdef X86_ASM
-	__asm__ __volatile__(
-	".intel_syntax noprefix"					"\n\t"
-	"LoadLoop:"									"\n\t"
-	"	fild	word ptr [esi+0x02]"			"\n\t"
-	"	movzx	eax, word ptr [esi+0x22]"		"\n\t"
-	"	mov		dword ptr [edi], eax"			"\n\t"
-	"	fild	dword ptr [edi]"				"\n\t"
-	"	fmul	%0"								"\n\t"
-	"	fadd"									"\n\t"
-	"	fstp	dword ptr [edi]"				"\n\t"
-
-	"	fild	word ptr [esi+0x00]"			"\n\t"
-	"	movzx	eax, word ptr [esi+0x20]"		"\n\t"
-	"	mov		dword ptr [edi+0x04], eax"		"\n\t"
-	"	fild	dword ptr [edi+0x04]"			"\n\t"
-	"	fmul	%0"								"\n\t"
-	"	fadd"									"\n\t"
-	"	fstp	dword ptr [edi+0x04]"			"\n\t"
-
-	"	fild	word ptr [esi+0x06]"			"\n\t"
-	"	movzx	eax, word ptr [esi+0x26]"		"\n\t"
-	"	mov		dword ptr [edi+0x08], eax"		"\n\t"
-	"	fild	dword ptr [edi+0x08]"			"\n\t"
-	"	fmul	%0"								"\n\t"
-	"	fadd"									"\n\t"
-	"	fstp	dword ptr [edi+0x08]"			"\n\t"
-
-	"	fild	word ptr [esi+0x04]"			"\n\t"
-	"	movzx	eax, word ptr [esi+0x24]"		"\n\t"
-	"	mov		dword ptr [edi+0x0C], eax"		"\n\t"
-	"	fild	dword ptr [edi+0x0C]"			"\n\t"
-	"	fmul	%0"								"\n\t"
-	"	fadd"									"\n\t"
-	"	fstp	dword ptr [edi+0x0C]"			"\n\t"
-
-	"	add		esi, 0x08"						"\n\t"
-	"	add		edi, 0x10"						"\n\t"
-	"	loop	LoadLoop"						"\n\t"
-	".att_syntax prefix"						"\n\t"
-	: /* no output */
-	: "f"(recip), "S"((int)RDRAM+address), "D"(mtx), "c"(4)
-	: "memory" );
-#elif defined(GEKKO) // X86_ASM
 	
 	struct _N64Matrix
 	{
@@ -165,83 +70,7 @@ LoadLoop:
 			   "r0", "memory");
 	}
 	
-# else // GEKKO
-	struct _N64Matrix
-	{
-		SHORT integer[4][4];
-		WORD fraction[4][4];
-	} *n64Mat = (struct _N64Matrix *)&RDRAM[address];
-	int i, j;
-
-	for (i = 0; i < 4; i++)
-		for (j = 0; j < 4; j++)
-#  ifndef _BIG_ENDIAN
-			mtx[i][j] = (GLfloat)(n64Mat->integer[i][j^1]) + (GLfloat)(n64Mat->fraction[i][j^1]) * recip;
-#  else // !_BIG_ENDIAN -> This should fix a Big Endian issue.
-			mtx[i][j] = (GLfloat)(n64Mat->integer[i][j^0]) + (GLfloat)(n64Mat->fraction[i][j^0]) * recip;
-#  endif // _BIG_ENDIAN
-# endif // !( X86_ASM || GEKKO )
-#endif // __LINUX__
 }
-
-#ifdef RSPTHREAD
-DWORD WINAPI RSP_ThreadProc( LPVOID lpParameter )
-{
-	RSP_Init();
-
-	SetEvent( RSP.threadFinished );
-#ifndef _DEBUG
-	__try
-	{
-#endif
-		while (TRUE)
-		{
-			switch (WaitForMultipleObjects( 6, RSP.threadMsg, FALSE, INFINITE ))
-			{
-				case (WAIT_OBJECT_0 + RSPMSG_PROCESSDLIST):
-					RSP_ProcessDList();
-					break;
-				case (WAIT_OBJECT_0 + RSPMSG_UPDATESCREEN):
-					VI_UpdateScreen();
-					break;
-				case (WAIT_OBJECT_0 + RSPMSG_CLOSE):
-					OGL_Stop();
-					SetEvent( RSP.threadFinished );
-					return 1;
-				case (WAIT_OBJECT_0 + RSPMSG_DESTROYTEXTURES):
-					Combiner_Destroy();
-					FrameBuffer_Destroy();
-					TextureCache_Destroy();
-					break;
-				case (WAIT_OBJECT_0 + RSPMSG_INITTEXTURES):
-					FrameBuffer_Init();
-					TextureCache_Init();
-					Combiner_Init();
-					gSP.changed = gDP.changed = 0xFFFFFFFF;
-					break;
-				case (WAIT_OBJECT_0 + RSPMSG_CAPTURESCREEN):
-					OGL_SaveScreenshot();
-					break;
-			}
-			SetEvent( RSP.threadFinished );
-		}
-#ifndef _DEBUG
-	}
-	__except(EXCEPTION_EXECUTE_HANDLER)
-	{
-		char exception[256];
-		sprintf( exception, "Win32 exception 0x%08X occured in glN64", GetExceptionCode() );
-		MessageBox( NULL, exception, pluginName, MB_OK | MB_ICONERROR );
-
-		GBI_Destroy();
-		DepthBuffer_Destroy();
-		OGL_Stop();
-	}
-#endif
-	RSP.thread = NULL;
-	return 0;
-}
-#endif // RSPTHREAD
 
 #define SP_STATUS_HALT		0x0001
 #define SP_STATUS_BROKE		0x0002
@@ -361,10 +190,8 @@ void RSP_ProcessDList()
 			gDPPipelineMode( G_PM_NPRIMITIVE );
 		}
 
-#ifdef __GX__
 		OGL_GXinitDlist();
 		DepthCopy_BeginDList();
-#endif //__GX__
 		if (GBI.current && (GBI.current->type == ZSortBOSS) && REG.SP_STATUS)
 		{
 			RSP.PC[1] = *(u32*)&DMEM[0x0FF8];
@@ -400,20 +227,6 @@ void RSP_ProcessDList()
 	{
 		if ((RSP.PC[RSP.PCi] + 8) > RDRAMSize)
 		{
-#ifdef DEBUG
-			switch (Debug.level)
-			{
-				case DEBUG_LOW:
-                    DebugMsg( DEBUG_LOW | DEBUG_ERROR, "ATTEMPTING TO EXECUTE RSP COMMAND AT INVALID RDRAM LOCATION\n" );
-					break;
-				case DEBUG_MEDIUM:
-                    DebugMsg( DEBUG_MEDIUM | DEBUG_ERROR, "Attempting to execute RSP command at invalid RDRAM location\n" );
-					break;
-				case DEBUG_HIGH:
-                    DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to execute RSP command at invalid RDRAM location\n" );
-					break;
-			}
-#endif
 			break;
 		}
 
@@ -430,11 +243,6 @@ void RSP_ProcessDList()
 		u32 w0 = *(u32*)&RDRAM[RSP.PC[RSP.PCi]];
 		u32 w1 = *(u32*)&RDRAM[RSP.PC[RSP.PCi] + 4];
 		RSP.cmd = _SHIFTR( w0, 24, 8 );
-
-#ifdef DEBUG
-		DebugRSPState( RSP.PCi, RSP.PC[RSP.PCi], _SHIFTR( w0, 24, 8 ), w0, w1 );
-		DebugMsg( DEBUG_LOW | DEBUG_HANDLED, "0x%08lX: CMD=0x%02lX W0=0x%08lX W1=0x%08lX\n", RSP.PC[RSP.PCi], _SHIFTR( w0, 24, 8 ), w0, w1 );
-#endif
 
 		RSP.PC[RSP.PCi] += 8;
 		{
@@ -533,28 +341,7 @@ void RSP_Init()
 	//u32 testAddress;
 
 	// Calculate RDRAM size by intentionally causing an access violation
-#ifndef __LINUX__
-	__try
-	{
-
-		testAddress = 0;
-		while (TRUE)
-		{
-			test = RDRAM[testAddress];
-			testAddress++;
-		}
-	}
-	__except (EXCEPTION_EXECUTE_HANDLER)
-	{
-		RDRAMSize = testAddress;
-	}
-#else // !__LINUX__
-# ifdef __GX__
 	RDRAMSize = ram_size;
-# else // __GX__
-	RDRAMSize = 1024 * 1024 * 8;
-# endif // !__GX__
-#endif // __LINUX__
 
 	RSP.DList = 0;
 	RSP.uc_start = RSP.uc_dstart = 0;

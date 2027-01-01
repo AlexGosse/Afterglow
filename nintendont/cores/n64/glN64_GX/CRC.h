@@ -9,11 +9,7 @@
  *
 **/
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
-#endif // __LINUX__
 
 void CRC_BuildTable();
 

@@ -30,28 +30,13 @@
 
 struct T3DGlobState
 {
-#ifndef _BIG_ENDIAN
-	u16 pad0;
-	u16 perspNorm;
-#else
 	u16 perspNorm;
 	u16 pad0;
-#endif
 	u32 flag;
 	u32 othermode0;
 	u32 othermode1;
 	u32 segBases[16];
 	
-#ifndef _BIG_ENDIAN
-	s16 vsacle1;
-	s16 vsacle0;
-	s16 vsacle3;
-	s16 vsacle2;
-	s16 vtrans1;
-	s16 vtrans0;
-	s16 vtrans3;
-	s16 vtrans2;
-#else
 	s16 vsacle0;
 	s16 vsacle1;
 	s16 vsacle2;
@@ -60,7 +45,6 @@ struct T3DGlobState
 	s16 vtrans1;
 	s16 vtrans2;
 	s16 vtrans3;
-#endif
 	u32 rdpCmds;
 };
 
@@ -68,17 +52,10 @@ struct T3DState
 {
 	u32 renderState;	/* render state */
 	u32 textureState;	/* texture state */
-#ifndef _BIG_ENDIAN
-	u8 flag;
-	u8 triCount;	/* how many tris? */
-	u8 vtxV0;		/* where to load verts? */
-	u8 vtxCount;	/* how many verts? */
-#else
 	u8 vtxCount;
 	u8 vtxV0;
 	u8 triCount;
 	u8 flag;
-#endif
 	u32 rdpCmds;	/* ptr (segment address) to RDP DL */
 	u32 othermode0;
 	u32 othermode1;
@@ -86,59 +63,31 @@ struct T3DState
 
 struct T3DTriN
 {
-#ifndef _BIG_ENDIAN
-	u8	flag, v2, v1, v0;	/* flag is which one for flat shade */
-#else
 	u8	v0, v1, v2, flag;
-#endif
 };
 
 struct VtxOut
 {
-#ifndef _BIG_ENDIAN
-	s16 yscrn;	/* x,y screen coordinates are SSSS10.2 */
-	s16 xscrn;
-#else
 	s16 xscrn;
 	s16 yscrn;
-#endif
 	s32 zscrn;	/* z screen is S15.16 */
-#ifndef _BIG_ENDIAN
-	s16 t;
-	s16 s;
-#else
 	s16 s;
 	s16 t;
-#endif
 	union
 	{
 		struct
 		{
-#ifndef _BIG_ENDIAN
-			u8 a;
-			u8 b;
-			u8 g;
-			u8 r;
-#else
 			u8 r;
 			u8 g;
 			u8 b;
 			u8 a;
-#endif
 		} color;
 		struct
 		{
-#ifndef _BIG_ENDIAN
-			s8 a;
-			s8 z;	// b
-			s8 y;	// g
-			s8 x;	// r
-#else
 			s8 x;
 			s8 y;
 			s8 z;
 			s8 a;
-#endif
 		} normal;
 	};
 };
@@ -189,9 +138,6 @@ static void Turbo3D_LoadGlobState( u32 pgstate )
 	const u32 addr = RSP_SegmentToPhysical( pgstate );
 	if (!Turbo3D_RangeValid( addr, sizeof( T3DGlobState ) ))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Turbo3D_LoadGlobState: state at 0x%08X lies outside RDRAM\n", pgstate );
-#endif
 		return;
 	}
 
@@ -214,9 +160,6 @@ static void Turbo3D_LoadObject( u32 pstate, u32 pvtx, u32 ptri )
 	u32 addr = RSP_SegmentToPhysical( pstate );
 	if (!Turbo3D_RangeValid( addr, sizeof( T3DState ) ))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Turbo3D_LoadObject: state at 0x%08X lies outside RDRAM\n", pstate );
-#endif
 		return;
 	}
 
@@ -252,9 +195,6 @@ static void Turbo3D_LoadObject( u32 pstate, u32 pvtx, u32 ptri )
 	// Validate it once instead of per iteration.
 	if (!Turbo3D_RangeValid( addr, ostate.triCount * sizeof( T3DTriN ) ))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Turbo3D_LoadObject: triangle list at 0x%08X lies outside RDRAM\n", ptri );
-#endif
 		return;
 	}
 
@@ -276,9 +216,6 @@ static void Turbo3D_LoadObject( u32 pstate, u32 pvtx, u32 ptri )
 	const u32 vtxAddr = RSP_SegmentToPhysical( pvtx );
 	if (!Turbo3D_RangeValid( vtxAddr, ostate.vtxCount * sizeof( VtxOut ) ))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Turbo3D_LoadObject: vertex list at 0x%08X lies outside RDRAM\n", pvtx );
-#endif
 		return;
 	}
 
@@ -294,10 +231,8 @@ static void Turbo3D_LoadObject( u32 pstate, u32 pvtx, u32 ptri )
 		gSP.vertices[i].w = 1.0f;
 	}
 
-#ifdef __GX__
 	OGL.GXuseCombW = false;		// identity orthographic projection
 	OGL.GXupdateMtx = true;
-#endif // __GX__
 
 	for (u32 t = 0; t < ostate.triCount; ++t)
 	{
@@ -328,9 +263,6 @@ void RunTurbo3D()
 	{
 		if (!Turbo3D_RangeValid( RSP.PC[RSP.PCi], T3D_COMMAND_SIZE ))
 		{
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// RunTurbo3D: display list ran past the end of RDRAM at 0x%08X\n", RSP.PC[RSP.PCi] );
-#endif
 			RSP.halt = 1;
 			break;
 		}

@@ -266,7 +266,6 @@ gDPLoadTLUT:
 	addi 1,1,16
 	finish PrimColor
 
-#ifndef SHOW_DEBUG
 	begin PrimDepth
 	stwu 1,-16(1)
 	addi 11,12,11128
@@ -279,7 +278,6 @@ gDPLoadTLUT:
 	qstore 1,0
 	addi 1,1,16
 	finish PrimDepth
-#endif
 
 	begin FillColor
 	stwu 1,-16(1)

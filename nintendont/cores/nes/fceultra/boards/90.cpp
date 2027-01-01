@@ -288,37 +288,6 @@ static DECLFW(M90ModeWrite)
     tekvrom();
     mira();
 
-#ifdef DEBUG90
-  switch (A&3)
-  {
-   case 00: FCEU_printf("Main Control Register:\n");
-            FCEU_printf("  PGR Banking mode: %d\n",V&7);
-            FCEU_printf("  CHR Banking mode: %d\n",(V>>3)&3);
-            FCEU_printf("  6000-7FFF addresses mapping: %s\n",(V&0x80)?"Yes":"No");
-            FCEU_printf("  Nametable control: %s\n",(V&0x20)?"Enabled":"Disabled");
-            if(V&0x20)
-               FCEU_printf("  Nametable can be: %s\n",(V&0x40)?"ROM Only":"RAM or ROM");
-            break;
-   case 01: FCEU_printf("Mirroring mode: ");
-            switch (V&3)
-            {
-             case 0: FCEU_printf("Vertical\n");break;
-             case 1: FCEU_printf("Horizontal\n");break;
-             case 2: FCEU_printf("Nametable 0 only\n");break;
-             case 3: FCEU_printf("Nametable 1 only\n");break;
-            }
-            FCEU_printf("Mirroring flag: %s\n",(V&0x80)?"On":"Off");
-            break;
-   case 02: if((((tkcom[0])>>5)&3)==1)
-              FCEU_printf("Nametable ROM/RAM select mode: %d\n",V>>7);
-            break;
-   case 03:
-            FCEU_printf("CHR Banking mode: %s\n",(V&0x20)?"Entire CHR ROM":"256Kb Switching mode");
-            if(!(V&0x20)) FCEU_printf("256K CHR bank number: %02x\n",(V&1)|((V&0x18)>>2));
-            FCEU_printf("512K PRG bank number: %d\n",(V&6)>>1);
-            FCEU_printf("CHR Bank mirroring: %s\n",(V&0x80)?"Swapped":"Normal operate");
-  }
-#endif
 }
 
 static DECLFW(M90DummyWrite)

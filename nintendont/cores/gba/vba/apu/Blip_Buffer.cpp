@@ -20,10 +20,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA */
 
 // TODO: use scoped for variables in treble_eq()
 
-#ifdef BLARGG_ENABLE_OPTIMIZER
-	#include BLARGG_ENABLE_OPTIMIZER
-#endif
-
 int const silent_buf_size = 1; // size used for Silent_Blip_Buffer
 
 Blip_Buffer::Blip_Buffer()
@@ -183,8 +179,6 @@ void Blip_Synth_Fast_::volume_unit( double new_unit )
 {
 	delta_factor = int (new_unit * (1L << blip_sample_bits) + 0.5);
 }
-
-#if !BLIP_BUFFER_FAST
 
 Blip_Synth_::Blip_Synth_( short* p, int w ) :
 	impulses( p ),
@@ -367,7 +361,6 @@ void Blip_Synth_::volume_unit( double new_unit )
 		//printf( "delta_factor: %d, kernel_unit: %d\n", delta_factor, kernel_unit );
 	}
 }
-#endif
 
 long Blip_Buffer::read_samples( blip_sample_t* out_, long max_samples, int stereo )
 {

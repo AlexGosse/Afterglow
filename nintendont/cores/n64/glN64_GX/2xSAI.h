@@ -81,7 +81,6 @@ protected:
 	u32 getLow2(u32 color){ return color & 0x03030303; }
 };
 
-#ifdef __GX__
 class InterpolatorGXIA4 : public Interpolator {
 public:
 	u16 getTileH(u16 height){ return 2; }
@@ -203,7 +202,6 @@ protected:
 	u32 getHigh2(u32 color){ return color & 0xFCFCFCFC; }
 	u32 getLow2(u32 color){ return color & 0x03030303; }
 };
-#endif //__GX__
 
 void _2xSaI( void *srcPtr, void *destPtr,
              u16 width, u16 height, s32 clampS, s32 clampT,

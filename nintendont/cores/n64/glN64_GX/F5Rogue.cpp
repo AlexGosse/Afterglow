@@ -52,23 +52,11 @@
 #define F3DSWRS_MW_FOG_MULTIPLIER	0x08
 #define F3DSWRS_MW_FOG_OFFSET		0x0A
 
-#ifndef _BIG_ENDIAN
-# define SWRS_BY(i)		((i) ^ 3)
-#else
 # define SWRS_BY(i)		(i)
-#endif
 
-#ifndef _BIG_ENDIAN
-# define SWRS_RGBA(i)	(3 - (i))
-#else
 # define SWRS_RGBA(i)	(i)
-#endif
 
-#ifndef _BIG_ENDIAN
-# define SWRS_LANE(i)	(i)
-#else
 # define SWRS_LANE(i)	((i) ^ 1)
-#endif
 
 static u32 G_SETOTHERMODE_H_EX, G_SETOTHERMODE_L_EX, G_JUMPSWDL;
 static u32 F3DSWRS_ViewportAddress;

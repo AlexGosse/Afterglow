@@ -30,21 +30,6 @@ extern "C" {
 #define SYSTEM_PAL					1
 #define SYSTEM_MPAL					2
 
-#ifdef NOTDEF
-/***** Structures *****/
-typedef struct {
-	WORD Version;        /* Should be set to 0x0101 */
-	WORD Type;           /* Set to PLUGIN_TYPE_AUDIO */
-	char Name[100];      /* Name of the DLL */
-
-	/* If DLL supports memory these memory options then set them to TRUE or FALSE
-	   if it does not support it */
-	BOOL NormalMemory;   /* a normal BYTE array */ 
-	BOOL MemoryBswaped;  /* a normal BYTE array where the memory has been pre
-	                          bswap on a dword (32 bits) boundry */
-} PLUGIN_INFO;
-#endif
-
 typedef struct {
 	HWND hwnd;
 	HINSTANCE hinst;

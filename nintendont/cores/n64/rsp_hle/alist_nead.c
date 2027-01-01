@@ -33,9 +33,6 @@
 #include "ucodes.h"
 
 /* remove windows define to 0x06 */
-#ifdef DUPLICATE
-#undef DUPLICATE
-#endif
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 #define NEAD_FIELD(name,offset) \

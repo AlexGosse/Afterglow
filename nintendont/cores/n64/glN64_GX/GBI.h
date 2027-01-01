@@ -249,24 +249,6 @@ static inline u16 GXcastf32u16( f32 val )
 #define G_MWO_POINT_XYSCREEN	0x18
 #define G_MWO_POINT_ZSCREEN		0x1C
 
-#ifdef DEBUG
-static const char *MWOPointText[] =
-{
-	"G_MWO_POINT_RGBA",
-	"G_MWO_POINT_ST",
-	"G_MWO_POINT_XYSCREEN",
-	"G_MWO_POINT_ZSCREEN"
-};
-
-static const char *MWOMatrixText[] =
-{
-	"G_MWO_MATRIX_XX_XY_I",	"G_MWO_MATRIX_XZ_XW_I",	"G_MWO_MATRIX_YX_YY_I",	"G_MWO_MATRIX_YZ_YW_I",
-	"G_MWO_MATRIX_ZX_ZY_I",	"G_MWO_MATRIX_ZZ_ZW_I",	"G_MWO_MATRIX_WX_WY_I",	"G_MWO_MATRIX_WZ_WW_I",
-	"G_MWO_MATRIX_XX_XY_F",	"G_MWO_MATRIX_XZ_XW_F",	"G_MWO_MATRIX_YX_YY_F",	"G_MWO_MATRIX_YZ_YW_F",
-	"G_MWO_MATRIX_ZX_ZY_F",	"G_MWO_MATRIX_ZZ_ZW_F",	"G_MWO_MATRIX_WX_WY_F",	"G_MWO_MATRIX_WZ_WW_F"
-};
-#endif
-
 // These flags change between ucodes
 extern u32 G_MTX_STACKSIZE;
 
@@ -315,36 +297,6 @@ extern u32 G_MWO_aLIGHT_8, G_MWO_bLIGHT_8;
 
 #define G_TX_MIRROR		0x1
 #define G_TX_CLAMP		0x2
-
-#ifdef DEBUG
-static const char *ImageFormatText[] =
-{
-	"G_IM_FMT_RGBA", 
-	"G_IM_FMT_YUV",
-	"G_IM_FMT_CI",
-	"G_IM_FMT_IA",
-	"G_IM_FMT_I",
-	"G_IM_FMT_INVALID",
-	"G_IM_FMT_INVALID",
-	"G_IM_FMT_INVALID"
-};
-
-static const char *ImageSizeText[] =
-{
-	"G_IM_SIZ_4b", 
-	"G_IM_SIZ_8b", 
-	"G_IM_SIZ_16b", 
-	"G_IM_SIZ_32b"
-};
-
-static const char *SegmentText[] =
-{
-	"G_MWO_SEGMENT_0", "G_MWO_SEGMENT_1", "G_MWO_SEGMENT_2", "G_MWO_SEGMENT_3",
-	"G_MWO_SEGMENT_4", "G_MWO_SEGMENT_5", "G_MWO_SEGMENT_6", "G_MWO_SEGMENT_7",
-	"G_MWO_SEGMENT_8", "G_MWO_SEGMENT_9", "G_MWO_SEGMENT_A", "G_MWO_SEGMENT_B",
-	"G_MWO_SEGMENT_C", "G_MWO_SEGMENT_D", "G_MWO_SEGMENT_E", "G_MWO_SEGMENT_F"
-};
-#endif
 
 #define G_NOOP					0x00
 
@@ -502,96 +454,6 @@ static const char *SegmentText[] =
 #define	G_SC_EVEN_INTERLACE		2
 #define	G_SC_ODD_INTERLACE		3
 
-#ifdef DEBUG
-static const char *AAEnableText = "AA_EN";
-static const char *DepthCompareText = "Z_CMP";
-static const char *DepthUpdateText = "Z_UPD";
-static const char *ClearOnCvgText = "CLR_ON_CVG";
-static const char *CvgXAlphaText = "CVG_X_ALPHA";
-static const char *AlphaCvgSelText = "ALPHA_CVG_SEL";
-static const char *ForceBlenderText = "FORCE_BL";
-
-static const char *AlphaCompareText[] = 
-{
-	"G_AC_NONE", "G_AC_THRESHOLD", "G_AC_INVALID", "G_AC_DITHER"
-};
-
-static const char *DepthSourceText[] =
-{
-    "G_ZS_PIXEL", "G_ZS_PRIM"
-};
-
-static const char *AlphaDitherText[] =
-{
-	"G_AD_PATTERN", "G_AD_NOTPATTERN", "G_AD_NOISE", "G_AD_DISABLE"
-};
-
-static const char *ColorDitherText[] =
-{
-	"G_CD_MAGICSQ", "G_CD_BAYER", "G_CD_NOISE", "G_CD_DISABLE"
-};
-
-static const char *CombineKeyText[] =
-{
-	"G_CK_NONE", "G_CK_KEY"
-};
-
-static const char *TextureConvertText[] =
-{
-	"G_TC_CONV", "G_TC_INVALID", "G_TC_INVALID", "G_TC_INVALID", "G_TC_INVALID", "G_TC_FILTCONV", "G_TC_FILT", "G_TC_INVALID"
-};
-
-static const char *TextureFilterText[] =
-{
-	"G_TF_POINT", "G_TF_INVALID", "G_TF_BILERP", "G_TF_AVERAGE"
-};
-
-static const char *TextureLUTText[] =
-{
-	"G_TT_NONE", "G_TT_INVALID", "G_TT_RGBA16", "G_TT_IA16"
-};
-
-static const char *TextureLODText[] =
-{
-	"G_TL_TILE", "G_TL_LOD"
-};
-
-static const char *TextureDetailText[] =
-{
-	"G_TD_CLAMP", "G_TD_SHARPEN", "G_TD_DETAIL"
-};
-
-static const char *TexturePerspText[] =
-{
-	"G_TP_NONE", "G_TP_PERSP"
-};
-
-static const char *CycleTypeText[] =
-{
-	"G_CYC_1CYCLE", "G_CYC_2CYCLE", "G_CYC_COPY", "G_CYC_FILL"
-};
-
-static const char *PipelineModeText[] =
-{
-	"G_PM_NPRIMITIVE", "G_PM_1PRIMITIVE"
-};
-
-static const char *CvgDestText[] =
-{
-	"CVG_DST_CLAMP", "CVG_DST_WRAP", "CVG_DST_FULL", "CVG_DST_SAVE"
-};
-
-static const char *DepthModeText[] =
-{
-	"ZMODE_OPA", "ZMODE_INTER", "ZMODE_XLU", "ZMODE_DEC"
-};
-
-static const char *ScissorModeText[] =
-{
-	"G_SC_NON_INTERLACE", "G_SC_INVALID", "G_SC_EVEN_INTERLACE", "G_SC_ODD_INTERLACE"
-};
-#endif
-
 /* Color combiner constants: */
 #define G_CCMUX_COMBINED		0
 #define G_CCMUX_TEXEL0			1
@@ -626,66 +488,6 @@ static const char *ScissorModeText[] =
 #define G_ACMUX_PRIM_LOD_FRAC	6
 #define G_ACMUX_1				6
 #define G_ACMUX_0				7
-
-#ifdef DEBUG
-static const char *saRGBText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"NOISE",			"1",
-	"0",				"0",				"0",				"0",
-	"0",				"0",				"0",				"0"
-};
-
-static const char *sbRGBText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"CENTER",			"K4",
-	"0",				"0",				"0",				"0",
-	"0",				"0",				"0",				"0"
-};
-
-static const char *mRGBText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"SCALE",			"COMBINED_ALPHA",
-	"TEXEL0_ALPHA",		"TEXEL1_ALPHA",		"PRIMITIVE_ALPHA",	"SHADE_ALPHA",
-	"ENV_ALPHA",		"LOD_FRACTION",		"PRIM_LOD_FRAC",	"K5",
-	"0",				"0",				"0",				"0",
-	"0",				"0",				"0",				"0",
-	"0",				"0",				"0",				"0",
-	"0",				"0",				"0",				"0"
-};
-
-static const char *aRGBText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"1",				"0",
-};
-
-static const char *saAText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"1",				"0",
-};
-
-static const char *sbAText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"1",				"0",
-};
-
-static const char *mAText[] =
-{
-	"LOD_FRACTION",		"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"PRIM_LOD_FRAC",	"0",
-};
-
-static const char *aAText[] =
-{
-	"COMBINED",			"TEXEL0",			"TEXEL1",			"PRIMITIVE", 
-	"SHADE",			"ENVIRONMENT",		"1",				"0",
-};
-#endif
 
 extern u32 G_RDPHALF_1, G_RDPHALF_2, G_RDPHALF_CONT;
 extern u32 G_SPNOOP;
@@ -727,33 +529,6 @@ extern u32 G_PERSPNORM;
 
 typedef struct
 {
-#ifndef _BIG_ENDIAN
-	s16 y;
-	s16 x;
-
-	u16 flag;
-	s16 z;
-
-	s16 t;
-	s16 s;
-
-	union {
-		struct
-		{
-			u8 a;
-			u8 b;
-			u8 g;
-			u8 r;
-		} color;
-		struct
-		{
-			s8 a;
-			s8 z;	// b
-			s8 y;	//g
-			s8 x;	//r
-		} normal;
-	};
-#else // !_BIG_ENDIAN -> This fixes an endian issue.
 	s16 x;
 	s16 y;
 
@@ -779,50 +554,29 @@ typedef struct
 			s8 a;
 		} normal;
 	};
-#endif // _BIG_ENDIAN
 } Vertex;
 
 typedef struct 
 {
-#ifndef _BIG_ENDIAN
-	s16 y, x;
-	u16	ci;
-	s16 z;
-	s16 t, s;
-#else // !_BIG_ENDIAN -> This fixes an endian issue.
 	s16 x, y;
 	s16 z;
 	u16	ci;
 	s16 s, t;
-#endif // _BIG_ENDIAN
 } PDVertex;
 
 typedef struct
 {
-#ifndef _BIG_ENDIAN
-	u8		v2, v1, v0, flag;
-	s16		t0, s0;
-	s16		t1, s1;
-	s16		t2, s2;
-#else // !_BIG_ENDIAN -> This fixes an endian issue.
 	u8		flag, v0, v1, v2;
 	s16		s0, t0;
 	s16		s1, t1;
 	s16		s2, t2;
-#endif // _BIG_ENDIAN
 } DKRTriangle;
 
 struct Light
 {
-#ifndef _BIG_ENDIAN
-	u8 pad0, b, g, r;
-	u8 pad1, b2, g2, r2;
-	s8 pad2, z, y, x;
-#else // !_BIG_ENDIAN -> This fixes an endian problem.
 	u8 r, g, b, pad0;
 	u8 r2, g2, b2, pad1;
 	s8 x, y, z, pad2;
-#endif // _BIG_ENDIAN
 };
 
 // GBI commands

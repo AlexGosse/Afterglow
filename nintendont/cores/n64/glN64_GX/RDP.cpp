@@ -9,12 +9,10 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 extern "C" {
 #include "../main/gamehacks.h"
 }
-#endif // __GX__
 
 #include "N64.h"
 #include "RSP.h"
@@ -38,10 +36,6 @@ extern "C" {
 #else
 void RDP_Unknown( u32 w0, u32 w1 )
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_UNKNOWN, "RDP_Unknown\r\n" );
-	DebugMsg( DEBUG_UNKNOWN, "\tUnknown RDP opcode %02X\r\n", _SHIFTR( w0, 24, 8 ) );
-#endif
 }
 
 void RDP_NoOp( u32 w0, u32 w1 )
@@ -313,7 +307,6 @@ void RDP_TexRect( u32 w0, u32 w1 )
 	u32 w2, w3;
 
 	_getTexRectParams( w2, w3 );
-#ifdef __GX__
 	// Winback floating square hack, retrofitted version of https://github.com/gonetz/GLideN64/issues/63
 	if(GetGameSpecificHack() == &hack_winback) {
 		enum {
@@ -336,7 +329,6 @@ void RDP_TexRect( u32 w0, u32 w1 )
 			return;
 		}
 	}
-#endif
 
 #ifdef AG_RDP_PPC
 	ag_rdp_rect(w0, w1, w2, w3);

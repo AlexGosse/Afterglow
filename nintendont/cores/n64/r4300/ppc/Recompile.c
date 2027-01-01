@@ -437,11 +437,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole
-#ifdef USE_RECOMP_CACHE
 		RecompCache_Alloc(code_length * sizeof(PowerPC_instr), addr, func);
-#else
-		func->code = malloc(code_length * sizeof(PowerPC_instr));
-#endif
 	} else {
 		// We're recompiling from a hole, and we need to adjust the buffer size
 		RecompCache_Realloc(func, code_length * sizeof(PowerPC_instr));
@@ -611,15 +607,8 @@ static void pass2(PowerPC_block* ppc_block){
 
 			jump_table[i].new_jump = code_addr[jump_offset] - current;
 
-#if 0
-			// FIXME: Reenable this when blocks are small enough to BC within
-			//          Make sure that branch is using BC/B as appropriate
-			*current &= ~(PPC_BD_MASK << PPC_BD_SHIFT);
-			PPC_SET_BD(*current, jump_table[i].new_jump);
-#else
 			*current &= ~(PPC_LI_MASK << PPC_LI_SHIFT);
 			PPC_SET_LI(*current, jump_table[i].new_jump);
-#endif
 
 		} else { // Jump instruction
 			// The destination is actually calculated from the delay slot

@@ -2113,7 +2113,6 @@ int FCEUPPU_Loop(int skip) {
 		}
 		if (GameInfo->type == GIT_NSF)
 			X6502_Run((256 + 85) * normalscanlines);
-		#ifdef FRAMESKIP
 		else if (skip) {
 			int y;
 
@@ -2136,7 +2135,6 @@ int FCEUPPU_Loop(int skip) {
 			} else
 				X6502_Run((256 + 85) * 240);
 		}
-		#endif
 		else {
 			deemp = PPU[1] >> 5;
 
@@ -2179,12 +2177,10 @@ int FCEUPPU_Loop(int skip) {
 		}
 	}	//else... to if(ppudead)
 
-	#ifdef FRAMESKIP
 	if (skip) {
 		FCEU_PutImageDummy();
 		return(0);
 	} else
-	#endif
 	{
 		return(1);
 	}

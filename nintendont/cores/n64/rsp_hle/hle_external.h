@@ -22,11 +22,7 @@
 #ifndef HLE_EXTERNAL_H
 #define HLE_EXTERNAL_H
 
-#if defined(__GNUC__)
 #define ATTR_FMT(fmtpos, attrpos) __attribute__ ((format (printf, fmtpos, attrpos)))
-#else
-#define ATTR_FMT(fmtpos, attrpos)
-#endif
 
 /* users of the hle core are expected to define these functions */
 

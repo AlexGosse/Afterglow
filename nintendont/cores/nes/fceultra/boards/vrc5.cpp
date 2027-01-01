@@ -195,9 +195,6 @@ static DECLFR(QTAiRead) {
 	if (A == 0xDD00) {
 		return res1;
 	} else if (A == 0xDC00) {
-#ifdef CAI_DEBUG
-		FCEU_printf("%02x:%02x+%d -> %02x:%02x\n", regs[0xD], regs[0xC], regs[0xB], res1, res2);
-#endif
 		return res2;
 	} else
 		return 0;

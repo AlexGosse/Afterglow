@@ -5,7 +5,6 @@
 
 #include "GBA.h"
 #include "Globals.h"
-#include "Debug.h"
 #include "../Util.h"
 #include "../common/Port.h"
 
@@ -439,7 +438,6 @@ void flush_samples(Multi_Buffer * buffer)
 					pos += step;
 				}
 
-				#if defined(HW_RVL) || defined(HW_DOL)
 				// Align & Swap L/R Channels via 32-bit packed frame operations
 				#ifdef AG_VBA_PPC
 				if (!leftFirst)
@@ -452,7 +450,6 @@ void flush_samples(Multi_Buffer * buffer)
 						wave32[i] = (frame << 16) | (frame >> 16);
 					}
 				}
-				#endif
 			}
 
 			soundDriver->commitWrite();
@@ -461,7 +458,6 @@ void flush_samples(Multi_Buffer * buffer)
 		{
 			// DMA Ring is full. Read into temp_buf to drop samples cleanly and prevent latency buildup.
 			buffer->read_samples(temp_buf, read_samples);
-			PROFILER_LOG_AUDIO_OVERFLOW();
 		}
 
 		// Re-evaluate required samples for the next loop iteration check

@@ -9,11 +9,7 @@
  *
 **/
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
-#endif // __LINUX__
 #include "gbi_abi.h"
 
 #define CRC32_POLYNOMIAL     0x04C11DB7

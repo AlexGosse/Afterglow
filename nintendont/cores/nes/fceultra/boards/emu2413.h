@@ -2,22 +2,13 @@
 #define _EMU2413_H_
 
 #ifndef INLINE
-#if defined(_MSC_VER)
-#define INLINE __forceinline
-#elif defined(__GNUC__)
 #define INLINE __inline__
-#elif defined(_MWERKS_)
-#define INLINE inline
-#else
-#define INLINE
-#endif
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#ifdef FCEUGX
 #include <inttypes.h>
 
 typedef uint8_t uint8 ;
@@ -28,16 +19,6 @@ typedef int16_t int16 ;
 
 typedef uint32_t uint32 ;
 typedef int32_t int32 ;
-#else
-typedef unsigned char uint8 ;
-typedef signed char int8 ;
-
-typedef unsigned short uint16 ;
-typedef signed short int16 ;
-
-typedef unsigned int uint32 ;
-typedef signed int int32 ;
-#endif
 
 #define PI 3.14159265358979323846
 

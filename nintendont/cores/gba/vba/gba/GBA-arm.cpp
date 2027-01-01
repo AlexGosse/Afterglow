@@ -843,7 +843,6 @@ static inline bool armSwapPpc(u32 opcode)
         __asm__("lwbrx %0,%1,%2\n\t"
                 "rotlw %0,%0,%3"
                 : "=&r"(value) : "b"(ram), "r"(offset), "r"(-(address << 3)) : "memory");
-    JIT_RECORD_MEMORY_WRITE(address, source, byte ? 1 : 4);
     JIT_SMC_GUARD(aligned, page);
     if (byte)
         __asm__ volatile("stbx %0,%1,%2" : : "r"(source), "b"(ram), "r"(offset) : "memory");
@@ -1622,7 +1621,6 @@ static __attribute__((noinline)) bool armBlockPpc(u32 opcode)
             __asm__("lwbrx %0,0,%1" : "=r"(reg[r].I) : "r"(ram) : "memory"); \
         } else { \
             const u32 value = reg[r].I + ((r) == 15 ? 4 : 0); \
-            JIT_RECORD_MEMORY_WRITE(address, value, 4); \
             JIT_SMC_GUARD(address, page); \
             __asm__ volatile("stwbrx %0,0,%1" : : "r"(value), "r"(ram) : "memory"); \
             if (writeback) reg[rn].I = finalBase; \
@@ -2639,8 +2637,6 @@ static_assert(sizeof(ArmContext) == 52 && sizeof(memoryMap) == 8 && sizeof(gbaFl
 
 int armExecute()
 {
-	PROFILER_INC(armInvocations);
-	PROFILER_START_TIMER(armTimeStart);
 	do {
 		if( cheatsEnabled ) {
 			cpuMasterCodeCheck();
@@ -2651,7 +2647,6 @@ int armExecute()
 		         !(armNextPC & 3) && (armNextPC & 0xFF0000) != 0xFF0000) {
 			busPrefetch = false;
 			if (ag_arm_run(&armContext)) {
-				PROFILER_ADD_TIME(timeSpentARM, armTimeStart);
 				return 1;
 			}
 		}
@@ -2732,7 +2727,6 @@ int armExecute()
 #endif
 
 		if (clockTicks < 0) {
-			PROFILER_ADD_TIME(timeSpentARM, armTimeStart);
 			return 0;
 		}
 		if (clockTicks == 0)
@@ -2740,6 +2734,5 @@ int armExecute()
 
 		cpuTotalTicks += clockTicks;
     } while (cpuTotalTicks < cpuNextEvent && armState && !holdState && !SWITicks);
-	PROFILER_ADD_TIME(timeSpentARM, armTimeStart);
     return 1;
 }

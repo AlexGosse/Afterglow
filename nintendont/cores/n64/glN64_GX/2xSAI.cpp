@@ -10,9 +10,7 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 #include "2xSAI.h"
 
 
@@ -37,7 +35,6 @@ PixelIterator* Interpolator5551::iterator(void* p){
 PixelIterator* Interpolator8888::iterator(void* p){
 	return new _PixelIterator<u32>(p);
 }
-#ifdef __GX__
 PixelIterator* InterpolatorGXIA4::iterator(void* p){
 	return new _PixelIterator<u8>(p);
 }
@@ -50,7 +47,6 @@ PixelIterator* InterpolatorGXRGB5A3::iterator(void* p){
 PixelIterator* InterpolatorGXRGBA8::iterator(void* p){
 	return new _PixelIterator<u32>(p);
 }
-#endif //__GX__
 
 static inline s16 GetResult1( u32 A, u32 B, u32 C, u32 D, u32 E )
 {

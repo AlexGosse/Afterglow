@@ -39,17 +39,6 @@ void SexyFilter2(int32 *in, int32 count)
 #if NES_BROADWAY
  nes_lowpass(in, count, &sexy2Acc);
 #else
- #ifdef moo
- static int64 acc=0;
- double x,p;
- int64 c;
-
- x=2*M_PI*6000/FSettings.SndRate;
- p=((double)2-cos(x)) - sqrt(pow((double)2-cos(x),2) -1 );
-
- c=p*0x100000;
- //printf("%f\n",(double)c/0x100000);
- #endif
  while(count--)
  {
   int64 dropcurrent;
@@ -328,14 +317,4 @@ void MakeFilters(int32 rate)
   firPrefix[nco+1]=0;
  }
 
- #ifdef MOO
- /* Some tests involving precision and error. */
- {
-  static int64 acc=0;
-  int x;
-  for(x=0;x<SQ2NCOEFFS;x++)
-   acc+=(int64)32767*sq2coeffs[x];
-  printf("Foo: %lld\n",acc);
- }
- #endif
 }

@@ -152,11 +152,7 @@ private:
 // noticeable broadband noise when synthesizing high frequency square waves.
 // Affects size of Blip_Synth objects since they store the waveform directly.
 #ifndef BLIP_PHASE_BITS
-	#if BLIP_BUFFER_FAST
-		#define BLIP_PHASE_BITS 8
-	#else
 		#define BLIP_PHASE_BITS 6
-	#endif
 #endif
 
 	// Internal
@@ -244,15 +240,11 @@ public:
 	}
 
 private:
-#if BLIP_BUFFER_FAST
-	Blip_Synth_Fast_ impl;
-#else
 	Blip_Synth_ impl;
 	typedef short imp_t;
 	imp_t impulses [blip_res * (quality / 2) + 1];
 public:
 	Blip_Synth() : impl( impulses, quality ) { }
-#endif
 };
 
 // Low-pass equalization parameters
@@ -289,11 +281,7 @@ public:
 	Silent_Blip_Buffer();
 };
 
-	#if __GNUC__ >= 3 || _MSC_VER >= 1100
 		#define BLIP_RESTRICT __restrict
-	#else
-		#define BLIP_RESTRICT
-	#endif
 
 // Optimized reading from Blip_Buffer, for use in custom sample output
 
@@ -397,20 +385,6 @@ inline void Blip_Synth<quality,range>::offset_resampled( blip_resampled_time_t t
 	blip_long* BLIP_RESTRICT buf = blip_buf->buffer_ + (time >> BLIP_BUFFER_ACCURACY);
 	int phase = (int) (time >> (BLIP_BUFFER_ACCURACY - BLIP_PHASE_BITS) & (blip_res - 1));
 
-#if BLIP_BUFFER_FAST
-	blip_long left = buf [0] + delta;
-
-	// Kind of crappy, but doing shift after multiply results in overflow.
-	// Alternate way of delaying multiply by delta_factor results in worse
-	// sub-sample resolution.
-	blip_long right = (delta >> BLIP_PHASE_BITS) * phase;
-	left  -= right;
-	right += buf [1];
-
-	buf [0] = left;
-	buf [1] = right;
-#else
-
 	int const fwd = (blip_widest_impulse_ - quality) / 2;
 	int const rev = fwd + quality - 2;
 	int const mid = quality / 2 - 1;
@@ -492,25 +466,18 @@ inline void Blip_Synth<quality,range>::offset_resampled( blip_resampled_time_t t
 		buf [rev + 1] = t1;
 	#endif
 
-#endif
 }
 
 #undef BLIP_FWD
 #undef BLIP_REV
 
 template<int quality,int range>
-#if BLIP_BUFFER_FAST
-	inline
-#endif
 void Blip_Synth<quality,range>::offset( blip_time_t t, int delta, Blip_Buffer* buf ) const
 {
 	offset_resampled( t * buf->factor_ + buf->offset_, delta, buf );
 }
 
 template<int quality,int range>
-#if BLIP_BUFFER_FAST
-	inline
-#endif
 void Blip_Synth<quality,range>::update( blip_time_t t, int amp )
 {
 	int delta = amp - impl.last_amp;

@@ -36,12 +36,7 @@
 #include "../gc_memory/memory.h"
 #include "interupt.h"
 
-
-#ifdef DEBUGON
-#define doBreak() _break();
-#else
 #define doBreak()
-#endif
 
 void TLB_refill_exception(unsigned long address, int w)
 {

@@ -37,19 +37,8 @@
 #include "fceulua.h"
 #endif
 
-#ifdef __WIN_DRIVER__
-#include "drivers/win/common.h" //For DirectX constants
-#include "drivers/win/input.h"
-#endif
-
-#ifdef CREATE_AVI
-#include "drivers/videolog/nesvideos-piece.h"
-#endif
-
 //no stdint in win32 (but we could add it if we needed to)
-#ifndef WIN32
 #include <stdint.h>
-#endif
 
 #include <cstring>
 #include <cstdio>
@@ -138,7 +127,6 @@ int FCEU_InitVirtualVideo(void)
 	return 1;
 }
 
-#ifdef FRAMESKIP
 void FCEU_PutImageDummy(void)
 {
 	ShowFPS();
@@ -150,7 +138,6 @@ void FCEU_PutImageDummy(void)
 	}
 	if(guiMessage.howlong) guiMessage.howlong--; /* DrawMessage() */
 }
-#endif
 
 static int dosnapsave=0;
 void FCEUI_SaveSnapshot(void)
@@ -283,18 +270,7 @@ void FCEU_PutImage(void)
 			uint32 ci = 0;
 			uint32 color;
 
-#ifdef __WIN_DRIVER__
-			extern uint32 JSAutoHeld;
-			// This doesn't work in anything except windows for now.
-			// It doesn't get set anywhere in other ports.
-			if (!oldInputDisplay)
-				ci = FCEUMOV_Mode(MOVIEMODE_PLAY) ? 0 : GetGamepadPressedImmediate() >> (controller * 8);
-
-			if (!oldInputDisplay && !FCEUMOV_Mode(MOVIEMODE_PLAY))
-				held = (JSAutoHeld >> (controller * 8));
-#else
 			// Put other port info here
-#endif
 
 			//adelikat: I apologize to anyone who ever sifts through this color assignment
 			//A
@@ -436,16 +412,6 @@ void FCEU_DispMessage( __FCEU_PRINTF_FORMAT const char *format, int disppos=0, .
 	guiMessage.linesFromBottom = disppos;
 
 	//adelikat: Pretty sure this code fails, Movie playback stopped is done with FCEU_DispMessageOnMovie()
-	#ifdef CREATE_AVI
-	if(LoggingEnabled == 2)
-	{
-		/* While in AVI recording mode, only display bare minimum
-		 * of messages
-		 */
-		if(strcmp(guiMessage.errmsg, "Movie playback stopped.") != 0)
-			guiMessage.howlong = 0;
-	}
-	#endif
 }
 
 void FCEU_ResetMessages()
@@ -520,105 +486,7 @@ int GetScreenPixelPalette(int x, int y, bool usebackup) {
 
 int SaveSnapshot(void)
 {
-#ifdef FCEUGX
 	return 0;
-#else
-	int totallines=FSettings.LastSLine-FSettings.FirstSLine+1;
-	int x,u,y;
-	FILE *pp=NULL;
-	uint8 *compmem=NULL;
-	uLongf compmemsize=(totallines*263+12)*3;
-
-	if(!(compmem=(uint8 *)FCEU_malloc(compmemsize)))
-		return 0;
-
-	for (u = lastu; u < 99999; ++u)
-	{
-		pp=FCEUD_UTF8fopen(FCEU_MakeFName(FCEUMKF_SNAP,u,"png").c_str(),"rb");
-		if(pp==NULL) break;
-		fclose(pp);
-	}
-	lastu = u;
-
-	if(!(pp=FCEUD_UTF8fopen(FCEU_MakeFName(FCEUMKF_SNAP,u,"png").c_str(),"wb")))
-	{
-		free(compmem);
-		return 0;
-	}
-
-	{
-		static const uint8 header[8]={137,80,78,71,13,10,26,10};
-		if(fwrite(header,8,1,pp)!=1)
-			goto PNGerr;
-	}
-
-	{
-		uint8 chunko[13];
-
-		chunko[0]=chunko[1]=chunko[3]=0;
-		chunko[2]=0x1;			// Width of 256
-
-		chunko[4]=chunko[5]=chunko[6]=0;
-		chunko[7]=totallines;			// Height
-
-		chunko[8]=8;				// 8 bits per sample(24 bits per pixel)
-		chunko[9]=2;				// Color type; RGB triplet
-		chunko[10]=0;				// compression: deflate
-		chunko[11]=0;				// Basic adapative filter set(though none are used).
-		chunko[12]=0;				// No interlace.
-
-		if(!WritePNGChunk(pp,13,"IHDR",chunko))
-			goto PNGerr;
-	}
-
-	{
-		uint8 *tmp=XBuf+FSettings.FirstSLine*256;
-		uint8 *dest,*mal,*mork;
-
-		int bufsize = (256*3+1)*totallines;
-		if(!(mal=mork=dest=(uint8 *)FCEU_dmalloc(bufsize)))
-			goto PNGerr;
-		//   mork=dest=XBuf;
-
-		for(y=0;y<totallines;y++)
-		{
-			*dest=0;			// No filter.
-			dest++;
-			for(x=256;x;x--)
-			{
-				u32 color = ModernDeemphColorMap(tmp,XBuf,1);
-				*dest++=(color>>0x10)&0xFF;
-				*dest++=(color>>0x08)&0xFF;
-				*dest++=(color>>0x00)&0xFF;
-				tmp++;
-			}
-		}
-
-		if(compress(compmem,&compmemsize,mork,bufsize)!=Z_OK)
-		{
-			if(mal) free(mal);
-			goto PNGerr;
-		}
-		if(mal) free(mal);
-		if(!WritePNGChunk(pp,compmemsize,"IDAT",compmem))
-			goto PNGerr;
-	}
-	if(!WritePNGChunk(pp,0,"IEND",0))
-		goto PNGerr;
-
-	free(compmem);
-	fclose(pp);
-
-	return u+1;
-
-
-PNGerr:
-	if(compmem)
-		free(compmem);
-	if(pp)
-		fclose(pp);
-	return(0);
-#endif
 }
 
 //overloaded SaveSnapshot for "Savesnapshot As" function
@@ -753,30 +621,4 @@ void ResetFPS(void)
 
 void ShowFPS(void)
 {
-#ifndef FCEUGX
-	if (Show_FPS == false)
-	{
-		return;
-	}
-	static char fpsmsg[16] = { 0 };
-	uint64 ts = FCEUD_GetTime();
-	uint64 da;
-
-	if ( boop_ts == 0 )
-	{
-		boop_ts = ts;
-	}
-	da = ts - boop_ts;
-
-	if ( da > FCEUD_GetTimeFreq() )
-	{
-		snprintf(fpsmsg, sizeof(fpsmsg), "%.1f", (double)boopcount / ((double)da / FCEUD_GetTimeFreq()));
-
-		boopcount = 0;
-		boop_ts = ts;
-	}
-	boopcount++;
-
-	DrawTextTrans(XBuf + ((256 - ClipSidesOffset) - 40) + (FSettings.FirstSLine + 4) * 256, 256, (uint8*)fpsmsg, 0xA0);
-#endif
 }

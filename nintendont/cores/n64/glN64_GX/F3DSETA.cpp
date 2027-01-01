@@ -6,9 +6,7 @@
  * All credit goes to https://github.com/gonetz/GLideN64/blob/master/src/uCodes/F3DSETA.cpp
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include "glN64.h"
 #include "Debug.h"
@@ -40,10 +38,6 @@ static void F3DSETA_MoveWord( u32 w0, u32 w1 )
 		case F3DSETA_MW_NUMLIGHT:
 			if (w1 >= 0x80000020)
 				gSPNumLights( (s32)((w1 - 0x80000000) >> 5) - 1 );
-#ifdef DEBUG
-			else
-				DebugMsg( DEBUG_MEDIUM | DEBUG_HIGH | DEBUG_ERROR, "// F3DSETA_MW_NUMLIGHT: invalid light address 0x%08x\n", w1 );
-#endif
 			break;
 		case F3DSETA_MW_CLIP:
 			gSPClipRatio( w1 );
@@ -83,11 +77,6 @@ static void F3DSETA_MoveWord( u32 w0, u32 w1 )
 					break;
 			}
 			break;
-#ifdef DEBUG
-		default:
-			DebugMsg( DEBUG_MEDIUM | DEBUG_HIGH | DEBUG_UNKNOWN, "// F3DSETA unknown MoveWord 0x%02X\n", _SHIFTR( w0, 8, 8 ) );
-			break;
-#endif
 	}
 }
 

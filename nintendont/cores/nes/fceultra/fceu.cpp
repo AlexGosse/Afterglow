@@ -43,20 +43,6 @@
 #include "file.h"
 #include "vsuni.h"
 #include "ines.h"
-#ifdef __WIN_DRIVER__
-#include "drivers/win/pref.h"
-#include "utils/xstring.h"
-
-extern void CDLoggerROMClosed();
-extern void CDLoggerROMChanged();
-extern void ResetDebugStatisticsCounters();
-extern void SetMainWindowText();
-extern bool isTaseditorRecording();
-
-extern int32 fps_scale;
-extern int32 fps_scale_unpaused;
-extern int32 fps_scale_frameadvance;
-#endif
 
 extern void RefreshThrottleFPS();
 
@@ -65,22 +51,7 @@ extern void RefreshThrottleFPS();
 #endif
 
 //TODO - we really need some kind of global platform-specific options api
-#ifdef __WIN_DRIVER__
-#include "drivers/win/main.h"
-#include "drivers/win/memview.h"
-#include "drivers/win/cheat.h"
-#include "drivers/win/texthook.h"
-#include "drivers/win/ram_search.h"
-#include "drivers/win/ramwatch.h"
-#include "drivers/win/memwatch.h"
-#include "drivers/win/tracer.h"
-#else
-#ifdef FCEUGX
 #include "driver.h"
-#else
-#include "drivers/sdl/sdl.h"
-#endif
-#endif
 
 #include <fstream>
 #include <sstream>
@@ -170,9 +141,6 @@ void FCEU_TogglePPU(void) {
 		FCEUI_printf("Old PPU loaded");
 	}
 	normalscanlines = (dendy ? 290 : 240)+newppu; // use flag as number!
-#ifdef __WIN_DRIVER__
-	SetMainWindowText();
-#endif
 }
 
 static void FCEU_CloseGame(void)
@@ -185,12 +153,6 @@ static void FCEU_CloseGame(void)
 			FCEUSS_Save(FCEU_MakeFName(FCEUMKF_RESUMESTATE, 0, 0).c_str(), false);
 		}
 
-#ifdef __WIN_DRIVER__
-		if (storePreferences(mass_replace(LoadedRomFName, "|", ".").c_str()))
-			FCEUD_PrintError("Couldn't store debugging data");
-		CDLoggerROMClosed();
-#endif
-
 		if (FCEUnetplay) {
 			FCEUD_NetworkClose();
 		}
@@ -201,13 +163,6 @@ static void FCEU_CloseGame(void)
 		}
 
 		if (GameInfo->type != GIT_NSF) {
-#ifdef __WIN_DRIVER__
-			if (disableAutoLSCheats == 2)
-				FCEU_FlushGameCheats(0, 1);
-			else if (disableAutoLSCheats == 1)
-				AskSaveCheat();
-			else if (disableAutoLSCheats == 0)
-#endif
 				FCEU_FlushGameCheats(0, 0);
 		}
 
@@ -513,17 +468,6 @@ FCEUGI *FCEUI_LoadGameVirtual(const char *name, int OverwriteVidMode, bool silen
 	if (load_result == LOADER_OK)
 	{
 
-#ifdef __WIN_DRIVER__
-		// ################################## Start of SP CODE ###########################
-		extern int loadDebugDataFailed;
-
-		if ((loadDebugDataFailed = loadPreferences(mass_replace(LoadedRomFName, "|", ".").c_str())))
-			if (!silent)
-				FCEU_printf("Couldn't load debugging data.\n");
-
-		// ################################## End of SP CODE ###########################
-#endif
-
 		if (OverwriteVidMode)
 			FCEU_ResetVidSys();
 
@@ -532,9 +476,6 @@ FCEUGI *FCEUI_LoadGameVirtual(const char *name, int OverwriteVidMode, bool silen
 			FCEU_OpenGenie())
 		{
 			FCEUI_SetGameGenie(false);
-#ifdef __WIN_DRIVER__
-			genie = 0;
-#endif
 		}
 
 		PowerNES();
@@ -571,18 +512,6 @@ FCEUGI *FCEUI_LoadGameVirtual(const char *name, int OverwriteVidMode, bool silen
 
 		ResetScreenshotsCounter();
 
-#ifdef __WIN_DRIVER__
-		DoDebuggerDataReload(); // Reloads data without reopening window
-		CDLoggerROMChanged();
-		if (hMemView) UpdateColorTable();
-		if (hCheat)
-		{
-			UpdateCheatsAdded();
-			UpdateCheatRelatedWindow();
-		}
-		if (FrozenAddressCount)
-			FCEU_DispMessage("%d cheats active", 0, FrozenAddressCount);
-#endif
 	}
 	else {
 		if (!silent)
@@ -733,17 +662,10 @@ void AutoFire(void)
 
 void UpdateAutosave(void);
 
-#ifdef __QT_DRIVER__
-extern unsigned int frameAdvHoldTimer;
-#endif
-
 ///Emulates a single frame.
 
 ///Skip may be passed in, if FRAMESKIP is #defined, to cause this to emulate more than one frame
 void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int skip) {
-#ifndef FCEUGX
-	FCEU_PROFILE_FUNC(prof, "Emulate Single Frame");
-#endif
 	//skip initiates frame skip if 1, or frame skip and sound skip if 2
 	FCEU_MAYBE_UNUSED int r;
 	int ssize;
@@ -752,27 +674,10 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 
 	if (frameAdvanceRequested)
 	{
-#ifdef __QT_DRIVER__
-		uint32_t frameAdvanceDelayScaled = frameAdvance_Delay * (PAL ? 20 : 16);
-
-		if ( frameAdvanceDelayScaled < 1 )
-		{
-			frameAdvanceDelayScaled = 1;
-		}
-		if ( (frameAdvance_Delay_count == 0) || (frameAdvHoldTimer >= frameAdvanceDelayScaled) )
-		{
-			EmulationPaused = EMULATIONPAUSED_FA;
-		}
-		if ( static_cast<unsigned int>(frameAdvance_Delay_count) < frameAdvanceDelayScaled)
-		{
-			frameAdvance_Delay_count++;
-		}
-#else
 		if (frameAdvance_Delay_count == 0 || frameAdvance_Delay_count >= frameAdvance_Delay)
 			EmulationPaused = EMULATIONPAUSED_FA;
 		if (frameAdvance_Delay_count < frameAdvance_Delay)
 			frameAdvance_Delay_count++;
-#endif
 	}
 
 	if (EmulationPaused & EMULATIONPAUSED_TIMER)
@@ -796,24 +701,8 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 		// the user is holding Frame Advance key
 		// clear paused flag temporarily
 		EmulationPaused &= ~EMULATIONPAUSED_PAUSED;
-#ifdef __WIN_DRIVER__
-		// different emulation speed when holding Frame Advance
-		if (fps_scale_frameadvance > 0)
-		{
-			fps_scale = fps_scale_frameadvance;
-			RefreshThrottleFPS();
-		}
-#endif
 	} else
 	{
-#ifdef __WIN_DRIVER__
-		if (fps_scale_frameadvance > 0)
-		{
-			// restore emulation speed when Frame Advance is not held
-			fps_scale = fps_scale_unpaused;
-			RefreshThrottleFPS();
-		}
-#endif
 		if (EmulationPaused & (EMULATIONPAUSED_PAUSED | EMULATIONPAUSED_TIMER | EMULATIONPAUSED_NETPLAY) )
 		{
 			// emulator is paused
@@ -855,25 +744,9 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 
 	FCEU_PutImage();
 
-#ifdef __WIN_DRIVER__
-	//These Windows only dialogs need to be updated only once per frame so they are included here
-	// CaH4e3: can't see why, this is only cause problems with selection
-	// adelikat: selection is only a problem when not paused, it should be paused to select, we want to see the values update
-	// owomomo: use an OWNERDATA CListCtrl to partially solve the problem
-	UpdateCheatList();
-	UpdateTextHooker();
-	Update_RAM_Search(); // Update_RAM_Watch() is also called.
-	RamChange();
-	//FCEUI_AviVideoUpdate(XBuf);
-
-	extern int KillFCEUXonFrame;
-	if (KillFCEUXonFrame && (FCEUMOV_GetFrame() >= KillFCEUXonFrame))
-		DoFCEUExit();
-#else
 		extern int KillFCEUXonFrame;
 	if (KillFCEUXonFrame && (FCEUMOV_GetFrame() >= KillFCEUXonFrame))
 		exit(0);
-#endif
 
 	timestampbase += timestamp;
 	timestamp = 0;
@@ -894,10 +767,6 @@ void FCEUI_Emulate(uint8 **pXBuf, int32 **SoundBuf, int32 *SoundBufSize, int ski
 	{
 		EmulationPaused = EMULATIONPAUSED_PAUSED;		   // restore EMULATIONPAUSED_PAUSED flag and clear EMULATIONPAUSED_FA flag
 		JustFrameAdvanced = true;
-        #ifdef __WIN_DRIVER__
-		if (soundoptions & SO_MUTEFA)  //mute the frame advance if the user requested it
-			*SoundBufSize = 0;         //keep sound muted
-		#endif
 	}
 
 	if (lagFlag) {
@@ -1059,18 +928,11 @@ void PowerNES(void) {
 
 	timestampbase = 0;
 	X6502_Power();
-#ifdef __WIN_DRIVER__
-	ResetDebugStatisticsCounters();
-#endif
 	FCEU_PowerCheats();
 	LagCounterReset();
 	// clear back buffer
 	extern uint8 *XBackBuf;
 	memset(XBackBuf, 0, 256 * 256);
-
-#ifdef __WIN_DRIVER__
-	Update_RAM_Search(); // Update_RAM_Watch() is also called.
-#endif
 
 	// FCEU_DispMessage("Power on", 0);
 }
@@ -1104,39 +966,10 @@ FCEUS FSettings;
 
 void FCEU_printf(const char *format, ...) 
 {
-#ifndef FCEUGX
-	char temp[2048];
-
-	va_list ap;
-
-	va_start(ap, format);
-	vsnprintf(temp, sizeof(temp), format, ap);
-	FCEUD_Message(temp);
-
-#if 0
-	FILE *ofile;
-	ofile = fopen("stdout.txt", "ab");
-	fwrite(temp, 1, strlen(temp), ofile);
-	fclose(ofile);
-#endif
-
-	va_end(ap);
-#endif
 }
 
 void FCEU_PrintError(const char *format, ...) 
 {
-#ifndef FCEUGX
-	char temp[2048];
-
-	va_list ap;
-
-	va_start(ap, format);
-	vsnprintf(temp, sizeof(temp), format, ap);
-	FCEUD_PrintError(temp);
-
-	va_end(ap);
-#endif
 }
 
 void FCEUI_SetRenderedLines(int ntscf, int ntscl, int palf, int pall) {
@@ -1169,74 +1002,6 @@ int FCEUI_GetCurrentVidSystem(int *slstart, int *slend) {
 		*slend = FSettings.LastSLine;
 	return(PAL);
 }
-
-#ifndef FCEUGX
-int  FCEUI_GetRegion(void)
-{
-	int region;
-
-	if ( pal_emulation )
-	{
-		region = 1;
-	}
-	else if ( dendy )
-	{
-		region = 2;
-	}
-	else
-	{
-		region = 0;
-	}
-	return region;
-}
-
-void FCEUI_SetRegion(int region, int notify) 
-{
-	switch (region) {
-		case 0: // NTSC
-			normalscanlines = 240;
-			pal_emulation = 0;
-			dendy = 0;
-
-			if (notify)
-			{
-				FCEU_DispMessage("NTSC mode set", 0);
-				FCEUI_printf("NTSC mode set\n");
-			}
-			break;
-		case 1: // PAL
-			normalscanlines = 240;
-			pal_emulation = 1;
-			dendy = 0;
-
-			if (notify)
-			{
-				FCEU_DispMessage("PAL mode set", 0);
-				FCEUI_printf("PAL mode set\n");
-			}
-			break;
-		case 2: // Dendy
-			normalscanlines = 290;
-			pal_emulation = 0;
-			dendy = 1;
-
-			if (notify)
-			{
-				FCEU_DispMessage("Dendy mode set", 0);
-				FCEUI_printf("Dendy mode set\n");
-			}
-			break;
-	}
-	normalscanlines += newppu;
-	totalscanlines = normalscanlines + (overclock_enabled ? postrenderscanlines : 0);
-	FCEUI_SetVidSystem(pal_emulation);
-	RefreshThrottleFPS();
-#ifdef __WIN_DRIVER__
-	UpdateCheckedMenuItems();
-	PushCurrentVideoSettings();
-#endif
-}
-#endif
 
 //Enable or disable Game Genie option.
 void FCEUI_SetGameGenie(bool a) {
@@ -1388,65 +1153,6 @@ int FCEU_TextScanlineOffsetFromBottom(int y) {
 }
 
 bool FCEU_IsValidUI(EFCEUI ui) {
-#ifndef FCEUGX
-	switch (ui) {
-	case FCEUI_OPENGAME:
-	case FCEUI_CLOSEGAME:
-		if (FCEUMOV_Mode(MOVIEMODE_TASEDITOR)) return false;
-		break;
-	case FCEUI_RECORDMOVIE:
-	case FCEUI_PLAYMOVIE:
-	case FCEUI_QUICKSAVE:
-	case FCEUI_QUICKLOAD:
-	case FCEUI_SAVESTATE:
-	case FCEUI_LOADSTATE:
-	case FCEUI_NEXTSAVESTATE:
-	case FCEUI_PREVIOUSSAVESTATE:
-	case FCEUI_VIEWSLOTS:
-		if (!GameInfo) return false;
-		if (FCEUMOV_Mode(MOVIEMODE_TASEDITOR)) return false;
-		break;
-
-	case FCEUI_STOPMOVIE:
-	case FCEUI_TOGGLERECORDINGMOVIE:
-		return FCEUMOV_Mode(MOVIEMODE_PLAY | MOVIEMODE_RECORD | MOVIEMODE_FINISHED);
-
-	case FCEUI_PLAYFROMBEGINNING:
-		return FCEUMOV_Mode(MOVIEMODE_PLAY | MOVIEMODE_RECORD | MOVIEMODE_TASEDITOR | MOVIEMODE_FINISHED);
-
-	case FCEUI_TRUNCATEMOVIE:
-		return FCEUMOV_Mode(MOVIEMODE_PLAY | MOVIEMODE_RECORD);
-
-	case FCEUI_STOPAVI:
-		return FCEUI_AviIsRecording();
-
-	case FCEUI_TASEDITOR:
-		if (!GameInfo) return false;
-		break;
-
-	case FCEUI_RESET:
-	case FCEUI_POWER:
-	case FCEUI_EJECT_DISK:
-	case FCEUI_SWITCH_DISK:
-	case FCEUI_INSERT_COIN:
-		if (!GameInfo) return false;
-		if (FCEUMOV_Mode(MOVIEMODE_RECORD)) return true;
-#ifdef __WIN_DRIVER__
-		if (FCEUMOV_Mode(MOVIEMODE_TASEDITOR) && isTaseditorRecording()) return true;
-#endif
-		if (!FCEUMOV_Mode(MOVIEMODE_INACTIVE)) return false;
-		break;
-
-	case FCEUI_INPUT_BARCODE:
-		if (!GameInfo) return false;
-		if (!FCEUMOV_Mode(MOVIEMODE_INACTIVE)) return false;
-		break;
-	default:
-		// Unhandled falls out to end of function
-		break;
-	}
-
-#endif
 	return true;
 }
 
@@ -1583,11 +1289,7 @@ uint8 FCEU_ReadRomByte(uint32 i) {
 
 void FCEU_WriteRomByte(uint32 i, uint8 value) {
 	if (i < 16)
-#ifdef __WIN_DRIVER__
-		MessageBox(hMemView, "Sorry", "You can't edit the ROM header.", MB_OK | MB_ICONERROR);
-#else
 		printf("Sorry, you can't edit the ROM header.\n");
-#endif
 	if (i < 16 + PRGsize[0])
 		PRGptr[0][i - 16] = value;
 	else if (i < 16 + PRGsize[0] + CHRsize[0])

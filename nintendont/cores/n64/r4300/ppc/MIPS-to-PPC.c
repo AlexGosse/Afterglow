@@ -37,11 +37,9 @@
 #include <assert.h>
 
 // Inline TLB lookup for loads that miss the rdram fast path. Needs the flat tlb_LUT_r in MEM2.
-#if defined(HW_RVL) && defined(FASTMEM) && !defined(USE_TLB_CACHE)
 #define FASTMEM_TLB_TIER
 #include "../../gc_memory/tlb.h"
 #include "../../main/gamehacks.h"
-#endif
 
 #define RAM_TOP (0x80000000 + ram_size)
 
@@ -315,18 +313,14 @@ static int branch(short offset, condition cond, int link, int likely){
 		emitFlushOf(&live);
 	}
 
-#ifndef INTERPRET_BRANCH
 	// If we're jumping out, we need to trampoline using genJumpTo
 	if(is_j_out(offset, 0)){
-#endif // INTEPRET_BRANCH
 
 		genJumpTo(offset, JUMPTO_OFF);
 
-#ifndef INTERPRET_BRANCH
 	} else {
 		genJumpNear(offset, 0, get_src_pc() + (offset<<2));
 	}
-#endif // INTERPRET_BRANCH
 	set_jump_special(not_taken, get_curr_dst() - jump);
 	if(likely){
 		restoreRegisters(&live);
@@ -358,11 +352,7 @@ static int branch(short offset, condition cond, int link, int likely){
 		delaySlotNext = 2;
 	}
 
-#ifdef INTERPRET_BRANCH
-	return INTERPRETED;
-#else // INTERPRET_BRANCH
 	return CONVERT_SUCCESS;
-#endif
 }
 
 // After a store to rdram, with its address in rd and tmp free: pages with compiled code go to
@@ -402,77 +392,6 @@ int convert(void){
 	delaySlotNext = 0;
 
 	MIPS_instr mips = get_next_src();
-#if 0
-	// This probably isn't even worth it...
-	if (!isDelaySlot && !is_j_dst(1) &&
-        MIPS_GET_OPCODE(mips) == MIPS_OPCODE_LW &&
-        has_next_src())
-    {
-        MIPS_instr next = peek_next_src();
-
-        if (MIPS_GET_OPCODE(next) == MIPS_OPCODE_SW)
-        {
-            int lw_rs = MIPS_GET_RS(mips);
-            int lw_rt = MIPS_GET_RT(mips);
-
-            int sw_rs = MIPS_GET_RS(next);
-            int sw_rt = MIPS_GET_RT(next);
-
-            short lw_off = MIPS_GET_IMMED(mips);
-            short sw_off = MIPS_GET_IMMED(next);
-
-			if (lw_rt == sw_rt && lw_rt != lw_rs)
-			{
-				if (isRegisterConstant(lw_rs) && isRegisterConstant(sw_rs))
-				{
-					unsigned long base = getRegisterConstant(lw_rs);
-					unsigned long base_sw = getRegisterConstant(sw_rs);
-
-					// Only handle RDRAM range explicitly
-					if (base >= 0x80000000 && base < 0x80800000 && base_sw >= 0x80000000 && base_sw < 0x80800000)
-					{
-						unsigned long vaddr_lw = base + lw_off;
-						unsigned long vaddr_sw = base_sw + sw_off;
-
-						unsigned long rdram_lw = (vaddr_lw - 0x80000000) & 0x7FFFFF;
-						unsigned long rdram_sw = (vaddr_sw - 0x80000000) & 0x7FFFFF;
-
-						int tmp = mapRegisterTemp();
-						int rt = mapRegisterNew(lw_rt);
-
-						// Build RDRAM address for LW
-						GEN_LIS(tmp, extractUpper16(rdram_lw));
-						GEN_ADDI(tmp, tmp, extractLower16(rdram_lw));
-						GEN_ADD(tmp, tmp, DYNAREG_RDRAM);
-						GEN_LWZ(rt, 0, tmp);
-
-						// Build RDRAM address for SW
-						GEN_LIS(tmp, extractUpper16(rdram_sw));
-						GEN_ADDI(tmp, tmp, extractLower16(rdram_sw));
-						GEN_ADD(tmp, tmp, DYNAREG_RDRAM);
-						GEN_STW(rt, 0, tmp);
-
-						// Unmap temp before flush
-						unmapRegisterTemp(tmp);
-						flushRegisters();
-
-						// Set R3 = virtual address for invalidate_func
-						GEN_LIS(R3, vaddr_sw >> 16);
-						GEN_ORI(R3, R3, vaddr_sw & 0xFFFF);
-						check_memory_range(4);
-
-						// Consume SW
-						get_next_src();
-						return CONVERT_SUCCESS;
-					}
-				}
-			}
-			if(lw_rs == sw_rs && lw_off == sw_off) {
-				print_gecko("dead load/store\r\n");
-			}
-        }
-    }
-#endif
 	int result = mips ? gen_ops[MIPS_GET_OPCODE(mips)](mips) : CONVERT_SUCCESS;
 
 	if(needFlush && needFlush != 3){
@@ -516,26 +435,18 @@ static int J(MIPS_instr mips){
 	genCheckCount();
 	flushRegisters();
 
-#ifdef INTERPRET_J
-	genJumpTo(MIPS_GET_LI(mips), JUMPTO_ADDR);
-#else // INTERPRET_J
 	// If we're jumping out, we can't just use a branch instruction
 	if(is_j_out(MIPS_GET_LI(mips), 1)){
 		genJumpTo(MIPS_GET_LI(mips), JUMPTO_ADDR);
 	} else {
 		genJumpNear(MIPS_GET_LI(mips), 1, naddr);
 	}
-#endif
 
 	// Let's still recompile the delay slot in place in case its branched to
 	if(delaySlot){ if(is_j_dst(0)){ unget_last_src(); delaySlotNext = 2; } }
 	else nop_ignored();
 
-#ifdef INTERPRET_J
-	return INTERPRETED;
-#else // INTERPRET_J
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int JAL(MIPS_instr mips){
@@ -563,26 +474,18 @@ static int JAL(MIPS_instr mips){
 
 	flushRegisters();
 
-#ifdef INTERPRET_JAL
-	genJumpTo(MIPS_GET_LI(mips), JUMPTO_ADDR);
-#else // INTERPRET_JAL
 	// If we're jumping out, we can't just use a branch instruction
 	if(is_j_out(MIPS_GET_LI(mips), 1)){
 		genJumpTo(MIPS_GET_LI(mips), JUMPTO_ADDR);
 	} else {
 		genJumpNear(MIPS_GET_LI(mips), 1, naddr);
 	}
-#endif
 
 	// Let's still recompile the delay slot in place in case its branched to
 	if(delaySlot){ if(is_j_dst(0)){ unget_last_src(); delaySlotNext = 2; } }
 	else nop_ignored();
 
-#ifdef INTERPRET_JAL
-	return INTERPRETED;
-#else // INTERPRET_JAL
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int BEQ(MIPS_instr mips){
@@ -663,10 +566,6 @@ static int ADDI(MIPS_instr mips){
 extern int SLTI(MIPS_instr) __asm__("ag_convert_SLTI");
 #else
 static int SLTI(MIPS_instr mips){
-#ifdef INTERPRET_SLTI
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	// FIXME: Do I need to worry about 64-bit values?
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
@@ -680,7 +579,6 @@ static int SLTI(MIPS_instr mips){
 	GEN_RLWINM(rt, sa, 1, 31, 31);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -688,10 +586,6 @@ static int SLTI(MIPS_instr mips){
 extern int SLTIU(MIPS_instr) __asm__("ag_convert_SLTIU");
 #else
 static int SLTIU(MIPS_instr mips){
-#ifdef INTERPRET_SLTIU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	// FIXME: Do I need to worry about 64-bit values?
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	unsigned short immed = MIPS_GET_IMMED(mips);
@@ -705,7 +599,6 @@ static int SLTIU(MIPS_instr mips){
 	GEN_ADDZE(rt, DYNAREG_ZERO);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -832,10 +725,6 @@ extern int DADDIU(MIPS_instr) __asm__("ag_convert_DADDIU");
 extern int DADDI(MIPS_instr) __asm__("ag_convert_DADDIU");
 #else
 static int DADDIU(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DADDIU)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DADDIU
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
@@ -854,7 +743,6 @@ static int DADDIU(MIPS_instr mips){
 		GEN_ADDZE(rt.hi, rs.hi);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DADDI(MIPS_instr mips){
@@ -863,38 +751,23 @@ static int DADDI(MIPS_instr mips){
 #endif
 
 static int LDL(MIPS_instr mips){
-#ifdef INTERPRET_LDL
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LDL
 	genCallDynaMem(MEM_LDL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	genNarrowCheck(MEM_LDL, MIPS_GET_RT(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LDR(MIPS_instr mips){
-#ifdef INTERPRET_LDR
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LDR
 	genCallDynaMem(MEM_LDR, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	genNarrowCheck(MEM_LDR, MIPS_GET_RT(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LB(MIPS_instr mips){
-#ifdef INTERPRET_LB
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LB
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LB && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
@@ -940,24 +813,17 @@ static int LB(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LB, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LH(MIPS_instr mips){
-#ifdef INTERPRET_LH
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LH
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LH && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
@@ -1003,34 +869,22 @@ static int LH(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LH, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LWL(MIPS_instr mips){
-#ifdef INTERPRET_LWL
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LWL
 	genCallDynaMem(MEM_LWL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LW(MIPS_instr mips){
-#ifdef INTERPRET_LW
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LW
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LW && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
@@ -1076,24 +930,17 @@ static int LW(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LW, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LBU(MIPS_instr mips){
-#ifdef INTERPRET_LBU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LBU
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LBU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
@@ -1139,24 +986,17 @@ static int LBU(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LBU, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LHU(MIPS_instr mips){
-#ifdef INTERPRET_LHU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LHU
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LHU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
@@ -1202,48 +1042,31 @@ static int LHU(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LHU, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LWR(MIPS_instr mips){
-#ifdef INTERPRET_LWR
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LWR
 	genCallDynaMem(MEM_LWR, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LWU(MIPS_instr mips){
-#ifdef INTERPRET_LWU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LWU
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
 	genCallDynaMem(MEM_LWU, 1, 0, _rs, _rt, immed);
 	genNarrowCheck(MEM_LWU, _rt);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SB(MIPS_instr mips){
-#ifdef INTERPRET_SB
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SB
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SB && MIPS_GET_RS(peek) == _rs){
@@ -1285,24 +1108,17 @@ static int SB(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SB, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SH(MIPS_instr mips){
-#ifdef INTERPRET_SH
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SH
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SH && MIPS_GET_RS(peek) == _rs){
@@ -1344,34 +1160,22 @@ static int SH(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SH, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SWL(MIPS_instr mips){
-#ifdef INTERPRET_SWL
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SWL
 	genCallDynaMem(MEM_SWL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SW(MIPS_instr mips){
-#ifdef INTERPRET_SW
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SW
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SW && MIPS_GET_RS(peek) == _rs){
@@ -1413,68 +1217,41 @@ static int SW(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SW, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SDL(MIPS_instr mips){
-#ifdef INTERPRET_SDL
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SDL
 	genCallDynaMem(MEM_SDL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SDR(MIPS_instr mips){
-#ifdef INTERPRET_SDR
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SDR
 	genCallDynaMem(MEM_SDR, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SWR(MIPS_instr mips){
-#ifdef INTERPRET_SWR
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SWR
 	genCallDynaMem(MEM_SWR, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LD(MIPS_instr mips){
-#ifdef INTERPRET_LD
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LD
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
 	genCallDynaMem(MEM_LD, 1, 0, _rs, _rt, immed);
 	genNarrowCheck(MEM_LD, _rt);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SD(MIPS_instr mips){
-#ifdef INTERPRET_SD
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SD
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SD && MIPS_GET_RS(peek) == _rs){
@@ -1516,24 +1293,17 @@ static int SD(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SD, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LWC1(MIPS_instr mips){
-#ifdef INTERPRET_LWC1
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LWC1
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LWC1 && MIPS_GET_RS(peek) == _rs){
@@ -1575,24 +1345,17 @@ static int LWC1(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LWC1, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int LDC1(MIPS_instr mips){
-#ifdef INTERPRET_LDC1
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LDC1
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LDC1 && MIPS_GET_RS(peek) == _rs){
@@ -1634,24 +1397,17 @@ static int LDC1(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_LDC1, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SWC1(MIPS_instr mips){
-#ifdef INTERPRET_SWC1
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SWC1
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SWC1 && MIPS_GET_RS(peek) == _rs){
@@ -1693,24 +1449,17 @@ static int SWC1(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SWC1, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SDC1(MIPS_instr mips){
-#ifdef INTERPRET_SDC1
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SDC1
 	int count = 1;
 	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
 	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
 		MIPS_instr peek = peek_next_src();
 		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_SDC1 && MIPS_GET_RS(peek) == _rs){
@@ -1752,11 +1501,9 @@ static int SDC1(MIPS_instr mips){
 			}
 		}
 	}
-#endif
 
 	genCallDynaMem(MEM_SDC1, count, reverse, _rs, _rt, immed);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CACHE(MIPS_instr mips){
@@ -1764,23 +1511,13 @@ static int CACHE(MIPS_instr mips){
 }
 
 static int LL(MIPS_instr mips){
-#ifdef INTERPRET_LL
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_LL
 	genCallDynaMem(MEM_LL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int SC(MIPS_instr mips){
-#ifdef INTERPRET_SC
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SC
 	genCallDynaMem(MEM_SC, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
 	return CONVERT_SUCCESS;
-#endif
 }
 
 // -- Special Functions --
@@ -1986,12 +1723,7 @@ static int BREAK(MIPS_instr mips){
 }
 
 static int SYNC(MIPS_instr mips){
-#ifdef INTERPRET_SYNC
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_SYNC
 	return CONVERT_SUCCESS;
-#endif
 }
 
 #if defined(AG_ALU_PPC) && !defined(INTERPRET_HILO)
@@ -2002,10 +1734,6 @@ extern int MFLO(MIPS_instr) __asm__("ag_convert_MFLO");
 extern int MTLO(MIPS_instr) __asm__("ag_convert_MTLO");
 #else
 static int MFHI(MIPS_instr mips){
-#ifdef INTERPRET_HILO
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_HILO
 
 	int _rd = MIPS_GET_RD(mips);
 
@@ -2024,14 +1752,9 @@ static int MFHI(MIPS_instr mips){
 	GEN_MR(rd.lo, hi.lo);
 	GEN_MR(rd.hi, hi.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int MTHI(MIPS_instr mips){
-#ifdef INTERPRET_HILO
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_HILO
 
 	int _rs = MIPS_GET_RS(mips);
 
@@ -2050,14 +1773,9 @@ static int MTHI(MIPS_instr mips){
 	GEN_MR(hi.lo, rs.lo);
 	GEN_MR(hi.hi, rs.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int MFLO(MIPS_instr mips){
-#ifdef INTERPRET_HILO
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_HILO
 
 	int _rd = MIPS_GET_RD(mips);
 
@@ -2076,14 +1794,9 @@ static int MFLO(MIPS_instr mips){
 	GEN_MR(rd.lo, lo.lo);
 	GEN_MR(rd.hi, lo.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int MTLO(MIPS_instr mips){
-#ifdef INTERPRET_HILO
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_HILO
 
 	int _rs = MIPS_GET_RS(mips);
 
@@ -2102,7 +1815,6 @@ static int MTLO(MIPS_instr mips){
 	GEN_MR(lo.lo, rs.lo);
 	GEN_MR(lo.hi, rs.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2110,10 +1822,6 @@ static int MTLO(MIPS_instr mips){
 extern int MULT(MIPS_instr) __asm__("ag_convert_MULT");
 #else
 static int MULT(MIPS_instr mips){
-#ifdef INTERPRET_MULT
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_MULT
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 
 	int rs = mapRegister(_rs);
@@ -2136,7 +1844,6 @@ static int MULT(MIPS_instr mips){
 		GEN_LI(hi, 0);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2144,10 +1851,6 @@ static int MULT(MIPS_instr mips){
 extern int MULTU(MIPS_instr) __asm__("ag_convert_MULTU");
 #else
 static int MULTU(MIPS_instr mips){
-#ifdef INTERPRET_MULTU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_MULTU
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 
 	int rs = mapRegister(_rs);
@@ -2170,7 +1873,6 @@ static int MULTU(MIPS_instr mips){
 		GEN_LI(hi, 0);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2178,10 +1880,6 @@ static int MULTU(MIPS_instr mips){
 extern int DIV(MIPS_instr) __asm__("ag_convert_DIV");
 #else
 static int DIV(MIPS_instr mips){
-#ifdef INTERPRET_DIV
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DIV
 	// This instruction computes the quotient and remainder
 	//   and stores the results in lo and hi respectively
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
@@ -2213,7 +1911,6 @@ static int DIV(MIPS_instr mips){
 	GEN_ADDI(lo, lo, -1);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2221,10 +1918,6 @@ static int DIV(MIPS_instr mips){
 extern int DIVU(MIPS_instr) __asm__("ag_convert_DIVU");
 #else
 static int DIVU(MIPS_instr mips){
-#ifdef INTERPRET_DIVU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DIVU
 	// This instruction computes the quotient and remainder
 	//   and stores the results in lo and hi respectively
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
@@ -2252,7 +1945,6 @@ static int DIVU(MIPS_instr mips){
 	GEN_BNE(CR1, 2, 0, 0);
 	GEN_LI(lo, -1);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2260,10 +1952,6 @@ static int DIVU(MIPS_instr mips){
 extern int DSLLV(MIPS_instr) __asm__("ag_convert_DSLLV");
 #else
 static int DSLLV(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSLLV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else  // INTERPRET_DW || INTERPRET_DSLLV
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2287,7 +1975,6 @@ static int DSLLV(MIPS_instr mips){
 
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2295,10 +1982,6 @@ static int DSLLV(MIPS_instr mips){
 extern int DSRLV(MIPS_instr) __asm__("ag_convert_DSRLV");
 #else
 static int DSRLV(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRLV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else  // INTERPRET_DW || INTERPRET_DSRLV
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2322,7 +2005,6 @@ static int DSRLV(MIPS_instr mips){
 	
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2330,10 +2012,6 @@ static int DSRLV(MIPS_instr mips){
 extern int DSRAV(MIPS_instr) __asm__("ag_convert_DSRAV");
 #else
 static int DSRAV(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRAV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else  // INTERPRET_DW || INTERPRET_DSRAV
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2357,7 +2035,6 @@ static int DSRAV(MIPS_instr mips){
 	
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2380,10 +2057,6 @@ static int DMULTU(MIPS_instr mips){
 }
 
 static int DDIV(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DDIV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DDIV
 	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips) ||
 	   pinnedHost(MIPS_GET_RS(mips)) || pinnedHost(MIPS_GET_RT(mips))){
 		// Not in the two pairs that the library expects
@@ -2430,14 +2103,9 @@ static int DDIV(MIPS_instr mips){
 	GEN_MTLR(R0);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DDIVU(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DDIVU)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DDIVU
 	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips) ||
 	   pinnedHost(MIPS_GET_RS(mips)) || pinnedHost(MIPS_GET_RT(mips))){
 		// Not in the two pairs that the library expects
@@ -2465,7 +2133,6 @@ static int DDIVU(MIPS_instr mips){
 	GEN_MTLR(R0);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 #if defined(AG_ALU_PPC) && !defined(INTERPRET_DW) && !defined(INTERPRET_DADDU)
@@ -2474,10 +2141,6 @@ extern int DADD(MIPS_instr) __asm__("ag_convert_DADDU");
 #else
 static int (ADDU)(MIPS_instr mips);
 static int DADDU(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DADDU)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DADDU
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2490,7 +2153,6 @@ static int DADDU(MIPS_instr mips){
 	GEN_ADDC(rd.lo, rs.lo, rt.lo);
 	GEN_ADDE(rd.hi, rs.hi, rt.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DADD(MIPS_instr mips){
@@ -2503,10 +2165,6 @@ extern int DSUBU(MIPS_instr) __asm__("ag_convert_DSUBU");
 extern int DSUB(MIPS_instr) __asm__("ag_convert_DSUBU");
 #else
 static int DSUBU(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSUBU)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSUBU
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2518,7 +2176,6 @@ static int DSUBU(MIPS_instr mips){
 	GEN_SUBFC(rd.lo, rt.lo, rs.lo);
 	GEN_SUBFE(rd.hi, rt.hi, rs.hi);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DSUB(MIPS_instr mips){
@@ -2530,10 +2187,6 @@ static int DSUB(MIPS_instr mips){
 extern int DSLL(MIPS_instr) __asm__("ag_convert_DSLL");
 #else
 static int DSLL(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSLL)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSLL
 
 	int _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 	int sa = MIPS_GET_SA(mips);
@@ -2556,7 +2209,6 @@ static int DSLL(MIPS_instr mips){
 		GEN_MR(rd.lo, rt.lo);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2564,10 +2216,6 @@ static int DSLL(MIPS_instr mips){
 extern int DSRL(MIPS_instr) __asm__("ag_convert_DSRL");
 #else
 static int DSRL(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRL)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSRL
 
 	int _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 	int sa = MIPS_GET_SA(mips);
@@ -2590,7 +2238,6 @@ static int DSRL(MIPS_instr mips){
 		GEN_MR(rd.lo, rt.lo);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2598,10 +2245,6 @@ static int DSRL(MIPS_instr mips){
 extern int DSRA(MIPS_instr) __asm__("ag_convert_DSRA");
 #else
 static int DSRA(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRA)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSRA
 
 	int _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 	int sa = MIPS_GET_SA(mips);
@@ -2624,7 +2267,6 @@ static int DSRA(MIPS_instr mips){
 		GEN_MR(rd.lo, rt.lo);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2632,10 +2274,6 @@ static int DSRA(MIPS_instr mips){
 extern int DSLL32(MIPS_instr) __asm__("ag_convert_DSLL32");
 #else
 static int DSLL32(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSLL32)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSLL32
 
 	RegMapping rt = mapRegister64( MIPS_GET_RT(mips) );
 	RegMapping rd = mapRegister64New( MIPS_GET_RD(mips) );
@@ -2646,7 +2284,6 @@ static int DSLL32(MIPS_instr mips){
 	// Clear out LSW
 	GEN_LI(rd.lo, 0);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2654,10 +2291,6 @@ static int DSLL32(MIPS_instr mips){
 extern int DSRL32(MIPS_instr) __asm__("ag_convert_DSRL32");
 #else
 static int DSRL32(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRL32)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSRL32
 
 	RegMapping rt = mapRegister64( MIPS_GET_RT(mips) );
 	RegMapping rd = mapRegister64New( MIPS_GET_RD(mips) );
@@ -2669,7 +2302,6 @@ static int DSRL32(MIPS_instr mips){
 	if(sa) mapRegisterNew(MIPS_GET_RD(mips));
 	else GEN_LI(rd.hi, 0);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2677,10 +2309,6 @@ static int DSRL32(MIPS_instr mips){
 extern int DSRA32(MIPS_instr) __asm__("ag_convert_DSRA32");
 #else
 static int DSRA32(MIPS_instr mips){
-#if defined(INTERPRET_DW) || defined(INTERPRET_DSRA32)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_DW || INTERPRET_DSRA32
 
 	RegMapping rt = mapRegister64( MIPS_GET_RT(mips) );
 	int rd = mapRegisterNew( MIPS_GET_RD(mips) );
@@ -2689,7 +2317,6 @@ static int DSRA32(MIPS_instr mips){
 	// Shift (arithmetically) MSW into LSW and by SA
 	GEN_SRAWI(rd, rt.hi, sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2827,10 +2454,6 @@ static int NOR(MIPS_instr mips){
 extern int SLT(MIPS_instr) __asm__("ag_convert_SLT");
 #else
 static int SLT(MIPS_instr mips){
-#ifdef INTERPRET_SLT
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	// FIXME: Do I need to worry about 64-bit values?
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2846,7 +2469,6 @@ static int SLT(MIPS_instr mips){
 	
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2854,10 +2476,6 @@ static int SLT(MIPS_instr mips){
 extern int SLTU(MIPS_instr) __asm__("ag_convert_SLTU");
 #else
 static int SLTU(MIPS_instr mips){
-#ifdef INTERPRET_SLTU
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	// FIXME: Do I need to worry about 64-bit values?
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
@@ -2871,7 +2489,6 @@ static int SLTU(MIPS_instr mips){
 	GEN_ADDZE(rd, DYNAREG_ZERO);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -2961,10 +2578,6 @@ static int TLBP(MIPS_instr mips){
 }
 
 static int ERET(MIPS_instr mips){
-#ifdef INTERPRET_ERET
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_ERET
 
 	flushRegisters();
 
@@ -2979,7 +2592,6 @@ static int ERET(MIPS_instr mips){
 	// Return to trampoline with EPC
 	GEN_BLR(0);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int (*gen_tlb[64])(MIPS_instr) =
@@ -2995,10 +2607,6 @@ static int (*gen_tlb[64])(MIPS_instr) =
 };
 
 static int MFC0(MIPS_instr mips){
-#ifdef INTERPRET_MFC0
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	int rt = mapRegisterNew(MIPS_GET_RT(mips));
 	if(MIPS_GET_RD(mips) == 9){
 		// Count = clock + next_interrupt + the ticks up to here
@@ -3010,14 +2618,9 @@ static int MFC0(MIPS_instr mips){
 	// *rt = r4300.reg_cop0[rd]
 	GEN_LWZ(rt, (MIPS_GET_RD(mips)*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int MTC0(MIPS_instr mips){
-#ifdef INTERPRET_MTC0
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	
 	int rt = MIPS_GET_RT(mips), rrt;
 	int rd = MIPS_GET_RD(mips);
@@ -3155,16 +2758,10 @@ static int MTC0(MIPS_instr mips){
 		return INTERPRETED;
 	}
 	
-#endif
 }
 
 static int TLB(MIPS_instr mips){
-#ifdef INTERPRET_TLB
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	return gen_tlb[mips&0x3f](mips);
-#endif
 }
 
 static int (*gen_cop0[32])(MIPS_instr) =
@@ -3176,21 +2773,12 @@ static int (*gen_cop0[32])(MIPS_instr) =
 };
 
 static int COP0(MIPS_instr mips){
-#ifdef INTERPRET_COP0
-	genCallInterp(mips);
-	return INTERPRETED;
-#else
 	return gen_cop0[MIPS_GET_RS(mips)](mips);
-#endif
 }
 
 // -- COP1 Instructions --
 
 static int MFC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_MFC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP
 
 	genCheckFP();
 
@@ -3204,14 +2792,9 @@ static int MFC1(MIPS_instr mips){
 	GEN_LWZ(rt, 0, rt);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DMFC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_DMFC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP
 
 	genCheckFP();
 
@@ -3230,14 +2813,9 @@ static int DMFC1(MIPS_instr mips){
 	unmapRegisterTemp(addr);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CFC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_CFC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_CFC1
 
 	genCheckFP();
 
@@ -3252,14 +2830,9 @@ static int CFC1(MIPS_instr mips){
 	}
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int MTC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_MTC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP
 
 	genCheckFP();
 
@@ -3276,14 +2849,9 @@ static int MTC1(MIPS_instr mips){
 	unmapRegisterTemp(addr);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int DMTC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_DMTC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP
 
 	genCheckFP();
 
@@ -3299,14 +2867,9 @@ static int DMTC1(MIPS_instr mips){
 	unmapRegisterTemp(addr);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CTC1(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_CTC1)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_CTC1
 
 	genCheckFP();
 
@@ -3315,14 +2878,9 @@ static int CTC1(MIPS_instr mips){
 		GEN_STW(rt, offsetof(R4300,fcr31), DYNAREG_R4300);
 	}
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int BC(MIPS_instr mips){
-#if defined(INTERPRET_BC)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_BC
 
 	if(CANT_COMPILE_DELAY()){
 		genCallInterp(mips);
@@ -3343,7 +2901,6 @@ static int BC(MIPS_instr mips){
 	GEN_CMPI(CR4, R0, 0);
 	
 	return branch(MIPS_GET_IMMED(mips), cond?NE:EQ, 0, likely);
-#endif
 }
 
 // -- Floating Point Arithmetic --
@@ -3355,10 +2912,6 @@ void ag_genCheckFP(void){ genCheckFP(); }
 extern int ADD_FP(MIPS_instr, int) __asm__("ag_convert_ADD_FP");
 #else
 static int ADD_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_ADD)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_ADD
 
 	genCheckFP();
 
@@ -3368,7 +2921,6 @@ static int ADD_FP(MIPS_instr mips, int dbl){
 
 	GEN_FADD(fd, fs, ft, dbl);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3376,10 +2928,6 @@ static int ADD_FP(MIPS_instr mips, int dbl){
 extern int SUB_FP(MIPS_instr, int) __asm__("ag_convert_SUB_FP");
 #else
 static int SUB_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_SUB)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_SUB
 
 	genCheckFP();
 
@@ -3389,7 +2937,6 @@ static int SUB_FP(MIPS_instr mips, int dbl){
 
 	GEN_FSUB(fd, fs, ft, dbl);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3397,10 +2944,6 @@ static int SUB_FP(MIPS_instr mips, int dbl){
 extern int MUL_FP(MIPS_instr, int) __asm__("ag_convert_MUL_FP");
 #else
 static int MUL_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_MUL)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_MUL
 
 	genCheckFP();
 
@@ -3410,7 +2953,6 @@ static int MUL_FP(MIPS_instr mips, int dbl){
 
 	GEN_FMUL(fd, fs, ft, dbl);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3418,10 +2960,6 @@ static int MUL_FP(MIPS_instr mips, int dbl){
 extern int DIV_FP(MIPS_instr, int) __asm__("ag_convert_DIV_FP");
 #else
 static int DIV_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_DIV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_DIV
 
 	genCheckFP();
 
@@ -3431,15 +2969,10 @@ static int DIV_FP(MIPS_instr mips, int dbl){
 
 	GEN_FDIV(fd, fs, ft, dbl);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
 static int SQRT_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_SQRT)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_SQRT
 
 	genCheckFP();
 
@@ -3470,17 +3003,12 @@ static int SQRT_FP(MIPS_instr mips, int dbl){
 	// Restore LR
 	GEN_MTLR(R0);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 #if defined(AG_ALU_PPC) && !defined(INTERPRET_FP) && !defined(INTERPRET_FP_ABS)
 extern int ABS_FP(MIPS_instr, int) __asm__("ag_convert_ABS_FP");
 #else
 static int ABS_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_ABS)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_ABS
 
 	genCheckFP();
 
@@ -3489,7 +3017,6 @@ static int ABS_FP(MIPS_instr mips, int dbl){
 
 	GEN_FABS(fd, fs);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3497,10 +3024,6 @@ static int ABS_FP(MIPS_instr mips, int dbl){
 extern int MOV_FP(MIPS_instr, int) __asm__("ag_convert_MOV_FP");
 #else
 static int MOV_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_MOV)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_MOV
 
 	genCheckFP();
 
@@ -3509,7 +3032,6 @@ static int MOV_FP(MIPS_instr mips, int dbl){
 
 	GEN_FMR(fd, fs);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3517,10 +3039,6 @@ static int MOV_FP(MIPS_instr mips, int dbl){
 extern int NEG_FP(MIPS_instr, int) __asm__("ag_convert_NEG_FP");
 #else
 static int NEG_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_NEG)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_NEG
 
 	genCheckFP();
 
@@ -3529,7 +3047,6 @@ static int NEG_FP(MIPS_instr mips, int dbl){
 
 	GEN_FNEG(fd, fs);
 	return CONVERT_SUCCESS;
-#endif
 }
 #endif
 
@@ -3547,10 +3064,6 @@ static void set_rounding_reg(int fs){
 }
 
 static int ROUND_L_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_ROUND_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_ROUND_L
 	
 	genCheckFP();
 
@@ -3578,14 +3091,9 @@ static int ROUND_L_FP(MIPS_instr mips, int dbl){
 	// stw r4, 4(addr)
 	GEN_STW(R4, 4, addr);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int TRUNC_L_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_TRUNC_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_TRUNC_L
 
 	genCheckFP();
 
@@ -3610,14 +3118,9 @@ static int TRUNC_L_FP(MIPS_instr mips, int dbl){
 	// stw r4, 4(addr)
 	GEN_STW(R4, 4, addr);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CEIL_L_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CEIL_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CEIL_L
 
 	genCheckFP();
 
@@ -3645,14 +3148,9 @@ static int CEIL_L_FP(MIPS_instr mips, int dbl){
 	// stw r4, 4(addr)
 	GEN_STW(R4, 4, addr);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int FLOOR_L_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_FLOOR_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_FLOOR_L
 
 	genCheckFP();
 
@@ -3680,14 +3178,9 @@ static int FLOOR_L_FP(MIPS_instr mips, int dbl){
 	// stw r4, 4(addr)
 	GEN_STW(R4, 4, addr);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int ROUND_W_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_ROUND_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_ROUND_W
 
 	genCheckFP();
 
@@ -3703,14 +3196,9 @@ static int ROUND_W_FP(MIPS_instr mips, int dbl){
 	GEN_STFIWX(F0, 0, R0);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int TRUNC_W_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_TRUNC_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_TRUNC_W
 
 	genCheckFP();
 
@@ -3726,14 +3214,9 @@ static int TRUNC_W_FP(MIPS_instr mips, int dbl){
 	GEN_STFIWX(F0, 0, R0);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CEIL_W_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CEIL_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CEIL_W
 
 	genCheckFP();
 
@@ -3752,14 +3235,9 @@ static int CEIL_W_FP(MIPS_instr mips, int dbl){
 
 	set_rounding(PPC_ROUNDING_NEAREST);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int FLOOR_W_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_FLOOR_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_FLOOR_W
 
 	genCheckFP();
 
@@ -3778,14 +3256,9 @@ static int FLOOR_W_FP(MIPS_instr mips, int dbl){
 	
 	set_rounding(PPC_ROUNDING_NEAREST);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CVT_S_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CVT_S)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CVT_S
 
 	genCheckFP();
 
@@ -3794,14 +3267,9 @@ static int CVT_S_FP(MIPS_instr mips, int dbl){
 
 	GEN_FRSP(fd, fs);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CVT_D_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CVT_D)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CVT_D
 
 	genCheckFP();
 
@@ -3810,14 +3278,9 @@ static int CVT_D_FP(MIPS_instr mips, int dbl){
 
 	GEN_FMR(fd, fs);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CVT_W_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CVT_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CVT_W
 
 	genCheckFP();
 
@@ -3844,14 +3307,9 @@ static int CVT_W_FP(MIPS_instr mips, int dbl){
 	
 	set_rounding(PPC_ROUNDING_NEAREST);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int CVT_L_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_CVT_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_CVT_L
 
 	genCheckFP();
 
@@ -3877,7 +3335,6 @@ static int CVT_L_FP(MIPS_instr mips, int dbl){
 	// stw r4, 4(addr)
 	GEN_STW(R4, 4, addr);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 // -- Floating Point Comparisons --
@@ -3886,10 +3343,6 @@ static int CVT_L_FP(MIPS_instr mips, int dbl){
 #define FCC_CR (isDelaySlot ? CR1 : CR4)
 #define FCC_SH(bit) ((FCC_CR*4 + (bit) - 8) & 31)
 static int C_F_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_F)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_F
 
 	genCheckFP();
 
@@ -3900,14 +3353,9 @@ static int C_F_FP(MIPS_instr mips, int dbl){
 	// stw r0, 0(&fcr31)
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_UN_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_UN)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_UN
 
 	genCheckFP();
 
@@ -3923,14 +3371,9 @@ static int C_UN_FP(MIPS_instr mips, int dbl){
 	
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_EQ_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_EQ)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_EQ
 
 	genCheckFP();
 
@@ -3946,14 +3389,9 @@ static int C_EQ_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_UEQ_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_UEQ)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_UEQ
 
 	genCheckFP();
 
@@ -3970,14 +3408,9 @@ static int C_UEQ_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_OLT_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_OLT)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_OLT
 
 	genCheckFP();
 
@@ -3993,14 +3426,9 @@ static int C_OLT_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_ULT_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_ULT)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_ULT
 
 	genCheckFP();
 
@@ -4017,14 +3445,9 @@ static int C_ULT_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_OLE_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_OLE)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_OLE
 
 	genCheckFP();
 
@@ -4041,14 +3464,9 @@ static int C_OLE_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_ULE_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_ULE)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_ULE
 
 	genCheckFP();
 
@@ -4065,14 +3483,9 @@ static int C_ULE_FP(MIPS_instr mips, int dbl){
 	unmapRegisterTemp(sa);
 	
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_SF_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_SF)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_SF
 
 	genCheckFP();
 
@@ -4083,14 +3496,9 @@ static int C_SF_FP(MIPS_instr mips, int dbl){
 	// stw r0, 0(&fcr31)
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_NGLE_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_NGLE)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_NGLE
 
 	genCheckFP();
 
@@ -4101,14 +3509,9 @@ static int C_NGLE_FP(MIPS_instr mips, int dbl){
 	// stw r0, 0(&fcr31)
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_SEQ_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_SEQ)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_SEQ
 
 	genCheckFP();
 
@@ -4123,14 +3526,9 @@ static int C_SEQ_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_NGL_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_NGL)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_NGL
 
 	genCheckFP();
 
@@ -4145,14 +3543,9 @@ static int C_NGL_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_LT_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_LT)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_LT
 
 	genCheckFP();
 
@@ -4167,14 +3560,9 @@ static int C_LT_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_NGE_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_NGE)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_NGE
 
 	genCheckFP();
 
@@ -4189,14 +3577,9 @@ static int C_NGE_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_LE_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_LE)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_LE
 
 	genCheckFP();
 
@@ -4212,14 +3595,9 @@ static int C_LE_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int C_NGT_FP(MIPS_instr mips, int dbl){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_NGT)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_C_NGT
 
 	genCheckFP();
 
@@ -4235,7 +3613,6 @@ static int C_NGT_FP(MIPS_instr mips, int dbl){
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
-#endif
 }
 
 static int (*gen_cop1_fp[64])(MIPS_instr, int) =
@@ -4251,21 +3628,11 @@ static int (*gen_cop1_fp[64])(MIPS_instr, int) =
 };
 
 static int S(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_S)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_S
 	return gen_cop1_fp[ MIPS_GET_FUNC(mips) ](mips, 0);
-#endif
 }
 
 static int D(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_D)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_D
 	return gen_cop1_fp[ MIPS_GET_FUNC(mips) ](mips, 1);
-#endif
 }
 
 static const float two16 = 0x1p16;
@@ -4295,17 +3662,12 @@ static int CVT_FP_W(MIPS_instr mips, int dbl){
 }
 
 static int W(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_W)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_W
 
 	int func = MIPS_GET_FUNC(mips);
 
 	if(func == MIPS_FUNC_CVT_S_) return CVT_FP_W(mips, 0);
 	if(func == MIPS_FUNC_CVT_D_) return CVT_FP_W(mips, 1);
 	else return CONVERT_ERROR;
-#endif
 }
 
 static int CVT_FP_L(MIPS_instr mips, int dbl){
@@ -4338,17 +3700,12 @@ static int CVT_FP_L(MIPS_instr mips, int dbl){
 }
 
 static int L(MIPS_instr mips){
-#if defined(INTERPRET_FP) || defined(INTERPRET_FP_L)
-	genCallInterp(mips);
-	return INTERPRETED;
-#else // INTERPRET_FP || INTERPRET_FP_L
 
 	int func = MIPS_GET_FUNC(mips);
 
 	if(func == MIPS_FUNC_CVT_S_) return CVT_FP_L(mips, 0);
 	if(func == MIPS_FUNC_CVT_D_) return CVT_FP_L(mips, 1);
 	else return CONVERT_ERROR;
-#endif
 }
 
 static int (*gen_cop1[32])(MIPS_instr) =
@@ -4566,7 +3923,6 @@ static void genSlowAccess(memType type, int count, int reverse, int _rt){
 	genClockCarryBack(0);
 }
 
-#ifdef FASTMEM
 // -- Host pointers --
 // When a register points into RDRAM and is used as a base more than once, its host address stays
 // in DYNAREG_PTR+k, and each access is one instruction with the guest's displacement. For k = 1
@@ -4725,7 +4081,6 @@ static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt
 	if(isUnsafe || tlbTier){ unmapRegisterTemp(rd); unmapRegisterTemp(tmp); }
 	if(!k) unmapRegisterTemp(ptr);
 }
-#endif
 
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed){
 	int isPhysical = 1, isVirtual = 1, isUnsafe = 1;
@@ -4742,7 +4097,6 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		}
 	}
 
-#ifdef FASTMEM	
 	if(isConstant){
 		if(((unsigned int)constant & 0xC0000000) == 0x80000000 && ((unsigned int)constant & 0x1FFFFFFF) < ram_size)
 			isVirtual = 0;
@@ -4758,7 +4112,6 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	// guess outside rdram doesn't mean the access will be. Keep the checked fast path for those.
 	if(isConstant == 2 && !isPhysical)
 		isPhysical = 1;
-#endif
 
 #ifdef FASTMEM_TLB_TIER
 	int tlbTier = dynarec_tlb_tier &&
@@ -4783,7 +4136,6 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	if(type == MEM_LWC1 || type == MEM_LDC1 || type == MEM_SWC1 || type == MEM_SDC1)
 		genCheckFPRun(count);
 
-#ifdef FASTMEM
 	// By type, LW to SDR: log2 of the size, or 9 without a host pointer
 	static const unsigned char sizes[] = { 2,1,0,3,2,1,0,2,3, 9,9,9,9,9, 2,1,0,3,2,3, 9,9,9,9,9 };
 	if(isPhysical && (isVirtual || isConstant == 2) && isConstant != 1 && sizes[type] < 9 &&
@@ -4801,9 +4153,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		              isUnsafe, tlbTier && isVirtual);
 		return;
 	}
-#endif
 
-#if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 	// Keep the register cache live across the rdram fast path
 	int hotNoFlush = isPhysical && isVirtual &&
 	                 (type == MEM_LW  || type == MEM_LWU ||
@@ -4815,9 +4165,6 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	                  type == MEM_SB  || type == MEM_SD  ||
 	                  type == MEM_SWC1 || type == MEM_SDC1);
 	RegCacheState hot_split, hot_out;
-#else
-	const int hotNoFlush = 0;
-#endif
 
 	if(isVirtual && !hotNoFlush){
 		flushRegisters();
@@ -4831,12 +4178,9 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	// addr = rs + immed
 	GEN_ADDI(rd, rs, immed);
 
-#if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 	// Snapshot the cache
 	if(hotNoFlush) snapshotRegisters(&hot_split);
-#endif
 
-#ifdef FASTMEM
 	int to_slow_id;
 	PowerPC_instr* ts_preCall;
 	if(isPhysical && isVirtual){
@@ -5260,10 +4604,8 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 	int not_fastmem_id = 0;
 	PowerPC_instr* preCall = 0;
 	if(isPhysical && isVirtual){
-#ifdef FASTMEM_HOT_NOFLUSH
 		if(hotNoFlush) snapshotRegisters(&hot_out);
 		else
-#endif
 			flushRegisters();
 		// Skip over else
 		not_fastmem_id = add_jump_special(1);
@@ -5301,33 +4643,26 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		}
 #endif
 	}
-#endif // FASTMEM
 
 	if(isVirtual){
-#if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 		if(hotNoFlush){
 			// Write the snapshot
 			emitFlushOf(&hot_split);
 			// Without the flush, we need to put r3 back potentially
 			GEN_OR(R3, rd, rd);
 		} else
-#endif
 			invalidateRegisters();
 		genSlowAccess(type, count, reverse, _rt);
-#if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 		if(hotNoFlush){
 			// No interrupt
 			emitReloadOf(&hot_out);
 		}
-#endif
 	}
 
-#ifdef FASTMEM
 	if(isPhysical && isVirtual){
 		int callSize = get_curr_dst() - preCall;
 		set_jump_special(not_fastmem_id, callSize+1);
 	}
-#endif
 	unmapRegisterTemp(rd);
 	unmapRegisterTemp(tmp);
 }

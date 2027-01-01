@@ -35,7 +35,6 @@
 #include <string.h>
 #include "../common/Port.h"
 #include "JITPPCEmitter.h"
-#include "Debug.h"
 
 // -------------------------------------------------------------------------
 // BUILD-TIME JIT AVAILABILITY
@@ -46,13 +45,8 @@
 // preprocessed out entirely.
 // -------------------------------------------------------------------------
 #define WIIU_JIT 1
-#if defined(HW_RVL) || defined(HW_DOL) || (defined(__WIIU__) && defined(WIIU_JIT))
 #define VBA_JIT 1
-#else
-#define VBA_JIT 0
-#endif
 
-#if defined(HW_RVL)
 #ifndef JIT_ARENA_MB
 #define JIT_ARENA_MB					16 // normally set by Makefile.wii, which also sizes the linker-reserved MEM1 block (wii_mem.ld)
 #endif
@@ -60,15 +54,6 @@ extern size_t jitArenaSize;				// Afterglow: what there is, see gba.cpp
 #define JIT_ARENA_SIZE					jitArenaSize
 #define HASH_TABLE_SIZE					65536
 #define SMC_MAP_SIZE                    65536 // 64K pages (1KB page granularity across 64MB)
-#elif defined(HW_DOL)
-#define JIT_ARENA_SIZE					(1024 * 1024 * 8) // 8 MB
-#define HASH_TABLE_SIZE					65536
-#define SMC_MAP_SIZE                    65536 // 64K pages (1KB page granularity across 64MB)
-#else
-#define JIT_ARENA_SIZE					(1024 * 1024 * 32) // 32 MB
-#define HASH_TABLE_SIZE					(1024 * 1024) // 1MB
-#define SMC_MAP_SIZE                    (1024 * 512) // 512K pages (1KB page granularity across 64MB)
-#endif
 
 // -------------------------------------------------------------------------
 // ENGINE DEFINITIONS
@@ -116,10 +101,8 @@ class JITCache {
 			u32 index = ((pc >> 1) ^ (pc >> 13)) & (HASH_TABLE_SIZE - 1);
 			BasicBlock* block = &blockTable[index];
 			if (block->startPC == pc) {
-				PROFILER_CACHE_HIT();
 				return block;
 			}
-			PROFILER_CACHE_MISS();
 			return nullptr;
 		}
 };
@@ -134,7 +117,6 @@ extern JITCache jitCache;
 		if (UNLIKELY(((pageIdx) == 2) | ((pageIdx) == 3))) { \
 			u32 page = ((address) >> 10) & 0xFFFF; \
 			if (jitCache.smcPageFlags[page]) { \
-				PROFILER_INC(smcInvalidateFromWrite); \
 				jitCache.invalidateSMCTarget(address); \
 			} \
 		} \

@@ -55,11 +55,7 @@ typedef struct {
 	int (*init)(FCEUFILE *fp);
 } BFMAPPING;
 
-#ifdef FCEUGX
 CartInfo UNIFCart;
-#else
-static CartInfo UNIFCart;
-#endif
 
 static int vramo;
 static int mirrortodo;
@@ -579,9 +575,6 @@ static void UNIFGI(GI h) {
 		if (UNIFchrrama) memset(UNIFchrrama, 0, 8192);
 		break;
 	case GI_CLOSE:
-		#ifndef FCEUGX
-		FCEU_SaveGameSave(&UNIFCart);
-		#endif
 		if (UNIFCart.Close)
 			UNIFCart.Close();
 		FreeUNIF();
@@ -640,9 +633,6 @@ int UNIFLoad(const char *name, FCEUFILE *fp) {
 
 init_ok:
 
-	#ifndef FCEUGX
-	FCEU_LoadGameSave(&UNIFCart);
-	#endif
 	strcpy(LoadedRomFName, name); //For the debugger list
 	GameInterface = UNIFGI;
 	currCartInfo = &UNIFCart;

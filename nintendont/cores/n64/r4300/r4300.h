@@ -36,11 +36,7 @@
 #include "../gc_memory/tlb.h"
 #include "recomp.h"
 
-#ifndef _BIG_ENDIAN
-#define LOW_WORD(reg) (*(long*)&(reg))
-#else
 #define LOW_WORD(reg) (*((long*)&(reg)+1))
-#endif
 
 typedef struct {
 	unsigned long pc, last_pc;		//0 -> 8
@@ -71,12 +67,8 @@ extern R4300 r4300 __attribute__((section(".sbss")));
 #define local_rt32 LOW_WORD(local_rt)
 
 extern precomp_instr PC __attribute__((section(".sbss")));
-#ifdef PPC_DYNAREC
 #include "ppc/Recompile.h"
 #include "tables.h"
-#else
-extern precomp_block *blocks[0x100000], *actual;
-#endif
 
 extern unsigned long jump_target;
 extern unsigned long dyna_interp;
@@ -101,11 +93,7 @@ void update_count();
 int check_cop1_unusable();
 void set_fpr_pointers(int newStatus);
 
-#ifndef PPC_DYNAREC
-#define jump_to(a) { jump_to_address = a; jump_to_func(); }
-#else
 void jump_to(unsigned int);
-#endif
 
 // profiling
 
@@ -127,19 +115,9 @@ void jump_to(unsigned int);
 
 //#define PROFILE
 
-#ifdef PROFILE
-
-void start_section(int section_type);
-void end_section(int section_type);
-void refresh_stat();
-
-#else
-
 #define start_section(a)
 #define end_section(a)
 #define refresh_stat()
-
-#endif
 
 #endif
 

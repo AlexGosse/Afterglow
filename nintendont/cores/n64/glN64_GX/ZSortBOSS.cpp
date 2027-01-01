@@ -6,9 +6,7 @@
  * Ported from https://github.com/gonetz/GLideN64/blob/master/src/uCodes/ZSortBOSS.cpp
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include <math.h>
 #include <algorithm>
@@ -33,13 +31,8 @@
 #define SATURATES8(x) ((x > 127) ? 127 : ((x < -128) ? -128 : x))
 
 // We probably never need the non big endian but whatever
-#ifndef _BIG_ENDIAN
-# define ZSB_HW(i)	((i) ^ 1)
-# define ZSB_BY(i)	((i) ^ 3)
-#else // !_BIG_ENDIAN
 # define ZSB_HW(i)	(i)
 # define ZSB_BY(i)	(i)
-#endif // _BIG_ENDIAN
 
 #define	ZH_NULL		0
 #define	ZH_TXTRI	4

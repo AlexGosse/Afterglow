@@ -7,9 +7,7 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include <malloc.h>
 #include "DepthBuffer.h"

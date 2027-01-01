@@ -38,32 +38,7 @@
 #define DEBUG(X)
 #endif
 
-#ifdef MSVC
-typedef unsigned char uint8;
-typedef unsigned short uint16;
-typedef unsigned int uint32;
-typedef signed char int8;
-typedef signed short int16;
-typedef signed int int32;
-#define dup _dup
-#define stat _stat
-#define mkdir _mkdir
-#define alloca _alloca
-#define FCEUX_fstat _fstat
-#if _MSC_VER < 1500
-#define vsnprintf _vsnprintf
-#endif
-#define W_OK 2
-#define R_OK 2
-#define X_OK 1
-#define F_OK 0
-#define PATH_MAX 260
-#else
-
 //mingw32 doesnt prototype this for some reason
-#ifdef __MINGW32__
-#define alloca __builtin_alloca
-#endif
 
 //#include <typeinfo>
 
@@ -80,74 +55,15 @@ typedef uint16_t uint16;
 typedef uint32_t uint32;
 
 #define FCEUX_fstat fstat
-#endif
 
-#ifdef __GNUC__
  typedef uint64_t uint64;
  typedef uint64 u64;
  typedef int64_t int64;
  #define INLINE inline
  #define GINLINE inline
-#elif MSVC
- typedef __int64 int64;
- typedef unsigned __int64 uint64;
- #define __restrict__
- #define INLINE __inline
- #define GINLINE			/* Can't declare a function INLINE
-					   and global in MSVC.  Bummer.
-					*/
-
- #if _MSC_VER >= 1300
-  #pragma warning(disable:4244) //warning C4244: '=' : conversion from 'uint32' to 'uint8', possible loss of data
-  #pragma warning(disable:4996) //'strdup' was declared deprecated
-#endif
-
- #if _MSC_VER < 1400
-  #define vsnprintf _vsnprintf
- #endif
-#endif
-
-#if defined(__linux__) || defined(__APPLE__) || defined(__unix__)
-
- #define PSS_STYLE 1
-
-#elif defined(MSVC)
-
- #define PSS_STYLE 2			/* Does MSVC compile for anything
-					   other than Windows/DOS targets?
-					*/
-#endif
-
-#if PSS_STYLE==2
-
-#define PSS "\\"
-#define PS '\\'
-
-#elif PSS_STYLE==1
 
 #define PSS "/"
 #define PS '/'
-
-#elif PSS_STYLE==3
-
-#define PSS "\\"
-#define PS '\\'
-
-#elif PSS_STYLE==4
-
-#define PSS ":"
-#define PS ':'
-
-#else
-
-#error PSS_STYLE undefined or invalid; see "types.h" for possible values, and add as compile-time option.
-
-#endif
-
-#if defined(WIN32) && !defined(__QT_DRIVER__) && !defined(__WIN_DRIVER__)
-#define  __WIN_DRIVER__
-#endif
-
 
 typedef void (*writefunc)(uint32 A, uint8 V);
 typedef uint8 (*readfunc)(uint32 A);
@@ -180,20 +96,9 @@ typedef uint8 (*readfunc)(uint32 A);
 #define  FCEU_MAYBE_UNUSED
 #endif
 
-#if defined(_MSC_VER)
-	// Microsoft compiler won't catch format issues, but VS IDE can catch on analysis mode
-	#define  __FCEU_PRINTF_FORMAT  _In_z_ _Printf_format_string_
-	#define  __FCEU_PRINTF_ATTRIBUTE( fmt, va )
-
-#elif defined(__GNUC__) || defined(__clang__) || FCEU_HAS_CPP_ATTRIBUTE(format)
 	// GCC and Clang compilers will perform printf format type checks, useful for catching format errors.
 	#define  __FCEU_PRINTF_FORMAT
 	#define  __FCEU_PRINTF_ATTRIBUTE( fmt, va )  __attribute__((__format__(__printf__, fmt, va)))
-
-#else
-	#define  __FCEU_PRINTF_FORMAT
-	#define  __FCEU_PRINTF_ATTRIBUTE( fmt, va )
-#endif
 
 #if defined(__cplusplus)
 // Scoped pointer ensures that memory pointed to by this object gets cleaned up

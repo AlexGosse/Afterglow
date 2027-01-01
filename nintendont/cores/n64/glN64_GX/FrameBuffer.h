@@ -53,7 +53,6 @@ AG_MODE_API FrameBuffer *FrameBuffer_FindBuffer( u32 address );
 AG_MODE_API FrameBuffer *FrameBuffer_GetBuffer( u32 startAddress );
 void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer );
 void FrameBuffer_ActivateBufferTextureBG( s16 t, FrameBuffer *buffer );
-#ifdef __GX__
 // GLideN64's FrameBuffer::copyRdram()/isValid(). Rather than snapshot the games
 // pixels, an auxiliary buffer gets four words of our own stamped over its start and
 // is later asked only whether they survived. Which is what makes it immune to the
@@ -75,6 +74,5 @@ void FrameBuffer_RefreshCurrent( FrameBuffer *buffer );
 AG_MODE_API void FrameBuffer_RemoveBottom();
 AG_MODE_API void FrameBuffer_MoveToTop( FrameBuffer *newtop );
 AG_MODE_API void FrameBuffer_IncrementVIcount();
-#endif //__GX__
 
 #endif

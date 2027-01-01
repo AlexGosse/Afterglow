@@ -33,26 +33,14 @@ extern u8* gbaWritePagePtrs[256];
 // so the member order follows the target's byte order.
 typedef union {
   struct {
-#ifdef VBA_BIG_ENDIAN
     u8 B3;
     u8 B2;
     u8 B1;
     u8 B0;
-#else
-    u8 B0;
-    u8 B1;
-    u8 B2;
-    u8 B3;
-#endif
   } B;
   struct {
-#ifdef VBA_BIG_ENDIAN
     u16 W1;
     u16 W0;
-#else
-    u16 W0;
-    u16 W1;
-#endif
   } W;
   u32 I;
 } reg_pair;

@@ -54,24 +54,12 @@
  * Begin system-specific stuff.
  */
 /* __WIN32__ */
-#if !defined(__WIN32__) && (defined(_WIN32) || defined(WIN32) || defined(__CYGWIN__))
-#  define __WIN32__
-#endif
 
 /* GLAPI, part 1 (use WINGDIAPI, if defined) */
-#if defined(__WIN32__) && defined(WINGDIAPI)
-#  define GLAPI WINGDIAPI
-#endif
 
 /* GLAPI, part 2 */
 #if !defined(GLAPI)
-#  if defined(_MSC_VER)                        // Microsoft Visual C++
-#    define GLAPI __declspec(dllimport)
-#  elif defined(__LCC__) && defined(__WIN32__) // LCC-Win32
-#    define GLAPI __stdcall
-#  else                                        // Others (e.g. MinGW, Cygwin, non-win32)
 #    define GLAPI extern
-#  endif
 #endif
 
 /* APIENTRY */
@@ -108,9 +96,6 @@ extern "C" {
  * Datatypes
  *
  */
-#ifdef CENTERLINE_CLPP
-#define signed
-#endif
 typedef unsigned int    GLenum;
 typedef unsigned char   GLboolean;
 typedef unsigned int    GLbitfield;

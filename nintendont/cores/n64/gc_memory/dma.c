@@ -50,11 +50,7 @@
 #define MEM_SIZE ram_size
 #define MEMMASK ram_mask
 
-#ifdef HW_RVL
 #include "MEM2.h"
-#else
-#include "ARAM.h"
-#endif
 static unsigned char *const sram = (unsigned char*)(SRAM_LO);
 
 bool sramWritten = false;

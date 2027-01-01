@@ -356,17 +356,11 @@ void RecompCache_Init(void){
 		cache = malloc(sizeof(heap_cntrl));
 		__lwp_heap_init(cache, code_place,
 		                RECOMP_CACHE_SIZE, 32);
-#ifdef SHOW_DEBUG
-		DEBUG_registerHeap(cache, "RC");
-#endif
 	}
 	if(!meta_cache){
 		meta_cache = malloc(sizeof(heap_cntrl));
 		__lwp_heap_init(meta_cache, (void*)RECOMPMETA_LO,
 		                RECOMPMETA_SIZE, 32);
-#ifdef SHOW_DEBUG
-		DEBUG_registerHeap(meta_cache, "M");
-#endif
 	}
 	if (!node_heap) {
         node_heap = malloc(sizeof(heap_cntrl));
@@ -374,9 +368,6 @@ void RecompCache_Init(void){
                         node_place(),
                         NODE_HEAP_SIZE,
                         32);
-#ifdef SHOW_DEBUG
-		DEBUG_registerHeap(node_heap, "N");
-#endif
     }
 
     if (!cacheHeap) {

@@ -70,11 +70,7 @@ static uint8 IRQa;
 
 static uint8 *FDSRAM = NULL;
 static uint32 FDSRAMSize;
-#ifdef FCEUGX
 uint8 *FDSBIOS = NULL;
-#else
-static uint8 *FDSBIOS = NULL;
-#endif
 static uint32 FDSBIOSsize;
 static uint8 *CHRRAM = NULL;
 static uint32 CHRRAMSize;
@@ -842,9 +838,6 @@ static void PostSave(void) {
 }
 
 int FDSLoad(const char *name, FCEUFILE *fp) {
-#ifndef FCEUGX
-	FILE *zp;
-#endif
 	int x;
 	
 	// try to load FDS image first
@@ -862,32 +855,7 @@ int FDSLoad(const char *name, FCEUFILE *fp) {
 	}
 
 	// load FDS BIOS next
-#ifndef FCEUGX
-	char *fn = strdup(FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-
-	if (!(zp = FCEUD_UTF8fopen(fn, "rb"))) {
-		FCEU_PrintError("FDS BIOS ROM image missing: %s", FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-		free(fn);
-		FreeFDSMemory();
-		return LOADER_HANDLED_ERROR;
-	}
-	free(fn);
-
-	fseek(zp, 0L, SEEK_END);
-	if (ftell(zp) != 8192) {
-		fclose(zp);
-		FreeFDSMemory();
-		FCEU_PrintError("FDS BIOS ROM image incompatible: %s", FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-		return LOADER_HANDLED_ERROR;
-	}
-	fseek(zp, 0L, SEEK_SET);
-#endif
 	ResetCartMapping();
-#ifndef FCEUGX
-	if(FDSBIOS)
-		free(FDSBIOS);
-	FDSBIOS = NULL;
-#endif
 	if(FDSRAM)
 		free(FDSRAM);
 	FDSRAM = NULL;
@@ -896,23 +864,7 @@ int FDSLoad(const char *name, FCEUFILE *fp) {
 	CHRRAM = NULL;
 
 	FDSBIOSsize = 8192;
-#ifndef FCEUGX
-	FDSBIOS = (uint8*)FCEU_gmalloc(FDSBIOSsize);
-#endif
 	SetupCartPRGMapping(0, FDSBIOS, FDSBIOSsize, 0);
-#ifndef FCEUGX
-	if (fread(FDSBIOS, 1, FDSBIOSsize, zp) != FDSBIOSsize) {
-		if(FDSBIOS)
-			free(FDSBIOS);
-		FDSBIOS = NULL;
-		fclose(zp);
-		FreeFDSMemory();
-		FCEU_PrintError("Error reading FDS BIOS ROM image.");
-		return LOADER_HANDLED_ERROR;
-	}
-
-	fclose(zp);
-#endif
 
 	if (!disableBatteryLoading) {
 		FCEUFILE *tp;
@@ -923,29 +875,7 @@ int FDSLoad(const char *name, FCEUFILE *fp) {
 			diskdatao[x] = (uint8*)FCEU_malloc(65500);
 			memcpy(diskdatao[x], diskdata[x], 65500);
 		}
-#ifndef FCEUGX
-		if ((tp = FCEU_fopen(fn, 0, "rb", 0))) {
-			FCEU_printf("Disk was written. Auxiliary FDS file open \"%s\".\n",fn);
-			FreeFDSMemory();
-			if (SubLoad(tp)) {
-				FCEU_PrintError("Error reading auxiliary FDS file.");
-				if(FDSBIOS)
-					free(FDSBIOS);
-				FDSBIOS = NULL;
-				free(fn);
-				FreeFDSMemory();
-				return LOADER_HANDLED_ERROR;
-			}
-			FCEU_fclose(tp);
-			DiskWritten = 1;  /* For save state handling. */
-		}
-		free(fn);
-#endif
 	}
-#ifndef FCEUGX
-	extern char LoadedRomFName[2048];
-	strcpy(LoadedRomFName, name); //For the debugger list
-#endif
 	GameInfo->type = GIT_FDS;
 	GameInterface = FDSGI;
 	isFDS = true;
@@ -1000,46 +930,12 @@ int FDSLoad(const char *name, FCEUFILE *fp) {
 }
 
 void FDSClose(void) {
-#ifndef FCEUGX
-	FILE *fp;
-	int x;
-	isFDS = false;
-
-	if (!DiskWritten) return;
-
-	const std::string &fn = FCEU_MakeFName(FCEUMKF_FDS, 0, 0);
-	if (!(fp = FCEUD_UTF8fopen(fn.c_str(), "wb"))) {
-		return;
-	}
-
-	for (x = 0; x < TotalSides; x++) {
-		if (fwrite(diskdata[x], 1, 65500, fp) != 65500) {
-			FCEU_PrintError("Error saving FDS image!");
-			fclose(fp);
-			return;
-		}
-	}
-
-	for (x = 0; x < TotalSides; x++)
-		if (diskdatao[x]) {
-			free(diskdatao[x]);
-			diskdatao[x] = 0;
-		}
-#endif
 	FreeFDSMemory();
-#ifndef FCEUGX
-	if(FDSBIOS)
-		free(FDSBIOS);
-	FDSBIOS = NULL;
-#endif
 	if(FDSRAM)
 		free(FDSRAM);
 	FDSRAM = NULL;
 	if(CHRRAM)
 		free(CHRRAM);
 	CHRRAM = NULL;
-#ifndef FCEUGX
-	fclose(fp);
-#endif
 
 }

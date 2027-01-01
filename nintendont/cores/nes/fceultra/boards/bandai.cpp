@@ -436,37 +436,6 @@ int FCEUI_DatachSet(uint8 *rcode) {
 		BS(0x00);
 	}
 
-#ifdef INTERL2OF5
-	
-	BS(1); BS(1); BS(0); BS(0); // 1
-	BS(1); BS(1); BS(0); BS(0); // 1
-	BS(1); BS(1); BS(0); BS(0); // 1
-	BS(1); BS(1); BS(0); BS(0); // 1 
-	BS(1); BS(1); BS(0); BS(0); // 1
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0 
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0
-	BS(1);        BS(0); BS(0); // 0 cs
-	BS(1); BS(1); BS(0); BS(0); // 1
-
-#else
 	// Left guard bars
 	BS(1); BS(0); BS(1);
 	if (len == 13 || len == 12) {
@@ -521,7 +490,6 @@ int FCEUI_DatachSet(uint8 *rcode) {
 	}
 	// Right guard bars
 	BS(1); BS(0); BS(1);
-#endif
 
 	for (j = 0; j < 32; j++) {
 		BS(0x00);

@@ -103,28 +103,7 @@ gzFile utilMemGzOpen(char *memory, int available, const char *mode)
 // Reverses the bytes of each width sized element: a no-op on big-endian targets
 static void utilSwapElements(void *data, unsigned int len, int width)
 {
-#ifdef VBA_LITTLE_ENDIAN
-  unsigned char *p = (unsigned char *)data;
-  unsigned char t;
-  if(width == 2) {
-    for(unsigned int i = 0; i + 1 < len; i += 2) {
-      t = p[i]; p[i] = p[i+1]; p[i+1] = t;
-    }
-  } else if(width == 4) {
-    for(unsigned int i = 0; i + 3 < len; i += 4) {
-      t = p[i]; p[i] = p[i+3]; p[i+3] = t;
-      t = p[i+1]; p[i+1] = p[i+2]; p[i+2] = t;
-    }
-  } else if(width == 8) {
-    for(unsigned int i = 0; i + 7 < len; i += 8) {
-      for(int j = 0; j < 4; j++) {
-        t = p[i+j]; p[i+j] = p[i+7-j]; p[i+7-j] = t;
-      }
-    }
-  }
-#else
   (void)data; (void)len; (void)width;
-#endif
 }
 
 int utilGzWrite(gzFile file, const voidp buffer, unsigned int len)
@@ -139,24 +118,7 @@ int utilGzRead(gzFile file, voidp buffer, unsigned int len)
 
 int utilGzWriteBE(gzFile file, const voidp buffer, unsigned int len, int width)
 {
-#ifdef VBA_LITTLE_ENDIAN
-  if(width > 1) {
-    const unsigned char *src = (const unsigned char *)buffer;
-    unsigned char tmp[512]; // multiple of 8
-    int total = 0;
-    while(len) {
-      unsigned int n = len > sizeof(tmp) ? sizeof(tmp) : len;
-      memcpy(tmp, src, n);
-      utilSwapElements(tmp, n, width);
-      total += utilGzWrite(file, tmp, n);
-      src += n;
-      len -= n;
-    }
-    return total;
-  }
-#else
   (void)width;
-#endif
   return utilGzWrite(file, buffer, len);
 }
 

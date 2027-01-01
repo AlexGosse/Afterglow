@@ -48,19 +48,10 @@
 #endif
 #include "../gui/DEBUG.h"
 
-#ifdef DBG
-extern int debugger_mode;
-extern void update_debugger();
-#endif
-
-#ifdef PPC_DYNAREC
 #include "Invalid_Code.h"
 
 #define check_memory() \
 	if(dynacore) invalidate_func(address)
-#else
-#define check_memory()
-#endif
 
 unsigned long op;
 
@@ -70,13 +61,7 @@ void prefetch();
 
 static void NI()
 {
-#ifdef PRINTGECKO
-   print_gecko("NI:%x\n", (unsigned int)op);
-#endif
    r4300.stop=1; 
-#ifdef DEBUGON
-  _break();
-#endif     
 }
 
 static void SLL()
@@ -175,9 +160,6 @@ static void SYNC()
 #endif
 static void BREAK(){
 #ifdef DUMP_ON_BREAK
-#ifdef DEBUGON
-	_break(); return;
-#endif
 	/*printf("-- BREAK @ %08x: DUMPING N64 REGISTERS --\n", r4300.pc);
 	int i;
 	for(i=0; i<32; i+=4)
@@ -472,13 +454,7 @@ static void TEQ()
 {
    if (rrs == rrt)
      {
-#ifdef PRINTGECKO
-	print_gecko("trap exception in teq\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.pc+=4;
 }
@@ -845,41 +821,25 @@ void TLBWI()
    if (r4300.tlb_e[idx].v_even)
      {
 	for (i=r4300.tlb_e[idx].start_even; i<r4300.tlb_e[idx].end_even; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-	  TLBCache_set_r(i>>12, 0);
-#else
 		if(tlb_at(tlb_r, i>>12)) invalid_code_set(i>>12, 1);
 		tlb_zero(tlb_r, i>>12);
-#endif
 	}
 	if (r4300.tlb_e[idx].d_even)
 	  for (i=r4300.tlb_e[idx].start_even; i<r4300.tlb_e[idx].end_even; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-	    TLBCache_set_w(i>>12, 0);
-#else
 		if(tlb_at(tlb_w, i>>12)) invalid_code_set(i>>12, 1);
 	    tlb_zero(tlb_w, i>>12);
-#endif
 	  }
      }
    if (r4300.tlb_e[idx].v_odd)
      {
 	for (i=r4300.tlb_e[idx].start_odd; i<r4300.tlb_e[idx].end_odd; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-	  TLBCache_set_r(i>>12, 0);
-#else
 	  if(tlb_at(tlb_r, i>>12))  invalid_code_set(i>>12, 1);
 	  tlb_zero(tlb_r, i>>12);
-#endif
 	}
 	if (r4300.tlb_e[idx].d_odd)
 	  for (i=r4300.tlb_e[idx].start_odd; i<r4300.tlb_e[idx].end_odd; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-	    TLBCache_set_w(i>>12, 0);
-#else
 		if(tlb_at(tlb_w, i>>12)) invalid_code_set(i>>12, 1);
 	    tlb_zero(tlb_w, i>>12);
-#endif
 	  }
      }
    r4300.tlb_e[idx].g = (EntryLo0 & EntryLo1 & 1);
@@ -909,25 +869,13 @@ void TLBWI()
 	    r4300.tlb_e[idx].phys_even < 0x20000000)
 	  {
 	     for (i=r4300.tlb_e[idx].start_even;i<r4300.tlb_e[idx].end_even;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			u32 phys = r4300.tlb_e[idx].phys_even + (i - r4300.tlb_e[idx].start_even + 0xFFF);
-			u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK);
-			TLBCache_set_r(i>>12, entry);
-#else
 			 *tlb_slot(tlb_r, i>>12) = 0x80000000 |
 				(r4300.tlb_e[idx].phys_even + (i - r4300.tlb_e[idx].start_even + 0xFFF));
-#endif
 		 }
 	     if (r4300.tlb_e[idx].d_even)
 	       for (i=r4300.tlb_e[idx].start_even;i<r4300.tlb_e[idx].end_even;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			u32 phys = r4300.tlb_e[idx].phys_even + (i - r4300.tlb_e[idx].start_even + 0xFFF);
-			u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK) | TLB_WRITE;
-			TLBCache_set_w(i>>12, entry);
-#else
 			*tlb_slot(tlb_w, i>>12) = 0x80000000 |
 				(r4300.tlb_e[idx].phys_even + (i - r4300.tlb_e[idx].start_even + 0xFFF));
-#endif
 		   }
 	  }
      }
@@ -945,25 +893,13 @@ void TLBWI()
 	    r4300.tlb_e[idx].phys_odd < 0x20000000)
 	  {
 	     for (i=r4300.tlb_e[idx].start_odd;i<r4300.tlb_e[idx].end_odd;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			u32 phys = r4300.tlb_e[idx].phys_odd + (i - r4300.tlb_e[idx].start_odd + 0xFFF);
-			u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK);
-			TLBCache_set_r(i>>12, entry);
-#else
 			*tlb_slot(tlb_r, i>>12) = 0x80000000 |
 				(r4300.tlb_e[idx].phys_odd + (i - r4300.tlb_e[idx].start_odd + 0xFFF));
-#endif
 		 }
 	     if (r4300.tlb_e[idx].d_odd)
 	       for (i=r4300.tlb_e[idx].start_odd;i<r4300.tlb_e[idx].end_odd;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			u32 phys = r4300.tlb_e[idx].phys_odd + (i - r4300.tlb_e[idx].start_odd + 0xFFF);
-			u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK) | TLB_WRITE;
-			TLBCache_set_w(i>>12, entry);
-#else
 			*tlb_slot(tlb_w, i>>12) = 0x80000000 |
 				(r4300.tlb_e[idx].phys_odd + (i - r4300.tlb_e[idx].start_odd + 0xFFF));
-#endif
 		   }
 	  }
      }
@@ -994,36 +930,20 @@ static void TLBWR()
 
 	if (r4300.tlb_e[Random].v_even){
 	for (i=r4300.tlb_e[Random].start_even; i<r4300.tlb_e[Random].end_even; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			TLBCache_set_r(i>>12, 0);
-#else
 			tlb_zero(tlb_r, i>>12);
-#endif
 	}
 		if (r4300.tlb_e[Random].d_even)
 			for (i=r4300.tlb_e[Random].start_even; i<r4300.tlb_e[Random].end_even; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-				TLBCache_set_w(i>>12, 0);
-#else
 				tlb_zero(tlb_w, i>>12);
-#endif
 			}
 	}
 	if (r4300.tlb_e[Random].v_odd){
 		for (i=r4300.tlb_e[Random].start_odd; i<r4300.tlb_e[Random].end_odd; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			TLBCache_set_r(i>>12, 0);
-#else
 			tlb_zero(tlb_r, i>>12);
-#endif
 		}
 	if (r4300.tlb_e[Random].d_odd)
 		for (i=r4300.tlb_e[Random].start_odd; i<r4300.tlb_e[Random].end_odd; i+=0x1000) {
-#ifdef USE_TLB_CACHE
-			TLBCache_set_w(i>>12, 0);
-#else
 			tlb_zero(tlb_w, i>>12);
-#endif
 		}
 	}
 
@@ -1052,24 +972,13 @@ static void TLBWR()
 		   r4300.tlb_e[Random].end_even < 0xC0000000) &&
 		   r4300.tlb_e[Random].phys_even < 0x20000000){
 			for (i=r4300.tlb_e[Random].start_even;i<r4300.tlb_e[Random].end_even;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-				u32 phys = r4300.tlb_e[Random].phys_even + (i - r4300.tlb_e[Random].start_even + 0xFFF);
-				u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK);				TLBCache_set_r(i>>12, entry);
-#else
 				*tlb_slot(tlb_r, i>>12) = 0x80000000 |
 					(r4300.tlb_e[Random].phys_even + (i - r4300.tlb_e[Random].start_even + 0xFFF));
-#endif
 			}
 			if (r4300.tlb_e[Random].d_even)
 				for (i=r4300.tlb_e[Random].start_even;i<r4300.tlb_e[Random].end_even;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-					u32 phys = r4300.tlb_e[Random].phys_even + (i - r4300.tlb_e[Random].start_even + 0xFFF);
-					u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK) | TLB_WRITE;
-					TLBCache_set_w(i>>12, entry);
-#else
 					*tlb_slot(tlb_w, i>>12) = 0x80000000 |
 						(r4300.tlb_e[Random].phys_even + (i - r4300.tlb_e[Random].start_even + 0xFFF));
-#endif
 				}
 		}
 	}
@@ -1084,25 +993,13 @@ static void TLBWR()
 		   r4300.tlb_e[Random].end_odd < 0xC0000000) &&
 		   r4300.tlb_e[Random].phys_odd < 0x20000000){
 			for (i=r4300.tlb_e[Random].start_odd;i<r4300.tlb_e[Random].end_odd;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-				u32 phys = r4300.tlb_e[Random].phys_odd + (i - r4300.tlb_e[Random].start_odd + 0xFFF);
-				u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK);
-				TLBCache_set_r(i>>12, entry);
-#else
 				*tlb_slot(tlb_r, i>>12) = 0x80000000 |
 					(r4300.tlb_e[Random].phys_odd + (i - r4300.tlb_e[Random].start_odd + 0xFFF));
-#endif
 			}
 			if (r4300.tlb_e[Random].d_odd)
 				for (i=r4300.tlb_e[Random].start_odd;i<r4300.tlb_e[Random].end_odd;i+=0x1000) {
-#ifdef USE_TLB_CACHE
-					u32 phys = r4300.tlb_e[Random].phys_odd + (i - r4300.tlb_e[Random].start_odd + 0xFFF);
-					u32 entry = TLB_VALID | (phys & TLB_PADDR_MASK) | TLB_WRITE;
-					TLBCache_set_w(i>>12, entry);
-#else
 					*tlb_slot(tlb_w, i>>12) = 0x80000000 |
 						(r4300.tlb_e[Random].phys_odd + (i - r4300.tlb_e[Random].start_odd + 0xFFF));
-#endif
 				}
 		}
 	}
@@ -1133,13 +1030,7 @@ static void ERET()
    update_count();
    if (Status & 0x4)
      {
-#ifdef PRINTGECKO
-	print_gecko("erreur dans ERET\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    else
      {
@@ -1169,13 +1060,7 @@ static void MFC0()
    switch(PC.f.r.nrd)
      {
       case 1:
-#ifdef PRINTGECKO
-	print_gecko("lecture de Random\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
       default:
 	rrt32 = r4300.reg_cop0[PC.f.r.nrd];
 	sign_extended(rrt);
@@ -1191,13 +1076,7 @@ static void MTC0()
 	Index = rrt & 0x8000003F;
 	if ((Index & 0x3F) > 31)
 	  {
-#ifdef PRINTGECKO
-	     print_gecko ("il y a plus de 32 TLB\n");
-#endif
 	     r4300.stop=1;
-#ifdef DEBUGON
-       _break();
-#endif     
 	  }
 	break;
       case 1:    // Random
@@ -1281,13 +1160,7 @@ static void MTC0()
 	ErrorEPC = rrt;
 	break;
       default:
-#ifdef PRINTGECKO
-	print_gecko("unknown mtc0 write : %d\n", PC.f.r.nrd);
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.pc+=4;
 }
@@ -1646,13 +1519,7 @@ static void C_SF_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.fcr31 &= ~0x800000;
    r4300.pc+=4;
@@ -1662,13 +1529,7 @@ static void C_NGLE_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.fcr31 &= ~0x800000;
    r4300.pc+=4;
@@ -1678,13 +1539,7 @@ static void C_SEQ_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] == *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -1696,13 +1551,7 @@ static void C_NGL_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] == *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -1714,13 +1563,7 @@ static void C_LT_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] < *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -1732,13 +1575,7 @@ static void C_NGE_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] < *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -1750,13 +1587,7 @@ static void C_LE_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] <= *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -1768,13 +1599,7 @@ static void C_NGT_S()
 {
    if (isnan(*r4300.fpr_single[cffs]) || isnan(*r4300.fpr_single[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_single[cffs] <= *r4300.fpr_single[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2012,13 +1837,7 @@ static void C_SF_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.fcr31 &= ~0x800000;
    r4300.pc+=4;
@@ -2028,13 +1847,7 @@ static void C_NGLE_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    r4300.fcr31 &= ~0x800000;
    r4300.pc+=4;
@@ -2044,13 +1857,7 @@ static void C_SEQ_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] == *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2062,13 +1869,7 @@ static void C_NGL_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] == *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2080,13 +1881,7 @@ static void C_LT_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] < *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2098,13 +1893,7 @@ static void C_NGE_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] < *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2116,13 +1905,7 @@ static void C_LE_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] <= *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -2134,13 +1917,7 @@ static void C_NGT_D()
 {
    if (isnan(*r4300.fpr_double[cffs]) || isnan(*r4300.fpr_double[cfft]))
      {
-#ifdef PRINTGECKO
-	print_gecko("Invalid operation exception in C opcode\n");
-#endif
 	r4300.stop=1;
-#ifdef DEBUGON
-  _break();
-#endif     
      }
    if (*r4300.fpr_double[cffs] <= *r4300.fpr_double[cfft])
      r4300.fcr31 |= 0x800000;
@@ -3294,13 +3071,7 @@ void prefetch()
 	}
 	else
     {
-#ifdef PRINTGECKO
-		 print_gecko("prefetch exit: pc=%08x\r\n", (unsigned int)r4300.pc);
-#endif
 	     r4300.stop=1;
-#ifdef DEBUGON
-       _break();
-#endif     
 	}
 }
 
@@ -3312,8 +3083,5 @@ void pure_interpreter()
      {
 	prefetch();
 	interp_ops[((op >> 26) & 0x3F)]();
-#ifdef DBG
-	if (debugger_mode) update_debugger();
-#endif
      }
 }

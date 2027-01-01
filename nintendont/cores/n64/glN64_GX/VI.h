@@ -17,11 +17,9 @@ struct VIInfo
 {
 	u32 width, height;
 	u32 lastOrigin;
-#ifdef __GX__
 	bool updateOSD;
 	bool EFBcleared;
 	bool copy_fb;
-#endif // __GX__
 };
 
 extern VIInfo VI;
@@ -29,13 +27,9 @@ extern VIInfo VI;
 void VI_UpdateSize();
 void VI_UpdateScreen();
 
-#ifdef __GX__
-
 void VI_GX_init();
 void VI_GX_cleanUp();
 void VI_GX_renderCpuFramebuffer();
-
-#endif // __GX__
 
 #endif
 

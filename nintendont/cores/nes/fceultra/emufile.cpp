@@ -65,11 +65,6 @@ void EMUFILE_FILE::open(const char* fname, const char* mode)
 	fp = fopen(fname,mode);
 	if(!fp)
 	{
-#ifdef _MSC_VER
-		std::wstring wfname = mbstowcs((std::string)fname);
-		std::wstring wfmode = mbstowcs((std::string)mode);
-		fp = _wfopen(wfname.c_str(),wfmode.c_str());
-#endif
 		if(!fp)
 			failbit = true;
 	}
@@ -81,11 +76,7 @@ void EMUFILE_FILE::open(const char* fname, const char* mode)
 void EMUFILE_FILE::truncate(s32 length)
 {
 	::fflush(fp);
-	#ifdef _MSC_VER
-		_chsize(_fileno(fp),length);
-	#else
 		ftruncate(fileno(fp),length);
-	#endif
 	// this is probably wrong if mode is "wb"
 	fclose(fp);
 	fp = NULL;

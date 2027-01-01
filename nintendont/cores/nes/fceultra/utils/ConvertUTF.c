@@ -40,9 +40,6 @@
 
 
 #include "ConvertUTF.h"
-#ifdef CVTUTF_DEBUG
-#include <stdio.h>
-#endif
 
 static const int halfShift  = 10; /* used for shifting by 10 bits */
 
@@ -153,12 +150,6 @@ ConversionResult ConvertUTF16toUTF32 (
     }
     *sourceStart = source;
     *targetStart = target;
-#ifdef CVTUTF_DEBUG
-if (result == sourceIllegal) {
-    fprintf(stderr, "ConvertUTF16toUTF32 illegal seq 0x%04x,%04x\n", ch, ch2);
-    fflush(stderr);
-}
-#endif
     return result;
 }
 

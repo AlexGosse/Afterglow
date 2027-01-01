@@ -40,16 +40,6 @@
 
 unsigned long virtual_to_physical_address(unsigned long vaddr, int w)
 {
-#ifdef USE_TLB_CACHE
-	unsigned long e = (w == 1) ? TLBCache_get_w(vaddr >> 12)
-                     : TLBCache_get_r(vaddr >> 12);
-
-    if (!e) {
-        TLB_refill_exception(vaddr, w);
-        return 0;
-    }
-    return (e & TLB_PADDR_MASK) | (vaddr & 0xFFF) | 0x80000000;
-#else
 	unsigned long paddr = w==1 ? tlb_at(tlb_w, vaddr>>12) : tlb_at(tlb_r, vaddr>>12);
 	if(paddr)
 		return (paddr&0xFFFFF000)|(vaddr&0xFFF);
@@ -57,7 +47,6 @@ unsigned long virtual_to_physical_address(unsigned long vaddr, int w)
 	// Make the game take a TLB Exception
 	TLB_refill_exception(vaddr,w);
 	return 0x00000000;
-#endif
 }
 
 int probe_nop(unsigned long address)

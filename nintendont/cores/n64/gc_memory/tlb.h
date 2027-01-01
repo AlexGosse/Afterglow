@@ -60,9 +60,7 @@ typedef struct _tlb
    unsigned long phys_odd;
    char pad;	// so we have 48 bytes
 } tlb;
-#ifndef USE_TLB_CACHE
 #include "../r4300/tables.h"
-#endif
 unsigned long virtual_to_physical_address(unsigned long vaddr, int w);
 int probe_nop(unsigned long address);
 extern unsigned long rom_base_in_tlb;

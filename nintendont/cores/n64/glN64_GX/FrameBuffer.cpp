@@ -9,18 +9,12 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include <ogc/lwp_heap.h>
 #include <string.h>
-#endif // __GX__
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
 # include <stdlib.h>
-#endif // __LINUX__
 #include "OpenGL.h"
 #include "FrameBuffer.h"
 #include "RSP.h"
@@ -49,9 +43,7 @@ void glN64_FBRead( unsigned long addr )
 	(void)addr;
 }
 
-#ifdef __GX__
 extern heap_cntrl* GXtexCache;
-#endif //__GX__
 
 #ifdef AG_MODES_PPC
 static_assert(sizeof(FrameBuffer) == 60 &&
@@ -451,9 +443,7 @@ FrameBuffer *FrameBuffer_AddTop()
 		return NULL;
 	}
 
-#ifdef __GX__
 	newtop->texture->VIcount = 0;
-#endif //__GX__
 
 	newtop->lower = frameBuffer.top;
 	newtop->higher = NULL;
@@ -474,9 +464,7 @@ FrameBuffer *FrameBuffer_AddTop()
 #ifndef AG_MODES_PPC
 void FrameBuffer_MoveToTop( FrameBuffer *newtop )
 {
-#ifdef __GX__
 	newtop->texture->VIcount = 0;
-#endif //__GX__
 
 	if (newtop == frameBuffer.top)
 		return;
@@ -563,15 +551,9 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 
 	if (current != NULL)
 	{
-#ifndef __GX__
-		const BOOL stale = ((current->scaleX != OGL.scaleX) ||
-		                    (current->scaleY != OGL.scaleY) ||
-		                    (current->height < height)) ? TRUE : FALSE;
-#else //!__GX__
 		const BOOL stale = ((current->scaleX != OGL.GXscaleX) ||
 		                    (current->scaleY != OGL.GXscaleY) ||
 		                    (current->height < height)) ? TRUE : FALSE;
-#endif //__GX__
 
 		// The buffer no longer describes what we would render now, so drop it and build
 		// a replacement below.
@@ -585,10 +567,6 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 	if (current != NULL)
 	{
 		{
-#ifndef __GX__
-			glBindTexture( GL_TEXTURE_2D, current->texture->glName );
-			glCopyTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 0, OGL.height - current->texture->height + OGL.heightOffset, current->texture->width, current->texture->height );
-#else // !__GX__
 			//Note: texture realWidth and realHeight should be multiple of 2!
 			GX_SetTexCopySrc(OGL.GXorigX, OGL.GXorigY,(u16) current->texture->realWidth,(u16) current->texture->realHeight);
 			GX_SetTexCopyDst((u16) current->texture->realWidth,(u16) current->texture->realHeight, current->texture->GXtexfmt, GX_COPY_PROGRESSIVE);
@@ -601,7 +579,6 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 			}
 			GX_PixModeSync();
 			GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
-#endif // __GX__
 
 			current->isDepthBuffer = (address == gDP.depthImageAddress) ? TRUE : FALSE;
 			_fbUpdateEndAddress( current );
@@ -639,9 +616,7 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 		return;
 	}
 
-#ifdef __GX__
 	fbUnderConstruction = current;
-#endif // __GX__
 
 	current->startAddress = address;
 	current->width = width;
@@ -652,23 +627,13 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 
 	// Before allocating, so an overlapping stale buffer gives its texture back first.
 	FrameBuffer_RemoveIntersections( current );
-#ifndef __GX__
-	current->scaleX = OGL.scaleX;
-	current->scaleY = OGL.scaleY;
-#else //!__GX__
 	current->scaleX = OGL.GXscaleX;
 	current->scaleY = OGL.GXscaleY;
-#endif //__GX__
 
-#ifndef __GX__
-	current->texture->width = (unsigned long)(current->width * OGL.scaleX);
-	current->texture->height = (unsigned long)(current->height * OGL.scaleY);
-#else //!__GX__
 	current->texture->width = (unsigned long)(current->width * OGL.GXscaleX);
 	current->texture->height = (unsigned long)(current->height * OGL.GXscaleY);
 	if (current->texture->width  > OGL.GXwidth)  current->texture->width  = OGL.GXwidth;
 	if (current->texture->height > OGL.GXheight) current->texture->height = OGL.GXheight;
-#endif //__GX__
 	current->texture->clampS = 1;
 	current->texture->clampT = 1;
 	current->texture->address = current->startAddress;
@@ -679,11 +644,6 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 	current->texture->maskT = 0;
 	current->texture->mirrorS = 0;
 	current->texture->mirrorT = 0;
-#ifndef __GX__
-	current->texture->realWidth = pow2( (unsigned long)(current->width * OGL.scaleX) );
-	current->texture->realHeight = pow2( (unsigned long)(current->height * OGL.scaleY) );
-	current->texture->textureBytes = current->texture->realWidth * current->texture->realHeight * 4;
-#else //!__GX__
 	//realWidth & realHeight should be multiple of 2 for EFB->Texture Copy
 	if(current->texture->width & 0x1)	current->texture->realWidth = current->texture->width + 1;
 	else								current->texture->realWidth = current->texture->width;
@@ -717,13 +677,8 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 	else
 		current->texture->GXrealHeight = current->texture->realHeight;*/
 
-#ifdef HW_RVL
 	current->texture->textureBytes = (current->texture->GXrealWidth * current->texture->GXrealHeight) * 4;
 	current->texture->GXtexfmt = GX_TF_RGBA8;
-#else //HW_RVL
-	current->texture->textureBytes = (current->texture->GXrealWidth * current->texture->GXrealHeight) * 2;
-	current->texture->GXtexfmt = GX_TF_RGB565;
-#endif //!HW_RVL
 
 	current->texture->GXtexture = (u16*) __lwp_heap_allocate(GXtexCache,current->texture->textureBytes);
 	TextureCache_PinTexture( current->texture );
@@ -740,13 +695,8 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 	}
 
 	fbUnderConstruction = NULL;
-#endif //__GX__
 	cache.cachedBytes += current->texture->textureBytes;
 
-#ifndef __GX__
-	glBindTexture( GL_TEXTURE_2D, current->texture->glName );
-	glCopyTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 0, OGL.height - current->texture->height + OGL.heightOffset, current->texture->realWidth, current->texture->realHeight, 0 );
-#else // !__GX__
 	//Note: texture realWidth and realHeight should be multiple of 2!
 	GX_SetTexCopySrc((u16) OGL.GXorigX, (u16) OGL.GXorigY,(u16) current->texture->realWidth,(u16) current->texture->realHeight);
 	GX_SetTexCopyDst((u16) current->texture->realWidth,(u16) current->texture->realHeight, current->texture->GXtexfmt, GX_COPY_PROGRESSIVE);
@@ -759,7 +709,6 @@ void FrameBuffer_SaveBuffer( u32 address, u16 size, u16 width, u16 height )
 	}
 	GX_PixModeSync();
 	GX_SetCopyFilter(rmode->aa, rmode->sample_pattern, GX_TRUE, rmode->vfilter);
-#endif // __GX__
 
 	FrameBuffer_CopyRdram( current );
 
@@ -779,9 +728,6 @@ void FrameBuffer_RenderBuffer( u32 address )
 	{
 		if (current == displayed)
 		{
-#ifndef __GX__
-			glPushAttrib( GL_ENABLE_BIT | GL_VIEWPORT_BIT );
-#endif // __GX__
 
 			Combiner_BeginTextureUpdate();
 			TextureCache_ActivateTexture( 0, current->texture );
@@ -800,48 +746,6 @@ void FrameBuffer_RenderBuffer( u32 address )
 			TextureCache_ActivateTexture( 0, current->texture );
 			glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE );
 			glEnable( GL_TEXTURE_2D );*/
-
-#ifndef __GX__
-			glDisable( GL_BLEND );
-			glDisable( GL_ALPHA_TEST );
-			glDisable( GL_DEPTH_TEST );
-			glDisable( GL_CULL_FACE );
-			glDisable( GL_POLYGON_OFFSET_FILL );
-//			glDisable( GL_REGISTER_COMBINERS_NV );
-			glDisable( GL_FOG );
-
-			glMatrixMode( GL_PROJECTION );
-			glLoadIdentity();
- 			glOrtho( 0, OGL.width, 0, OGL.height, -1.0f, 1.0f );
-			glViewport( 0, OGL.heightOffset, OGL.width, OGL.height );
-			glDisable( GL_SCISSOR_TEST );
-
-			float u1, v1;
-
-			u1 = (float)current->texture->width / (float)current->texture->realWidth;
-			v1 = (float)current->texture->height / (float)current->texture->realHeight;
-
-			glDrawBuffer( GL_FRONT );
-			glBegin(GL_QUADS);
- 				glTexCoord2f( 0.0f, 0.0f );
-				glVertex2f( 0.0f, OGL.height - current->texture->height );
-
-				glTexCoord2f( 0.0f, v1 );
-				glVertex2f( 0.0f, OGL.height );
-
- 				glTexCoord2f( u1,  v1 );
-				glVertex2f( current->texture->width, OGL.height );
-
- 				glTexCoord2f( u1, 0.0f );
-				glVertex2f( current->texture->width, OGL.height - current->texture->height );
-			glEnd();
-			glDrawBuffer( GL_BACK );
-
-/*			glEnable( GL_TEXTURE_2D );
-			glActiveTextureARB( GL_TEXTURE0_ARB );
-			glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE_ARB );*/
-			glPopAttrib();
-#else // !__GX__
 
 			GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR); 
 			GX_SetAlphaCompare(GX_ALWAYS,0,GX_AOP_AND,GX_ALWAYS,0);
@@ -887,18 +791,11 @@ void FrameBuffer_RenderBuffer( u32 address )
 
 			OGL.GXupdateMtx = true;
 
-#endif // __GX__
-
 			current->changed = FALSE;
 
 			FrameBuffer_MoveToTop( current );
-#ifndef __GX__
-			gSP.changed |= CHANGED_TEXTURE | CHANGED_VIEWPORT;
-			gDP.changed |= CHANGED_COMBINE;
-#else //!__GX__
 			gSP.changed |= CHANGED_TEXTURE | CHANGED_VIEWPORT | CHANGED_GEOMETRYMODE;
 			gDP.changed |= CHANGED_COMBINE | CHANGED_SCISSOR | CHANGED_RENDERMODE;
-#endif //__GX__
 			return;
 		}
 		current = current->lower;
@@ -916,9 +813,6 @@ void FrameBuffer_RestoreBuffer( u32 address, u16 size, u16 width )
 	{
 		if (current == target)
 		{
-#ifndef __GX__
-			glPushAttrib( GL_ENABLE_BIT | GL_VIEWPORT_BIT );
-#endif // __GX__
 
 /*			if (OGL.ARB_multitexture)
 			{
@@ -938,46 +832,6 @@ void FrameBuffer_RestoreBuffer( u32 address, u16 size, u16 width )
 			TextureCache_ActivateTexture( 0, current->texture );
 			Combiner_SetCombine( EncodeCombineMode( 0, 0, 0, TEXEL0, 0, 0, 0, 1, 0, 0, 0, TEXEL0, 0, 0, 0, 1 ) );
 			
-#ifndef __GX__
-			glDisable( GL_BLEND );
-			glDisable( GL_ALPHA_TEST );
-			glDisable( GL_DEPTH_TEST );
-			glDisable( GL_SCISSOR_TEST );
-			glDisable( GL_CULL_FACE );
-			glDisable( GL_POLYGON_OFFSET_FILL );
-			//glDisable( GL_REGISTER_COMBINERS_NV );
-			glDisable( GL_FOG );
-//			glDepthMask( FALSE );
-
-			glMatrixMode( GL_PROJECTION );
-			glLoadIdentity();
- 			glOrtho( 0, OGL.width, 0, OGL.height, -1.0f, 1.0f );
-//			glOrtho( 0, RDP.width, RDP.height, 0, -1.0f, 1.0f );
-			glViewport( 0, OGL.heightOffset, OGL.width, OGL.height );
-
-			float u1, v1;
-
-			u1 = (float)current->texture->width / (float)current->texture->realWidth;
-			v1 = (float)current->texture->height / (float)current->texture->realHeight;
-
-			glBegin(GL_QUADS); 
- 				glTexCoord2f( 0.0f, 0.0f );
-				glVertex2f( 0.0f, OGL.height - current->texture->height );
-
-				glTexCoord2f( 0.0f, v1 );
-				glVertex2f( 0.0f, OGL.height );
-
- 				glTexCoord2f( u1,  v1 );
-				glVertex2f( current->texture->width, OGL.height );
-
- 				glTexCoord2f( u1, 0.0f );
-				glVertex2f( current->texture->width, OGL.height - current->texture->height );
-			glEnd();
-
-			glLoadIdentity();
-			glPopAttrib();
-#else //!__GX__
-
 			GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR); 
 			GX_SetAlphaCompare(GX_ALWAYS,0,GX_AOP_AND,GX_ALWAYS,0);
 			GX_SetZMode(GX_DISABLE,GX_ALWAYS,GX_FALSE);
@@ -1018,17 +872,10 @@ void FrameBuffer_RestoreBuffer( u32 address, u16 size, u16 width )
 
 			OGL.GXupdateMtx = true;
 
-#endif // __GX__
-
 			FrameBuffer_MoveToTop( current );
 
-#ifndef __GX__
-			gSP.changed |= CHANGED_TEXTURE | CHANGED_VIEWPORT;
-			gDP.changed |= CHANGED_COMBINE;
-#else //!__GX__
 			gSP.changed |= CHANGED_TEXTURE | CHANGED_VIEWPORT | CHANGED_GEOMETRYMODE;
 			gDP.changed |= CHANGED_COMBINE | CHANGED_SCISSOR | CHANGED_RENDERMODE;
-#endif //__GX__
 			return;
 		}
 		current = current->lower;
@@ -1094,13 +941,8 @@ void FrameBuffer_ActivateBufferTextureBG( s16 t, FrameBuffer *buffer )
 
 void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer )
 {
-#ifndef __GX__
-    buffer->texture->scaleS = OGL.scaleX / (float)buffer->texture->realWidth;
-    buffer->texture->scaleT = OGL.scaleY / (float)buffer->texture->realHeight;
-#else //!__GX__
     buffer->texture->scaleS = OGL.GXscaleX / (float)buffer->texture->realWidth;
     buffer->texture->scaleT = OGL.GXscaleY / (float)buffer->texture->realHeight;
-#endif //__GX__
 
 	if (gSP.textureTile[t]->shifts > 10)
 		buffer->texture->shiftScaleS = (float)(1 << (16 - gSP.textureTile[t]->shifts));
@@ -1119,20 +961,12 @@ void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer )
 	if (gDP.loadType == LOADTYPE_TILE)
 	{
 		buffer->texture->offsetS = gDP.loadTile->uls;
-#ifndef __GX__
-		buffer->texture->offsetT = (float)buffer->height - (gDP.loadTile->ult + (gDP.textureImage.address - buffer->startAddress) / (buffer->width << buffer->size >> 1));
-#else //!__GX__
 		buffer->texture->offsetT = (float)(gDP.loadTile->ult + (gDP.textureImage.address - buffer->startAddress) / (buffer->width << buffer->size >> 1));
-#endif //__GX__
 	}
 	else
 	{
 		buffer->texture->offsetS = 0.0f;
-#ifndef __GX__
-		buffer->texture->offsetT = (float)buffer->height - (gDP.textureImage.address - buffer->startAddress) / (buffer->width << buffer->size >> 1);
-#else //!__GX__
 		buffer->texture->offsetT = (float)(gDP.textureImage.address - buffer->startAddress) / (buffer->width << buffer->size >> 1);
-#endif //__GX__
 	}
 
 	// GLideN64 hack_fbTextureOffset (their #519 and #2112)
@@ -1146,8 +980,6 @@ void FrameBuffer_ActivateBufferTexture( s16 t, FrameBuffer *buffer )
 	FrameBuffer_MoveToTop( buffer );
 	TextureCache_ActivateTexture( t, buffer->texture );
 }
-
-#ifdef __GX__
 
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
 #define AG_FB_READBACK 1
@@ -1233,4 +1065,3 @@ void FrameBuffer_IncrementVIcount()
 	}
 }
 #endif
-#endif //__GX__

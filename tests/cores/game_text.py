@@ -14,7 +14,7 @@ from sky_strip import PIPE, GX_MOCK
 def build(tmp):
     patch="\n".join(line[1:] for line in (ROOT/"menu/afterglow-menu.patch").read_text().splitlines())
     font=patch[patch.index("typedef struct { short x, y, w, adv; } Glyph;"):patch.index("#define TILES 7")]
-    start=patch.index("static float wx(")
+    start=patch.index("static void quad(")
     quad=patch[start:patch.index("static void image(",start)]
     start=patch.index("#ifdef AG_GAME_TEXT_PPC")
     labels=patch[start:patch.index("/* ---------------------------------------------------------------- shelf layout",start)]

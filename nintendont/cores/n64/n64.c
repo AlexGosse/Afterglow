@@ -84,12 +84,13 @@ void *N64_Calloc(size_t n, size_t size)
 }
 
 /* ------------------------------------------------------------ the cartridge
- * Up to KEEP it is in memory as a whole. Of a bigger one there are the pieces that were used last. */
+ * It starts with the first pieces. Up to KEEP every piece has a place of its own, which the menu fills while the game runs.
+ * Of a bigger one there are the pieces that were used last. */
 #define PIECE	0x10000
 #define PIECES	(CORE_N64_KEEP / PIECE)
 static u8 *rom;
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
-#if CORE_N64_KEEP != 0x1000000 || CORE_N64_PRELOAD != 0x400000
+#if CORE_N64_KEEP != 0x1000000 || CORE_N64_PRELOAD != 0x110000
 #error Update the cartridge.S layout to match the cache configuration
 #endif
 extern int ag_cart_init(u8 *file, u32 size);
@@ -97,9 +98,8 @@ extern int ag_cart_init(u8 *file, u32 size);
 static bool whole;
 static enum { STRAIGHT, HALVES, WORDS } order;	/* how the file has the bytes */
 static s16 placeOf[0x4000000 / PIECE];		/* of a piece of the game, -1: not there */
-static s16 holds[PIECES];
+static s16 holds[PIECES];			/* the piece in a place, -1: none */
 static u32 lastUse[PIECES], uses;
-static int filled;
 #if CORE_N64_PRELOAD < PIECE || CORE_N64_PRELOAD > CORE_N64_KEEP || CORE_N64_PRELOAD % PIECE
 #error Invalid N64 preload size
 #endif
@@ -121,15 +121,16 @@ static u8 *pieceAt(u32 at)
 	int p = placeOf[i];
 	if (p < 0)
 	{
-		if (filled < PIECES)
-			p = filled++;
+		if (i < PIECES && holds[i] < 0)
+			p = i;
 		else
 		{
 			int j;
 			for (p = 0, j = 1; j < PIECES; j++)
-				if (lastUse[j] < lastUse[p])
+				if (lastUse[j] <= lastUse[p])	/* the last one: unused places follow the untouched first pieces */
 					p = j;
-			placeOf[holds[p]] = -1;
+			if (holds[p] >= 0)
+				placeOf[holds[p]] = -1;
 		}
 		{
 			const u32 there = rom_length - i * PIECE, n = there < PIECE ? there : PIECE;
@@ -417,7 +418,8 @@ static void connect(void)
 
 static u32 room(const u8 *file, u32 size)
 {
-	return size < CORE_N64_KEEP ? size + 64 : CORE_N64_KEEP;
+	/* whole pieces: the rest of the last one is cleared when it comes later than the others */
+	return size < CORE_N64_KEEP ? (size + 0xFFFF) & ~0xFFFF : CORE_N64_KEEP;
 }
 
 static bool load(u8 *file, u32 size, u32 all, const char *name)
@@ -439,17 +441,16 @@ static bool load(u8 *file, u32 size, u32 all, const char *name)
 		return false;
 	rom = file;
 	rom_length = size;
-	whole = size <= CORE_N64_KEEP;
+	whole = size <= CORE_N64_PRELOAD;
 	straighten(rom, whole ? size : CORE_N64_PRELOAD);
 	if (!whole)
 	{
 		/* Only the initial read is resident. Fill the rest on demand before evicting. */
-		filled = CORE_N64_PRELOAD / PIECE;
 		for (i = 0; i < 0x4000000 / PIECE; i++)
-			placeOf[i] = i < filled ? i : -1;
-		for (i = 0; i < filled; i++)
+			placeOf[i] = i < CORE_N64_PRELOAD / PIECE ? i : -1;
+		for (i = 0; i < PIECES; i++)
 		{
-			holds[i] = i;
+			holds[i] = placeOf[i];
 			lastUse[i] = 0;
 		}
 		uses = 1;

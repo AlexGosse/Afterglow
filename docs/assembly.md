@@ -56,6 +56,12 @@ The dispatcher keeps 256 recent entry points with their code address. A function
 
 `n64.core` shrinks from 499,232 to 475,808 bytes. None of this has been measured on a Wii.
 
+## N64 game loading
+
+An N64 game starts after its first 1,088 KiB, which covers the 1 MiB that every game copies at the start. Before, games of up to 16 MiB were read completely first and bigger ones by 4 MiB. The main thread then reads the rest in pieces of 64 KiB while the game runs, and serves a piece that the game needs at once in between. Each of the first 256 pieces has its own place in the cache, so a game of up to 16 MiB is read once and its file is closed. If a piece cannot be read, the game sees zeros there, as bigger games already did.
+
+In Dolphin with a simulated 10 MB/s card, opening an 8 MiB file until the game runs takes 170 ms instead of 966 ms. The work besides reading is about 50 ms of that. Times on a Wii are not known. `tests/cores/n64_stream.py` runs the menu code and `cartridge.S` together with requests and reading ahead in random order.
+
 ## What ships
 
 Run `python tools/assembly/inventory.py 00a41c2 --list-asm` from the repository root to reproduce this update 36 baseline. Omit the revision for the latest commit. The script reads Git objects without changing the checkout. It requires Python 3 and Git.

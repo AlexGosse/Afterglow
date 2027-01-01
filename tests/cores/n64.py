@@ -16,7 +16,7 @@ STOP, STACK = 0x1ff000, 0x2fff00
 DST, ROM = 0x300020, 0x400000
 PAGE = 65536
 KEEP = 256 * PAGE
-PRELOAD = 64 * PAGE
+PRELOAD = 17 * PAGE
 GUARD = b"\xcc" * 32
 HEADERS = (bytes.fromhex("80371240"), bytes.fromhex("37804012"), bytes.fromhex("40123780"))
 
@@ -35,7 +35,7 @@ typedef _Bool bool;
 #define ATTRIBUTE_ALIGN(n) __attribute__((aligned(n)))
 #define AFTERGLOW_PORTABLE
 #define CORE_N64_KEEP 0x1000000
-#define CORE_N64_PRELOAD 0x400000
+#define CORE_N64_PRELOAD 0x110000
 #define ROMCache_pointer ref_pointer
 #define ROMCache_read ref_read
 int rom_length;
@@ -112,7 +112,7 @@ class Cartridge:
         return cpu.reg_read(UC_PPC_REG_0+3)
 
     def start(self, size):
-        self.cpu.mem_write(ROM, self.image[:size if size <= KEEP else PRELOAD])
+        self.cpu.mem_write(ROM, self.image[:min(size, PRELOAD)])
         return self.call(0, ROM, size)
 
     def read(self, at, n):
@@ -132,14 +132,23 @@ def main():
         for mode, header in enumerate(HEADERS):
             image = header + data[4:]
             ref, asm = (Cartridge(tmp, flag, image) for flag in (True, False))
-            for size in (4095, 4096, KEEP if mode == 0 else 0x4000001, len(data)):
+            for size in (4095, 4096, PRELOAD, PRELOAD+1, 3*PAGE*16+5, KEEP if mode == 0 else 0x4000001, len(data)):
                 for cart in (ref, asm):
                     assert cart.start(size) == (4096 <= size <= 0x4000000)
                 if not 4096 <= size <= 0x4000000:
                     continue
                 for at, n in [(0, 64), (size-36, 84), (size, 16), (0xffffffff, 16), (1, 0)]:
                     assert ref.read(at, n) == asm.read(at, n)
+                ref.reads, asm.reads = [], []
+                if size <= PRELOAD:
+                    continue
                 if size <= KEEP:
+                    # Every piece has its own place and is asked for once.
+                    for i in rng.sample(range((size+PAGE-1)//PAGE), (size+PAGE-1)//PAGE)*2:
+                        a, b = ref.call(1, i*PAGE), asm.call(1, i*PAGE)
+                        assert a == b == ROM + i*PAGE
+                        assert ref.cpu.mem_read(a, PAGE) == asm.cpu.mem_read(b, PAGE)
+                    assert ref.reads == asm.reads and len(asm.reads) == len(set(asm.reads))
                     continue
                 for at in [PRELOAD-7, PRELOAD, size-1, size, 0xffffffff]:
                     a, b = ref.call(1, at), asm.call(1, at)
@@ -150,7 +159,7 @@ def main():
                 ref.fail = asm.fail = 100*PAGE
                 assert ref.read(ref.fail, 32) == asm.read(asm.fail, 32) == bytes(32)
                 if mode == 0:
-                    for i in [*range(64, 260), *range(16), *range(249, 260)]:
+                    for i in [*range(17, 260), *range(16), *range(249, 260)]:
                         assert ref.call(1, i*PAGE+32) == asm.call(1, i*PAGE+32)
                     assert len(asm.reads) > 192
                 assert ref.reads == asm.reads

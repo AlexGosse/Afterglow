@@ -69,8 +69,8 @@ bool Core_Picture(void);
 const void *Core_Shown(void);		/* the last one, as the TV gets it (YUYV) */
 /* A piece of the game's file, for one that is too big to be in memory. Only from load() and play(). */
 bool Core_Read(u32 at, void *to, u32 size);
-#define CORE_N64_KEEP	0x1000000	/* RAM cache, also the threshold for streaming */
-#define CORE_N64_PRELOAD 0x400000	/* initial read only for cartridges larger than the cache */
+#define CORE_N64_KEEP	0x1000000	/* RAM cache: 256 places of 64 KB. place i is at rom + i * 64 KB */
+#define CORE_N64_PRELOAD 0x110000	/* read before the game starts: what every game copies first, 1 MB from 0x1000 on */
 
 /* Big pieces of memory in MEM2, for an engine only; empty again at the next load. */
 void *Core_Alloc(u32 size);

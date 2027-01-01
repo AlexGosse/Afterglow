@@ -126,7 +126,7 @@ def main():
             assert ref[:1280]==new[:1280] and a[:6]==b[:6], (path,system,size,a[:10],b[:10])
             if magic in (0x504b0304,0x377abcaf):
                 assert not b[3] and b[6]==b[7]==1 and b[10]==0x100000
-                assert sum(a[10:50])==(0x400000 if system==b"N64" else size)
+                assert sum(a[10:50])==(0x110000 if system==b"N64" else size)
             else:
                 assert a[6:8]==b[6:8] and a[9:]==b[9:],(path,a,b)
                 if b[5]:

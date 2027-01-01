@@ -48691,7 +48691,7 @@ new file mode 100644
 index 0000000..7362e23
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2307 @@
+@@ -0,0 +1,2382 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -50753,11 +50753,85 @@ index 0000000..7362e23
 +#endif
 +}
 +
++static void closeRom(void)
++{
++	if (romOpen)
++		f_close(&romFile);
++	romOpen = false;
++}
++
++/* An N64 game starts with its first pieces (CORE_N64_PRELOAD). The main thread brings the others while it runs, each of the
++ * first 16 MB to the place that the engine has for it (core.h), as the file has them. The engine still asks for every
++ * piece. A place that it asked for is its own from then on. */
++#define ROM_PIECE	0x10000
++#define ROM_PLACES	(CORE_N64_KEEP / ROM_PIECE)
++enum { PLACE_EMPTY, PLACE_CAME, PLACE_TAKEN };
++static volatile u8 pieceIs[ROM_PLACES];
++static u32 romSize, nextPiece = 0, endPiece = 0;	/* what is still to come */
++
++static void startPieces(u32 size, u32 first)
++{
++	u32 i;
++	romSize = size;
++	nextPiece = first / ROM_PIECE;
++	endPiece = (size + ROM_PIECE - 1) / ROM_PIECE;
++	if (endPiece > ROM_PLACES)
++		endPiece = ROM_PLACES;
++	for (i = 0; i < ROM_PLACES; i++)
++		pieceIs[i] = i < nextPiece ? PLACE_TAKEN : PLACE_EMPTY;
++}
++
++/* ANY THREAD: it has come already */
++static bool takePiece(u32 at, const void *to)
++{
++	const u32 i = at / ROM_PIECE;
++	if (i >= ROM_PLACES || to != ENGINE_ROOM + at || pieceIs[i] != PLACE_CAME)
++		return false;
++	__sync_synchronize();
++	pieceIs[i] = PLACE_TAKEN;
++	return true;
++}
++
++/* MAIN THREAD, as the two below */
++static bool bringPiece(u32 at, void *to, u32 size)
++{
++	const u32 i = ((u8*)to - ENGINE_ROOM) / ROM_PIECE;
++	if (takePiece(at, to))
++		return true;
++	if (i < ROM_PLACES)
++		pieceIs[i] = PLACE_TAKEN;
++	return readRom(at, to, size);
++}
++
++/* One more piece. False: nothing left to do. */
++static bool nextPieces(void)
++{
++	while (nextPiece < endPiece && pieceIs[nextPiece] != PLACE_EMPTY)
++		nextPiece++;
++	if (nextPiece < endPiece)
++	{
++		const u32 at = nextPiece * ROM_PIECE, left = romSize - at;
++		if (readRom(at, ENGINE_ROOM + at, left < ROM_PIECE ? left : ROM_PIECE))
++		{
++			__sync_synchronize();
++			pieceIs[nextPiece++] = PLACE_CAME;
++			return true;
++		}
++		endPiece = 0;	/* the engine may still ask, and tries again */
++	}
++	else if (endPiece != 0 && romSize <= CORE_N64_KEEP)
++	{
++		closeRom();	/* all there */
++		endPiece = 0;
++	}
++	return false;
++}
++
 +static void answer(void)
 +{
 +	if (!ask.wanted)
 +		return;
-+	ask.good = readRom(ask.at, ask.to, ask.size);
++	ask.good = bringPiece(ask.at, ask.to, ask.size);
 +	__sync_synchronize();
 +	ask.wanted = false;
 +	LWP_SemPost(given);
@@ -50766,7 +50840,9 @@ index 0000000..7362e23
 +bool Core_Read(u32 at, void *to, u32 size)
 +{
 +	if (LWP_GetSelf() == mainThread)
-+		return readRom(at, to, size);
++		return bringPiece(at, to, size);
++	if (takePiece(at, to))
++		return true;
 +	ask.at = at;
 +	ask.to = to;
 +	ask.size = size;
@@ -50774,13 +50850,6 @@ index 0000000..7362e23
 +	ask.wanted = true;
 +	LWP_SemWait(given);
 +	return ask.good;
-+}
-+
-+static void closeRom(void)
-+{
-+	if (romOpen)
-+		f_close(&romFile);
-+	romOpen = false;
 +}
 +
 +static bool load(void)
@@ -50806,8 +50875,8 @@ index 0000000..7362e23
 +		return false;
 +	size = f_size(&f);
 +	const u32 keep = systems[sysAt].keep;
-+	first = ag_rom_preload(&f, ENGINE_ROOM, size, keep, systems[sysAt].most,
-+		keep == CORE_N64_KEEP ? CORE_N64_PRELOAD : keep, romChunk);
++	const u32 early = keep == CORE_N64_KEEP ? CORE_N64_PRELOAD : keep;	/* the rest of an N64 game comes while it runs */
++	first = ag_rom_preload(&f, ENGINE_ROOM, size, early, systems[sysAt].most, early, romChunk);
 +	if (!first)
 +	{
 +		f_close(&f);
@@ -50824,8 +50893,8 @@ index 0000000..7362e23
 +	if (size < 0x100 || size > systems[sysAt].most)
 +		size = 0;
 +	first = size < systems[sysAt].keep ? size : systems[sysAt].keep;
-+	// Large N64 games use the core's existing on-demand ROM cache.
-+	if (first < size && systems[sysAt].keep == CORE_N64_KEEP)
++	// The rest of an N64 game comes while it runs.
++	if (first > CORE_N64_PRELOAD && systems[sysAt].keep == CORE_N64_KEEP)
 +		first = CORE_N64_PRELOAD;
 +	for (i = 0; i < first; i += n)
 +	{
@@ -50842,6 +50911,7 @@ index 0000000..7362e23
 +	{
 +		romFile = f;
 +		romOpen = true;
++		startPieces(size, first);
 +	}
 +	else
 +		f_close(&f);
@@ -50961,7 +51031,10 @@ index 0000000..7362e23
 +	__sync_synchronize();
 +	state = RUNS;
 +	for (i = 0; i <= SLOTS && state == RUNS; i++)
++	{
++		answer();
 +		readSlot(i);
++	}
 +	while (state == RUNS)
 +	{
 +#ifdef DOLPHIN_TEST
@@ -50975,6 +51048,7 @@ index 0000000..7362e23
 +#ifdef PROF
 +		{ extern void Prof_Start(void), Prof_Step(void); static bool did; if (frames > 90 && !did) { did = true; Prof_Start(); } Prof_Step(); }
 +#endif
++		answer();	/* also once the file is closed: the engine may have asked just before its piece came */
 +		writeBattery();
 +		writeState();
 +		readState();
@@ -50984,7 +51058,8 @@ index 0000000..7362e23
 +			for (i = 0; i < 10; i++)
 +			{
 +				answer();
-+				usleep(300);
++				if (!nextPieces())
++					usleep(300);
 +			}
 +		else
 +			usleep(3000);

@@ -95,6 +95,16 @@ For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6
 
 `tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. Memory and results were the same each time. Reference builds leave both patches out.
 
+Before it reads a game's first byte, the kernel follows the game's clusters through the drive's table, which used to take one request for each 512 bytes of it. [FatMap.c](../nintendont/arm/FatMap.c) reads 16 KB at a time, and [FatMapAsm.S](../nintendont/arm/FatMapAsm.S) passes over entries in a row, eight at once. It gives up, and FatFs does it as before, when the drive isn't FAT32, when a read fails, or when the chain is damaged or in more than 2,046 pieces.
+
+| A full disc image, clusters of 32 KB | Before | After |
+|---|---:|---:|
+| Requests to the drive, image in one piece | 342 | 12 |
+| Requests, in more than one piece | 684 | 12 |
+| Instructions, in one piece | 4.9 million | 0.11 million |
+
+How long a request takes depends on the drive. At 0.5 to 1 ms each this saves 0.2 to 0.7 s, which is a guess until it is timed on a Wii. The tables were compared with those of FatFs in the built kernels for some 370 generated chains, and `tests/cores/game_scan.py` checks them against a plain model.
+
 ## Startup
 
 The start menu used to read its 17 pictures from PNG files before it could show anything. `nintendont/pack-pictures.py` now packs them during the build, already in the graphics chip's own 4x4 tiles, and `unpack.S` unpacks them there. `boot.dol` grows by about 190 KB, which has to be read from the card first.

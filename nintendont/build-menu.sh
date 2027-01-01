@@ -25,8 +25,12 @@ patch_scan() {
   cp "$root"/nintendont/arm/PatchScan{.c,.h,Asm.S} kernel/
   sed -i 's/\r$//' kernel/Patch.c
   git apply --whitespace=nowarn "$root/nintendont/arm/patch-scan.patch"
-  sed -i 's/ Patch\.o / Patch.o PatchScan.o PatchScanAsm.o /;s/\tPatch\.o /\tPatch.o PatchScan.o PatchScanAsm.o /' kernel/Makefile
-  test "$(grep -c PatchScanAsm.o kernel/Makefile)" = 1
+  # Where the game lies on the drive, read in large parts.
+  cp "$root"/nintendont/arm/FatMap{.c,.h,Asm.S} kernel/
+  git apply --whitespace=nowarn "$root/nintendont/arm/fat-map.patch"
+  local more="PatchScan.o PatchScanAsm.o FatMap.o FatMapAsm.o"
+  sed -i "s/ Patch\.o / Patch.o $more /;s/\tPatch\.o /\tPatch.o $more /" kernel/Makefile
+  test "$(grep -c "$more" kernel/Makefile)" = 1
 }
 patch_scan
 # Build the last Wii loading stage from the same pinned WiiFlow revision as the games menu.

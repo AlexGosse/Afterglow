@@ -1,8 +1,11 @@
 /* The tables for PatchScanAsm.S. GPLv2.
  *
  * A word may be one to look at when a bit of Low[] for its lower half and the
- * same bit of Op[] for its upper six bits are both set. Every first word that
- * Patch.c, PatchTimers.c or PatchWidescreen.c compares with has to be here. */
+ * same bit of Op[] for its upper six bits are both set. Then it also has to be
+ * in Key[] without its two registers, 0x03FF0000. Every first word that Patch.c,
+ * PatchTimers.c or PatchWidescreen.c compares with has to be here. Three sorts
+ * have rules of their own in PatchScanAsm.S: 0x38000000, 0x38000008 and those
+ * of which only one half counts. */
 #include "PatchScan.h"
 #include "string.h"
 
@@ -14,8 +17,9 @@
 #define SMALL	0x20	// 0x00 to 0xFF: PatchScanAsm.S knows this one
 #define PIREG	0x40
 
-u8 PatchScan_Low[256], PatchScan_Op[64];
+PatchScanTables PatchScan_Tables;
 static u32 Functions[2048 / 32];
+u32 PatchScan_Lengths[2048 / 32];
 
 static const struct { u32 word; u8 bit; } First[] =
 {
@@ -42,6 +46,15 @@ static void Add(u32 word, u8 bit)
 	const u32 h = word ^ word >> 8;
 	PatchScan_Low[h & 0xFF] |= bit;
 	PatchScan_Op[word >> 26] |= bit;
+	if (bit != ANY)
+	{
+		// There are far fewer than the 64 places behind the last h
+		u32 *k = PatchScan_Tables.Key + (h & 0xFF);
+		const u32 key = word & 0xFC00FFFF;
+		while (*k != 0 && *k != key)
+			k++;
+		*k = key;
+	}
 }
 
 void PatchScan_Init(bool Datel)
@@ -49,7 +62,9 @@ void PatchScan_Init(bool Datel)
 	u32 i;
 	memset(PatchScan_Low, SMALL, sizeof(PatchScan_Low));
 	memset(PatchScan_Op, ANY, sizeof(PatchScan_Op));
+	memset(PatchScan_Tables.Key, 0, sizeof(PatchScan_Tables.Key));
 	memset(Functions, 0, sizeof(Functions));
+	memset(PatchScan_Lengths, 0, sizeof(PatchScan_Lengths));
 	PatchScan_Op[0] |= SMALL;
 	for (i = 0; i < sizeof(First) / sizeof(First[0]); i++)
 		Add(First[i].word, First[i].bit);
@@ -73,7 +88,9 @@ void PatchScan_Add(const FuncPattern *pat, u32 count)
 	for (; count != 0; count--, pat++)
 	{
 		const u32 h = Hash(pat);
+		const u32 n = pat->Length >> 2 & 2047;	// PatchCodes.h has no length above 6128
 		Functions[h >> 5] |= 1U << (h & 31);
+		PatchScan_Lengths[n >> 5] |= 1U << (n & 31);
 	}
 }
 

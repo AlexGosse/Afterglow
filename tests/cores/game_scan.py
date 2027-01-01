@@ -113,36 +113,47 @@ def gamecube(cpu, rng):
     assert len(known) > 30
     cpu.call("PatchScan_Init", 0)
     cpu.call("PatchScan_PiReg", 5)
-    low, op = cpu.symbols["PatchScan_Low"], cpu.symbols["PatchScan_Op"]
-    lows, ops = cpu.u.mem_read(low, 256), cpu.u.mem_read(op, 64)
-    small = 0x20
+    low = cpu.symbols["PatchScan_Tables"]
+    op = low + 256
+    keys = {w & 0xFC00FFFF for w in known} | {0x80000005}
 
-    def stop(w, after):
-        bits = lows[(w ^ w >> 8) & 0xFF] & ops[w >> 26]
-        return bits & ~small or bits and w < 0x100 and after >> 24 == 2
-    assert all(stop(w, 0) for w in known)
-    for n in range(300):
-        words = [rng.choice([rng.getrandbits(32), 0x60000000, rng.randrange(256), 0x80010000 | rng.getrandbits(8), 0x02800000])
+    def stop(words, j):
+        w, after = words[j], words[j + 1]
+        if w < 0x100:
+            return after >> 24 == 2
+        key = w & 0xFC00FFFF
+        if key == 0x38000000:
+            return any(x & 0xFFFF == 0x9E34 for x in words[j + 1:j + 33])
+        if key == 0x38000008:
+            return w & ~0x00E00000 == 0x38000008
+        return w & 0xFFFF == 0x6000 or key in keys
+    assert all(stop([w, 0, 0x60009E34], 0) for w in known)
+    for n in range(500):
+        words = [rng.choice([rng.getrandbits(32), 0x60000000, rng.randrange(256), 0x80010000 | rng.getrandbits(8), 0x02800000,
+                             rng.choice([0x38000000, 0x38000008]) | rng.randrange(1024) << 16])
                  for _ in range(rng.choice([2, 30, 500]))]
-        for _ in range(rng.randrange(4)):
-            words[rng.randrange(len(words))] = rng.choice(known + [0x029F0000 | rng.getrandbits(16), 0x3C00CC00 | rng.randrange(1024) << 16])
-        cpu.u.mem_write(DATA, struct.pack(f">{len(words) + 1}I", *words, 0x02000000))
-        words.append(0x02000000)
-        end = DATA + len(words) * 4 - 4
+        for _ in range(rng.randrange(8)):
+            words[rng.randrange(len(words))] = rng.choice(known + [0x60009E34, 0x029F0000 | rng.getrandbits(16), 0x800D0005 | rng.randrange(32) << 21,
+                                                           0x3C00CC00 | rng.randrange(1024) << 16, 0x029E0000 | rng.getrandbits(18), rng.getrandbits(16) << 16 | 0x6000])
+        cpu.u.mem_write(DATA, struct.pack(f">{len(words) + 33}I", *words, 0x02000000, *[0] * 32))
+        words += [0x02000000] + [0] * 32
+        count = len(words) - 33
+        end = DATA + count * 4
         i = 0
-        while i < len(words) - 1:
+        while i < count:
             got = (cpu.call("PatchScan_Next", DATA + i * 4, end, low, op) - DATA) // 4
-            want = next((j for j in range(i, len(words) - 1) if words[j] >> 16 == 0x029F or stop(words[j], words[j + 1])), len(words) - 1)
+            want = next((j for j in range(i, count) if words[j] >> 16 == 0x029F or stop(words, j)), count)
             # the word before 0x029F is looked at too, unless the search began behind it
-            if want < len(words) - 1 and words[want] >> 16 == 0x029F and want > i:
+            if want < count and words[want] >> 16 == 0x029F and want > i:
                 want -= 1
-            assert got == want, (got, want)
+            assert got == want, (got, want, [hex(w) for w in words[i:i + 20]])
             i = got + 1
         p = DATA
         while p < end:
             got = cpu.call("PatchScan_Lis", p, end)
             assert got == first(p, end, 4, lambda q: words[(q - DATA) // 4] & 0xFC00FFFF == 0x3C00CC00)
             p = got + 4
+    lengths = cpu.symbols["PatchScan_Lengths"]
     branches = [0x40800000, 0x41800000, 0x40810000, 0x41820000]
     for n in range(300):
         many = rng.choice([None, 0x80010008, 0x90010008, 0x7C0802A6, 0x38600000, 0x48000001, 0x48000000])
@@ -168,7 +179,14 @@ def gamecube(cpu, rng):
         pattern = struct.unpack(">12I", cpu.u.mem_read(END, 48))
         assert pattern == (i, loads, stores, calls, branch, moves, *[0] * 6), (pattern, i, loads, stores, calls, branch, moves)
         # no function that is looked for may be passed over
-        cpu.call("PatchScan_Add", END, 1)
+        cpu.call("PatchScan_Init", 0)
+        cpu.u.mem_write(DATA, struct.pack(f">{len(words)}I", *words))
+        words_in = words.index(BLR)
+        if words_in < 2048:
+            assert not cpu.call("PatchScan_Length", DATA, 6128, lengths)
+            cpu.call("PatchScan_Add", END, 1)
+            assert cpu.call("PatchScan_Length", DATA, 6128, lengths) == (i == words_in * 4 <= 6128)
+            assert not words_in or not cpu.call("PatchScan_Length", DATA, words_in * 4 - 4, lengths)
         assert cpu.call("PatchScan_Known", END) & 0xFF == 1
 
 

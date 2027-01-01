@@ -80,20 +80,20 @@ In Dolphin with a simulated 10 MB/s card, opening an 8 MiB file until the game r
 
 Before a game runs, its whole program is searched for places to patch. For a GameCube game, Melee included, Nintendont's kernel does that on the Wii's 243 MHz ARM processor. For a Wii game the starter does it on the PowerPC, once for each kind of patch. Nearly every word is nothing to patch, so assembly now passes over those. The C code still judges and patches every place that is left.
 
-- [PatchScanAsm.S](../nintendont/arm/PatchScanAsm.S) and [PatchScan.c](../nintendont/arm/PatchScan.c) skip by a table of the first words that `Patch.c`, `PatchTimers.c` and `PatchWidescreen.c` compare with. **Add to `First[]` when one of them looks for a new first word**, or that patch is never found. `MPattern`, which counts what a function consists of, is assembly too, and a table of known functions replaces most of the list searches.
+- [PatchScanAsm.S](../nintendont/arm/PatchScanAsm.S) and [PatchScan.c](../nintendont/arm/PatchScan.c) skip by a table of the first words that `Patch.c`, `PatchTimers.c` and `PatchWidescreen.c` compare with. **Add to `First[]` when one of them looks for a new first word**, or that patch is never found. `MPattern`, which counts what a function consists of, is assembly too, and a table of known functions replaces most of the list searches. A second look in assembly drops what only resembles a first word. `li rX,0` and `li rX,8`, which are in nearly every function, have rules of their own there, tied to `CheckFor()` in `PatchTimers.c` and to the card patches. A function is counted only if one of its length is looked for.
 - [GameScan.S](../nintendont/booter/GameScan.S) holds the searches for Wii games. It asks the cache for the next lines early, never for any behind the section.
 
 Instructions for a 5.3 MB program (Afterglow's own `games.dol`), run from the built programs in Unicorn:
 
 | Search | Before | After |
 |---|---:|---:|
-| Melee's kernel | 404.5 million | 57.0 million |
-| Kernel for other GameCube games | 391.5 million | 56.5 million |
+| Melee's kernel | 404.5 million | 24.5 million |
+| Kernel for other GameCube games | 391.5 million | 23.3 million |
 | Wii game, usual settings | 278.0 million | 49.7 million |
 
-For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6 to 6.0 million, the deflicker filter 166.1 to 9.3 million, cheats 31.4 to 2.1 million. At one instruction and two more cycles for each jump, the ARM part is about 2.5 s before and 0.35 s after. That is an estimate. None of this has been timed on a Wii, and reading the game from the drive takes as long as before.
+For 512 KB of it, with one setting each for Wii games: a forced video mode 215.6 to 6.0 million, the deflicker filter 166.1 to 9.3 million, cheats 31.4 to 2.1 million. At one instruction and two more cycles for each jump, the ARM part is about 2.5 s before and 0.14 s after. That is an estimate. None of this has been timed on a Wii, and reading the game from the drive takes as long as before.
 
-`tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. Memory and results were the same each time. Reference builds leave both patches out.
+`tests/cores/game_scan.py` checks the assembly against plain models. The complete old and new programs were also compared with more than 2,600 generated game programs, in which nearly all patterns that the C code knows were planted at random places. The second look was compared with the original C once more: some 1,500 generated programs, every known function on its own, and two programs for each of the 100 or so game IDs that have rules of their own in the source. Memory and results were the same each time. Reference builds leave both patches out.
 
 Before it reads a game's first byte, the kernel follows the game's clusters through the drive's table, which used to take one request for each 512 bytes of it. [FatMap.c](../nintendont/arm/FatMap.c) reads 16 KB at a time, and [FatMapAsm.S](../nintendont/arm/FatMapAsm.S) passes over entries in a row, eight at once. It gives up, and FatFs does it as before, when the drive isn't FAT32, when a read fails, or when the chain is damaged or in more than 2,046 pieces.
 

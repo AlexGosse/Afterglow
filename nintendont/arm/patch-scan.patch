@@ -1,5 +1,5 @@
 diff --git a/kernel/Patch.c b/kernel/Patch.c
-index 4ae8274..b5c6fdf 100644
+index 4ae8274..197caad 100644
 --- a/kernel/Patch.c
 +++ b/kernel/Patch.c
 @@ -22,2 +22,3 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -83,7 +83,12 @@ index 4ae8274..b5c6fdf 100644
 +		if( i >= Length )
 +			break;
  		u32 BufAt0 = read32((u32)Buffer+i);
-@@ -2373,2 +2346,4 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
+@@ -2369,2 +2342,4 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
+ 
++		if(!PatchScan_Length( (u32*)(Buffer+i), maxPatternSize, PatchScan_Lengths ))
++			continue;
+ 		MPattern( (u8*)(Buffer+i), maxPatternSize, &curFunc );
+@@ -2373,2 +2348,4 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
  			continue;
 +		if(!PatchScan_Known(&curFunc))
 +			continue;

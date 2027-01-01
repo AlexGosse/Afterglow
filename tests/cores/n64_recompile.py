@@ -211,6 +211,10 @@ class Workload:
         fmt = rng.choice([16, 16, 17])
         if kind in (2, 3):
             return [fp_type(fmt, 48+rng.randrange(16), ft, fs, 0)]
+        if kind == 7 and rng.random() < .3:
+            # Nearly always a branch follows, with at most one instruction in between.
+            return [fp_type(fmt, 48+rng.randrange(16), ft, fs, 0), *rng.choice([[], [0], self.memory()[:1], self.cop0()]),
+                    17 << 26 | 8 << 21 | rng.randrange(4) << 16 | rng.randrange(60), rng.choice([0, fp_type(16, 50, ft, fs, 0)])]
         if kind == 4:
             return [fp_type(fmt, rng.choice([*range(8, 16), 4, 32, 33, 36, 37, 20, 40]), ft, fs, fd)]
         return [fp_type(fmt, rng.randrange(8), ft, fs, fd)]

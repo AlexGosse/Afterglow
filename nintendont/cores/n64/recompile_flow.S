@@ -118,14 +118,19 @@
 	lwz 5,.Lprimary@l(5)
 	cmpwi 8,0
 	cmpwi 1,8,3			/* keep the registers */
+	cmpwi 5,3,0
 	mtctr 5
 	cror 2,2,6
-	beqctr
+	bne 5,2f
+	li 3,0				/* SLL r0 is nothing */
+	beqlr
+2:	beqctr
 	stwu 1,-16(1)
 	mflr 0
 	stw 0,20(1)
+	beq 5,1f
 	bctrl
-	stw 3,8(1)
+1:	stw 3,8(1)
 	bl flushRegisters
 	lis 5,ag_slot_from@ha
 	lwz 4,ag_slot_from@l(5)
@@ -889,13 +894,24 @@
 	stw 0,20(1)
 	stw 3,8(1)
 	bl ag_genCheckFP
+	bl known_compare
+	cmpwi 3,0
+	bne 1f
 	const32 3,(0x801c0000+FCR31)
 	const32 4,0x54004ffe		/* rlwinm r0,r0,9,31,31 */
 	lis 5,0x2e00			/* cmpwi cr4,r0,0 */
 	bl ag_emit_triple
 	lwz 3,8(1)
 	rlwinm 4,3,18,29,29		/* true: NE */
-	rlwinm 6,3,0,14,14
+	b 2f
+1:	cmpwi 3,1
+	lwz 3,8(1)
+	rlwinm 4,3,18,29,29
+	xori 4,4,4			/* eq says true: EQ */
+	beq 2f
+	mulli 4,4,3			/* lt says true: LT, else GE */
+	addi 4,4,LT
+2:	rlwinm 6,3,0,14,14
 	extsh 3,3
 	li 5,0
 	lwz 0,20(1)

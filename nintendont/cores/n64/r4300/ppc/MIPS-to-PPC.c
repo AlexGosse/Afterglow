@@ -459,7 +459,7 @@ int convert(void){
         }
     }
 #endif
-	int result = gen_ops[MIPS_GET_OPCODE(mips)](mips);
+	int result = mips ? gen_ops[MIPS_GET_OPCODE(mips)](mips) : CONVERT_SUCCESS;
 
 	if(needFlush && needFlush != 3){
 		flushRegisters();
@@ -3301,6 +3301,10 @@ static int BC(MIPS_instr mips){
 	int cond   = mips & 0x00010000;
 	int likely = mips & 0x00020000;
 	
+	switch(known_compare()){
+		case 1: return branch(MIPS_GET_IMMED(mips), cond?EQ:NE, 0, likely);
+		case 2: return branch(MIPS_GET_IMMED(mips), cond?LT:GE, 0, likely);
+	}
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_RLWINM(R0, R0, 9, 31, 31);
 	GEN_CMPI(CR4, R0, 0);
@@ -3832,6 +3836,10 @@ static int CVT_L_FP(MIPS_instr mips, int dbl){
 }
 
 // -- Floating Point Comparisons --
+// The result also stays in cr4 for a branch, see known_compare(). In a delay slot that field
+// holds the condition of the branch.
+#define FCC_CR (isDelaySlot ? CR1 : CR4)
+#define FCC_SH(bit) ((FCC_CR*4 + (bit) - 8) & 31)
 static int C_F_FP(MIPS_instr mips, int dbl){
 #if defined(INTERPRET_FP) || defined(INTERPRET_FP_C_F)
 	genCallInterp(mips);
@@ -3862,10 +3870,10 @@ static int C_UN_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 31, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(3), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	
 	unmapRegisterTemp(sa);
@@ -3885,10 +3893,10 @@ static int C_EQ_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, 0+offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 
@@ -3908,11 +3916,11 @@ static int C_UEQ_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CROR(CR1*4+2, CR1*4+3, CR1*4+2);
+	GEN_CROR(FCC_CR*4+2, FCC_CR*4+3, FCC_CR*4+2);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	
@@ -3932,10 +3940,10 @@ static int C_OLT_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 28, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(0), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	
@@ -3955,11 +3963,11 @@ static int C_ULT_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CROR(CR1*4+0, CR1*4+3, CR1*4+0);
+	GEN_CROR(FCC_CR*4+0, FCC_CR*4+3, FCC_CR*4+0);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 28, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(0), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	
@@ -3979,11 +3987,11 @@ static int C_OLE_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CRNOR(CR1*4+2, CR1*4+3, CR1*4+1);
+	GEN_CRNOR(FCC_CR*4+2, FCC_CR*4+3, FCC_CR*4+1);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	
@@ -4003,11 +4011,11 @@ static int C_ULE_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CRORC(CR1*4+2, CR1*4+3, CR1*4+1);
+	GEN_CRORC(FCC_CR*4+2, FCC_CR*4+3, FCC_CR*4+1);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	
@@ -4063,10 +4071,10 @@ static int C_SEQ_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
@@ -4085,10 +4093,10 @@ static int C_NGL_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
@@ -4107,10 +4115,10 @@ static int C_LT_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 28, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(0), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
@@ -4129,10 +4137,10 @@ static int C_NGE_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 28, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(0), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
@@ -4151,11 +4159,11 @@ static int C_LE_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 	
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CRNOR(CR1*4+2, CR1*4+3, CR1*4+1);
+	GEN_CRNOR(FCC_CR*4+2, FCC_CR*4+3, FCC_CR*4+1);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;
@@ -4174,11 +4182,11 @@ static int C_NGT_FP(MIPS_instr mips, int dbl){
 	int ft = mapFPR( MIPS_GET_FT(mips), dbl );
 	int sa = mapRegisterTemp();
 
-	GEN_FCMPU(CR1, fs, ft);
+	GEN_FCMPU(FCC_CR, fs, ft);
 	GEN_LWZ(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
-	GEN_CRNOR(CR1*4+2, CR1*4+3, CR1*4+1);
+	GEN_CRNOR(FCC_CR*4+2, FCC_CR*4+3, FCC_CR*4+1);
 	GEN_MFCR(sa);
-	GEN_RLWIMI(R0, sa, 30, 8, 8);
+	GEN_RLWIMI(R0, sa, FCC_SH(2), 8, 8);
 	GEN_STW(R0, offsetof(R4300,fcr31), DYNAREG_R4300);
 	unmapRegisterTemp(sa);
 	return CONVERT_SUCCESS;

@@ -55,7 +55,7 @@ class Mips:
         self.stores, self.steps, self.base = [], 0, 0
         self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
         self.cop1 = self.cop1_first = cop1
-        self.tlb = {}
+        self.tlb, self.fcc, self.fccs = {}, 0, 0
 
     def single(self, i):
         return 8*i+4 if not i & 1 or self.fr else 8*i-8
@@ -150,6 +150,15 @@ class Mips:
             r[rt] = {12: a & (w & 0xffff), 13: a | w & 0xffff, 14: a ^ w & 0xffff}[op]
         elif op == 15:
             r[rt] = sext(w << 16)
+        elif op == 17 and rs == 8:
+            taken = self.fcc == rt & 1
+            return pc+4+4*imm if taken else False if rt & 2 else None
+        elif op == 17 and rs in (16, 17):
+            x, y = (struct.unpack_from(">d", self.fpr, 8*i) if rs == 17 else struct.unpack_from(">f", self.fpr, self.single(i))
+                    for i in (rd, rt))
+            x, y, rule = x[0], y[0], w & 7
+            self.fcc = int(rule & 4 and x < y or rule & 2 and x == y or rule & 1 and (x != x or y != y) and not w & 8)
+            self.fccs += 1
         elif op == 17:
             fs = self.single(rd)
             if rs == 0:
@@ -175,7 +184,7 @@ class Mips:
             to = self.step(w, at)
             self.count = self.count+self.per_op & M32
             at += 4
-            if to is None and w >> 26 not in BRANCHES:
+            if to is None and w >> 26 not in BRANCHES and w >> 21 != 17 << 5 | 8:
                 continue
             if to is not False:
                 try:
@@ -249,8 +258,20 @@ def generate(rng, size, pc):
             out.append(rc.i_type(op, base, rt, imm))
         return out
 
+    def compare():
+        wide = rng.random() < .3
+        reg = lambda: rng.randrange(6)*2 if wide else rng.randrange(12, 24)
+        return 17 << 26 | 16+wide << 21 | reg() << 16 | reg() << 11 | 48 | rng.randrange(16)
+
     while len(code) < size:
-        if rng.random() < .15 and len(code) < size-8:
+        if rng.random() < .05 and len(code) < size-12:
+            # Sometimes one in the delay slot of another branch.
+            code += [compare()] if rng.random() < .8 else [rc.i_type(5, rng.choice(free), 0, rng.randrange(3, 7)), compare()]
+            code += rng.choice([[0], [0], [], plain(), plain()])
+            ahead = rng.randrange(1, max(2, size-len(code)-2))
+            code.append(17 << 26 | 8 << 21 | rng.randrange(4) << 16 | ahead)
+            code.append(rng.choice([0, plain()[0], compare()]))
+        elif rng.random() < .15 and len(code) < size-8:
             op = rng.choice([4, 5, 6, 7, 20, 21, 22, 23])
             rt = rng.choice(free) if op & 3 < 2 else 0
             ahead = rng.randrange(1, size-len(code)-2)
@@ -258,7 +279,7 @@ def generate(rng, size, pc):
                 code.append(3 << 26 | pc+4*(len(code)+1+ahead) >> 2 & 0x3ffffff)
             else:
                 code.append(rc.i_type(op, rng.choice(free), rt, ahead if rng.random() < .9 else 0x1000+rng.randrange(0x6000)))
-            code.append(rng.choice([[0], plain()])[0])
+            code.append(rng.choice([[0], plain(), plain(), [compare()]])[0])
         else:
             code += plain()
     # A forward branch may end anywhere before the return.
@@ -461,7 +482,7 @@ class Machine:
             cpu.emu_start(entry, STOP, count=1_000_000)
             # Interrupts come back, to code that finds only the guest's state as it was.
             while (end := cpu.reg_read(UC_PPC_REG_3)) == expected.end and cpu.reg_read(UC_PPC_REG_LR) == STOP \
-                    and pc <= end < pc+4*len(code) and expected.count != expected.counts.get(end):
+                    and VECTOR != end and pc <= end < pc+4*len(code) and expected.count != expected.counts.get(end):
                 entry, = struct.unpack_from(">I", out[rc.TABLE], end-pc)
                 if not entry & 1:
                     break
@@ -493,7 +514,8 @@ class Machine:
         clock = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(end >> 2 & 1023)*per_op-self.moved & M32
         state = cpu.mem_read(STATE, 2824)
         return (struct.unpack_from(">32Q", state, 8), bytes(state[FPR_DATA:FPR_DATA+256]),
-                bytes(cpu.mem_read(RAM, RAM_SIZE)), end, steps, words, clock)
+                bytes(cpu.mem_read(RAM, RAM_SIZE)), end, steps, words, clock,
+                struct.unpack_from(">I", state, 940)[0] >> 23 & 1)
 
     def pages(self, pages):
         """Give each listed page a tree of functions, and flag it as recompile_block() does."""
@@ -595,7 +617,10 @@ def main():
                     rng.shuffle(pairs)
                     other = page ^ 0x20000 if rng.random() < .2 else page
                     pages[other] = pairs if rng.random() < .85 else []
-        fpr, fr = rng.randbytes(256), rng.randrange(2)
+        fpr, fr = bytearray(rng.randbytes(256)), rng.randrange(2)
+        for i in range(12):         # something to compare: equal, zeros and not a number
+            struct.pack_into(">I", fpr, 4*rng.randrange(64), rng.choice([0, 1 << 31, 0x7fc00000, 0x3f800000, 0x3f800000]))
+        fpr = bytes(fpr)
         # Count starts anywhere, and the next interrupt is far away or soon.
         start, per_op = rng.getrandbits(32), rng.choice([1, 2, 2, 3])
         limit = start+(rng.randrange(-20, 100) if rng.random() < .3 else 0x40000000) & M32
@@ -615,6 +640,7 @@ def main():
                                                        model.fpr[i:i+4].hex(), got[1][i:i+4].hex())
         assert bytes(model.ram) == got[2], (*where, "ram")
         assert model.io == machine.model.io and end == got[3], where
+        assert got[7] == model.fcc, (*where, "compared", model.fcc)
         assert got[6] == model.count, (*where, "count", hex(got[6]), hex(model.count))
         # Whatever was stored over a function must have been reported, unless
         # the base is one that never points at code.

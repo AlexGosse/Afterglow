@@ -234,6 +234,33 @@ int add_resume_point(void){
 	return 1;
 }
 
+static int is_jump(MIPS_instr mips){
+	int op = MIPS_GET_OPCODE(mips), func = MIPS_GET_FUNC(mips);
+	return (op >= 1 && op <= 7) || (op >= 20 && op <= 23) ||
+	       (op == MIPS_OPCODE_R && (func == MIPS_FUNC_JR || func == MIPS_FUNC_JALR)) ||
+	       (op == MIPS_OPCODE_COP1 && MIPS_GET_RS(mips) == MIPS_FRMT_BC);
+}
+
+// For the FP branch that was read last: whether cr4 still holds the result of the comparison.
+// That has to be at most one instruction before it, and code must not be entered in between.
+// A comparison in a delay slot does not use cr4.
+int known_compare(void){
+	// F, UN, EQ, UEQ, OLT, ULT, OLE, ULE, SF, NGLE, SEQ, NGL, LT, NGE, LE, NGT
+	static const char where[16] = {0,0,1,1,2,2,1,1,0,0,1,1,2,2,1,1};
+	MIPS_instr* at;
+	for(at = src-2; at >= src_first && at >= src-3 && !code_addr[at+1-src_first]; --at){
+		const MIPS_instr mips = *at;
+		if(MIPS_GET_OPCODE(mips) == MIPS_OPCODE_COP1){
+			const int rs = MIPS_GET_RS(mips);
+			if((rs == MIPS_FRMT_COP1 || rs == MIPS_FRMT_COP2) && (MIPS_GET_FUNC(mips) & 0x30) == 0x30)
+				return at > src_first && is_jump(at[-1]) ? 0 : where[MIPS_GET_FUNC(mips) & 15];
+			if(rs == MIPS_FRMT_CTC) return 0;
+		}
+		if(is_jump(mips)) return 0;
+	}
+	return 0;
+}
+
 static void reset_rare(void){
 	rare_dst = rare_buffer;
 	rare_jump = 0;

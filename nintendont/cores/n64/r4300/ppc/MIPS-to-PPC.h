@@ -41,6 +41,8 @@ extern PowerPC_instr* get_curr_dst(void);
 extern void unget_last_src(void);
 extern void nop_ignored(void);
 extern int is_j_dst(int i);
+// Whether cr4 still holds what the FP branch just read asks for: 1 in eq, 2 in lt, 0 if not
+extern int known_compare(void);
 void genClockCarry(int back);
 extern unsigned int get_src_pc(void);
 // Adjust code_addr to not include flushing of previous mappings

@@ -230,7 +230,7 @@
 	from_int CVT_FP_W,0
 	from_int CVT_FP_L,1
 
-	/* One handler for all sixteen predicates. Each rule holds the CR1
+	/* One handler for all sixteen predicates. Each rule holds the CR
 	 * combination to emit, if any, and the RLWIMI that moves the deciding
 	 * bit to FCR31. Zero means the predicate is never true. */
 	.section .rodata
@@ -240,30 +240,30 @@
 	.if \bit < 0
 	.long 0
 	.else
-	.long 0x50000210+(((\bit-8)&31)<<11)
+	.long 0x50000210+(((16+\bit-8)&31)<<11)
 	.endif
 	.endm
-	.set CROR_EQ,0x4cc73382			/* cror 6,7,6 */
-	.set CROR_LT,0x4c872382			/* cror 4,7,4 */
-	.set CRNOR_GT,0x4cc72842		/* crnor 6,7,5 */
-	.set CRORC_GT,0x4cc72b42		/* crorc 6,7,5 */
+	.set CROR_EQ,0x4e539382		/* cror 18,19,18 */
+	.set CROR_LT,0x4e138382		/* cror 16,19,16 */
+	.set CRNOR_GT,0x4e538842		/* crnor 18,19,17 */
+	.set CRORC_GT,0x4e538b42		/* crorc 18,19,17 */
 .Lrules:
 	rule 0,-1			/* F */
-	rule 0,7			/* UN */
-	rule 0,6			/* EQ */
-	rule CROR_EQ,6			/* UEQ */
-	rule 0,4			/* OLT */
-	rule CROR_LT,4			/* ULT */
-	rule CRNOR_GT,6			/* OLE */
-	rule CRORC_GT,6			/* ULE */
+	rule 0,3			/* UN */
+	rule 0,2			/* EQ */
+	rule CROR_EQ,2			/* UEQ */
+	rule 0,0			/* OLT */
+	rule CROR_LT,0			/* ULT */
+	rule CRNOR_GT,2			/* OLE */
+	rule CRORC_GT,2			/* ULE */
 	rule 0,-1			/* SF */
 	rule 0,-1			/* NGLE */
-	rule 0,6			/* SEQ */
-	rule 0,6			/* NGL */
-	rule 0,4			/* LT */
-	rule 0,4			/* NGE */
-	rule CRNOR_GT,6			/* LE */
-	rule CRNOR_GT,6			/* NGT */
+	rule 0,2			/* SEQ */
+	rule 0,2			/* NGL */
+	rule 0,0			/* LT */
+	rule 0,0			/* NGE */
+	rule CRNOR_GT,2			/* LE */
+	rule CRNOR_GT,2			/* NGT */
 	.text
 	enter compare_FP
 	rlwinm 28,31,3,25,28
@@ -275,7 +275,15 @@
 	read_fpr 11
 	mr 29,3
 	read_fpr 16
-	const32 4,0xfc800000		/* fcmpu cr1,fs,ft */
+	/* The result also stays in cr4 for a branch, see known_compare().
+	 * In a delay slot that field holds the condition of the branch. */
+	lis 27,ag_delay_slot@ha
+	lis 4,0xfe00			/* fcmpu cr4,fs,ft */
+	lwz 27,ag_delay_slot@l(27)
+	cmpwi 27,0
+	beq 1f
+	lis 4,0xfc80			/* fcmpu cr1,fs,ft */
+1:
 	rlwimi 4,29,16,11,15
 	rlwimi 4,3,11,16,20
 	mr 29,4
@@ -288,7 +296,17 @@
 	rlwimi 8,3,21,6,10
 	rlwimi 9,3,21,6,10
 	mr 30,3
+	cmpwi 27,0
+	beq 1f
+	/* The rules are for cr4. cr1 is 12 bits before it. */
+	const32 6,0x018c6000
+	rlwinm 11,9,21,27,31
+	subi 11,11,12
+	rlwimi 9,11,11,16,20
 	cmpwi 5,0
+	beq 1f
+	subf 5,6,5
+1:	cmpwi 5,0
 	beq 1f
 	open 3
 	put 3,29

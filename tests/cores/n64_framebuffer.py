@@ -159,7 +159,6 @@ def main():
     def pipe(cpu,access,addr,size,value,_):
         assert addr==COEF and size in (4,8),(hex(addr),size)
         n=int.from_bytes(cpu.mem_read(DELTA,4),"big")
-        assert n%4==2,n
         pos=DELTA+4+(n-1)*12
         kind,target,_=struct.unpack(">III",cpu.mem_read(pos,12))
         assert kind==2
@@ -190,10 +189,16 @@ def main():
                     size=len(stream)
                     assert target%32==size%32==0
                     assert sequence==(1,target,size,2,target,0,3,0,0,4,target,size)
+                fifo=[stream for _,stream in writes]
                 trace=events
-                fifo=list(writes)
+                if src is None:
+                    # A fill drops the old lines instead of writing them back, and is done then.
+                    words=list(struct.unpack(f">{len(events)//4}I",events))
+                    calls=[words[1+3*j:4+3*j] for j in range(n)]
+                    keep=[[4,*c[1:]] if c[0]==1 else c for c in calls if c[0]!=4]
+                    trace=struct.pack(f">{1+3*len(keep)}I",len(keep),*sum(keep,[])).ljust(len(events),b"\0")
             else:
-                assert events==trace and fifo==writes,(label,args)
+                assert events==trace and fifo==[stream for _,stream in writes],(label,args)
             costs.append(cost)
         if measure:
             print(label,"C++ / PPC instructions",costs)

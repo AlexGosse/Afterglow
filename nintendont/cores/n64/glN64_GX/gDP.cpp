@@ -1252,17 +1252,24 @@ void gDPSetKeyGB(u32 cG, u32 sG, u32 wG, u32 cB, u32 sB, u32 wB )
 // Keep the libogc cache, FIFO and unaligned-load interfaces in C++.
 extern "C" void ag_fb_write(u32, const u8 *, u32, u32, u8 *);
 
-extern "C" volatile void *ag_fb_begin(u8 *address, u32 span)
+// The span is whole cache lines. What they hold is only needed if the source
+// can lie there. A fill replaces all of it, so the old lines are dropped, and
+// nothing reads the span until the fill is over.
+extern "C" volatile void *ag_fb_begin(u8 *address, u32 span, const u8 *src)
 {
-	DCFlushRange(address, span);
+	if (src)
+		DCFlushRange(address, span);
+	else
+		DCInvalidateRange(address, span);
 	GX_RedirectWriteGatherPipe(address);
 	return wgPipe;
 }
 
-extern "C" void ag_fb_end(u8 *address, u32 span)
+extern "C" void ag_fb_end(u8 *address, u32 span, const u8 *src)
 {
 	GX_RestoreWriteGatherPipe();
-	DCInvalidateRange(address, span);
+	if (src)
+		DCInvalidateRange(address, span);
 }
 
 extern "C" void ag_fb_unaligned(const u8 *s, u32 span)

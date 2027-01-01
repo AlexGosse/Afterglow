@@ -119,28 +119,38 @@ void gSPLoadUcodeEx( u32 uc_start, u32 uc_dstart, u16 uc_dsize )
 }
 
 #ifdef __GX__
+// The third row of the projection that gives GX the N64's depth from a vertex
+// that has gone through m. It comes from the last column of the inverse of m,
+// and needs its first two entries to be next to nothing. The entries are the
+// 3x3 minors below the last row, divided by the determinant. Products of two
+// floats are exact in double precision. Assembly is no faster here.
+static int matrixDepth(const f32 m[4][4], f32 depth[2])
+{
+	const f32 *a = m[0], *b = m[1], *c = m[2], *d = m[3];
+#define MINOR(i,j) ((f64)a[i] * b[j] - (f64)a[j] * b[i])
+	const f64 s01 = MINOR(0,1), s02 = MINOR(0,2), s03 = MINOR(0,3);
+	const f64 s12 = MINOR(1,2), s13 = MINOR(1,3), s23 = MINOR(2,3);
+#undef MINOR
+	const f64 m0 = c[1]*s23 - c[2]*s13 + c[3]*s12;
+	const f64 m1 = c[0]*s23 - c[2]*s03 + c[3]*s02;
+	const f64 m2 = c[0]*s13 - c[1]*s03 + c[3]*s01;
+	const f64 m3 = c[0]*s12 - c[1]*s02 + c[2]*s01;
+	const f64 det = d[3]*m3 - d[2]*m2 + d[1]*m1 - d[0]*m0;
+	const f64 limit = fabs(m2) * 1.0e-4f;
+	if (!(fabs(m0) <= limit && fabs(m1) <= limit) || m2 == 0.0 || det == 0.0)
+		return 0;
+	const f64 scale = -GXprojZScale / m2;
+	depth[0] = m3 * scale - GXprojZOffset;
+	depth[1] = det * scale;
+	return 1;
+}
+
 static void _gSPUpdateCombW()
 {
 	if (OGL.numTriangles)
 		OGL_DrawTriangles();
 
-	guMtx44Inverse( gSP.matrix.combined, OGL.GXprojTemp );
-
-	const f32 zTerm = fabsf( OGL.GXprojTemp[2][3] );
-	if (zTerm != 0.0f &&
-	    fabsf( OGL.GXprojTemp[0][3] ) <= zTerm * 1.0e-4f &&
-	    fabsf( OGL.GXprojTemp[1][3] ) <= zTerm * 1.0e-4f)
-	{
-		OGL.GXcombW[2][3] = GXprojZScale / OGL.GXprojTemp[2][3];
-		OGL.GXcombW[2][2] = -GXprojZOffset + (OGL.GXcombW[2][3] * OGL.GXprojTemp[3][3]);
-		OGL.GXcombWok = true;
-		OGL.GXuseCombW = true;
-	}
-	else
-	{
-		OGL.GXcombWok = false;
-		OGL.GXuseCombW = false;
-	}
+	OGL.GXcombWok = OGL.GXuseCombW = matrixDepth( gSP.matrix.combined, &OGL.GXcombW[2][2] ) != 0;
 
 	OGL.GXupdateMtx = true;
 }
@@ -3233,6 +3243,7 @@ void gSPObjSprite( u32 sp )
 #else // !__GX__
 	if (OGL.numTriangles)
 		OGL_DrawTriangles();
+	OGL_LeaveRects();
 
 	const BOOL objSpriteCombW = OGL.GXuseCombW;
 

@@ -630,7 +630,63 @@ void OGL_UpdateDepthUpdate()
 #endif // __GX__
 }
 
+#ifdef __GX__
+int OGL_rects;
+
+void OGL_LeaveRects()
+{
+	if (!OGL_rects)
+		return;
+	OGL_rects = OGL_RECTS_NONE;
+	OGL.GXupdateFog = true;
+	gDP.changed |= CHANGED_SCISSOR;
+	OGL_UpdateCullFace();
+	OGL_UpdateViewport();
+}
+
+static void updateStates();
+
 void OGL_UpdateStates()
+{
+	OGL_LeaveRects();
+	updateStates();
+}
+
+// OGL_UpdateStates() for a rectangle of this kind. Returns whether the last
+// one left everything as it has to be. Otherwise all but the vertex layout and
+// the scissor is set here.
+static bool enterRects( int kind )
+{
+	if (gSP.changed & (CHANGED_GEOMETRYMODE | CHANGED_VIEWPORT))
+		OGL_rects = OGL_RECTS_LOST;
+	const bool sameFog = !OGL.GXupdateFog && !(gDP.changed & CHANGED_FOGCOLOR);
+	// Filled rectangles ignore the scissor, and leave it marked as changed.
+	if (kind == OGL_RECTS_FILL && OGL_rects == OGL_RECTS_FILL)
+		gDP.changed &= ~CHANGED_SCISSOR;
+	if (kind == OGL_RECTS_FILL && OGL_rects > OGL_RECTS_FILL)
+		OGL.GXupdateFog = true;
+	updateStates();
+	const int last = OGL_rects;
+	if (last == OGL_RECTS_NONE || last == OGL_RECTS_LOST)
+	{
+		GX_SetCullMode (GX_CULL_NONE);
+		Mtx44 GXprojection;
+		guOrtho(GXprojection, 0, VI.height, 0, VI.width, 1.0f, -1.0f);
+		GX_LoadProjectionMtx(GXprojection, GX_ORTHOGRAPHIC);
+		GX_LoadPosMtxImm(OGL.GXmodelViewIdent,GX_PNMTX0);
+		GX_SetViewport((f32) OGL.GXorigX,(f32) OGL.GXorigY,(f32) OGL.GXwidth,(f32) OGL.GXheight, 0.0f, 1.0f);
+	}
+	// With fog a texture would come out too dark (Link's subscreen). N64
+	// rectangles have none, and there is no fog per vertex here.
+	if (kind == OGL_RECTS_TEXTURED && (last != kind || !sameFog))
+		GX_SetFog(GX_FOG_NONE, 0.1f, 1.0f, 0.0f, 1.0f, (GXColor){0, 0, 0, 255});
+	return last == kind;
+}
+
+static void updateStates()
+#else
+void OGL_UpdateStates()
+#endif // __GX__
 {
 #ifdef __GX__
 	if (OGL.GXclearColorBuffer || OGL.GXclearDepthBuffer)
@@ -1400,6 +1456,9 @@ bool OGL_triangleLayout;
 
 void OGL_DrawTriangles()
 {
+#ifdef __GX__
+	OGL_LeaveRects();
+#endif // __GX__
 
 	if (OGL.usePolygonStipple && (gDP.otherMode.alphaCompare == G_AC_DITHER) && !(gDP.otherMode.alphaCvgSel))
 	{
@@ -1634,9 +1693,8 @@ void OGL_DrawLine( SPVertex *vertices, int v0, int v1, float width )
 
 void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 {
-	OGL_UpdateStates();
-
 #ifndef __GX__
+	OGL_UpdateStates();
 	glDisable( GL_SCISSOR_TEST );
 	glDisable( GL_CULL_FACE );
 	glMatrixMode( GL_PROJECTION );
@@ -1659,14 +1717,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 	OGL_UpdateViewport();
 	glEnable( GL_SCISSOR_TEST );
 #else // !__GX__
-	GX_SetScissor((u32) 0,(u32) 0,(u32) OGL.width,(u32) OGL.height);	//Disable Scissor
-	GX_SetCullMode (GX_CULL_NONE);
-	Mtx44 GXprojection;
-	guOrtho(GXprojection, 0, VI.height, 0, VI.width, 1.0f, -1.0f);
-	GX_LoadProjectionMtx(GXprojection, GX_ORTHOGRAPHIC); 
-	GX_LoadPosMtxImm(OGL.GXmodelViewIdent,GX_PNMTX0);
-
-	GX_SetViewport((f32) OGL.GXorigX,(f32) OGL.GXorigY,(f32) OGL.GXwidth,(f32) OGL.GXheight, 0.0f, 1.0f);
+	const bool again = enterRects( OGL_RECTS_FILL );
 
 	GXColor GXcol;
 	GXcol.r = GXcastf32u8(color[0]);
@@ -1685,18 +1736,24 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 		cache.GXnoZTexPrimCnt++;
 	}
 
-	//set vertex description here
-	OGL_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
-	GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
+	if (!again)
+	{
+		GX_SetScissor((u32) 0,(u32) 0,(u32) OGL.width,(u32) OGL.height);	//Disable Scissor
 
-	//set vertex attribute formats here
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
+		//set vertex description here
+		OGL_ClearVtxDesc();
+		GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
+		GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
+		GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
+
+		//set vertex attribute formats here
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
+		OGL_rects = OGL_RECTS_FILL;
+	}
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);	//TODO: This may fail for G_ZS_PRIM... log and fix, maybe with guOrtho
 //		GX_Position3f32( ulx, uly, (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz );
 		GX_Position3f32( ulx, uly, gSP.viewport.nearz );
@@ -1717,9 +1774,6 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 	GX_End();
 
 	OGL.GXupdateMtx = true;
-
-	OGL_UpdateCullFace();
-	OGL_UpdateViewport();
 	gDP.changed |= CHANGED_SCISSOR;	//Restore scissor in OGL_UpdateStates() before drawing next geometry.
 #endif // __GX__
 }
@@ -1735,18 +1789,13 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 		{ lrx, lry, gDP.otherMode.depthSource == G_ZS_PRIM ? gDP.primDepth.z : gSP.viewport.nearz, 1.0f, { /*gDP.blendColor.r, gDP.blendColor.g, gDP.blendColor.b, gDP.blendColor.a*/1.0f, 1.0f, 1.0f, 0.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }, lrs, lrt, lrs, lrt, 0.0f },
 	};
 
-	OGL_UpdateStates();
-
 #ifdef __GX__
-	// If we have fog applied, we're going to possibly darken the texture here.
-	// Link's subscreen picture was being made way too dark here on GX.
-	// The PC code path doesn't need to do this because with GL_FOG_COORDINATE_SOURCE_EXT
-	// that means "no fog" regardless of what the scene left
-	// enabled and on GX we don't have per-vertex fog, so set to nothing here.
-	GX_SetFog(GX_FOG_NONE, 0.1f, 1.0f, 0.0f, 1.0f, (GXColor){0, 0, 0, 255});
+	const bool again = enterRects( OGL_RECTS_TEXTURED );
 #endif // __GX__
 
 #ifndef __GX__
+	OGL_UpdateStates();
+
 	glDisable( GL_CULL_FACE );
 	glMatrixMode( GL_PROJECTION );
     glLoadIdentity();
@@ -1754,18 +1803,14 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 	glViewport( 0, OGL.heightOffset, OGL.width, OGL.height );
 #else // !__GX__
 	//Note: Scissoring may need to be reworked here
-	float ulx1 = max(OGL.GXorigX + gDP.scissor.ulx * OGL.GXscaleX, 0);
-	float uly1 = max(OGL.GXorigY + gDP.scissor.uly * OGL.GXscaleY, 0);
-	float lrx1 = max(OGL.GXorigX + min(gDP.scissor.lrx * OGL.GXscaleX,OGL.GXwidth), 0);
-	float lry1 = max(OGL.GXorigY + min(gDP.scissor.lry * OGL.GXscaleY,OGL.GXheight), 0);
-	GX_SetScissor((u32) ulx1,(u32) uly1,(u32) (lrx1 - ulx1),(u32) (lry1 - uly1));
-	GX_SetCullMode (GX_CULL_NONE);
-	Mtx44 GXprojection;
-	guOrtho(GXprojection, 0, VI.height, 0, VI.width, 1.0f, -1.0f);
-	GX_LoadProjectionMtx(GXprojection, GX_ORTHOGRAPHIC); 
-	GX_LoadPosMtxImm(OGL.GXmodelViewIdent,GX_PNMTX0);
-
-	GX_SetViewport((f32) OGL.GXorigX,(f32) OGL.GXorigY,(f32) OGL.GXwidth,(f32) OGL.GXheight, 0.0f, 1.0f);
+	if (!again)		// otherwise it is as it was, or has just been set
+	{
+		float ulx1 = max(OGL.GXorigX + gDP.scissor.ulx * OGL.GXscaleX, 0);
+		float uly1 = max(OGL.GXorigY + gDP.scissor.uly * OGL.GXscaleY, 0);
+		float lrx1 = max(OGL.GXorigX + min(gDP.scissor.lrx * OGL.GXscaleX,OGL.GXwidth), 0);
+		float lry1 = max(OGL.GXorigY + min(gDP.scissor.lry * OGL.GXscaleY,OGL.GXheight), 0);
+		GX_SetScissor((u32) ulx1,(u32) uly1,(u32) (lrx1 - ulx1),(u32) (lry1 - uly1));
+	}
 #endif // __GX__
 
 	if (combiner.usesT0)
@@ -2040,23 +2085,27 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 		cache.GXnoZTexPrimCnt++;
 	}
 
-	//set vertex description here
-	OGL_ClearVtxDesc();
-	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
-	GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
-	GX_SetVtxDesc(GX_VA_TEX1MTXIDX, GX_TEXMTX0);
-	GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
-	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX1, GX_DIRECT);
-	GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
-	//set vertex attribute formats here
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
-	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
+	if (!again)
+	{
+		//set vertex description here
+		OGL_ClearVtxDesc();
+		GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
+		GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
+		GX_SetVtxDesc(GX_VA_TEX1MTXIDX, GX_TEXMTX0);
+		GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
+		GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_TEX1, GX_DIRECT);
+		GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
+		//set vertex attribute formats here
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
+		GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
+		OGL_rects = OGL_RECTS_TEXTURED;
+	}
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
 		GX_Position3f32( rect[0].x, rect[0].y, rect[0].z );
 		GX_Color4u8( GXcol.r, GXcol.g, GXcol.b, GXcol.a ); 
@@ -2101,13 +2150,13 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 	glLoadIdentity();
 #else // !__GX__
 	OGL.GXrenderTexRect = false;
-	// Put back whatever fog the scene had configured.
-	GX_SetFog(OGL.GXfogType, OGL.GXfogStartZ, OGL.GXfogEndZ, -1.0f, 1.0f, OGL.GXfogColor);
 	OGL.GXupdateMtx = true;
 	gDP.changed |= CHANGED_SCISSOR;	//Restore scissor in OGL_UpdateStates() before drawing next geometry.
 #endif // __GX__
+#ifndef __GX__
 	OGL_UpdateCullFace();
 	OGL_UpdateViewport();
+#endif // __GX__
 }
 
 void OGL_ClearDepthBuffer()

@@ -209,8 +209,8 @@ static inline u32 CPUReadHalfWord(u32 address)
 	u8 pageIdx = alignedAddress >> 24;
 	u8* base = gbaReadTable.readPages[pageIdx];
 
-	// FAST PATH
-	if (LIKELY(base != NULL)) {
+	// FAST PATH, but not for the clock and the sensors of a cartridge
+	if (LIKELY(base != NULL) && LIKELY((u32)(alignedAddress - 0x80000c4) > 4)) {
 		u32 value = READ16LE((u16*)(base + (alignedAddress & gbaReadTable.readMasks[pageIdx])));
 		if(UNLIKELY(address & 1)) {
 			value = (value >> 8) | (value << 24);

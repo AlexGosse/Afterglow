@@ -198,6 +198,7 @@
 #define PPC_STBZX(rS, rA, rB)           ((31 << 26) | ((rS) << 21) | ((rA) << 16) | ((rB) << 11) | (215 << 1)) // Store Byte Zero
 
 #define PPC_RLWINM(rA, rS, sh, mb, me)	((21 << 26) | ((rS) << 21) | ((rA) << 16) | ((sh) << 11) | ((mb) << 6) | ((me) << 1))
+#define PPC_NEG(rD, rA)					((31 << 26) | ((rD) << 21) | ((rA) << 16) | (104 << 1))
 #define PPC_RLWNM(rA, rS, rB, mb, me)	((23 << 26) | ((rS) << 21) | ((rA) << 16) | ((rB) << 11) | ((mb) << 6) | ((me) << 1))
 #define PPC_RLWIMI(rA, rS, sh, mb, me)	((20 << 26) | ((rS) << 21) | ((rA) << 16) | ((sh) << 11) | ((mb) << 6) | ((me) << 1))
 #define PPC_SRWI(rA, rS, sh)			PPC_RLWINM(rA, rS, (32 - (sh)) & 31, sh, 31)

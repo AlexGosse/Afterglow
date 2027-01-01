@@ -508,7 +508,11 @@ arm_half:
 	rlwinm	4, 3, 27, 30, 31	/* 1 LDRH, 2 LDRSB, 3 LDRSH */
 	cmpwi	5, 0
 	cmpwi	1, 4, 2
-	beql-	arm_cartridge16
+	beq-	arm_bail
+	srwi	4, 9, 4			/* the clock of some cartridges, at 080000C4 to C8 */
+	xoris	4, 4, 0x80
+	cmpwi	4, 12
+	beq-	arm_bail
 	and	0, 9, 0
 	beq	1, 7f
 	andi.	4, 9, 1
@@ -559,20 +563,6 @@ arm_storehalf:
 	add	4, 4, 12
 	addi	4, 4, 2
 	next
-/* Page 8 isn't in the table because of the clock some cartridges have. Only halfwords at C4, C6 and C8 reach it. */
-arm_cartridge16:
-	rlwinm	4, 9, 28, 12, 31
-	cmpwi	4, 12
-	beq-	arm_bail
-arm_cartridge:
-	srwi	4, 9, 24
-	lwz	5, 36(26)
-	cmpwi	4, 8
-	lwz	0, 1024 + 36(26)
-	bne-	arm_bail
-	cmpwi	5, 0
-	bnelr
-	b	arm_bail
 /* A page with translated code: only regions 2 and 3 have those, and the others share their flags' places. */
 arm_translated:
 	rlwinm	0, 9, 8, 24, 30
@@ -628,7 +618,7 @@ arm_translated:
 	lwz	5, 0(4)
 	lwz	0, 1024(4)
 	cmpwi	5, 0
-	beql-	arm_cartridge
+	beq-	arm_bail
 	.if \b == 0
 	rlwinm	0, 0, 0, 0, 29
 	.endif

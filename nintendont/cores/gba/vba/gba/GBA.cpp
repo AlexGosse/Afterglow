@@ -1399,14 +1399,13 @@ static __attribute__((noinline)) bool dmaVideoPpc(u32 &s, u32 &d, u32 si, u32 co
 
   const u32 span = si ? bytes : width;
   const u8 *in = gbaReadTable.readPages[page];
+  if (page == 8 && source < 0x080000cc)
+    return false;  // Here mapped RTC and sensor reads can have side effects.
   if (in) {
     const u32 mask = gbaReadTable.readMasks[page];
     if ((source & mask) + span > mask + 1 || (source & 0xffffff) + span > 0x1000000)
       return false;
     in += source & mask;
-  } else if (page == 8 && source >= 0x080000cc && source + span <= 0x09000000) {
-    // Below this point mapped RTC and sensor reads can have side effects.
-    in = rom + (source & 0xffffff);
   } else {
     return false;
   }
@@ -2261,9 +2260,10 @@ static inline void GBA_InitMemoryPages() {
     gbaReadTable.readMasks[0x07] = 0x3FF;
     gbaWritePagePtrs[0x07]       = oam;
 
-    // 0x09 - 0x0C: ROM (Wait States 1 & 2)
-    // 0x08 is intentionally left NULL to force RTC checks via slow-path.
-    for (int i = 0x09; i <= 0x0C; i++) {
+    // 0x08 - 0x0C: ROM. Only halfword reads can reach the clock at 0x080000C4,
+    // and CPUReadHalfWord() looks for that itself. Without an entry for 0x08
+    // translated Thumb code would stop at every read from the cartridge.
+    for (int i = 0x08; i <= 0x0C; i++) {
         gbaReadTable.readPages[i] = rom;
         gbaReadTable.readMasks[i] = 0x1FFFFFF;
     }

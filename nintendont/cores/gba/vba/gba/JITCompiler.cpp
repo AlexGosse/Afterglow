@@ -1031,7 +1031,18 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 						// ARM restricts shift amount to bottom 8 bits for register shifts
 						*emitPtr++ = PPC_RLWINM(PPC_R12, hostRs, 0, 24, 31); // R12 = Rs & 0xFF
 
-						// Skip the shift operation entirely if the shift amount is 0 (Rd and C are unchanged)
+						// The flags must be in their register on both sides of the branch below
+						EnsureFlagsLoaded(emitPtr);
+
+						// The PowerPC shifts look at 6 bits of the amount only, and 63 gives the
+						// same result and carry as every amount above it
+						if (op != 7) {
+							*emitPtr++ = PPC_CMPWI(0, PPC_R12, 63);
+							*emitPtr++ = PPC_BLE(8);
+							*emitPtr++ = PPC_LI(PPC_R12, 63);
+						}
+
+						// Skip the shift if the amount is 0 (Rd and C are unchanged, N and Z are not)
 						*emitPtr++ = PPC_CMPWI(0, PPC_R12, 0);
 						u32* branchSkip = emitPtr++;
 
@@ -1042,14 +1053,18 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 						    *emitPtr++ = PPC_LI(PPC_R11, 32);
 						    *emitPtr++ = PPC_SUBF(PPC_R11, PPC_R12, PPC_R11); // R11 = 32 - Rs
 						    *emitPtr++ = PPC_SRW(PPC_R10, hostRd, PPC_R11);   // R10 = hostRd >> (32 - Rs)
-						} else if (op == 3 || op == 4 || op == 7) {
-						    // LSR, ASR, ROR: The last shifted out bit is at position (shift_amount - 1)
+						} else if (op == 4) {
+						    // ASR: like LSR, but amounts above 32 give copies of the sign
+						    *emitPtr++ = PPC_ADDI(PPC_R11, PPC_R12, -1);
+						    *emitPtr++ = PPC_SRAW(PPC_R10, hostRd, PPC_R11);
+						} else if (op == 3) {
+						    // LSR: The last shifted out bit is at position (shift_amount - 1)
 						    *emitPtr++ = PPC_ADDI(PPC_R11, PPC_R12, -1);      // R11 = Rs - 1
 						    *emitPtr++ = PPC_SRW(PPC_R10, hostRd, PPC_R11);   // R10 = hostRd >> (Rs - 1)
 						}
 
 						// Funnel the extracted LSB into the packed flag register
-						EmitFlagBit(FLAG_C, PPC_R10, 0);
+						if (op != 7) EmitFlagBit(FLAG_C, PPC_R10, 0);
 
 						if (op == 2) { // LSL
 							*emitPtr++ = PPC_SLW(hostRd, hostRd, PPC_R12);
@@ -1061,13 +1076,14 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 							*emitPtr++ = PPC_LI(PPC_R11, 32);
 							*emitPtr++ = PPC_SUBF(PPC_R11, PPC_R12, PPC_R11);       // R11 = 32 - Shift
 							*emitPtr++ = PPC_RLWNM(hostRd, hostRd, PPC_R11, 0, 31); // Rotate Left by (32 - Rs)
+							EmitFlagBit(FLAG_C, hostRd, 1); // The carry is the new bit 31
 						}
-
-						// Extract N and Z Flags natively
-						EmitNZFlags(hostRd);
 
 						// Back-patch the skip branch
 						*branchSkip = PPC_BEQ((u32)((emitPtr - branchSkip) * 4));
+
+						// Extract N and Z Flags natively
+						EmitNZFlags(hostRd);
 
 						// Matches thumb40_2 / thumb40_3 / thumb41_0 / thumb41_3:
 						// clockTicks = codeTicksAccessSeq16(armNextPC) + 1;
@@ -1422,6 +1438,7 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 						*emitPtr++ = PPC_RLWINM(PPC_R9, PPC_R12, 3, 27, 28); // R9 = (R12 & 3) * 8 (Extract rotation)
 						*emitPtr++ = PPC_RLWINM(PPC_R12, PPC_R12, 0, 0, 29); // Clear bits 30-31 (Word align)
 					} else if (accessType == 2) {
+						if (isMemLoad) *emitPtr++ = PPC_RLWINM(PPC_R9, PPC_R12, 3, 28, 28); // R9 = (R12 & 1) * 8
 						*emitPtr++ = PPC_RLWINM(PPC_R12, PPC_R12, 0, 0, 30); // Clear bit 31 (Halfword align)
 					}
 
@@ -1452,7 +1469,10 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 							*emitPtr++ = PPC_RLWNM(hostRd, hostRd, PPC_R9, 0, 31); // Rotate left by (32 - R9)
 						}
 						else if (accessType == 2) {
+							// An odd address turns the value by 8 bits, like CPUReadHalfWord()
 							*emitPtr++ = PPC_LHBRX(hostRd, PPC_R10, PPC_R12);
+							*emitPtr++ = PPC_NEG(PPC_R9, PPC_R9);
+							*emitPtr++ = PPC_RLWNM(hostRd, hostRd, PPC_R9, 0, 31);
 							if (isSignExtended) *emitPtr++ = PPC_EXTSH(hostRd, hostRd);
 						}
 						else {

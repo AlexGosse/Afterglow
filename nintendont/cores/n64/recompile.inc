@@ -2,6 +2,7 @@
  * Recompile.c and the delay slot and COP1 flags in MIPS-to-PPC.c. Offsets
  * of R4300 and the register descriptors are checked by static assertions
  * next to those declarations. */
+#include "pins.inc"
 	.set PC_LAST,4
 	.set GPR,8
 	.set LOCAL_RS,284

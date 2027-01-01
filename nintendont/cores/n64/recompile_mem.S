@@ -1030,12 +1030,12 @@
 3:	addi 3,1,SPLIT
 	bl emitFlushOf
 	/* The guest register is in memory now, wherever it was. */
-	slwi 3,28,3
-	addis 3,3,0x807c
-	addi 3,3,GPR+4			/* lwz r3,rs */
-	lis 4,0x3863			/* addi r3,r3,immed */
-	rlwimi 4,17,0,16,31
-	bl ag_emit_pair
+	mr 3,28
+	li 4,3
+	bl ag_load_low
+	lis 3,0x3863			/* addi r3,r3,immed */
+	rlwimi 3,17,0,16,31
+	bl set_next_dst
 	bl .Lcall
 	addi 3,1,AFTER
 	bl emitReloadOf

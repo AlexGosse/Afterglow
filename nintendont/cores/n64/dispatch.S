@@ -4,9 +4,11 @@
  */
 #if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 	.text
+#include "pins.inc"
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
 	 * r26 pending branch, r30 source function, r21 destination function.
-	 * r18 recent entries, r19 where the guest code returns to.
+	 * r18 recent entries. Translated code has guest registers in r19 to r22
+	 * and r26, see pins.inc. None of what is there survives it.
 	 * r14 ram_size, r15 the LRU stamp that linked jumps store,
 	 * r16 count_per_op, r17 the clock of translated code (guest_clock.S).
 	 * It is worked out when that code is entered, from Count in memory. */
@@ -74,16 +76,12 @@ dynarec:
 	stw 31,76(1)
 	lis 28,r4300@ha
 	addi 28,28,r4300@l
-	lis 20,invalid_code@ha
-	lwz 20,invalid_code@l(20)
 	lis 14,ram_size@ha
 	lis 16,count_per_op@ha
 	lwz 14,ram_size@l(14)
 	lwz 16,count_per_op@l(16)
 	lis 18,ag_recent@ha
-	lis 19,.Lreturned@ha
 	addi 18,18,ag_recent@l
-	addi 19,19,.Lreturned@l
 	mr 22,3
 	li 26,0
 	bl ag_registers_in		/* C code may have changed them */
@@ -91,6 +89,8 @@ dynarec:
 	cmpwi 4,0
 	bne .Lexit
 .Ldispatch:
+	lis 20,invalid_code@ha
+	lwz 20,invalid_code@l(20)
 	/* Clean direct-mapped aliases need no writes or TLB lookup. Read
 	 * both flags before deciding. Use the shared helper on a dirty pair. */
 	srwi 4,22,30
@@ -190,24 +190,33 @@ dynarec:
 	subf 7,8,7
 	cmpwi 7,9,0		/* see guest_clock.S */
 	subf 17,6,7
+	lis 10,ag_wide_regs@ha
 	mtctr 25
+	lwz 10,ag_wide_regs@l(10)
+	lis 11,ag_unpinned@ha
 	mr 30,21
-	stw 19,12(1)
+	lis 9,.Lreturned@ha
+	stw 10,ag_unpinned@l(11)
+	addi 9,9,.Lreturned@l
 	li 31,0
+	stw 9,12(1)
+	each_pin load_pin
 .Lenter:
 	bctrl
 .Lreturned:
 	/* blr preserves LR; blrl reports the source branch as LR - 4, and
 	 * r30 is its function then. */
-	mflr 26
+	mflr 11
+	bl ag_pins_out
+	lwz 9,12(1)
 	lwz 4,2772(28)
 	rlwinm 5,3,30,22,31
 	stw 3,0(28)
 	mr 22,3
 	mullw 5,5,16
 	cmpwi 1,4,0
-	cmpw 26,19
-	addi 26,26,-4
+	cmpw 11,9
+	addi 26,11,-4
 	bne .Lcheck
 	li 26,0
 .Lcheck:
@@ -357,6 +366,7 @@ ag_return:
 #endif
 	bctr
 .Lleft:
+	bl ag_pins_out
 	stw 3,0(28)
 	mr 22,3
 	li 26,0

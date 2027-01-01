@@ -11,6 +11,7 @@ function run as they are written and as RecompCache_Link() changes them.
 """
 from pathlib import Path
 import random
+import re
 import struct
 import tempfile
 
@@ -239,6 +240,7 @@ class Mips:
 
 
 VECTOR = 0x80000180
+PINS = {int(a): int(b) for a, b in re.findall(r"\\do (\d+),(\d+)", (CORE/"pins.inc").read_text())}
 ERET, BRANCHES = 0x42000018, (2, 3, 4, 5, 6, 7, 20, 21, 22, 23)
 TYPES = {0: 35, 1: 33, 2: 32, 3: 55, 4: 39, 5: 37, 6: 36, 7: 49, 8: 53, 14: 43, 15: 41, 16: 40, 17: 63, 18: 57, 19: 61}
 SIZE = {32: 1, 36: 1, 40: 1, 33: 2, 37: 2, 41: 2, 35: 4, 39: 4, 43: 4, 49: 4, 57: 4, 55: 8, 63: 8, 53: 8, 61: 8}
@@ -450,6 +452,20 @@ class Machine:
     def word_at(self, at):
         return struct.unpack(">I", self.cpu.mem_read(at, 4))[0]
 
+    def pins_in(self):
+        """The dispatcher's part. Translated code must not look for these registers in memory."""
+        unpinned = self.word_at(self.state[1]["ag_unpinned"])
+        for guest, host in PINS.items():
+            if not unpinned >> guest & 1:
+                self.cpu.reg_write(UC_PPC_REG_0+host, self.word(12+8*guest))
+                self.word(12+8*guest, self.rng.getrandbits(32))
+
+    def pins_out(self):
+        unpinned = self.word_at(self.state[1]["ag_unpinned"])
+        for guest, host in PINS.items():
+            if not unpinned >> guest & 1:
+                self.word(12+8*guest, self.cpu.reg_read(UC_PPC_REG_0+host))
+
     def registers(self):
         """The guest's registers, where only some have an upper half in memory."""
         regs = struct.unpack(">34Q", self.cpu.mem_read(STATE+8, 272))
@@ -555,7 +571,9 @@ class Machine:
         self.model.tlb = expected.tlb
         cpu.mem_write(RAM, ram)
         self.pages(pages)
-        keep = {i: 0xabc00000+i for i in range(14, 27) if i not in (14, 15, 17, 23, 24, 25)}
+        keep = {i: 0xabc00000+i for i in (16, 18)}
+        cpu.mem_write(self.state[1]["ag_unpinned"], struct.pack(">I", self.wide))
+        self.pins_in()
         for i, v in keep.items():
             cpu.reg_write(UC_PPC_REG_0+i, v)
         odd = STATE+FPR_DATA-(0 if fr else 12)
@@ -585,6 +603,8 @@ class Machine:
                 cpu.reg_write(UC_PPC_REG_0+17, cpu.reg_read(UC_PPC_REG_0+17)-later & M32)
                 expected.limit = expected.limit+later & M32
                 expected.go_on(code, pc)
+                self.pins_out()
+                self.pins_in()
                 self.destroy()
                 for i in (23, 24, 25):
                     cpu.reg_write(UC_PPC_REG_0+i, self.rng.getrandbits(32))
@@ -597,6 +617,7 @@ class Machine:
                                   [hex(cpu.reg_read(UC_PPC_REG_0+i)) for i in range(32)]))
         if hook:
             cpu.hook_del(hook)
+        self.pins_out()
         if self.widened:
             return None
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0+1) == STACK

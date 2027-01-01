@@ -39,6 +39,7 @@ extern unsigned int fpr_odd_base;
 // Host pointers into RDRAM, see genHostAccess. C functions keep them.
 #define DYNAREG_PTR     22	// pointer k is 22+k
 #define DYNAREG_RAMSIZE 14
+// r19 to r22 and r26 hold guest registers, see pins.inc
 // What jumps between functions store as the LRU stamp of the destination
 #define DYNAREG_LRU     15
 
@@ -110,6 +111,7 @@ unsigned int ag_widen(unsigned int pc, int reg);
 
 // Where the last ERET went, for entries that are only valid then. See add_resume_point().
 extern unsigned int ag_resume_pc;
+extern unsigned int ag_unpinned;        // See ag_pins_out in guest_clock.S
 
 // See ag_wide_regs in Register-Cache.h. The first two are in guest_clock.S.
 void ag_upper_halves(void);             // Write the ones that are out of date

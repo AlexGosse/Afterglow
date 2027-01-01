@@ -23,7 +23,7 @@ def prepare(tmp):
 #define calloc N64_Calloc
 typedef unsigned u32;
 extern unsigned long *rdram;
-extern unsigned int ag_resume_pc;
+extern unsigned int ag_resume_pc, ag_unpinned;
 void *N64_Calloc(unsigned,unsigned);
 void release(int);
 void init_block(PowerPC_block*);
@@ -65,7 +65,17 @@ guest3: li 3,3
     mr 7,30
     mr 8,31
     mr 9,17
+    lis 11,pins@ha
+    addi 11,11,pins@l
+    .set i,0
+    .irp r,19,20,21,22,26
+    stw \r,i(11)
+    .set i,i+4
+    .endr
     bl step
+    .irp r,19,20,21,22,26           // translated code changes them
+    addi \r,\r,77
+    .endr
     lwz 0,12(1)
     lis 4,tailfunc@ha
     lwz 30,tailfunc@l(4)
@@ -101,6 +111,10 @@ PowerPC_func *tailfunc;
 // For the guest: the clock for the next PC, whether to use ag_return, and its r4.
 struct { unsigned clock,jump,due; } left;
 static unsigned returns,expected,regs;
+// What the guest found in the registers of pins.inc, and what should be there
+unsigned pins[5];
+static unsigned pinned[5];
+static const unsigned char guests[5]={5,4,2,31,29};
 unsigned ag_wide_regs, ag_wide_wanted;
 void *memset(void *to,int c,unsigned n){
     for(unsigned i=0;i<n;i+=4) *(volatile unsigned*)((char*)to+i)=c*0x01010101u;
@@ -219,8 +233,12 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
     }
     if(regs){
         // Translated code only keeps the lower halves of some registers.
-        if(ag_wide_regs!=(1<<5|1<<31|1))__builtin_trap();
+        if(ag_wide_regs!=((regs!=3)<<5|(regs&1)<<31|1))__builtin_trap();
         ((unsigned*)&r4300.gpr[7])[0]=clock;
+    }
+    for(unsigned i=0;i<5;i++) if(!(ag_wide_regs>>guests[i]&1)){
+        if(pins[i]!=pinned[i])__builtin_trap();
+        pinned[i]+=77;
     }
     if(returns && !state->overflow && r4300.nextLRU-f->lru>1)__builtin_trap();
     Count=clock+r4300.next_interrupt+((pc&0xfff)>>2)*count_per_op;
@@ -268,7 +286,8 @@ void replay(const unsigned *ops,unsigned n,unsigned lru,unsigned retry){
     ag_wide_regs=0;
     for(unsigned i=1;i<32;i++) r4300.gpr[i]=(int)(0x12345678*i);
     r4300.hi=r4300.lo=-5;
-    if(regs){ r4300.gpr[5]=0x123456789ll; r4300.gpr[31]=0x80000000ll; r4300.lo=1ll<<32; }
+    if(regs){ if(regs!=3) r4300.gpr[5]=0x123456789ll; if(regs&1) r4300.gpr[31]=0x80000000ll; r4300.lo=1ll<<32; }
+    for(unsigned i=0;i<5;i++) pinned[i]=(unsigned)r4300.gpr[guests[i]];
     remain=n; trace=ops;
     r4300.stop=n==0;
     r4300.nextLRU=lru;
@@ -280,7 +299,8 @@ void replay(const unsigned *ops,unsigned n,unsigned lru,unsigned retry){
     ag_forget_entries();    // as init_blocks() does
 #endif
     dynarec(0x80004000);
-    if(remain || (long long)r4300.gpr[7]!=(int)(0x12345678*7) || (regs && r4300.gpr[5]!=0x123456789ll))__builtin_trap();
+    if(remain || (long long)r4300.gpr[7]!=(int)(0x12345678*7) || (regs && regs!=3 && r4300.gpr[5]!=0x123456789ll))__builtin_trap();
+    for(unsigned i=0;i<5;i++) if((unsigned)r4300.gpr[guests[i]]!=pinned[i])__builtin_trap();
     if(returns) {
         // Stamps are coarser on the fast way, step() checks them.
         r4300.nextLRU=state->overflow=0;
@@ -370,7 +390,7 @@ def main():
             ops.append((0x1000 if i%41==0 else address,int(flags)))
         check(ops,rng.choice([0,0x7ffffff0,0xfffffff0]),2+trial%3//2,"fast, mixed" if trial==0 else None)
     # Registers that already hold more than 32 bits, as after loading a state.
-    for way in (4,6):
+    for way in (4,6,8,10,12,14):
         check([(0x80004000+4*(i%16),0) for i in range(64)],0,way)
     print("PASS",total,"guest block returns")
 

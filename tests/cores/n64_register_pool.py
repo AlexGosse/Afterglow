@@ -255,7 +255,7 @@ def main():
             data={SRC:struct.pack(">III",20,pos,value),DST:bytes(65536),DELTA:bytes(5200)}
             a,b=[invoke(m,"replay",(SRC,1),data,False)[0] for m in machines]
             assert a==b
-            assert struct.unpack(">II",a[DST][:8])==((pos,pos) if pos<32 else (6,8))
+            assert struct.unpack(">II",a[DST][:8])==((pos,pos) if pos<16 else (0xffffffff,pos) if pos<32 else (6,8))
     print("PASS 132 byte-order, reservation and LRU tie checks")
     rng=random.Random(4300)
     for group in range(4):

@@ -36,12 +36,12 @@ The default build runs the whole MIPS to PowerPC translator in assembly. `recomp
 
 | Generated guest code | C instructions | Assembly instructions |
 |---|---:|---:|
-| Integer | 2,565,659 | 1,505,470 |
-| Loads and stores | 12,728,015 | 6,258,129 |
-| Floating point | 2,342,979 | 1,380,228 |
-| COP0 | 1,135,523 | 715,663 |
-| Branches | 9,109,565 | 4,702,838 |
-| Mixed | 10,011,573 | 5,116,750 |
+| Integer | 2,275,215 | 1,452,614 |
+| Loads and stores | 12,684,164 | 6,312,049 |
+| Floating point | 2,340,372 | 1,381,709 |
+| COP0 | 1,111,857 | 719,838 |
+| Branches | 9,092,138 | 4,735,870 |
+| Mixed | 9,966,322 | 5,140,390 |
 
 These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
 
@@ -73,6 +73,7 @@ A few things that translated code does all the time are shorter now. Both conver
 - Registers stay mapped where a conditional branch is not taken. They are written back on the way the branch takes, and in rare code when an interrupt is due. That code is also the entry for going on afterwards: it loads the registers again, so the function need not be translated a second time. Such an entry relies on what was known before the branch. It is marked by bit 0 of its address in `code_addr`, and the dispatcher takes it only if the last exception returned to that very instruction (`ag_resume_pc`).
 - The result of a floating-point comparison stays in `cr4`, and a branch that follows within two instructions uses it there (`known_compare` in `Recompile.c`). `NOP` is translated to nothing.
 - Registers hold 64 bits, but nearly all games use 32. The upper half of a register in memory is only kept up to date if the register has a bit in `ag_wide_regs` (HI and LO share bit 0), otherwise it counts as the sign of the lower half. A bit is set for good, and everything translated again, when translation meets an instruction that can need more (`ag_wide_wanted`), when `LD` or `LWU` loads more (`genNarrowCheck`, `ag_widen`), or when the interpreter leaves more. `LD` and `SD` that only save and restore registers set none. **C code that reads the upper halves needs `ag_upper_halves` first**; the dispatcher calls it before it returns, and looks at all registers when it starts (`ag_registers_in`).
+- Five N64 registers (`sp`, `ra`, `v0`, `a0` and `a1`) live in Wii registers that C functions keep, across all translated functions. `pins.inc` and `ag_pins` in `Register-Cache.c` list them. Their places in memory are out of date while translated code runs. `guest_clock.S` and the dispatcher store them before anything in C may look and load them again after. Only lower halves are held this way, so a register with a bit in `ag_wide_regs` loses its place and is handled like the others.
 - What rarely happens (calls to `dyna_mem`, `0xA0000000` addresses, mapped pages, stores near code, a floating-point unit that is off) is collected and put behind the function (`begin_rare` and `place_rare` in `Recompile.c`). Long functions get it in several places, because a conditional branch reaches only 32 KiB.
 
 `tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first, others go to an address in any register. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.

@@ -3,20 +3,21 @@
  * Store emission follows the original compiler for both Status.FR modes.
  * FPR mappings and individual spill callbacks are in register_fp.S. */
 #ifndef AFTERGLOW_PORTABLE
+#include "pins.inc"
 	.text
 	.globl ag_take_register
 	.type ag_take_register,@function
 ag_take_register:
 	/* The first set bit identifies the first nonzero byte on Broadway.
-	 * Keep all 32 positions, including restored temporary reservations. */
-	.irp offset,0,4,8,12,16,20,24,28
+	 * Registers from FIRST_PIN on are never given out. */
+	.irp offset,0,4,8,12
 	lwz 4,\offset(3)
 	cmpwi 4,0
 	bne .Ltake\offset
 	.endr
 	li 3,-1
 	blr
-	.irp offset,0,4,8,12,16,20,24,28
+	.irp offset,0,4,8,12
 .Ltake\offset:
 	cntlzw 5,4
 	li 0,0
@@ -34,6 +35,14 @@ ag_take_register:
 	lwz 7,(\i*\stride+\mapped)(4)
 	cmpwi 7,0
 	blt 1f
+	.if \stride==32
+	cmpwi 7,FIRST_PIN
+	blt 4f
+	lwz 7,(\i*\stride)(4)		/* only the upper half can go */
+	cmpwi 7,0
+	blt 1f
+4:
+	.endif
 	lwz 8,(\i*\stride+\age)(4)
 	cmpw 8,6
 	bge 1f
@@ -254,10 +263,13 @@ ag_reset_registers:
 	.endif
 	lwz 7,(\n*32)(3)
 	addi 8,5,(\n*8+4)
+	cmpwi 1,6,FIRST_PIN
 	rlwimi 8,6,21,6,10
 	cmpwi 7,0
+	bge 1,5f
 	stw 8,0(4)
 	addi 4,4,4
+5:
 	/* r10 has the bits of ag_wide_regs for this and the next ones. */
 	.if \store
 	lwz 9,(\n*32+8)(3)

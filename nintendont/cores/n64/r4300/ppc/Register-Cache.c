@@ -49,6 +49,8 @@ _Static_assert(offsetof(struct AGGPRCache, next) == 1088 &&
 #endif
 
 unsigned int ag_wide_regs, ag_wide_wanted;
+// The same list as in pins.inc: a0, a1, v0, ra and sp
+const unsigned char ag_pins[34] = { [4] = 20, [5] = 19, [2] = 21, [31] = 22, [29] = 26 };
 
 // -- GPR mappings --
 static char availableRegsDefault[32] = {
@@ -91,7 +93,7 @@ static inline int isNarrow(const RegState* r, int gpr){
 // The store for a dirty register
 static void genStoreGPR(const RegState* r, int gpr){
 	// Store the LSW
-	GEN_STW(r->map.lo, (gpr*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+	if(r->map.lo < FIRST_PIN) GEN_STW(r->map.lo, (gpr*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
 
 	if(!(ag_wide_regs & WIDE_BIT(gpr))){
 		if(r->sign) return;
@@ -113,8 +115,8 @@ static void _flushRegister(int gpr){ genStoreGPR(&regMap[gpr], gpr); }
 // Find an available HW reg or -1 for none
 static int getAvailableHWReg(void){
 	int i;
-	// Iterate over the HW registers and find one that's available
-	for(i=0; i<32; ++i){
+	// Iterate over the HW registers and find one that's available. Pinned ones never are.
+	for(i=0; i<FIRST_PIN; ++i){
 		if(availableRegs[i]){
 			availableRegs[i] = 0;
 			return i;
@@ -126,13 +128,19 @@ static int getAvailableHWReg(void){
 static RegMapping flushLRURegister(void){
 	int i, lru_i = 0, lru_v = 0x7fffffff;
 	for(i=1; i<34; ++i){
-		if(regMap[i].map.lo >= 0 && regMap[i].lru < lru_v){
+		// A pinned register can only give its upper half
+		if(regMap[i].map.lo >= 0 && (regMap[i].map.lo < FIRST_PIN || regMap[i].map.hi >= 0) && regMap[i].lru < lru_v){
 			lru_i = i; lru_v = regMap[i].lru;
 		}
 	}
 	RegMapping map = regMap[lru_i].map;
 	// Flush the register if its dirty
 	if(regMap[lru_i].dirty) _flushRegister(lru_i);
+	if(map.lo >= FIRST_PIN){
+		regMap[lru_i].map.hi = -1;
+		regMap[lru_i].dirty = 0;
+		return (RegMapping){ -1, map.hi };
+	}
 	// Mark unmapped. A constant stays known, r4300.gpr now holds it.
 	regMap[lru_i].map.hi = regMap[lru_i].map.lo = -1;
 	return map;
@@ -154,6 +162,7 @@ int mapRegisterNew_Impl(int gpr, int sign){
 		}
 		return regMap[gpr].map.lo;
 	}
+	if(pinnedHost(gpr)) return regMap[gpr].map.lo = pinnedHost(gpr);
 	
 	// Try to find any already available register
 	int available = getAvailableHWReg();
@@ -179,6 +188,7 @@ RegMapping mapRegister64New(int gpr){
 	regMap[gpr].sign = 0;
 	regMap[gpr].dirty = 1; // Since we're writing to this reg, its dirty
 	regMap[gpr].constant = 0; // This is a dynamic or unknowable value
+	if(regMap[gpr].map.lo < 0 && pinnedHost(gpr)) regMap[gpr].map.lo = pinnedHost(gpr);
 	
 	// If its already been mapped, just return that value
 	if(regMap[gpr].map.lo >= 0){
@@ -228,6 +238,7 @@ int mapRegister(int reg){
 		return regMap[reg].map.lo;
 	}
 	regMap[reg].dirty = 0; // If it hasn't previously been mapped, its clean
+	if(pinnedHost(reg)) return regMap[reg].map.lo = pinnedHost(reg);
 	// A constant that was flushed stays known, the load below reads that value
 	// Iterate over the HW registers and find one that's available
 	int available = getAvailableHWReg();
@@ -246,6 +257,10 @@ int mapRegister(int reg){
 RegMapping mapRegister64(int reg){
 	if(!reg) return (RegMapping){ DYNAREG_ZERO, DYNAREG_ZERO };
 	regMap[reg].lru = nextLRUVal++;
+	if(regMap[reg].map.lo < 0 && pinnedHost(reg)){
+		regMap[reg].map.lo = pinnedHost(reg);
+		regMap[reg].dirty = 0;
+	}
 	// If its already been mapped, just return that value
 	if(regMap[reg].map.lo >= 0){
 		// If the hi value is not mapped, find a mapping
@@ -691,7 +706,7 @@ void emitReloadOf(const RegCacheState* s){
 		const RegState* r = &s->regMap[i];
 		if(r->map.lo < 0) continue;
 		// Load the LSW
-		GEN_LWZ(r->map.lo, (i*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		if(r->map.lo < FIRST_PIN) GEN_LWZ(r->map.lo, (i*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
 		// Load the MSW only for a full 64-bit mapping; a 32-bit mapping's high
 		// word is re-derived on demand when it is next mapped as 64-bit.
 		if(r->map.hi >= 0 && isNarrow(r, i)){

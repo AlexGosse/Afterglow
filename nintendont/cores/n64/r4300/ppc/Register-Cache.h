@@ -62,6 +62,10 @@ typedef struct {
 extern unsigned int ag_wide_regs;
 extern unsigned int ag_wide_wanted;     // found while translating
 #define WIDE_BIT(reg) ((reg) > 31 ? 1u : 1u << (reg))
+// Where the lower half of a register always is while translated code runs, or 0. See pins.inc.
+#define FIRST_PIN 16
+extern const unsigned char ag_pins[34];
+static inline int pinnedHost(int reg){ return ag_wide_regs & WIDE_BIT(reg) ? 0 : ag_pins[reg]; }
 // Whether a register (reg) surely is a sign-extended lower half now
 int isRegisterNarrow(int reg);
 

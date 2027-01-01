@@ -97,6 +97,16 @@ void genStoreUpper(int count, int reg);
 void ag_want_interpreted(MIPS_instr mips);
 void genClockCarry(int back);
 
+// The lower half of a register that is not mapped, after everything was written back
+static inline void genLoadLow(int to, int reg){
+	const int pinned = pinnedHost(reg);
+	if(pinned){
+		GEN_MR(to, pinned);
+	} else {
+		GEN_LWZ(to, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+	}
+}
+
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && \
     defined(FASTMEM_TLB_TIER) && defined(FASTMEM_HOT_NOFLUSH)
 // The converter is in recompile_alu.S, recompile_cop1.S, recompile_mem.S and recompile_flow.S.
@@ -1865,7 +1875,7 @@ static int slot_keeps(int reg){
 static void genJumpReg(int reg){
 	if(getRegisterMapping(reg) == MAPPING_NONE){
 		flushRegisters();
-		GEN_LWZ(R3, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		genLoadLow(R3, reg);
 	} else {
 		int host = mapRegister(reg);
 		flushRegisters();
@@ -2363,7 +2373,8 @@ static int DDIV(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_DW || INTERPRET_DDIV
-	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips)){
+	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips) ||
+	   pinnedHost(MIPS_GET_RS(mips)) || pinnedHost(MIPS_GET_RT(mips))){
 		// Not in the two pairs that the library expects
 		genCallInterp(mips);
 		return INTERPRETED;
@@ -2416,7 +2427,8 @@ static int DDIVU(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_DW || INTERPRET_DDIVU
-	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips)){
+	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips) ||
+	   pinnedHost(MIPS_GET_RS(mips)) || pinnedHost(MIPS_GET_RT(mips))){
 		// Not in the two pairs that the library expects
 		genCallInterp(mips);
 		return INTERPRETED;
@@ -3090,7 +3102,7 @@ static int MTC0(MIPS_instr mips){
 		// r3 = pc
 		GEN_LIS(R3, extractUpper16(get_src_pc()));
 		// r5 = new status value
-		GEN_LWZ(R5, (rt*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		genLoadLow(R5, rt);
 		// r4 = old Status
 		GEN_LWZ(R4, (12*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
 		GEN_ADDI(R3, R3, extractLower16(get_src_pc()));
@@ -4450,7 +4462,7 @@ static void genInterruptExit(const RegCacheState* live){
 		for(k = 1; k < 4; k++){
 			const int owner = pointerState.owner[k], ptr = DYNAREG_PTR + k;
 			if(live->regMap[owner].constant != 2*k) continue;
-			GEN_LWZ(ptr, (owner*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+			genLoadLow(ptr, owner);
 			if(k < 3){
 				GEN_XORIS(ptr, ptr, 0x8000);
 				GEN_CMPL(CR1 + k, ptr, DYNAREG_RAMSIZE);
@@ -4678,7 +4690,7 @@ static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt
 		}
 		emitFlushOf(&before);
 		// The guest register is in memory now, wherever it was
-		GEN_LWZ(R3, (_rs*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		genLoadLow(R3, _rs);
 		GEN_ADDI(R3, R3, immed);
 		genSlowAccess(type, count, reverse, _rt);
 		emitReloadOf(&after);
@@ -5338,7 +5350,7 @@ void genNarrowCheck(int type, int reg){
 			m = mapRegister64New(reg);
 			GEN_LWZ(m.hi, (reg*8)+offsetof(R4300,gpr), DYNAREG_R4300);
 		} else m.lo = mapRegisterNewUnsigned(reg);
-		GEN_LWZ(m.lo, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		if(m.lo < FIRST_PIN) genLoadLow(m.lo, reg);
 	} else if(dbl) m = mapRegister64(reg);
 	else m.lo = mapRegister(reg);
 	// The branch comes first. The register counts as wide, and is found out when it is stored.
@@ -5371,7 +5383,7 @@ void genNarrowCheck(int type, int reg){
 void genStoreUpper(int count, int reg){
 	for(; count--; reg++){
 		if(!reg || ag_wide_regs & WIDE_BIT(reg)) continue;
-		GEN_LWZ(R0, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		genLoadLow(R0, reg);
 		GEN_SRAWI(R0, R0, 31);
 		GEN_STW(R0, (reg*8)+offsetof(R4300,gpr), DYNAREG_R4300);
 	}

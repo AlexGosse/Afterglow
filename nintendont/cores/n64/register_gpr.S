@@ -1,6 +1,7 @@
 /* Wii64 GPR mapping and instruction emission after Register-Cache.c
  * Copyright (C) 2009, 2010 Mike Slegeir. GPL-2.0-or-later. */
 #ifndef AFTERGLOW_PORTABLE
+#include "pins.inc"
 	.text
 	.set next_age,1088
 	.set free_regs,1092
@@ -37,6 +38,10 @@
 	.macro const_srawi reg		/* srawi 0,0,31 */
 	lis \reg,0x7c00
 	ori \reg,\reg,0xfe70
+	.endm
+	.macro const_mr reg		/* mr 0,0 */
+	lis \reg,0x7c00
+	ori \reg,\reg,0x0378
 	.endm
 	.macro touch
 	lwz 9,next_age(7)
@@ -198,6 +203,8 @@
 	bne 2f
 	cmpwi 7,0
 	beq 3f
+	cmpwi 5,FIRST_PIN
+	bgelr
 	slwi 3,3,3
 	addis 3,3,0x901c
 	addi 3,3,12
@@ -216,6 +223,8 @@
 	addi 3,6,12
 	addi 6,6,8
 	rlwimi 3,5,21,6,10
+	cmpwi 5,FIRST_PIN
+	bge 5f
 	cmpwi 4,0
 	bge 1f
 	li 4,31
@@ -229,7 +238,31 @@
 1:	rlwimi 6,4,21,6,10
 	mr 4,6
 	b ag_emit_pair
+	/* All code will be translated again without this pin. */
+5:	cmpwi 4,0
+	bge 6f
+	li 4,31
+6:	rlwimi 6,4,21,6,10
+	mr 3,6
+	b set_next_dst
 	finish ag_store_gpr
+
+	/* Load the lower half of guest register r3, which is not mapped, into
+	 * r4. Everything was written back before. */
+	begin ag_load_low
+	pin 3,5,6
+	bne 1f
+	slwi 3,3,3
+	addis 3,3,0x801c
+	addi 3,3,12
+	rlwimi 3,4,21,6,10
+	b set_next_dst
+1:	const_mr 3
+	rlwimi 3,5,21,6,10
+	rlwimi 3,4,16,11,15
+	rlwimi 3,5,11,16,20
+	b set_next_dst
+	finish ag_load_low
 
 	/* Eviction leaves a known constant valid. Recycle the low half
 	 * immediately and make the high half available to later mappings. */
@@ -244,8 +277,10 @@
 	lwz 5,4(8)
 	lwz 6,12(8)
 	li 9,-1
-	cmpwi 4,0
+	cmpwi 5,FIRST_PIN
 	stw 9,0(8)
+	bge 3f
+	cmpwi 4,0
 	stw 9,4(8)
 	stw 5,8(1)
 	blt 1f
@@ -260,6 +295,10 @@
 	mtlr 0
 	addi 1,1,16
 	blr
+3:	stw 4,8(1)			/* a pin gives its upper half */
+	li 0,0
+	stw 0,12(8)
+	b 1b
 
 	begin mapRegisterTemp
 	stwu 1,-16(1)
@@ -314,7 +353,13 @@
 	li 6,-1
 	stw 6,0(8)
 	blr
-1:	save
+1:	subf 9,7,8
+	srwi 9,9,5
+	pin 9,3,10
+	beq 3f
+	stw 3,4(8)
+	blr
+3:	save
 	mr 31,8
 	addi 3,7,free_regs
 	bl ag_take_register
@@ -337,10 +382,15 @@
 	blt 2f
 	mr 3,4
 	blr
-2:	save
-	li 0,0
-	mr 31,8
+2:	li 0,0
 	stw 0,12(8)
+	pin 3,9,10
+	beq 4f
+	stw 9,4(8)
+	mr 3,9
+	blr
+4:	save
+	mr 31,8
 	slwi 30,3,3
 	addi 3,7,free_regs
 	bl ag_take_register
@@ -378,7 +428,14 @@
 	stw 0,20(8)
 3:	lwz 5,4(8)
 	cmpwi 5,0
-	blt .Lnew
+	bge 2f
+	pin 3,5,9
+	beq .Lnew
+	stw 5,4(8)
+	cmpwi 4,0
+	bne 2f
+	stw 4,12(8)
+2:
 	lwz 6,0(8)
 	cmpwi 6,0
 	blt .Lexpand

@@ -491,10 +491,9 @@
 	bl set_next_dst
 	b 3f
 1:	bl flushRegisters
-	slwi 4,30,3
-	const32 3,(0x807c0000+12)
-	add 3,3,4
-	bl set_next_dst
+	mr 3,30
+	li 4,3
+	bl ag_load_low
 3:	ticks_here 4,5,6
 	oris 3,4,(0x3880+CLOCK)
 	bl set_next_dst
@@ -593,11 +592,17 @@
 	cmpw 3,0
 	bne 2f
 	addi 10,7,HOST_PTR
+	pin 6,11,12
 	slwi 6,6,3
 	addis 6,6,0x801c
 	addi 6,6,GPR+4			/* lwz ptr,the register */
 	rlwimi 6,10,21,6,10
-	stwu 6,4(5)
+	beq 6f
+	const32 6,0x7c000378		/* mr ptr,the register */
+	rlwimi 6,11,21,6,10
+	rlwimi 6,10,16,11,15
+	rlwimi 6,11,11,16,20
+6:	stwu 6,4(5)
 	cmpwi 7,3
 	const32 6,0x5400023e		/* rlwinm ptr,ptr,0,8,31 */
 	beq 4f
@@ -1295,12 +1300,20 @@
 	bl snapshotRegisters
 	addi 3,1,16
 	bl emitFlushOf
+	rlwinm 5,31,16,27,31
+	pin 5,4,6
+	cmpwi 6,4,0
 	srcpc 6,7,8
 	get 12,ag_delay_slot
 	address 7,8,6,3
 	rlwinm 9,31,19,24,28
 	addi 9,9,(GPR+4)
 	oris 9,9,0x80bc			/* lwz r5,rt */
+	beq 6,1f
+	const32 9,0x7c050378		/* mr r5,rt */
+	rlwimi 9,4,21,6,10
+	rlwimi 9,4,11,16,20
+1:
 	oris 12,12,0x38c0		/* li r6,delay slot */
 	const32 10,(0x809c0000+STATUS)	/* lwz r4 */
 	const32 11,(0x90bc0000+STATUS)	/* stw r5 */
@@ -1340,8 +1353,12 @@
 	cmpw 6,5,6
 	cror 2,2,6
 	cror 2,2,26
-	bne 1f
-	b ag_convert_interp
+	beq 2f
+	pin 5,7,8
+	pin 6,9,8
+	or. 7,7,9
+	beq 1f
+2:	b ag_convert_interp
 1:
 	frame
 	mr 31,3

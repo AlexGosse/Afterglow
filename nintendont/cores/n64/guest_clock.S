@@ -17,8 +17,11 @@
  * not keep cr7. It is worked out again after each call here, and code that
  * calls anything else has to do that itself.
  *
+ * The guest registers in pins.inc go to memory and back at the same time.
+ *
  * Arguments and results are those of the functions that are called. */
 	.text
+#include "pins.inc"
 	.set LAST_PC,4
 	.set COUNT,332
 	.set STATUS,344
@@ -52,19 +55,21 @@ ag_clock_mem:
 	addi 12,12,dyna_mem@l
 .Lcall:
 	mflr 0
+	mtctr 12
 	lis 10,count_per_op@ha
 	stwu 1,-16(1)
 	stw 0,20(1)
-	lwz 10,count_per_op@l(10)
+	lwz 12,count_per_op@l(10)
+	bl ag_pins_out
 	rlwinm 0,11,30,22,31
 	stw 11,LAST_PC(28)
-	mtctr 12
-	mullw 0,0,10
+	mullw 0,0,12
 	lwz 10,NEXT_INTERRUPT(28)
 	add 0,0,17
 	add 0,0,10
 	stw 0,COUNT(28)
 	bctrl
+	each_pin load_pin
 	lis 4,count_per_op@ha
 	lwz 5,LAST_PC(28)
 	lwz 4,count_per_op@l(4)
@@ -82,6 +87,31 @@ ag_clock_mem:
 	cmpwi 7,4,0
 	blr
 	.size ag_clock_mem,.-ag_clock_mem
+
+	/* Store the guest registers of pins.inc. ag_unpinned is ag_wide_regs
+	 * from when the dispatcher was left: what has become wide since then
+	 * is still where the running code put it. Changes r0, r10 and cr0. */
+	.macro store_if_pinned guest,host
+	rlwinm. 0,10,(32-\guest),31,31
+	bne 1f
+	store_pin \guest,\host
+1:
+	.endm
+	.globl ag_pins_out
+	.type ag_pins_out,@function
+ag_pins_out:
+	lis 10,ag_unpinned@ha
+	lwz 10,ag_unpinned@l(10)
+	andis. 0,10,PINS_HI
+	bne .Lsome
+	andi. 0,10,PINS_LO
+	bne .Lsome
+	each_pin store_pin
+	blr
+.Lsome:
+	each_pin store_if_pinned
+	blr
+	.size ag_pins_out,.-ag_pins_out
 
 	/* The interpreter reads all 64 bits of its registers, and can leave
 	 * more than 32 in one. Then the code that called it is out of date.
@@ -198,6 +228,9 @@ ag_find_wide:
 
 	.bss
 	.balign 4
+	.globl ag_unpinned
+ag_unpinned:
+	.space 4
 	.globl ag_resume_pc
 ag_resume_pc:
 	.space 4

@@ -31615,7 +31615,7 @@ index 0000000..aac1e3e
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"43"
++#define UPDATE_NUMBER	"44"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif

@@ -47,10 +47,10 @@
 	access mapRegisterNew_Impl,1,4,29,32,55,BURST+LOAD+LOW+KEEP	/* LW */
 	access mapRegisterNew_Impl,1,2,30,42,375,BURST+LOAD+LOW+KEEP	/* LH */
 	access mapRegisterNew_Impl,1,1,31,34,119,BURST+LOAD+LOW+KEEP+EXTEND	/* LB */
-	access ag_map64,1,8,28,32,55,BURST+LOAD+LOW+KEEP+PAIR	/* LD */
-	access mapRegisterNew_Impl,0,4,29,32,55,BURST+LOAD+LOW+KEEP	/* LWU */
-	access mapRegisterNew_Impl,0,2,30,40,311,BURST+LOAD+LOW+KEEP	/* LHU */
-	access mapRegisterNew_Impl,0,1,31,34,119,BURST+LOAD+LOW+KEEP	/* LBU */
+	access ag_map64,1,8,28,32,55,LOAD+LOW+KEEP+PAIR	/* LD */
+	access mapRegisterNew_Impl,0,4,29,32,55,LOAD+LOW+KEEP	/* LWU */
+	access mapRegisterNew_Impl,1,2,30,40,311,BURST+LOAD+LOW+KEEP	/* LHU */
+	access mapRegisterNew_Impl,1,1,31,34,119,BURST+LOAD+LOW+KEEP	/* LBU */
 	access mapFPRNew,0,4,29,48,567,BURST+FPR+KEEP	/* LWC1 */
 	access mapFPRNew,1,8,28,50,631,BURST+FPR+KEEP	/* LDC1 */
 	special .Lll,KEEP
@@ -587,7 +587,7 @@
 	put 5,11
 	close 5,6,7
 	mr 3,29
-	bl mapRegisterNewUnsigned
+	bl mapRegisterNew
 	const32 4,0x5400fffe		/* rlwinm rt,tmp,31,31,31 */
 	rlwimi 4,23,21,6,10
 	rlwimi 4,3,16,11,15
@@ -806,7 +806,14 @@
 	mr 3,23
 	bl unmapRegisterTemp
 .Ldone:
-	lwz 0,(FRAME+4)(1)
+	li 5,0x3018			/* LD, LWU, LDL and LDR */
+	srw 5,5,31
+	andi. 5,5,1
+	beq 1f
+	mr 3,31
+	mr 4,29
+	bl genNarrowCheck
+1:	lwz 0,(FRAME+4)(1)
 	lmw 14,SAVED(1)
 	mtlr 0
 	addi 1,1,FRAME
@@ -1053,6 +1060,14 @@
 	stwu 1,-16(1)
 	mflr 0
 	stw 0,20(1)
+	lis 5,0x0182			/* SD, SDL and SDR */
+	srw 5,5,31
+	andi. 5,5,1
+	beq 1f
+	mr 3,30
+	mr 4,29
+	bl genStoreUpper
+1:
 srcpc 9,7,8
 	addi 9,9,4
 	get 10,ag_delay_slot

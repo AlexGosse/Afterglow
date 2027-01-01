@@ -258,9 +258,28 @@ ag_reset_registers:
 	cmpwi 7,0
 	stw 8,0(4)
 	addi 4,4,4
+	/* r10 has the bits of ag_wide_regs for this and the next ones. */
 	.if \store
-	bge 2f
 	lwz 9,(\n*32+8)(3)
+	andi. 0,10,(1<<\n)
+	bne 4f
+	cmpwi 9,0
+	bne 3f
+	clrlwi 8,5,16
+	srwi 8,8,3
+	addi 8,8,(\n-1)
+	srwi 0,8,5
+	neg 0,0
+	andc 8,8,0
+	li 0,1
+	slw 8,0,8
+	lis 9,ag_wide_wanted@ha
+	lwz 0,ag_wide_wanted@l(9)
+	or 0,0,8
+	stw 0,ag_wide_wanted@l(9)
+	li 9,0
+4:	cmpwi 7,0
+	bge 2f
 	li 7,31
 	cmpwi 9,0
 	beq 2f
@@ -273,6 +292,21 @@ ag_reset_registers:
 	addi 4,4,4
 	.else
 	blt 3f
+	lwz 9,(\n*32+12)(3)
+	lwz 0,(\n*32+8)(3)
+	cmpwi 9,0
+	bne 4f
+	andi. 0,10,(1<<\n)
+	xori 0,0,(1<<\n)
+4:	cmpwi 0,0
+	beq 2f
+	lis 8,0x7c00			/* srawi hi,lo,31 */
+	ori 8,8,0xfe70
+	rlwimi 8,6,21,6,10
+	rlwimi 8,7,16,11,15
+	stw 8,0(4)
+	addi 4,4,4
+	b 3f
 	.endif
 2:	addi 8,5,(\n*8)
 	rlwimi 8,7,21,6,10
@@ -319,9 +353,15 @@ ag_reset_registers:
 	mtctr 8
 	lis 5,(0x801c+\store*0x1000)
 	ori 5,5,8
+	lis 10,ag_wide_regs@ha
+	lwz 10,ag_wide_regs@l(10)
+	clrlwi 11,10,31
+	mulli 11,11,3			/* HI and LO follow */
 1:	gpr_slot 1,\store
 	gpr_slot 2,\store
 	gpr_slot 3,\store
+	srwi 10,10,3
+	rlwimi 10,11,29,0,2
 	addi 3,3,96
 	addi 5,5,24
 	bdnz 1b

@@ -418,7 +418,7 @@
 	beq 1f
 	cmpwi 5,0
 	bne 3f
-	bl mapRegisterNewUnsigned
+	bl mapRegisterNew
 	const32 4,0x38000511		/* li rt,0x511 */
 	b 2f
 1:	bl mapRegisterNew

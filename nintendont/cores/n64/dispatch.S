@@ -85,6 +85,7 @@ dynarec:
 	addi 19,19,.Lreturned@l
 	mr 22,3
 	li 26,0
+	bl ag_registers_in		/* C code may have changed them */
 	bl ag_forget_entries
 	lwz 4,960(28)
 	cmpwi 4,0
@@ -228,6 +229,7 @@ dynarec:
 	beq .Ldispatch
 .Lexit:
 	stw 22,0(28)
+	bl ag_upper_halves		/* and it may look at them */
 	lwz 0,16(1)
 	mtcrf 0x38,0
 	lwz 0,100(1)

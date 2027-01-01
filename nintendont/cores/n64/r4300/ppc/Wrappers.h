@@ -78,6 +78,9 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
                       memType type, unsigned int pc, int isDelaySlot,
                       int reverse);
 
+// A register needs more than 32 bits, see ag_wide_regs. Returns pc.
+unsigned int ag_widen(unsigned int pc, int reg);
+
 //cop0 macros
 #define Index r4300.reg_cop0[0]
 #define Random r4300.reg_cop0[1]
@@ -107,6 +110,13 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 
 // Where the last ERET went, for entries that are only valid then. See add_resume_point().
 extern unsigned int ag_resume_pc;
+
+// See ag_wide_regs in Register-Cache.h. The first two are in guest_clock.S.
+void ag_upper_halves(void);             // Write the ones that are out of date
+unsigned int ag_find_wide(void);        // Registers that need more than 32 bits and have no bit yet
+void ag_widen_regs(unsigned int regs);  // Give them their bits
+void ag_registers_in(void);             // Before translated code runs
+int  ag_widen_wanted(void);             // Whether a function has to be translated again
 
 #endif
 

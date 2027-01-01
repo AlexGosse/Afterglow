@@ -17,7 +17,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 CODE, TABLE, INFO, GUEST = DST, DELTA, DELTA+0x1100, DELTA+0x1200
 EXTERNAL = """ag_clock_mem ag_clock_interpret ag_clock_status
     ag_clock_cop1 ag_clock_eret ag_return __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
-    floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages""".split()
+    floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages ag_widen""".split()
 # Spread the addresses so that both halves and their carries are covered.
 ADDRESS = {name: 0x00a07ff0 + i*0x12344 for i, name in enumerate(EXTERNAL)}
 SOURCES = ("register_fp.S", "register_gpr.S", "recompile_alu.S", "recompile_cop1.S",
@@ -62,7 +62,7 @@ unsigned int get_src_pc(void);
     begin = recompile.index("#if defined(__powerpc__) && defined(_BIG_ENDIAN)")
     passes = recompile[recompile.index("int is_j_out("):recompile.index("inline unsigned long update_invalid_addr")]
     pad = recompile[recompile.index("static void genJumpPad(void){"):recompile.index("void invalidate_block(", recompile.index("static void genJumpPad(void){"))]
-    body = recompile[recompile.index("	src = src_first;\n	ppc_dst = code_buffer;"):recompile.index("	// Allocate the func buffers and copy the code")]
+    body = recompile[recompile.index("	const int pad_known = need_pad;"):recompile.index("	// Allocate the func buffers and copy the code")]
     state = recompile[begin:recompile.index("// Funcs whose code was freed")]
     for name in ("PowerPC_instr code_buffer[1024*32];", "PowerPC_instr* code_addr_buffer[1024];"):
         assert state.count("static "+name) == 1
@@ -71,6 +71,12 @@ unsigned int get_src_pc(void);
 unsigned long ram_size, ram_mask, count_per_op;
 int dynarec_tlb_tier;
 static int pass0(PowerPC_block*);
+static int ag_widen_wanted(void){
+    const unsigned more=ag_wide_wanted&~ag_wide_regs;
+    ag_wide_wanted=0;
+    ag_wide_regs|=more;
+    return more!=0;
+}
 static void pass2(PowerPC_block*);
 static void genJumpPad(void);
 void *memcpy(void *to,const void *from,size_t n){
@@ -89,7 +95,9 @@ void replay(MIPS_instr *page,unsigned addr,unsigned mode){
     ram_size=mode&1 ? 0x800000 : 0x400000;
     ram_mask=ram_size-1;
     dynarec_tlb_tier=mode&2;
-    count_per_op=(mode>>2)+1;
+    count_per_op=(mode>>2&3)+1;
+    ag_wide_regs=(mode>>4)*17|info[5];
+    ag_wide_wanted=0;
     current_func=(PowerPC_func*)0x00b7d6a8;
     src_first=page+((addr&0xfff)>>2);
     addr_first=addr;
@@ -107,6 +115,7 @@ void replay(MIPS_instr *page,unsigned addr,unsigned mode){
     info[2]=current_jump;
     info[3]=(unsigned)src;
     info[4]=addr_last;
+    info[5]=ag_wide_regs;
     pass2(ppc_block);
 }
 """)
@@ -321,6 +330,8 @@ def main():
             data = {SRC: bytes(page), CODE: bytes(0x20000), TABLE: bytes(0x1000), INFO: bytes(32),
                     GUEST: bytes(state)}
             mode = rng.randrange(4) | (2 if label == "mapped" else 0) | rng.choice([0, 4, 4, 8])
+            # Registers that need more than 32 bits.
+            mode |= rng.choice([0, 0, rng.getrandbits(28) & rng.getrandbits(28), rng.getrandbits(28), 0xfffffff]) << 4
             for k, machine in enumerate(machines):
                 out, steps = invoke(machine, "replay", (SRC, pc, mode), data, trial < 15)
                 tally[k] += steps

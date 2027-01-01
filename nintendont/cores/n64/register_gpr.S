@@ -34,12 +34,47 @@
 	addi 1,1,32
 	blr
 	.endm
+	.macro const_srawi reg		/* srawi 0,0,31 */
+	lis \reg,0x7c00
+	ori \reg,\reg,0xfe70
+	.endm
 	.macro touch
 	lwz 9,next_age(7)
 	stw 9,16(8)
 	addi 9,9,1
 	stw 9,next_age(7)
 	.endm
+
+	/* Not equal if register \reg needs more than its lower half, see
+	 * ag_wide_regs in Register-Cache.h. \bit becomes the bit's number. */
+	.macro test_wide reg,bit,tmp
+	srwi \bit,\reg,5
+	lis \tmp,ag_wide_regs@ha
+	neg \bit,\bit
+	lwz \tmp,ag_wide_regs@l(\tmp)
+	andc \bit,\reg,\bit
+	srw \tmp,\tmp,\bit
+	andi. \tmp,\tmp,1
+	.endm
+
+	begin isRegisterNarrow
+	cmpwi 3,0
+	beq 2f
+	slot
+	lwz 4,4(8)
+	lwz 5,12(8)
+	cmpwi 4,0
+	cmpwi 1,5,0
+	blt 1f
+	beq 1,1f
+	lwz 3,8(8)
+	blr
+1:	test_wide 3,5,6
+	li 3,0
+	bnelr
+2:	li 3,1
+	blr
+	finish isRegisterNarrow
 
 	begin getVolatileAvailableRegs
 	pool 3
@@ -158,7 +193,23 @@
 	lwz 4,0(8)
 	lwz 5,4(8)
 .Lstore:
-	/* Store low first, then either the upper mapping, the global zero
+	lwz 7,8(8)
+	test_wide 3,10,9
+	bne 2f
+	cmpwi 7,0
+	beq 3f
+	slwi 3,3,3
+	addis 3,3,0x901c
+	addi 3,3,12
+	rlwimi 3,5,21,6,10
+	b set_next_dst
+3:	lis 9,ag_wide_wanted@ha
+	li 0,1
+	lwz 11,ag_wide_wanted@l(9)
+	slw 0,0,10
+	or 0,0,11
+	stw 0,ag_wide_wanted@l(9)
+2:	/* Store low first, then either the upper mapping, the global zero
 	 * register, or a sign extension produced in r0. */
 	slwi 6,3,3
 	addis 6,6,0x901c
@@ -167,7 +218,6 @@
 	rlwimi 3,5,21,6,10
 	cmpwi 4,0
 	bge 1f
-	lwz 7,8(8)
 	li 4,31
 	cmpwi 7,0
 	beq 1f
@@ -323,7 +373,7 @@
 	beq 3f
 	li 5,1
 	li 0,0
-	stw 5,8(8)
+	stw 0,8(8)
 	stw 5,12(8)
 	stw 0,20(8)
 3:	lwz 5,4(8)
@@ -354,7 +404,7 @@
 	beq 7f
 	cmpwi 7,0
 	beq 5f
-	/* Expand a signed 32-bit mapping from the low register. */
+0:	/* Expand a signed 32-bit mapping from the low register. */
 	lwz 8,4(31)
 	lis 7,0x7c00
 	ori 7,7,0xfe70
@@ -363,7 +413,10 @@
 	mr 3,7
 	b 6f
 	/* A clean register may come from anywhere. Memory has the rest. */
-7:	addis 7,29,0x801c
+7:	srwi 6,29,3
+	test_wide 6,7,8
+	beq 0b
+	addis 7,29,0x801c
 	addi 7,7,8
 	rlwimi 7,3,21,6,10
 	mr 3,7
@@ -402,9 +455,20 @@
 	stw 3,0(31)
 1:	cmpwi 30,0
 	bne .Lpair
+	srwi 6,29,3
+	test_wide 6,7,8
 	addis 29,29,0x801c
 	lwz 6,0(31)
 	lwz 7,4(31)
+	bne 2f
+	addi 3,29,12
+	const_srawi 4
+	rlwimi 3,7,21,6,10
+	rlwimi 4,7,21,6,10
+	rlwimi 4,6,16,11,15
+	bl ag_emit_pair
+	b .Lpair
+2:
 	addi 3,29,8
 	addi 4,29,12
 	rlwimi 3,6,21,6,10

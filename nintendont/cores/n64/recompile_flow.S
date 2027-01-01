@@ -749,26 +749,18 @@
 9:	addi 1,1,BRANCH_FRAME
 	done
 
-	/* Compare in cr4 as the registers are mapped now. If either is known
-	 * to hold 32 bits, only those are compared. r31 is the MIPS word. */
-	.macro mapped64 shift,cr
-	rlwinm 4,31,(37-\shift),22,26
-	addis 4,4,ag_gpr_cache@ha
-	addi 4,4,ag_gpr_cache@l
-	lwz 5,0(4)
-	lwz 4,4(4)
-	cmpwi \cr,5,0
-	cmpwi cr7,4,0
-	/* 32 bits: the upper half is not mapped and the lower half is. */
-	crandc (4*\cr+2),(4*\cr+0),28
-	.endm
+	/* Compare in cr4. 32 bits are enough for narrow registers, see
+	 * ag_wide_regs. r31 is the MIPS word. */
 .Lcompare:
 	frame
 	mr 31,3
-	mapped64 21,1
-	mapped64 16,6
-	cror 2,6,26
-	bne 1f
+	rlwinm 3,31,11,27,31
+	bl isRegisterNarrow
+	mr 30,3
+	rlwinm 3,31,16,27,31
+	bl isRegisterNarrow
+	and. 3,3,30
+	beq 1f
 	rlwinm 3,31,11,27,31
 	bl mapRegister
 	mr 30,3
@@ -804,8 +796,10 @@
 .Lcompare_zero:
 	frame
 	mr 31,3
-	mapped64 21,0
-	bne 1f
+	rlwinm 3,31,11,27,31
+	bl isRegisterNarrow
+	cmpwi 3,0
+	beq 1f
 	rlwinm 3,31,11,27,31
 	bl mapRegister
 	lis 4,0x2e00			/* cmpwi cr4,ra,0 */
@@ -1005,6 +999,7 @@
 	begin ag_convert_interp
 	frame
 	mr 31,3
+	bl ag_want_interpreted
 	bl flushRegisters
 	bl reset_code_addr
 	srcpc 6,7,8
@@ -1289,9 +1284,23 @@
 	 * expects. It returns the quotient in r3:r4, which LO is mapped to,
 	 * and stores the remainder in the guest's HI through r7. */
 	.macro operands
+	rlwinm 5,3,11,27,31		/* one register for both, or r0: no such pair */
+	rlwinm 6,3,16,27,31
+	cmpwi 5,0
+	cmpwi 1,6,0
+	cmpw 6,5,6
+	cror 2,2,6
+	cror 2,2,26
+	bne 1f
+	b ag_convert_interp
+1:
 	frame
 	mr 31,3
 	bl flushRegisters
+	lis 6,ag_wide_wanted@ha		/* HI */
+	lwz 5,ag_wide_wanted@l(6)
+	ori 5,5,1
+	stw 5,ag_wide_wanted@l(6)
 	rlwinm 3,31,11,27,31
 	li 4,0
 	bl ag_map64

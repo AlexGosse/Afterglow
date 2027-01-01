@@ -34,6 +34,13 @@ void RecompCache_Update(PowerPC_func*);
 void RecompCache_Link(PowerPC_func*,PowerPC_instr*,PowerPC_func*,PowerPC_instr*);
 void dynarec(unsigned);
 void ag_forget_entries(void);
+#define WIDE_BIT(reg) ((reg)<32 ? 1u<<(reg) : 1u)
+extern unsigned ag_wide_regs, ag_wide_wanted;
+void *memset(void*,int,unsigned);
+void ag_upper_halves(void);
+unsigned ag_find_wide(void);
+void ag_widen_regs(unsigned);
+void ag_registers_in(void);
 """)
     begin = wrappers.index("#if defined(__powerpc__)")
     end = wrappers.index("#if defined(__powerpc__)", begin+1)
@@ -93,7 +100,12 @@ static PowerPC_block *slots[1024];
 PowerPC_func *tailfunc;
 // For the guest: the clock for the next PC, whether to use ag_return, and its r4.
 struct { unsigned clock,jump,due; } left;
-static unsigned returns,expected;
+static unsigned returns,expected,regs;
+unsigned ag_wide_regs, ag_wide_wanted;
+void *memset(void *to,int c,unsigned n){
+    for(unsigned i=0;i<n;i+=4) *(volatile unsigned*)((char*)to+i)=c*0x01010101u;
+    return to;
+}
 static const unsigned *trace;
 static unsigned remain;
 typedef struct {
@@ -205,6 +217,11 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
         f=find_func(&block_at(pc>>12)->funcs,pc);
         if(!f || f->code_addr[(pc&15)>>2]!=targets[entry])__builtin_trap();     // not one of those with a 1
     }
+    if(regs){
+        // Translated code only keeps the lower halves of some registers.
+        if(ag_wide_regs!=(1<<5|1<<31|1))__builtin_trap();
+        ((unsigned*)&r4300.gpr[7])[0]=clock;
+    }
     if(returns && !state->overflow && r4300.nextLRU-f->lru>1)__builtin_trap();
     Count=clock+r4300.next_interrupt+((pc&0xfff)>>2)*count_per_op;
     r4300.last_pc=pc;
@@ -246,7 +263,12 @@ unsigned step(unsigned entry, unsigned odd, R4300 *cpu, unsigned long *ram, Powe
 void replay(const unsigned *ops,unsigned n,unsigned lru,unsigned retry){
     for(unsigned i=0;i<1024;i++){slots[i]=0;block_table[i]=slots;}
     state->retry=retry&1;
-    returns=retry>>1;
+    returns=retry>>1&1;
+    regs=retry>>2;
+    ag_wide_regs=0;
+    for(unsigned i=1;i<32;i++) r4300.gpr[i]=(int)(0x12345678*i);
+    r4300.hi=r4300.lo=-5;
+    if(regs){ r4300.gpr[5]=0x123456789ll; r4300.gpr[31]=0x80000000ll; r4300.lo=1ll<<32; }
     remain=n; trace=ops;
     r4300.stop=n==0;
     r4300.nextLRU=lru;
@@ -255,7 +277,7 @@ void replay(const unsigned *ops,unsigned n,unsigned lru,unsigned retry){
     rdram=(unsigned long*)0x100000;
     tailfunc=0;
     dynarec(0x80004000);
-    if(remain)__builtin_trap();
+    if(remain || (long long)r4300.gpr[7]!=(int)(0x12345678*7) || (regs && r4300.gpr[5]!=0x123456789ll))__builtin_trap();
     if(returns) {
         // Stamps are coarser on the fast way, step() checks them.
         r4300.nextLRU=state->overflow=0;
@@ -344,6 +366,9 @@ def main():
             flags=rng.choice(allowed)|rng.choice(allowed) if not i%7 else trial%2 and not i%5
             ops.append((0x1000 if i%41==0 else address,int(flags)))
         check(ops,rng.choice([0,0x7ffffff0,0xfffffff0]),2+trial%3//2,"fast, mixed" if trial==0 else None)
+    # Registers that already hold more than 32 bits, as after loading a state.
+    for way in (4,6):
+        check([(0x80004000+4*(i%16),0) for i in range(64)],0,way)
     print("PASS",total,"guest block returns")
 
 

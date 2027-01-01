@@ -80,6 +80,23 @@ static inline int clock_ticks(unsigned int pc){ return ((pc & 0xfff) >> 2) * cou
 	 (get_src_pc() <  0x80000000 || \
 	  get_src_pc() >= 0xC0000000))
 
+static inline unsigned short extractUpper16(unsigned int address){
+	unsigned int addr = (unsigned int)address;
+	return (addr>>16) + ((addr>>15)&1);
+}
+
+static inline short extractLower16(unsigned int address){
+	unsigned int addr = (unsigned int)address;
+	return addr&0x8000 ? (addr&0xffff)-0x10000 : addr&0xffff;
+}
+#define MIPS_REG_HI 32
+#define MIPS_REG_LO 33
+
+void genNarrowCheck(int type, int reg);
+void genStoreUpper(int count, int reg);
+void ag_want_interpreted(MIPS_instr mips);
+void genClockCarry(int back);
+
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && \
     defined(FASTMEM_TLB_TIER) && defined(FASTMEM_HOT_NOFLUSH)
 // The converter is in recompile_alu.S, recompile_cop1.S, recompile_mem.S and recompile_flow.S.
@@ -114,15 +131,6 @@ _Static_assert(MEM_LW == 0 && MEM_LH == 1 && MEM_LB == 2 && MEM_LD == 3 && MEM_L
 #else
 static int FP_need_check;
 
-static inline unsigned short extractUpper16(unsigned int address){
-	unsigned int addr = (unsigned int)address;
-	return (addr>>16) + ((addr>>15)&1);
-}
-
-static inline short extractLower16(unsigned int address){
-	unsigned int addr = (unsigned int)address;
-	return addr&0x8000 ? (addr&0xffff)-0x10000 : addr&0xffff;
-}
 
 
 
@@ -147,8 +155,6 @@ static inline int check_delaySlot(int how){
 	}
 }
 
-#define MIPS_REG_HI 32
-#define MIPS_REG_LO 33
 
 // Initialize register mappings
 void start_new_block(void){
@@ -175,10 +181,7 @@ static inline int signExtend(int value, int size){
 
 static void genCmp64(int cr, int _ra, int _rb){
 
-	if(getRegisterMapping(_ra) == MAPPING_32 ||
-	   getRegisterMapping(_rb) == MAPPING_32){
-		// Here we cheat a little bit: if either of the registers are mapped
-		// as 32-bit, only compare the 32-bit values
+	if(isRegisterNarrow(_ra) && isRegisterNarrow(_rb)){
 		int ra = mapRegister(_ra), rb = mapRegister(_rb);
 		
 		GEN_CMP(cr, ra, rb);
@@ -195,8 +198,7 @@ static void genCmp64(int cr, int _ra, int _rb){
 
 static void genCmpi64(int cr, int _ra, short immed){
 	
-	if(getRegisterMapping(_ra) == MAPPING_32){
-		// If we've mapped this register as 32-bit, don't bother with 64-bit
+	if(isRegisterNarrow(_ra)){
 		int ra = mapRegister(_ra);
 		
 		GEN_CMPI(cr, ra, immed);
@@ -662,7 +664,7 @@ static int SLTI(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 	int rs = mapRegister(_rs);
-	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 0);
+	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 1);
 	setRegisterConstant(_rt, getRegisterConstant(_rs) < immed ? 1 : 0);
 
 	int sa = mapRegisterTemp();
@@ -688,7 +690,7 @@ static int SLTIU(MIPS_instr mips){
 	unsigned short immed = MIPS_GET_IMMED(mips);
 	
 	int rs = mapRegister(_rs);
-	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 0);
+	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 1);
 	setRegisterConstant(_rt, (unsigned long)getRegisterConstant(_rs) < immed ? 1 : 0);
 
 	GEN_NOT(R0, rs);
@@ -711,7 +713,7 @@ static int ANDI(MIPS_instr mips){
 	unsigned short immed = MIPS_GET_IMMED(mips);
 	
 	int rs = mapRegister(_rs);
-	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 0);
+	int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 1);
 	setRegisterConstant(_rt, getRegisterConstant(_rs) & immed);
 	
 	GEN_ANDI(rt, rs, immed);
@@ -722,6 +724,13 @@ static int ORI(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	unsigned short immed = MIPS_GET_IMMED(mips);
 	
+	if(isRegisterNarrow(_rs)){
+		int rs = mapRegister(_rs);
+		int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 1);
+		setRegisterConstant(_rt, getRegisterConstant(_rs) | immed);
+		GEN_ORI(rt, rs, immed);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapConstant64New(_rt, isRegisterConstant(_rs));
 	setRegisterConstant64(_rt, getRegisterConstant64(_rs) | immed);
@@ -736,6 +745,13 @@ static int XORI(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	unsigned short immed = MIPS_GET_IMMED(mips);
 	
+	if(isRegisterNarrow(_rs)){
+		int rs = mapRegister(_rs);
+		int rt = mapConstantNew(_rt, isRegisterConstant(_rs), 1);
+		setRegisterConstant(_rt, getRegisterConstant(_rs) ^ immed);
+		GEN_XORI(rt, rs, immed);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapConstant64New(_rt, isRegisterConstant(_rs));
 	setRegisterConstant64(_rt, getRegisterConstant64(_rs) ^ immed);
@@ -817,6 +833,7 @@ static int DADDIU(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
+	if(!_rs) return ADDIU(mips);	// loads a number
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapConstant64New(_rt, isRegisterConstant(_rs));
 	setRegisterConstant64(_rt, getRegisterConstant64(_rs) + immed);
@@ -844,6 +861,7 @@ static int LDL(MIPS_instr mips){
 	return INTERPRETED;
 #else // INTERPRET_LDL
 	genCallDynaMem(MEM_LDL, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
+	genNarrowCheck(MEM_LDL, MIPS_GET_RT(mips));
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -854,6 +872,7 @@ static int LDR(MIPS_instr mips){
 	return INTERPRETED;
 #else // INTERPRET_LDR
 	genCallDynaMem(MEM_LDR, 1, 0, MIPS_GET_RS(mips), MIPS_GET_RT(mips), MIPS_GET_IMMED(mips));
+	genNarrowCheck(MEM_LDR, MIPS_GET_RT(mips));
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -1198,60 +1217,11 @@ static int LWU(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_LWU
-	int count = 1;
-	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
-	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
-		MIPS_instr peek = peek_next_src();
-		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LWU && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 4){
-				mips = get_next_src();
-				count++;
-				while(has_next_src() && !is_j_dst(1)){
-					peek = peek_next_src();
-					if(MIPS_GET_OPCODE(peek) != MIPS_OPCODE_LWU)
-						break;
-					if(MIPS_GET_RS(peek) != MIPS_GET_RS(mips))
-						break;
-					if(MIPS_GET_RS(peek) == MIPS_GET_RT(mips))
-						break;
-					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
-						break;
-					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 4)
-						break;
-					mips = get_next_src();
-					count++;
-				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 4){
-				mips = get_next_src();
-				count++;
-				while(has_next_src() && !is_j_dst(1)){
-					peek = peek_next_src();
-					if(MIPS_GET_OPCODE(peek) != MIPS_OPCODE_LWU)
-						break;
-					if(MIPS_GET_RS(peek) != MIPS_GET_RS(mips))
-						break;
-					if(MIPS_GET_RS(peek) == MIPS_GET_RT(mips))
-						break;
-					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
-						break;
-					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 4)
-						break;
-					mips = get_next_src();
-					count++;
-				}
-				reverse = 1;
-				_rt = MIPS_GET_RT(mips);
-				immed = MIPS_GET_IMMED(mips);
-			}
-		}
-	}
-#endif
-
-	genCallDynaMem(MEM_LWU, count, reverse, _rs, _rt, immed);
+	genCallDynaMem(MEM_LWU, 1, 0, _rs, _rt, immed);
+	genNarrowCheck(MEM_LWU, _rt);
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -1478,60 +1448,11 @@ static int LD(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_LD
-	int count = 1;
-	int reverse = 0;
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips);
 	short immed = MIPS_GET_IMMED(mips);
 
-#ifdef FASTMEM
-	if(!isDelaySlot && has_next_src() && !is_j_dst(1)){
-		MIPS_instr peek = peek_next_src();
-		if(MIPS_GET_OPCODE(peek) == MIPS_OPCODE_LD && MIPS_GET_RS(peek) == _rs && MIPS_GET_RS(peek) != _rt){
-			if(MIPS_GET_RT(peek) == _rt + 1 && (short)MIPS_GET_IMMED(peek) == immed + 8){
-				mips = get_next_src();
-				count++;
-				while(has_next_src() && !is_j_dst(1)){
-					peek = peek_next_src();
-					if(MIPS_GET_OPCODE(peek) != MIPS_OPCODE_LD)
-						break;
-					if(MIPS_GET_RS(peek) != MIPS_GET_RS(mips))
-						break;
-					if(MIPS_GET_RS(peek) == MIPS_GET_RT(mips))
-						break;
-					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) + 1)
-						break;
-					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) + 8)
-						break;
-					mips = get_next_src();
-					count++;
-				}
-			} else if(MIPS_GET_RT(peek) == _rt - 1 && (short)MIPS_GET_IMMED(peek) == immed - 8){
-				mips = get_next_src();
-				count++;
-				while(has_next_src() && !is_j_dst(1)){
-					peek = peek_next_src();
-					if(MIPS_GET_OPCODE(peek) != MIPS_OPCODE_LD)
-						break;
-					if(MIPS_GET_RS(peek) != MIPS_GET_RS(mips))
-						break;
-					if(MIPS_GET_RS(peek) == MIPS_GET_RT(mips))
-						break;
-					if(MIPS_GET_RT(peek) != MIPS_GET_RT(mips) - 1)
-						break;
-					if((short)MIPS_GET_IMMED(peek) != (short)MIPS_GET_IMMED(mips) - 8)
-						break;
-					mips = get_next_src();
-					count++;
-				}
-				reverse = 1;
-				_rt = MIPS_GET_RT(mips);
-				immed = MIPS_GET_IMMED(mips);
-			}
-		}
-	}
-#endif
-
-	genCallDynaMem(MEM_LD, count, reverse, _rs, _rt, immed);
+	genCallDynaMem(MEM_LD, 1, 0, _rs, _rt, immed);
+	genNarrowCheck(MEM_LD, _rt);
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -2060,6 +1981,13 @@ static int MFHI(MIPS_instr mips){
 
 	int _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(MIPS_REG_HI)){
+		int from = mapRegister(MIPS_REG_HI);
+		int to = mapConstantNew(_rd, isRegisterConstant(MIPS_REG_HI), 1);
+		setRegisterConstant(_rd, getRegisterConstant(MIPS_REG_HI));
+		GEN_MR(to, from);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping hi = mapRegister64(MIPS_REG_HI);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(MIPS_REG_HI));
 	setRegisterConstant64(_rd, getRegisterConstant64(MIPS_REG_HI));
@@ -2079,6 +2007,13 @@ static int MTHI(MIPS_instr mips){
 
 	int _rs = MIPS_GET_RS(mips);
 
+	if(isRegisterNarrow(_rs)){
+		int from = mapRegister(_rs);
+		int to = mapConstantNew(MIPS_REG_HI, isRegisterConstant(_rs), 1);
+		setRegisterConstant(MIPS_REG_HI, getRegisterConstant(_rs));
+		GEN_MR(to, from);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping hi = mapConstant64New(MIPS_REG_HI, isRegisterConstant(_rs));
 	setRegisterConstant64(MIPS_REG_HI, getRegisterConstant64(_rs));
@@ -2098,6 +2033,13 @@ static int MFLO(MIPS_instr mips){
 
 	int _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(MIPS_REG_LO)){
+		int from = mapRegister(MIPS_REG_LO);
+		int to = mapConstantNew(_rd, isRegisterConstant(MIPS_REG_LO), 1);
+		setRegisterConstant(_rd, getRegisterConstant(MIPS_REG_LO));
+		GEN_MR(to, from);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping lo = mapRegister64(MIPS_REG_LO);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(MIPS_REG_LO));
 	setRegisterConstant64(_rd, getRegisterConstant64(MIPS_REG_LO));
@@ -2117,6 +2059,13 @@ static int MTLO(MIPS_instr mips){
 
 	int _rs = MIPS_GET_RS(mips);
 
+	if(isRegisterNarrow(_rs)){
+		int from = mapRegister(_rs);
+		int to = mapConstantNew(MIPS_REG_LO, isRegisterConstant(_rs), 1);
+		setRegisterConstant(MIPS_REG_LO, getRegisterConstant(_rs));
+		GEN_MR(to, from);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping lo = mapConstant64New(MIPS_REG_LO, isRegisterConstant(_rs));
 	setRegisterConstant64(MIPS_REG_LO, getRegisterConstant64(_rs));
@@ -2398,7 +2347,13 @@ static int DDIV(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_DW || INTERPRET_DDIV
+	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips)){
+		// Not in the two pairs that the library expects
+		genCallInterp(mips);
+		return INTERPRETED;
+	}
 	flushRegisters();
+	ag_wide_wanted |= WIDE_BIT(MIPS_REG_HI);
 	RegMapping rs = mapRegister64( MIPS_GET_RS(mips) );
 	RegMapping rt = mapRegister64( MIPS_GET_RT(mips) );
 	invalidateRegisters();
@@ -2445,7 +2400,13 @@ static int DDIVU(MIPS_instr mips){
 	genCallInterp(mips);
 	return INTERPRETED;
 #else // INTERPRET_DW || INTERPRET_DDIVU
+	if(MIPS_GET_RS(mips) == MIPS_GET_RT(mips) || !MIPS_GET_RS(mips) || !MIPS_GET_RT(mips)){
+		// Not in the two pairs that the library expects
+		genCallInterp(mips);
+		return INTERPRETED;
+	}
 	flushRegisters();
+	ag_wide_wanted |= WIDE_BIT(MIPS_REG_HI);
 	mapRegister64( MIPS_GET_RS(mips) );
 	mapRegister64( MIPS_GET_RT(mips) );
 	invalidateRegisters();
@@ -2472,6 +2433,7 @@ static int DDIVU(MIPS_instr mips){
 extern int DADDU(MIPS_instr) __asm__("ag_convert_DADDU");
 extern int DADD(MIPS_instr) __asm__("ag_convert_DADDU");
 #else
+static int (ADDU)(MIPS_instr mips);
 static int DADDU(MIPS_instr mips){
 #if defined(INTERPRET_DW) || defined(INTERPRET_DADDU)
 	genCallInterp(mips);
@@ -2480,6 +2442,7 @@ static int DADDU(MIPS_instr mips){
 
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
+	if((!_rs || !_rt) && isRegisterNarrow(_rs | _rt)) return ADDU(mips);	// moves a register
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapRegister64(_rt);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt));
@@ -2664,7 +2627,8 @@ static int DSRL32(MIPS_instr mips){
 	// Shift MSW into LSW and by SA
 	GEN_SRWI(rd.lo, rt.hi, sa);
 	// Clear out MSW
-	GEN_LI(rd.hi, 0);
+	if(sa) mapRegisterNew(MIPS_GET_RD(mips));
+	else GEN_LI(rd.hi, 0);
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -2680,13 +2644,11 @@ static int DSRA32(MIPS_instr mips){
 #else // INTERPRET_DW || INTERPRET_DSRA32
 
 	RegMapping rt = mapRegister64( MIPS_GET_RT(mips) );
-	RegMapping rd = mapRegister64New( MIPS_GET_RD(mips) );
+	int rd = mapRegisterNew( MIPS_GET_RD(mips) );
 	int sa = MIPS_GET_SA(mips);
 
 	// Shift (arithmetically) MSW into LSW and by SA
-	GEN_SRAWI(rd.lo, rt.hi, sa);
-	// Fill MSW with sign of MSW
-	GEN_SRAWI(rd.hi, rt.hi, 31);
+	GEN_SRAWI(rd, rt.hi, sa);
 	return CONVERT_SUCCESS;
 #endif
 }
@@ -2740,6 +2702,14 @@ extern int NOR(MIPS_instr) __asm__("ag_convert_NOR");
 static int AND(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(_rs) && isRegisterNarrow(_rt)){
+		int rs = mapRegister(_rs);
+		int rt = mapRegister(_rt);
+		int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
+		setRegisterConstant(_rd, getRegisterConstant(_rs) & getRegisterConstant(_rt));
+		GEN_AND(rd, rs, rt);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapRegister64(_rt);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt));
@@ -2753,6 +2723,14 @@ static int AND(MIPS_instr mips){
 static int OR(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(_rs) && isRegisterNarrow(_rt)){
+		int rs = mapRegister(_rs);
+		int rt = mapRegister(_rt);
+		int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
+		setRegisterConstant(_rd, getRegisterConstant(_rs) | getRegisterConstant(_rt));
+		GEN_OR(rd, rs, rt);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapRegister64(_rt);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt));
@@ -2766,6 +2744,14 @@ static int OR(MIPS_instr mips){
 static int XOR(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(_rs) && isRegisterNarrow(_rt)){
+		int rs = mapRegister(_rs);
+		int rt = mapRegister(_rt);
+		int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
+		setRegisterConstant(_rd, getRegisterConstant(_rs) ^ getRegisterConstant(_rt));
+		GEN_XOR(rd, rs, rt);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapRegister64(_rt);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt));
@@ -2779,6 +2765,14 @@ static int XOR(MIPS_instr mips){
 static int NOR(MIPS_instr mips){
 	int _rs = MIPS_GET_RS(mips), _rt = MIPS_GET_RT(mips), _rd = MIPS_GET_RD(mips);
 
+	if(isRegisterNarrow(_rs) && isRegisterNarrow(_rt)){
+		int rs = mapRegister(_rs);
+		int rt = mapRegister(_rt);
+		int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
+		setRegisterConstant(_rd, ~(getRegisterConstant(_rs) | getRegisterConstant(_rt)));
+		GEN_NOR(rd, rs, rt);
+		return CONVERT_SUCCESS;
+	}
 	RegMapping rs = mapRegister64(_rs);
 	RegMapping rt = mapRegister64(_rt);
 	RegMapping rd = mapConstant64New(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt));
@@ -2804,7 +2798,7 @@ static int SLT(MIPS_instr mips){
 	int sa = mapRegisterTemp();
 	int rs = mapRegister(_rs);
 	int rt = mapRegister(_rt);
-	int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 0);
+	int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
 	setRegisterConstant(_rd, getRegisterConstant(_rs) < getRegisterConstant(_rt));
 	
 	GEN_CMP(CR0, rs, rt);
@@ -2830,7 +2824,7 @@ static int SLTU(MIPS_instr mips){
 
 	int rs = mapRegister(_rs);
 	int rt = mapRegister(_rt);
-	int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 0);
+	int rd = mapConstantNew(_rd, isRegisterConstant(_rs) && isRegisterConstant(_rt), 1);
 	setRegisterConstant(_rd, (unsigned long)getRegisterConstant(_rs) < getRegisterConstant(_rt));
 
 	GEN_NOT(R0, rs);
@@ -3213,7 +3207,7 @@ static int CFC1(MIPS_instr mips){
 
 		GEN_LWZ(rt, offsetof(R4300,fcr31), DYNAREG_R4300);
 	} else if(MIPS_GET_FS(mips) == 0){
-		int rt = mapRegisterNewUnsigned( MIPS_GET_RT(mips) );
+		int rt = mapRegisterNew( MIPS_GET_RT(mips) );
 
 		GEN_LI(rt, 0x511);
 	}
@@ -4333,6 +4327,7 @@ static int (*gen_ops[64])(MIPS_instr) =
 
 
 static void genCallInterp(MIPS_instr mips){
+	ag_want_interpreted(mips);
 	flushRegisters();
 	reset_code_addr();
 	// Pass in whether this instruction is in the delay slot
@@ -4493,6 +4488,7 @@ static void genCheckFP(void){ genCheckFPRun(1); }
 
 // Call dyna_mem for the guest address in R3, with the register cache written back
 static void genSlowAccess(memType type, int count, int reverse, int _rt){
+	if(type == MEM_SD || type == MEM_SDL || type == MEM_SDR) genStoreUpper(count, _rt);
 	GEN_LI(R4, _rt);
 	GEN_LI(R5, count);
 	// Pass PC as arg 5 (upper half)
@@ -4604,9 +4600,9 @@ static void genHostAccess(memType type, int count, int reverse, int _rs, int _rt
 			case MEM_LW:   rt = mapRegisterNew(_rt + i); GEN_LWZ(rt, off, ptr); bytes += 4; break;
 			case MEM_LWU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LWZ(rt, off, ptr); bytes += 4; break;
 			case MEM_LH:   rt = mapRegisterNew(_rt + i); GEN_LHA(rt, off, ptr); bytes += 2; break;
-			case MEM_LHU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LHZ(rt, off, ptr); bytes += 2; break;
+			case MEM_LHU:  rt = mapRegisterNew(_rt + i); GEN_LHZ(rt, off, ptr); bytes += 2; break;
 			case MEM_LB:   rt = mapRegisterNew(_rt + i); GEN_LBZ(rt, off, ptr); GEN_EXTSB(rt, rt); bytes += 1; break;
-			case MEM_LBU:  rt = mapRegisterNewUnsigned(_rt + i); GEN_LBZ(rt, off, ptr); bytes += 1; break;
+			case MEM_LBU:  rt = mapRegisterNew(_rt + i); GEN_LBZ(rt, off, ptr); bytes += 1; break;
 			case MEM_LD:
 				pair = mapRegister64New(_rt + i);
 				GEN_LWZ(pair.hi, off, ptr); GEN_LWZ(pair.lo, off+4, ptr); bytes += 8; break;
@@ -4873,13 +4869,13 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 				if(isConstant==1 && (((constant) & 0x7FFFFE) + (count*2) < 32767)) {
 					for(i = 0; i < count; i++){
 						unsigned int phys = (i*2) + (constant & 0x7FFFFE);
-						int rt = mapRegisterNewUnsigned(_rt + i);
+						int rt = mapRegisterNew(_rt + i);
 						GEN_LHZ(rt, phys, DYNAREG_RDRAM);
 					}
 				}
 				else {
 					for(i = 0; i < count; i++){
-						int rt = mapRegisterNewUnsigned(_rt + i);
+						int rt = mapRegisterNew(_rt + i);
 						if(i == 0){
 							GEN_RLWINM(tmp, rd, 0, 8, 30);
 							GEN_LHZUX(rt, tmp, DYNAREG_RDRAM);
@@ -4919,13 +4915,13 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 				if(isConstant==1 && (((constant) & 0x7FFFFF) + (count) < 32767)) {
 					for(i = 0; i < count; i++){
 						unsigned int phys = (i) + (constant & 0x7FFFFF);
-						int rt = mapRegisterNewUnsigned(_rt + i);
+						int rt = mapRegisterNew(_rt + i);
 						GEN_LBZ(rt, phys, DYNAREG_RDRAM);
 					}
 				}
 				else {
 					for(i = 0; i < count; i++){
-						int rt = mapRegisterNewUnsigned(_rt + i);
+						int rt = mapRegisterNew(_rt + i);
 						if(i == 0){
 							GEN_RLWINM(tmp, rd, 0, 8, 31);
 							GEN_LBZUX(rt, tmp, DYNAREG_RDRAM);
@@ -5158,7 +5154,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 				GEN_STWUX(rt, tmp, DYNAREG_RDRAM);
 				if(isUnsafe) check_memory_range(4);
 				GEN_MFCR(tmp);
-				GEN_RLWINM(mapRegisterNewUnsigned(_rt), tmp, 31, 31, 31);
+				GEN_RLWINM(mapRegisterNew(_rt), tmp, 31, 31, 31);
 				GEN_STW(DYNAREG_ZERO, offsetof(R4300,llbit), DYNAREG_R4300);
 				break;
 			}
@@ -5305,3 +5301,68 @@ static int mips_is_jump(MIPS_instr instr){
                  format == MIPS_FRMT_BC)    );
 }
 #endif
+
+// -- Registers with more than 32 bits, see ag_wide_regs --
+// After a load of 64 bits, or of 32 without the sign. If the register needs more than its lower
+// half then, leave the function right behind the load and have everything translated again.
+void genNarrowCheck(int type, int reg){
+	const int dbl = type == MEM_LD;
+	RegMapping m = { DYNAREG_ZERO, 0 };
+	RegCacheState live;
+	int rare;
+
+	if(!reg || ag_wide_regs & WIDE_BIT(reg)) return;
+	if(type == MEM_LDL || type == MEM_LDR){
+		ag_wide_wanted |= WIDE_BIT(reg);
+		return;
+	}
+	if(getRegisterMapping(reg) == MAPPING_NONE){
+		// C code loaded it
+		if(dbl){
+			m = mapRegister64New(reg);
+			GEN_LWZ(m.hi, (reg*8)+offsetof(R4300,gpr), DYNAREG_R4300);
+		} else m.lo = mapRegisterNewUnsigned(reg);
+		GEN_LWZ(m.lo, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+	} else if(dbl) m = mapRegister64(reg);
+	else m.lo = mapRegister(reg);
+	// The branch comes first. The register counts as wide, and is found out when it is stored.
+	if(isDelaySlot) return;
+
+	if(dbl){
+		GEN_SRAWI(R0, m.lo, 31);
+		GEN_CMP(CR0, R0, m.hi);
+		rare = add_jump_far(0, 0);
+		GEN_BNE(CR0, rare, 0, 0);
+	} else {
+		GEN_CMPI(CR0, m.lo, 0);
+		rare = add_jump_far(0, 0);
+		GEN_BLT(CR0, rare, 0, 0);
+	}
+	mapRegisterNew(reg);
+	snapshotRegisters(&live);
+	begin_rare(rare);
+	emitFlushOf(&live);
+	GEN_STW(m.hi, (reg*8)+offsetof(R4300,gpr), DYNAREG_R4300);
+	genClockCarry(0);
+	GEN_LIS(R3, extractUpper16(get_src_pc()+4));
+	GEN_LI(R4, reg);
+	GEN_ADDI(R3, R3, extractLower16(get_src_pc()+4));
+	GEN_B(add_jump((unsigned long)(&ag_widen), 1, 1), 0, 0);
+	end_rare();
+}
+
+// Before C code stores 64 bits of registers from memory
+void genStoreUpper(int count, int reg){
+	for(; count--; reg++){
+		if(!reg || ag_wide_regs & WIDE_BIT(reg)) continue;
+		GEN_LWZ(R0, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+		GEN_SRAWI(R0, R0, 31);
+		GEN_STW(R0, (reg*8)+offsetof(R4300,gpr), DYNAREG_R4300);
+	}
+}
+
+// ag_clock_interpret finds registers that need more, but cannot leave from a delay slot
+void ag_want_interpreted(MIPS_instr mips){
+	if(isDelaySlot && MIPS_GET_OPCODE(mips) == MIPS_OPCODE_R && (MIPS_GET_FUNC(mips) & 0x3C) == 0x1C)
+		ag_wide_wanted |= WIDE_BIT(MIPS_REG_HI);
+}

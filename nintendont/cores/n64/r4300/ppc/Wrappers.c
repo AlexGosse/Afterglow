@@ -116,6 +116,7 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
 }
 
 void dynarec(unsigned int address){
+	ag_registers_in();
 	link_branch = NULL;	/* it was somewhere else a moment ago */
 	while(!r4300.stop){
 		//print_gecko("PC: %08X cop0[9]: %08X\r\n",address,r4300.reg_cop0[9]);
@@ -194,8 +195,39 @@ void dynarec(unsigned int address){
 		r4300.noCheckInterrupt = 0;
 	}
 	r4300.pc = address;
+	ag_upper_halves();
 }
 #endif
+
+// Everything has to be translated again. The dispatcher does that page by page, and the code
+// that is running now returns to it before anything else.
+void ag_widen_regs(unsigned int regs){
+	ag_wide_regs |= regs;
+	memset(invalid_code, 1, 0x100000);
+#if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
+	ag_forget_entries();
+#endif
+}
+
+unsigned int ag_widen(unsigned int pc, int reg){
+	ag_widen_regs(WIDE_BIT(reg));
+	return pc;
+}
+
+void ag_registers_in(void){
+	const unsigned int regs = ag_find_wide();
+	if(regs) ag_widen_regs(regs);
+}
+
+int ag_widen_wanted(void){
+	const unsigned int regs = ag_wide_wanted & ~ag_wide_regs;
+	ag_wide_wanted = 0;
+	if(!regs) return 0;
+	// The bits say that the upper halves in memory are right
+	ag_upper_halves();
+	ag_widen_regs(regs);
+	return 1;
+}
 
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 _Static_assert(__builtin_offsetof(R4300, pc) == 0 &&

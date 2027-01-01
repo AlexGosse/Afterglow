@@ -439,6 +439,7 @@ void cpu_init(void){
    r4300.last_pc = 0xa4000040;
    r4300.next_interrupt = 624999;
    init_interupt();
+   ag_wide_regs = 0;
    interpcore = 0;
 
    // I'm adding this from pure_interpreter()

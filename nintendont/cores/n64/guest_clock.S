@@ -25,6 +25,8 @@
 	.set EPC,352
 	.set NEXT_INTERRUPT,944
 	.set LLBIT,964
+	.set NO_CHECK,2772
+	.set GPR,8
 
 	/* pc is the register with the address of the calling instruction. */
 	.macro entry name,function,pc
@@ -37,7 +39,7 @@
 	b .Lcall
 	.size \name,.-\name
 	.endm
-	entry ag_clock_interpret,decodeNInterpret,4
+	entry ag_clock_interpret,.Linterpret,4
 	entry ag_clock_status,dyna_cop0_status,3
 	entry ag_clock_cop1,dyna_check_cop1_unusable,3
 	entry ag_clock_eret,.Leret,3
@@ -80,6 +82,98 @@ ag_clock_mem:
 	cmpwi 7,4,0
 	blr
 	.size ag_clock_mem,.-ag_clock_mem
+
+	/* The interpreter reads all 64 bits of its registers, and can leave
+	 * more than 32 in one. Then the code that called it is out of date.
+	 * Instructions of COP0 only use the lower halves. */
+.Linterpret:
+	srwi 6,3,26
+	cmpwi 6,16
+	bne 3f
+	b decodeNInterpret
+3:
+	stwu 1,-32(1)
+	mflr 0
+	stw 0,36(1)
+	stw 4,8(1)
+	stw 5,12(1)
+	bl ag_upper_halves
+	bl decodeNInterpret
+	stw 3,16(1)
+	bl ag_find_wide
+	cmpwi 3,0
+	beq 1f
+	bl ag_widen_regs
+	lwz 3,16(1)
+	lwz 5,12(1)
+	or. 3,3,5			/* a delay slot cannot be left */
+	bne 1f
+	lwz 3,8(1)
+	li 5,1
+	addi 3,3,4
+	stw 5,NO_CHECK(28)
+	stw 3,16(1)
+1:	lwz 3,16(1)
+	lwz 0,36(1)
+	addi 1,1,32
+	mtlr 0
+	blr
+
+	/* Extend the sign of each register that has no bit in ag_wide_regs.
+	 * Keeps r3 to r5. */
+	.macro registers
+	lis 9,r4300@ha
+	lis 10,ag_wide_regs@ha
+	addi 9,9,r4300@l
+	lwz 10,ag_wide_regs@l(10)
+	li 0,33
+	clrlwi 11,10,31			/* HI and LO */
+	mtctr 0
+	rlwimi 11,11,1,30,30
+	.endm
+	.macro next
+	srwi 10,10,1
+	rlwimi 10,11,31,0,0
+	.endm
+	.globl ag_upper_halves
+	.type ag_upper_halves,@function
+ag_upper_halves:
+	registers
+1:	next
+	andi. 0,10,1
+	lwz 6,(GPR+8+4)(9)
+	addi 9,9,8
+	srawi 7,6,31
+	bne 2f
+	stw 7,GPR(9)
+2:	bdnz 1b
+	blr
+	.size ag_upper_halves,.-ag_upper_halves
+
+	/* The registers that have no bit and need one. */
+	.globl ag_find_wide
+	.type ag_find_wide,@function
+ag_find_wide:
+	registers
+	li 3,0
+	li 4,1
+1:	next
+	andi. 0,10,1
+	lwz 6,(GPR+8+4)(9)
+	lwz 8,(GPR+8)(9)
+	addi 9,9,8
+	srawi 7,6,31
+	slwi 4,4,1
+	cntlzw 5,4			/* HI and LO: bit 0 */
+	srwi 5,5,5
+	or 5,5,4
+	bne 2f
+	cmpw 7,8
+	beq 2f
+	or 3,3,5
+2:	bdnz 1b
+	blr
+	.size ag_find_wide,.-ag_find_wide
 
 	/* Leave the exception handler. An interrupt may be due at once, now
 	 * that Status allows it, so check_interupt moves the next one. */

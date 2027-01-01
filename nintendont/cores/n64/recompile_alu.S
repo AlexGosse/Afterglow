@@ -84,7 +84,7 @@ ag_convert_\op:
 
 	entry ANDI
 	source 21,29,30,28
-	assign 16,0
+	assign 16,1
 	clrlwi 6,31,16
 	and 30,30,6
 	record 30
@@ -98,6 +98,23 @@ ag_convert_\op:
 
 	.macro logical64 op,logic,opcode
 	entry \op
+	rlwinm 3,31,11,27,31
+	bl isRegisterNarrow
+	cmpwi 3,0
+	beq .Lwide\op
+	source 21,29,30,28
+	assign 16,1
+	clrlwi 6,31,16
+	\logic 30,30,6
+	record 30
+	mr 7,3
+	lis 3,(\opcode)
+	rlwimi 3,29,21,6,10
+	rlwimi 3,7,16,11,15
+	rlwimi 3,31,0,16,31
+	bl set_next_dst
+	finish \op
+.Lwide\op:
 	rlwinm 3,31,11,27,31
 	li 4,0
 	bl ag_map64
@@ -276,6 +293,50 @@ ag_convert_\op:
 
 	.macro binary64 op,logic=none,func=0
 	entry \op
+	.ifnc \logic,none
+	rlwinm 3,31,11,27,31
+	bl isRegisterNarrow
+	mr 30,3
+	rlwinm 3,31,16,27,31
+	bl isRegisterNarrow
+	and. 3,3,30
+	beq .Lwide\op
+	source 21,29,30,28
+	source 16,26,23,24
+	both_known
+	assign 11,1
+	\logic 30,30,23
+	record 30
+	lis 7,0x7c00
+	ori 7,7,\func
+	rlwimi 7,29,21,6,10
+	rlwimi 7,3,16,11,15
+	rlwimi 7,26,11,16,20
+	mr 3,7
+	bl set_next_dst
+	finish \op
+.Lwide\op:
+	.endif
+	.ifc \op,DADDU
+	/* A move is an ADDU, if that is enough. */
+	rlwinm 3,31,11,27,31
+	rlwinm 4,31,16,27,31
+	cmpwi 3,0
+	cmpwi 1,4,0
+	cror 2,2,6
+	or 3,3,4
+	bne 1f
+	bl isRegisterNarrow
+	cmpwi 3,0
+	beq 1f
+	mr 3,31
+	lwz 0,52(1)
+	lmw 23,12(1)
+	mtlr 0
+	addi 1,1,48
+	b ag_convert_ADDU
+1:
+	.endif
 	input64 21,29,30,27,28
 	input64 16,26,23,11,24
 	both_known
@@ -331,7 +392,14 @@ ag_convert_\op:
 	binary64 DADDU,none,0x014
 	binary64 DSUBU,none,0x010
 
-	entry DADDIU
+	.globl ag_convert_DADDIU
+	.type ag_convert_DADDIU,@function
+ag_convert_DADDIU:
+	rlwinm. 0,3,11,27,31		/* loads a number? */
+	beq ag_convert_ADDIU
+	b .Ldaddiu
+	.size ag_convert_DADDIU,.-ag_convert_DADDIU
+	entry daddiu_wide
 	input64 21,29,30,27,28
 	dest64 16
 	value64 27,6,7
@@ -353,7 +421,8 @@ ag_convert_\op:
 	rlwimi 4,29,16,11,15
 	mr 3,10
 	bl ag_emit_pair
-	finish DADDIU
+	finish daddiu_wide
+	.set .Ldaddiu,ag_convert_daddiu_wide
 
 	/* Keep the converter's word comparisons and allocation order.
 	 * SLT reserves a temporary before the sources, SLTI after the
@@ -366,7 +435,7 @@ ag_convert_\op:
 	.endif
 	source 21,29,30,28
 	.if \imm
-	assign 16,0
+	assign 16,1
 	.if \unsigned
 	clrlwi 23,31,16
 	.else
@@ -375,7 +444,7 @@ ag_convert_\op:
 	.else
 	source 16,26,23,27
 	both_known 27
-	assign 11,0
+	assign 11,1
 	.endif
 	.if \unsigned
 	cmplw 30,23
@@ -532,6 +601,17 @@ ag_convert_\op:
 	mr 29,3
 	mr 30,4
 	rlwinm 3,31,21,27,31
+	.ifc \op,DSRA32
+	bl mapRegisterNew
+	lis 4,0x7c00
+	ori 4,4,0x670
+	rlwinm 9,31,26,27,31
+	rlwimi 4,9,11,16,20
+	rlwimi 4,29,21,6,10
+	rlwimi 4,3,16,11,15
+	mr 3,4
+	bl set_next_dst
+	.else
 	li 4,1
 	bl ag_map64
 	rlwinm 9,31,26,27,31
@@ -545,7 +625,6 @@ ag_convert_\op:
 	lis 11,0x3800
 	rlwimi 11,4,21,6,10
 	.else
-	.ifc \op,DSRL32
 	lis 10,0x5400
 	ori 10,10,62
 	neg 8,9
@@ -553,20 +632,25 @@ ag_convert_\op:
 	rlwimi 10,9,6,21,25
 	lis 11,0x3800
 	rlwimi 11,3,21,6,10
-	.else
-	lis 10,0x7c00
-	ori 10,10,0x670
-	ori 11,10,0xf800
-	rlwimi 10,9,11,16,20
-	rlwimi 11,29,21,6,10
-	rlwimi 11,3,16,11,15
-	.endif
 	rlwimi 10,29,21,6,10
 	rlwimi 10,4,16,11,15
 	.endif
 	mr 3,10
 	mr 4,11
+	.ifc \op,DSRL32
+	cmpwi 9,0
+	beq 1f
+	/* Shifted further the sign is clear. */
+	bl set_next_dst
+	rlwinm 3,31,21,27,31
+	bl mapRegisterNew
+	b 2f
+1:	bl ag_emit_pair
+2:
+	.else
 	bl ag_emit_pair
+	.endif
+	.endif
 	finish \op
 	.endm
 	dshift32 DSLL32
@@ -576,6 +660,41 @@ ag_convert_\op:
 	/* MIPS HI / LO occupy register cache slots 32 / 33. */
 	.macro move_acc op,slot,to
 	entry \op
+	.if \to
+	rlwinm 3,31,11,27,31
+	.else
+	li 3,\slot
+	.endif
+	bl isRegisterNarrow
+	cmpwi 3,0
+	beq .Lwide\op
+	.if \to
+	source 21,29,30,28
+	li 3,\slot
+	.else
+	li 3,\slot
+	bl mapRegister
+	mr 29,3
+	lwz 28,(\slot*32+20)(25)
+	lwz 30,(\slot*32+28)(25)
+	clrlwi 28,28,31
+	rlwinm 3,31,21,27,31
+	.endif
+	mr 4,28
+	li 5,1
+	slwi 27,3,5
+	add 27,25,27
+	bl mapConstantNew
+	record 30
+	lis 7,0x7c00			/* mr */
+	ori 7,7,0x378
+	rlwimi 7,29,21,6,10
+	rlwimi 7,3,16,11,15
+	rlwimi 7,29,11,16,20
+	mr 3,7
+	bl set_next_dst
+	finish \op
+.Lwide\op:
 	.if \to
 	input64 21,29,30,27,28
 	li 3,\slot

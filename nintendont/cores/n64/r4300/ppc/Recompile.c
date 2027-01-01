@@ -103,7 +103,7 @@ int has_next_src(void){ return (src_last-src) > 0; }
  // Makes sure a branch to a NOP in the delay slot won't crash
  // This should be called ONLY after get_next_src returns a
  //   NOP in a delay slot
- void nop_ignored(void){ if(src<src_last){ code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); } }
+ void nop_ignored(void){ if(src<=src_last){ code_addr[src-1-src_first] = ppc_dst; clearRegisterConstants(); } }
  // Returns whether the current src instruction is branched to
  int is_j_dst(int i){ return isJmpDst[i + ((get_src_pc()&0xfff)>>2)]; }
 int peek_src(int i, MIPS_instr* w){
@@ -305,8 +305,6 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 
 	int need_pad = pass0(ppc_block); // Sets src_last, addr_last
 
-	code_length = 0;
-
 	// Create a PowerPC_func for this function
 	PowerPC_func* func = calloc(1, sizeof(PowerPC_func));
 	if(!func) {
@@ -399,6 +397,10 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 		isJmpDst[ (hole->addr&0xfff) >> 2 ] = 1;
 	}
 
+	const int pad_known = need_pad;
+	do {
+	need_pad = pad_known;
+	code_length = 0;
 	src = src_first;
 	ppc_dst = code_buffer; // Use buffer to avoid guessing length
 	current_jump = 0;
@@ -430,6 +432,8 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	if(need_pad)
 		genJumpPad();
 	place_rare(0);
+	// With another register that needs more than 32 bits the code is another one
+	} while(ag_widen_wanted());
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole

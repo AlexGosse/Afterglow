@@ -27,7 +27,7 @@ STACK, STATE, STOP = 0x00b70000, rc.GUEST, 0x00b7f000
 CODE_PAGES, INVALID, INVALID_TABLE, BLOCKS = 0x00b80000, 0x00b81000, 0x00c00000, 0x00b82000
 FPR_DATA, STATUS, COUNT, NEXT, LAST_PC, EPC, LLBIT = 424, 344, 332, 944, 4, 352, 964
 CALLED = ("dyna_mem", "decodeNInterpret", "dyna_cop0_status", "dyna_check_cop1_unusable", "check_interupt",
-          "invalidate_func_range")
+          "invalidate_func_range", "ag_widen", "ag_widen_regs", "__udivmoddi4")
 M32, M64 = 0xffffffff, (1 << 64)-1
 
 
@@ -51,6 +51,7 @@ class Cop1Off(Exception):
 class Mips:
     """The instructions that generate() uses, on big-endian memory."""
     def __init__(self, gpr, fpr, fr, ram, count=0, limit=0, per_op=2, epc=0, cop1=True):
+        # HI and LO follow r31.
         self.r, self.fpr, self.fr, self.ram, self.io = list(gpr), bytearray(fpr), fr, bytearray(ram), {}
         self.stores, self.steps, self.base = [], 0, 0
         self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
@@ -118,12 +119,37 @@ class Mips:
             f, sa = w & 63, w >> 6 & 31
             if f == 8:
                 return a & M32
+            if f in (16, 18):
+                r[rd] = r[32+(f >> 1 & 1)]
+                r[0] = 0
+                return None
+            if f in (17, 19):
+                r[32+(f >> 1 & 1)] = a
+                return None
+            if f in (24, 25):
+                v = s32(a)*s32(b) if f == 24 else (a & M32)*(b & M32)
+                r[32:34] = sext(v >> 32), sext(v)
+                return None
+            if f in (28, 29):
+                v = s64(a)*s64(b) if f == 28 else a*b
+                r[32:34] = v >> 64 & M64, v & M64
+                return None
+            if f in (30, 31):
+                if b:
+                    x, y = (s64(a), s64(b)) if f == 30 else (a, b)
+                    v = abs(x)//abs(y)*(-1 if (x < 0) != (y < 0) else 1)
+                    r[32:34] = x-v*y & M64, v & M64
+                else:       # what the processor leaves there
+                    r[32:34] = a, 1 if f == 30 and a >> 63 else M64
+                return None
             r[rd] = {
                 0: lambda: sext(b << sa), 2: lambda: sext((b & M32) >> sa), 3: lambda: sext(s32(b) >> sa),
                 4: lambda: sext(b << (a & 31)), 6: lambda: sext((b & M32) >> (a & 31)), 7: lambda: sext(s32(b) >> (a & 31)),
                 33: lambda: sext(a+b), 35: lambda: sext(a-b), 36: lambda: a & b, 37: lambda: a | b,
                 38: lambda: a ^ b, 39: lambda: ~(a | b) & M64, 42: lambda: int(s64(a) < s64(b)),
-                43: lambda: int(a < b), 45: lambda: a+b & M64, 47: lambda: a-b & M64,
+                43: lambda: int(a < b), 20: lambda: b << (a & 63) & M64, 22: lambda: b >> (a & 63),
+                23: lambda: s64(b) >> (a & 63) & M64, 56: lambda: b << sa & M64, 58: lambda: b >> sa, 59: lambda: s64(b) >> sa & M64,
+                60: lambda: b << sa+32 & M64, 62: lambda: b >> sa+32, 63: lambda: s64(b) >> sa+32 & M64, 45: lambda: a+b & M64, 47: lambda: a-b & M64,
             }[f]()
         elif op in (4, 5, 6, 7, 20, 21, 22, 23):
             taken = {0: a == b, 1: a != b, 2: s64(a) <= 0, 3: s64(a) > 0}[op & 3]
@@ -172,11 +198,13 @@ class Mips:
         r[0] = 0
         return out
 
-    def run(self, code, pc, at=None):
+    def run(self, code, pc, at=None, stop=None):
         at = at or pc
         # The translated function ends with the page, except for a last delay slot.
         while pc <= at < min(pc+4*len(code), (pc | 0xfff)+1):
             w = code[(at-pc) >> 2]
+            if stop == (at, self.count):
+                break
             if w == ERET:
                 self.counts[at+4] = self.count = self.count+self.per_op & M32
                 return self.epc
@@ -196,7 +224,7 @@ class Mips:
             self.count = self.count+self.per_op & M32
             at = to or at+4
             # JR ends the function, wherever it goes.
-            if not w >> 26 or s32(self.count-self.limit) >= 0:
+            if not w >> 26 or stop is None and s32(self.count-self.limit) >= 0:
                 break
         return at
 
@@ -238,7 +266,12 @@ def generate(rng, size, pc):
             base = rng.choice(BASES)
             return [rc.i_type(9, base, base if base == 29 else rng.choice(BASES[:3]), rng.randrange(-8, 8)*8)]
         if kind < .39:
-            return [rc.r_type(rng.choice([36, 37, 38, 45, 47]), rng.choice(WIDE), rng.choice(WIDE), rng.choice(WIDE))]
+            return [rc.r_type(rng.choice([36, 37, 38, 39, 45, 47, 20, 22, 23, 56, 58, 59, 60, 62, 63, 63]), rng.choice(WIDE), rng.choice(WIDE),
+                              rng.choice(WIDE), rng.choice([0, rng.randrange(32), rng.randrange(32)]))]
+        if kind < .395:
+            return [rc.r_type(rng.choice([17, 19, 24, 25, *range(28, 32)]), rng.choice((*WIDE, *free)), rng.choice((*WIDE, *free[:-1])))]
+        if kind < .4:
+            return [rc.r_type(rng.choice([16, 18]), 0, 0, rng.choice(WIDE))]
         if kind < .41:
             rt = rng.choice(free[:-1])
             return [16 << 26 | rng.choice([rt << 16 | 9 << 11, rt << 16 | 9 << 11, 4 << 21 | rt << 16 | 9 << 11,
@@ -313,7 +346,7 @@ class Machine:
         self.odd = names["fpr_odd_base"]
         for name in CALLED:
             cpu.mem_write(names[name], bytes.fromhex("4e800020"))
-            cpu.hook_add(UC_HOOK_CODE, getattr(self, name), begin=names[name], end=names[name])
+            cpu.hook_add(UC_HOOK_CODE, getattr(self, name if name[0] != "_" else "_Machine"+name), begin=names[name], end=names[name])
         cpu.mem_write(INVALID, struct.pack(">I", INVALID_TABLE))
         cpu.mem_write(JUMP, bytes.fromhex("4e800020"))
         cpu.hook_add(UC_HOOK_CODE, self.ag_return, begin=JUMP, end=JUMP)
@@ -381,8 +414,51 @@ class Machine:
             self.word(COUNT, self.word(COUNT)+by)
             self.word(NEXT, self.word(NEXT)+by)
 
+    def ag_widen(self, cpu, *_):
+        # The dispatcher comes next, and translates everything again.
+        to = cpu.reg_read(UC_PPC_REG_3)
+        count = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(to >> 2 & 1023)*self.expected.per_op-self.moved & M32
+        self.widened = (to, count), cpu.reg_read(UC_PPC_REG_4)
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, to)
+
+    def ag_widen_regs(self, cpu, *_):
+        # The interpreter left more than 32 bits somewhere. It goes on behind that instruction.
+        w, pc, slot = self.calls
+        regs = cpu.reg_read(UC_PPC_REG_3)
+        assert not slot and regs & ~self.word_at(self.state[1]["ag_wide_regs"]) == regs != 0, (hex(w), slot, hex(regs))
+        self.widened = (pc+4, self.word(COUNT)+self.expected.per_op-self.moved & M32), regs.bit_length()-1
+        cpu.mem_write(self.state[1]["ag_wide_regs"], struct.pack(">I", regs | self.wide))
+        self.destroy()
+
+    def __udivmoddi4(self, cpu, *_):
+        a, b, c, d, rest = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(5))
+        v = divmod(a << 32 | b, c << 32 | d) if c | d else (M64, a << 32 | b)
+        cpu.mem_write(rest, struct.pack(">Q", v[1]))
+        self.destroy()
+        cpu.reg_write(UC_PPC_REG_3, v[0] >> 32)
+        cpu.reg_write(UC_PPC_REG_4, v[0] & M32)
+
+    def word_at(self, at):
+        return struct.unpack(">I", self.cpu.mem_read(at, 4))[0]
+
+    def registers(self):
+        """The guest's registers, where only some have an upper half in memory."""
+        regs = struct.unpack(">34Q", self.cpu.mem_read(STATE+8, 272))
+        return [r if self.wide >> i % 32 & 1 | (i == 33 and self.wide & 1) else sext(r) for i, r in enumerate(regs)]
+
     def decodeNInterpret(self, cpu, *_):
         w, pc = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(2))
+        if w >> 26 == 0:
+            self.calls = w, pc, cpu.reg_read(UC_PPC_REG_5)
+            assert self.registers() == list(struct.unpack(">34Q", cpu.mem_read(STATE+8, 272)))
+            self.clock(pc)
+            self.model.r = self.registers()
+            self.model.step(w, pc)
+            cpu.mem_write(STATE+8, struct.pack(">34Q", *self.model.r))
+            self.destroy()
+            cpu.reg_write(UC_PPC_REG_3, 0)
+            return
         assert w >> 21 == 16 << 5 | 4 and w >> 11 & 31 == 9
         self.clock(pc)
         self.word(COUNT, self.word(8+8*(w >> 16 & 31)+4))
@@ -413,20 +489,20 @@ class Machine:
         addr, rt, count, kind, pc, slot, reverse = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(7))
         op, model = TYPES[kind], self.model
         self.clock(pc, 4)           # it gets the address after the access
-        model.r = list(struct.unpack(">32Q", cpu.mem_read(STATE+8, 256)))
+        model.r = list(struct.unpack(">34Q", cpu.mem_read(STATE+8, 272)))
         model.fpr = bytearray(cpu.mem_read(STATE+FPR_DATA, 256))
         model.ram = self.view
         before = len(model.stores)
         for i in reversed(range(count)) if reverse else range(count):
             model.access(op, addr+i*SIZE[op] & M32, rt+i*(2 if op in FP else 1))
         del model.stores[before:]
-        cpu.mem_write(STATE+8, struct.pack(">32Q", *model.r))
+        cpu.mem_write(STATE+8, struct.pack(">34Q", *model.r))
         cpu.mem_write(STATE+FPR_DATA, bytes(model.fpr))
         self.destroy()
         cpu.reg_write(UC_PPC_REG_3, 0)
         self.slow += 1
 
-    def run(self, code, pc, gpr, fpr, fr, ram, pages, count, expected, start, move):
+    def run(self, code, pc, gpr, fpr, fr, ram, pages, count, expected, start, move, wide):
         cpu = self.cpu
         table = bytearray(4096)
         for page, to in expected.tlb.items():
@@ -436,17 +512,24 @@ class Machine:
         page = bytearray(4*1120)
         struct.pack_into(f">{len(code)}I", page, pc & 0xfff, *code)
         state = bytearray(2824)
-        struct.pack_into(">32Q", state, 8, *gpr)
+        struct.pack_into(">34Q", state, 8, *(r if not i or wide >> i % 32 & 1 or i == 33 and wide & 1 else r & M32 | self.rng.getrandbits(32) << 32
+                                             for i, r in enumerate(gpr)))
+        self.widened = None
         state[FPR_DATA:FPR_DATA+256] = fpr
         per_op = expected.per_op
         self.expected, self.move, self.moved, self.status = expected, move, 0, expected.cop1_first << 29 | 2 | fr << 26
         for offset, value in {STATUS: self.status, NEXT: expected.limit, EPC: expected.epc, LLBIT: 1,
                               COUNT: 0xbad0bad0, LAST_PC: 0xbad0bad0}.items():
             struct.pack_into(">I", state, offset, value)
-        data = {SRC: bytes(page), rc.CODE: bytes(0x20000), rc.TABLE: bytes(0x1000), rc.INFO: bytes(32),
+        data = {SRC: bytes(page), rc.CODE: bytes(0x20000), rc.TABLE: bytes(0x1000), rc.INFO: struct.pack(">5I", 0, 0, 0, 0, 0)+struct.pack(">3I", wide, 0, 0),
                 STATE: bytes(state)}
         out, _ = invoke(self.state, "replay", (SRC, pc, per_op-1 << 2 | (2 if expected.tlb else 0)), data, False)
         words = struct.unpack_from(">I", out[rc.INFO])[0]
+        # The converter may have found more of them, which are written nowhere yet.
+        self.wide, = struct.unpack_from(">I", out[rc.INFO], 20)
+        for i in range(1, 34):
+            if self.wide & ~wide & (1 << i if i < 32 else 1):
+                self.word(8+8*i, gpr[i] >> 32)
         entry, = struct.unpack_from(">I", out[rc.TABLE], 0)
         assert entry == rc.CODE
         self.link(words)
@@ -481,7 +564,7 @@ class Machine:
         try:
             cpu.emu_start(entry, STOP, count=1_000_000)
             # Interrupts come back, to code that finds only the guest's state as it was.
-            while (end := cpu.reg_read(UC_PPC_REG_3)) == expected.end and cpu.reg_read(UC_PPC_REG_LR) == STOP \
+            while not self.widened and (end := cpu.reg_read(UC_PPC_REG_3)) == expected.end and cpu.reg_read(UC_PPC_REG_LR) == STOP \
                     and VECTOR != end and pc <= end < pc+4*len(code) and expected.count != expected.counts.get(end):
                 entry, = struct.unpack_from(">I", out[rc.TABLE], end-pc)
                 if not entry & 1:
@@ -504,6 +587,8 @@ class Machine:
                                   [hex(cpu.reg_read(UC_PPC_REG_0+i)) for i in range(32)]))
         if hook:
             cpu.hook_del(hook)
+        if self.widened:
+            return None
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0+1) == STACK
         assert all(cpu.reg_read(UC_PPC_REG_0+i) == v for i, v in keep.items())
         assert self.float_off() == ~self.status >> 29 & 1
@@ -513,7 +598,7 @@ class Machine:
         assert back == STOP or cpu.mem_read(back-4, 4) == bytes.fromhex("4e800021") and cpu.reg_read(UC_PPC_REG_30) == OWN
         clock = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(end >> 2 & 1023)*per_op-self.moved & M32
         state = cpu.mem_read(STATE, 2824)
-        return (struct.unpack_from(">32Q", state, 8), bytes(state[FPR_DATA:FPR_DATA+256]),
+        return (self.registers(), bytes(state[FPR_DATA:FPR_DATA+256]),
                 bytes(cpu.mem_read(RAM, RAM_SIZE)), end, steps, words, clock,
                 struct.unpack_from(">I", state, 940)[0] >> 23 & 1)
 
@@ -565,7 +650,7 @@ def main():
         rc.setup(tmp)
         machine = Machine(tmp)
     rng = random.Random(64)
-    guest = host = slow = freed = cleared = early = 0
+    guest = host = slow = freed = cleared = early = widened = 0
     for trial in range(1500):
         pc = rng.choice([0x80000000, 0x80246000, 0xa0007000])+4*rng.randrange(600)
         if rng.random() < .15:
@@ -576,7 +661,7 @@ def main():
         code = generate(rng, size, pc)
         ram = bytearray(RAM_SIZE)
         gpr = [0]+[rng.choice([sext(rng.getrandbits(32)), rng.getrandbits(64 if i in WIDE else 31), rng.randrange(4), M64])
-                   for i in range(1, 32)]
+                   for i in range(1, 32)]+[rng.choice([sext(rng.getrandbits(32)), rng.getrandbits(64)]) for i in (0, 1)]
         gpr[31] = sext(0x80001000)
         spots = []
         for base in BASES:
@@ -590,6 +675,9 @@ def main():
                 low = (spot & 0x1fffffff)-128
                 ram[low:low+256] = rng.randbytes(256)
             gpr[base] = sext(spot)
+            if rng.random() < .5 and spot != 0xa4001000:        # 64-bit loads that find 32 bits
+                for at in range(0 if spot not in spots else low, 0 if spot not in spots else low+256, 8):
+                    ram[at:at+4] = bytes([ram[at+4] >> 7]*4).replace(b"\1", b"\xff")
         # Some games keep data in mapped pages. Two of them next to each other need not be so in RDRAM.
         tlb = {}
         if rng.random() < .25:
@@ -624,13 +712,29 @@ def main():
         # Count starts anywhere, and the next interrupt is far away or soon.
         start, per_op = rng.getrandbits(32), rng.choice([1, 2, 2, 3])
         limit = start+(rng.randrange(-20, 100) if rng.random() < .3 else 0x40000000) & M32
-        model = Mips(gpr, fpr, fr, ram, start, limit, per_op, 0x80000000+4*rng.getrandbits(20),
-                     rng.random() > .15)
-        model.tlb = tlb
-        model.go_on(code, pc, pc)
-        # MFC0 and MTC0 would show that Count was moved.
-        move = not any(w >> 26 == 16 and w >> 11 & 31 == 9 for w in code)
-        got = machine.run(code, pc, gpr, fpr, fr, bytes(ram), pages, trial < 300, model, start, move)
+        epc, cop1 = 0x80000000+4*rng.getrandbits(20), rng.random() > .15
+        # Registers that need more than 32 bits. Others are found on the way.
+        wide = rng.choice([0, 0, 0, rng.getrandbits(32)])
+        for i, r in enumerate(gpr):
+            wide |= (r != sext(r)) << (i if i < 32 else 0)
+        while True:
+            model = Mips(gpr, fpr, fr, ram, start, limit, per_op, epc, cop1)
+            model.tlb = tlb
+            model.go_on(code, pc, pc)
+            # MFC0 and MTC0 would show that Count was moved.
+            move = not any(w >> 26 == 16 and w >> 11 & 31 == 9 for w in code)
+            got = machine.run(code, pc, gpr, fpr, fr, bytes(ram), pages, trial < 300, model, start, move, wide)
+            if got:
+                break
+            # It left behind a load. Everything has to be as it is there.
+            at, reg = machine.widened
+            assert not machine.wide >> reg & 1
+            half = Mips(gpr, fpr, fr, ram, start, limit, per_op, epc, cop1)
+            half.tlb = tlb
+            half.run(code, pc, stop=at)
+            machine.wide |= 1 << reg
+            assert half.r == machine.registers() and any(half.r[i] != sext(half.r[i]) for i in ((reg,) if reg else (32, 33))), (trial, hex(pc), hex(at[0]), reg)
+            wide, widened = machine.wide, widened+1
         early += limit != start+0x40000000 & M32
         where, end = (trial, hex(pc), [hex(w) for w in code]), model.end
         for i, (x, y) in enumerate(zip(model.r, got[0])):
@@ -662,8 +766,8 @@ def main():
         if trial < 300:
             guest += model.steps
             host += got[4]
-    assert slow and freed and cleared and machine.followed and machine.resumed
-    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code,", machine.followed, "linked jumps,", machine.resumed, "interrupts returned.",
+    assert slow and freed and cleared and machine.followed and machine.resumed and widened
+    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code,", machine.followed, "linked jumps,", machine.resumed, "interrupts returned,", widened, "registers widened.",
           f"300 measured: {host} PPC for {guest} MIPS instructions ({host/guest:.2f} each)")
 
 

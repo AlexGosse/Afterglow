@@ -5,24 +5,17 @@
 #if !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
 	.text
 	.macro copy src,off
-	/* GLVertex has a 68-byte stride. Raw word copies retain all float
-	 * payloads and need only the natural four-byte vertex alignment. */
-	lwz 0,0(\src)
-	lwz 11,4(\src)
-	lwz 12,8(\src)
-	stw 0,\off(3)
-	stw 11,\off+4(3)
-	stw 12,\off+8(3)
-	lwz 0,12(\src)
-	lwz 11,28(\src)
-	lwz 12,32(\src)
-	stw 0,\off+12(3)
-	stw 11,\off+16(3)
-	stw 12,\off+20(3)
-	lwz 0,36(\src)
-	lwz 11,40(\src)
-	stw 0,\off+24(3)
-	stw 11,\off+28(3)
+	/* GLVertex has a 68-byte stride and SPVertex keeps its color at 28.
+	 * Doubleword copies retain all float payloads, and the float unit
+	 * needs only word alignment for them. */
+	lfd 0,0(\src)
+	lfd 3,8(\src)
+	lfd 4,28(\src)
+	lfd 5,36(\src)
+	stfd 0,\off(3)
+	stfd 3,\off+8(3)
+	stfd 4,\off+16(3)
+	stfd 5,\off+24(3)
 	.endm
 
 	/* Keep all six coordinates in flight. Use f3/f4 as the third
@@ -226,6 +219,145 @@ ag_triangle_wrapped:
 	axis 4,2,2,4
 	blr
 	.size ag_triangle_wrapped,.-ag_triangle_wrapped
+
+	/* Whether a triangle is drawn with the game's own projection. It is
+	 * not when every vertex has w > 0 and is too near for it, or every
+	 * vertex lies exactly on the near plane of a depth-buffered draw. The
+	 * first vertex that is neither decides, so usually one division does.
+	 * r3..5 vertices, r6 depth supplied, r7 projection row 2. */
+	.macro nearby v
+	lfs 3,12(\v)
+	lfs 4,8(\v)
+	fcmpu 0,3,0
+	fadds 4,4,3
+	bng .Lown
+	fcmpu 1,4,0
+	beq 1,.Lon\@
+	li 6,0
+.Lon\@:
+	cmpwi 8,0
+	beq .Lfar\@
+	fdivs 5,2,3
+	fsubs 5,5,1
+	fcmpu 0,5,6
+	blt .Lnext\@
+	li 8,0
+.Lfar\@:
+	cmpwi 6,0
+	beq .Lown
+.Lnext\@:
+	.endm
+	.globl ag_triangle_projected
+	.type ag_triangle_projected,@function
+ag_triangle_projected:
+	lis 9,.Lunits@ha
+	lfs 1,8(7)
+	addi 9,9,.Lunits@l
+	lfs 2,12(7)
+	lfs 0,0(9)
+	lfs 6,4(9)
+	li 8,1
+	nearby 3
+	nearby 4
+	nearby 5
+	li 3,0
+	blr
+.Lown:
+	li 3,1
+	blr
+	.size ag_triangle_projected,.-ag_triangle_projected
+
+	/* Send r4 GLVertex (nonzero) from r3 to the graphics chip's pipe r5.
+	 * r6 bit 0: the game's projection, bit 1: texture 0, bit 2: texture 1.
+	 * GQR2 stores floats as bytes with 1.0 at 256, clamped. Each vertex is
+	 * position, color and three coordinate pairs, 40 bytes, and the pipe
+	 * takes the pieces in any size as long as their order is kept. */
+	.macro pair op,f,off,base,gqr
+	.long (\op<<26)|(\f<<21)|(\base<<16)|(\gqr<<12)|(\off)
+	.endm
+	.macro coordinates
+	fmr 6,12
+	fmr 10,12
+	bf 30,.Lempty0\@
+	lfd 6,48(3)
+.Lempty0\@:
+	bf 29,.Lempty1\@
+	lfd 10,56(3)
+.Lempty1\@:
+	stfd 6,0(5)
+	stfd 10,0(5)
+	stfd 12,0(5)
+	.endm
+	.globl ag_send_vertices
+	.type ag_send_vertices,@function
+ag_send_vertices:
+	lis 9,.Lunits@ha
+	mtcrf 1,6
+	addi 9,9,.Lunits@l
+	mtctr 4
+	lfs 12,0(9)
+	lfs 11,4(9)
+	lfs 13,8(9)
+	bf 31,.Ldivide
+.Lsend:
+	lfd 0,0(3)
+	lfs 3,12(3)
+	pair 56,4,16,3,0
+	pair 56,5,24,3,0
+	fneg 3,3
+	stfd 0,0(5)
+	stfs 3,0(5)
+	pair 60,4,0,5,2
+	pair 60,5,0,5,2
+	coordinates
+	addi 3,3,68
+	bdnz .Lsend
+	blr
+
+	/* Without the game's projection the graphics chip gets x/w and y/w,
+	 * and a depth held to -1..1 instead of being clipped. The division for
+	 * the next vertex runs while this one's color and coordinates leave.
+	 * After the last vertex that reads its unused neighbor, and nothing
+	 * uses the result. */
+.Ldivide:
+	lfs 3,12(3)
+	fdivs 7,13,3
+	fcmpu 0,3,12
+.Ldivided:
+	lfs 0,0(3)
+	lfs 1,4(3)
+	lfs 2,8(3)
+	bne .Lnonzero
+	fmr 7,12
+.Lnonzero:
+	fmuls 2,2,7
+	pair 56,4,16,3,0
+	fmuls 0,0,7
+	pair 56,5,24,3,0
+	fmuls 1,1,7
+	lfs 3,12+68(3)
+	fsub 8,11,2
+	fsel 2,8,11,2
+	stfs 0,0(5)
+	fsub 8,2,13
+	stfs 1,0(5)
+	fsel 2,8,13,2
+	stfs 2,0(5)
+	fdivs 7,13,3
+	fcmpu 0,3,12
+	pair 60,4,0,5,2
+	pair 60,5,0,5,2
+	coordinates
+	addi 3,3,68
+	bdnz .Ldivided
+	blr
+	.size ag_send_vertices,.-ag_send_vertices
+
+	.section .rodata
+	.balign 4
+.Lunits:
+	.float 0,-1,1
+	.text
 
 	/* DKR DMA batches. r3 gSP, r4 command stream, r5 count (nonzero),
 	 * r6 cull mask, r7 viewport cull side, r8 gSPTriangle callback.

@@ -229,6 +229,14 @@ void OGL_ReadScreen( void **dest, long *width, long *height );
 void OGL_GXinitDlist();
 void OGL_GXclearEFB();
 void OGL_ApplyPendingClears();
+// OGL_DrawTriangles() keeps its vertex layout from one batch to the next.
+// Everything else that sets a layout starts with OGL_ClearVtxDesc().
+extern bool OGL_triangleLayout;
+static inline void OGL_ClearVtxDesc()
+{
+	OGL_triangleLayout = false;
+	GX_ClearVtxDesc();
+}
 #endif // __GX__
 
 #endif

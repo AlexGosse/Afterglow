@@ -255,6 +255,9 @@ def main():
     check([])
     for lru in (0,0x7fffffff,0x80000000,0xffffffff):
         check([(0x80004000,1)]*8,lru,1)
+    # A plain return to a recent entry has to notice the same limits.
+    for lru in (0x7ffffff8,0xfffffff8):
+        check([(0x80004000+4*(i%4),0) for i in range(32)],lru)
     check([(0x80004000+4*(i%8),i%2) for i in range(1024)],label="warm dispatch")
     check([(0xa0007000+4*(i%4),5 if i%13==0 else 1) for i in range(320)],label="uncached alias")
     # 24 functions of one page, called in an order links cannot serve.

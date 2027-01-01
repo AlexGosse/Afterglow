@@ -86,7 +86,7 @@ extern "C" void PREFIXreplay(SPVertex *vertices,const u32 *commands,unsigned n,u
                              const float *params) {
     OGL.GXcombWok=!!(config&4);
     OGL.GXcombW[2][2]=0.5625f;
-    OGL.GXcombW[2][3]=-2.125f;
+    OGL.GXcombW[2][3]=-2.1875f;
     pipe->non=!!(config&8);
     pipe->persp=!!(config&16);
     gDP.otherMode.texturePersp=!!(config&32);
@@ -226,6 +226,8 @@ def main():
         for _ in range(32):
             fields=[rng.uniform(-1000,1000) for _ in range(13)]
             fields[3]=rng.uniform(0.1,12) if trial<4 or rng.randrange(5) else -1.
+            if trial%5==4 and rng.randrange(4)==0:
+                fields[3]=5.   # exactly where the own projection begins
             fields[7:11]=[rng.uniform(0,1) for _ in range(4)]
             if rng.randrange(4)==0:
                 fields[2]=-fields[3]

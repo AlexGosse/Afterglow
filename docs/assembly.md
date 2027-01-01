@@ -52,9 +52,23 @@ Four corrections apply to both versions:
 - `SC` writes 0 to its register when the link was lost.
 - `DDIV` stores the corrected sign of the remainder.
 
-The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 326,956 instructions instead of 372,166, including the modeled guest code. When six pages compete for the same entries the count rises from 307,073 to 329,789. The entries use 4 KiB of memory.
+The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 310,453 instructions instead of 372,166, including the modeled guest code. When six pages compete for the same entries the count rises from 307,073 to 327,137. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
-`n64.core` shrinks from 499,232 to 475,808 bytes. None of this has been measured on a Wii.
+`n64.core` shrinks from 499,232 to 475,328 bytes. None of this has been measured on a Wii.
+
+### Triangles and the texture hash
+
+Each texture is found again by a hash of its data. `glN64_GX/hash.S` uses lookup3, which has no multiplications, in place of xxHash. The values are only compared with each other while a game runs. The C++ version in `CRC.cpp` gives the same values.
+
+`triangle.S` also decides whether a triangle uses the game's own projection and sends the finished vertices to the graphics chip. The projection test stops at the first vertex that settles it. `OGL_DrawTriangles()` sets the vertex layout only after something else has changed it, so any other code that sets a layout has to call `OGL_ClearVtxDesc()` first. `tests/cores/n64_draw.py` checks that, the hash and the order of everything that reaches the chip.
+
+| Input | C++ instructions | Assembly instructions |
+|---|---:|---:|
+| 255 vertices with the game's projection, both textures | 35,147 | 5,120 |
+| 255 vertices without it, both textures | 38,475 | 8,183 |
+| 128 triangles added, both textures | 89,792 | 53,951 |
+
+In Dolphin, which models instruction times only roughly, one picture of Goose 64 takes 8% less work than in Update 44 and one of a program with 100 turning cubes 12% less. That includes the dispatcher above. Times on a Wii are not known.
 
 ## N64 game loading
 

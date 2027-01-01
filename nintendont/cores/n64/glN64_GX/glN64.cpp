@@ -83,6 +83,7 @@ extern "C" void gfx_changed(void){
 	gDP.changed = 0xFFFFFFFF;
 	OGL.GXupdateMtx = true;
 	OGL.GXupdateFog = true;
+	OGL_triangleLayout = false;
 }
 
 extern "C" void gfx_next_picture(void){

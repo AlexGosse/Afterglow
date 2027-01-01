@@ -528,7 +528,7 @@ static void ZSortBOSS_DrawScreenSpaceTriangle( u8 *_addr, u32 _vnum, u32 _textur
 		}
 	}
 
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc( GX_VA_PTNMTXIDX, GX_PNMTX0 );
 	GX_SetVtxDesc( GX_VA_TEX0MTXIDX, GX_TEXMTX0 );
 	GX_SetVtxDesc( GX_VA_TEX1MTXIDX, GX_TEXMTX0 );

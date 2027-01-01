@@ -5,7 +5,8 @@
 #if !defined(AFTERGLOW_PORTABLE) && !defined(PROFILE) && !defined(COMPARE_CORE)
 	.text
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
-	 * r26 pending branch, r30 source function, r21 destination function. */
+	 * r26 pending branch, r30 source function, r21 destination function.
+	 * r18 recent entries, r19 where the guest code returns to. */
 	.macro pageblock
 	rlwinm 5,22,12,20,29
 	rlwinm 6,22,22,20,29
@@ -34,22 +35,22 @@
 	 * direct-mapped PCs, a mapped page can change under its address.
 	 * r3 is the entry and r6 the generation that is valid now. */
 	.macro recent
-	lis 3,ag_recent@ha
-	rlwinm 4,22,2,20,27
-	addi 3,3,ag_recent@l
-	lwz 6,256*16(3)
-	add 3,3,4
+	rlwinm 3,22,2,20,27
+	lwz 6,256*16(18)
+	add 3,18,3
 	.endm
 
 	.globl dynarec
 	.type dynarec,@function
 dynarec:
 	mflr 0
-	stwu 1,-80(1)
-	stw 0,84(1)
+	stwu 1,-96(1)
+	stw 0,100(1)
 	mfcr 0
 	stw 0,16(1)
 	stw 2,20(1)
+	stw 18,80(1)
+	stw 19,84(1)
 	stw 20,32(1)
 	stw 21,36(1)
 	stw 22,40(1)
@@ -66,6 +67,10 @@ dynarec:
 	addi 28,28,r4300@l
 	lis 20,invalid_code@ha
 	lwz 20,invalid_code@l(20)
+	lis 18,ag_recent@ha
+	lis 19,.Lreturned@ha
+	addi 18,18,ag_recent@l
+	addi 19,19,.Lreturned@l
 	mr 22,3
 	li 26,0
 	bl ag_forget_entries
@@ -157,32 +162,74 @@ dynarec:
 	bl clear_freed_funcs
 	lis 4,fpr_odd_base@ha
 	lis 5,rdram@ha
-	lis 6,.Lreturned@ha
 	lwz 27,fpr_odd_base@l(4)
 	lwz 29,rdram@l(5)
-	addi 6,6,.Lreturned@l
 	mtctr 25
 	mr 30,21
-	stw 6,12(1)
+	stw 19,12(1)
 	li 31,0
+.Lenter:
 	bctrl
 .Lreturned:
 	/* blr preserves LR; blrl reports the source branch as LR - 4.
-	 * A chain of previously linked blocks can also replace r30. */
+	 * A chain of previously linked blocks can also replace r30.
+	 * Most returns of guest functions need no link and no interrupt, and
+	 * go to a recent entry. Run that at once. Everything it skips is
+	 * checked: pending link, exception, event, stop, dirty pages. */
 	mflr 26
-	lwz 5,12(1)
 	lwz 4,2772(28)
+	lwz 5,332(28)
+	lwz 6,944(28)
 	stw 3,0(28)
 	mr 22,3
-	cmpw 26,5
+	cmpwi 1,4,0
+	cmpw 26,19
 	addi 26,26,-4
 	bne .Lcheck
 	li 26,0
-.Lcheck:
-	cmpwi 4,0
+	bne 1,.Lnext
+	subf. 5,6,5
+	stw 3,4(28)
+	rlwinm 7,3,2,20,27
+	bge .Linterrupt
+	lwzux 9,7,18
+	lwz 4,960(28)
+	lwz 8,4(7)
+	lwz 6,256*16(18)
+	cmpw 9,3
+	cmpwi 1,4,0
 	bne .Lnext
-	lwz 5,332(28)
-	lwz 6,944(28)
+	cmpw 8,6
+	bne 1,.Lexit
+	bne .Ldispatch
+	srwi 5,3,12
+	lwz 10,2768(28)
+	xoris 6,5,2
+	lbzx 5,20,5
+	lbzx 6,20,6
+	cmpwi 1,10,0
+	or. 5,5,6
+	bne .Ldispatch
+	blt 1,.Ldispatch
+	lwz 30,8(7)
+	lwz 0,12(7)
+#ifdef USE_RECOMP_CACHE
+	addi 6,10,1
+	stw 10,12(30)
+	stw 6,2768(28)
+#endif
+	li 31,0
+	lis 4,ag_freed@ha
+	lis 5,fpr_odd_base@ha
+	lis 6,rdram@ha
+	mtctr 0
+	stw 31,ag_freed@l(4)
+	lwz 27,fpr_odd_base@l(5)
+	lwz 29,rdram@l(6)
+	stw 19,12(1)
+	b .Lenter
+.Lcheck:
+	bne 1,.Lnext
 	stw 22,4(28)
 	subf. 5,6,5
 	bge .Linterrupt
@@ -196,8 +243,10 @@ dynarec:
 	stw 22,0(28)
 	lwz 0,16(1)
 	mtcrf 0x38,0
-	lwz 0,84(1)
+	lwz 0,100(1)
 	lwz 2,20(1)
+	lwz 18,80(1)
+	lwz 19,84(1)
 	lwz 20,32(1)
 	lwz 21,36(1)
 	lwz 22,40(1)
@@ -211,7 +260,7 @@ dynarec:
 	lwz 30,72(1)
 	lwz 31,76(1)
 	mtlr 0
-	addi 1,1,80
+	addi 1,1,96
 	blr
 
 .Lrecent:

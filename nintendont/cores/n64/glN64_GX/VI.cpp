@@ -319,7 +319,7 @@ void VI_GX_renderCpuFramebuffer()
 	v1 = (float)VI.height / (float)FBtexH;
 
 	//set vertex description
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 	GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);

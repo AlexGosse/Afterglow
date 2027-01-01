@@ -14,11 +14,7 @@
 #else
 # include "../main/winlnxdefs.h"
 #endif // __LINUX__
-#define XXH_PRIVATE_API
-#define XXH_FORCE_MEMORY_ACCESS 2
-#define XXH_FORCE_NATIVE_FORMAT 1
-#define XXH_FORCE_ALIGN_CHECK 0
-#include "../main/xxhash.h"
+#include "gbi_abi.h"
 
 #define CRC32_POLYNOMIAL     0x04C11DB7
 
@@ -100,7 +96,56 @@ DWORD CRC_CalculatePalette( DWORD crc, void *buffer, DWORD count )
     return crc ^ orig;
 }
 
+// Bob Jenkins' lookup3 (public domain) over big-endian words. The value only
+// names a texture while the game runs. hash.S has the PowerPC version.
+#ifdef AG_GBI_PPC
+extern "C" DWORD ag_hash( DWORD hash, const void *buffer, DWORD count );
+
 DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
 {
-    return XXH32(buffer, count, hash);
+	return ag_hash( hash, buffer, count );
 }
+#else
+static inline DWORD HashTurn( DWORD x, int n )
+{
+	return (x << n) | (x >> (32 - n));
+}
+
+DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
+{
+	const BYTE *p = (const BYTE*) buffer;
+	DWORD a, b, c;
+
+	a = b = c = 0xDEADBEEF + count + hash;
+	if (count == 0)
+		return c;
+	for (;;)
+	{
+		DWORD word[3] = { 0, 0, 0 };
+		const DWORD n = count < 12 ? count : 12;
+		for (DWORD i = 0; i < n; i++)
+			word[i >> 2] |= (DWORD) p[i] << (24 - 8 * (i & 3));
+		a += word[0];
+		b += word[1];
+		c += word[2];
+		if (count <= 12)
+			break;
+		a -= c; a ^= HashTurn( c, 4 );  c += b;
+		b -= a; b ^= HashTurn( a, 6 );  a += c;
+		c -= b; c ^= HashTurn( b, 8 );  b += a;
+		a -= c; a ^= HashTurn( c, 16 ); c += b;
+		b -= a; b ^= HashTurn( a, 19 ); a += c;
+		c -= b; c ^= HashTurn( b, 4 );  b += a;
+		p += 12;
+		count -= 12;
+	}
+	c ^= b; c -= HashTurn( b, 14 );
+	a ^= c; a -= HashTurn( c, 11 );
+	b ^= a; b -= HashTurn( a, 25 );
+	c ^= b; c -= HashTurn( b, 16 );
+	a ^= c; a -= HashTurn( c, 4 );
+	b ^= a; b -= HashTurn( a, 14 );
+	c ^= b; c -= HashTurn( b, 24 );
+	return c;
+}
+#endif

@@ -1149,6 +1149,8 @@ static_assert(sizeof(GLVertex) == 68 && __builtin_offsetof(GLVertex, color) == 1
               __builtin_offsetof(CachedTexture, scaleS) - __builtin_offsetof(CachedTexture, offsetS) == 76 &&
               __builtin_offsetof(CachedTexture, shiftScaleS) - __builtin_offsetof(CachedTexture, offsetS) == 84,
               "Broadway triangle layout");
+extern "C" BOOL ag_triangle_projected(const SPVertex *, const SPVertex *, const SPVertex *,
+                                      BOOL, const float *);
 extern "C" void ag_emit_triangle(GLVertex *, const SPVertex *, const SPVertex *, const SPVertex *,
                                  const float *, const gDPTile *, const float *, const gDPTile *,
                                  float, float);
@@ -1173,6 +1175,10 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 		// Without this, every non-Z-buffered draw in a NoN game loses
 		// perspective-correct texturing (OoT market area).
 		const BOOL zSupplied = (gSP.geometryMode & G_ZBUFFER) ? TRUE : FALSE;
+#ifdef AG_MODES_PPC
+		const BOOL useCombW = ag_triangle_projected(&vertices[v0], &vertices[v1], &vertices[v2],
+		                                            zSupplied, OGL.GXcombW[2]);
+#else
 		u32 onNear = 0, tooNear = 0, behind = 0;
 		for (int c = 0; c < 3; c++)
 		{
@@ -1188,6 +1194,7 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 
 		const BOOL useCombW =
 			(onNear == 3 || (behind == 0 && tooNear == 3)) ? FALSE : TRUE;
+#endif
 		if (useCombW != OGL.GXuseCombW)
 		{
 			if (OGL.numTriangles)
@@ -1349,6 +1356,11 @@ void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )
 	int CntTriProj, CntTriProjW, CntTriOther, CntTriNear, CntTriPolyOffset;
 #endif
 
+#ifdef AG_MODES_PPC
+extern "C" void ag_send_vertices(const GLVertex *, u32, volatile void *pipe, u32 parts);
+#endif
+bool OGL_triangleLayout;
+
 void OGL_DrawTriangles()
 {
 
@@ -1365,8 +1377,10 @@ void OGL_DrawTriangles()
 #ifndef __GX__
 	glDrawArrays( GL_TRIANGLES, 0, OGL.numVertices );
 #else // !__GX__
+#ifndef AG_MODES_PPC
 	GXColor GXcol;
 	float invW;
+#endif
 
 #ifdef GLN64_SDLOG
 	sprintf(txtbuffer,"OGL_DrawTris: numTri %d, numVert %d, useT0 %d, useT1 %d\n", OGL.numTriangles, OGL.numVertices, combiner.usesT0, combiner.usesT1);
@@ -1395,7 +1409,9 @@ void OGL_DrawTriangles()
 		cache.GXnoZTexPrimCnt++;
 	}
 
-	//set vertex description here
+	//set vertex description here, unless the last batch has just used it
+	if (!OGL_triangleLayout)
+	{
 	GX_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 //	if (combiner.usesT0) GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
@@ -1413,7 +1429,6 @@ void OGL_DrawTriangles()
 	GX_SetVtxDesc(GX_VA_TEX2, GX_DIRECT);
 
 	//set vertex attribute formats here
-	//TODO: These only need to be set once during init.
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
 //	if (lighting) GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
@@ -1422,6 +1437,8 @@ void OGL_DrawTriangles()
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX1, GX_TEX_ST, GX_F32, 0);
 	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX2, GX_TEX_ST, GX_F32, 0);
+	OGL_triangleLayout = true;
+	}
 
 
 #ifdef SHOW_DEBUG
@@ -1433,6 +1450,11 @@ void OGL_DrawTriangles()
 
 
 	GX_Begin(GX_TRIANGLES, GX_VTXFMT0, OGL.numVertices);
+#ifdef AG_MODES_PPC
+	if (OGL.numVertices)
+		ag_send_vertices(OGL.vertices, OGL.numVertices, wgPipe,
+		                 (OGL.GXuseCombW ? 1 : 0) | (combiner.usesT0 ? 2 : 0) | (combiner.usesT1 ? 4 : 0));
+#else
 	for (int i = 0; i < OGL.numVertices; i++) {
 		if(OGL.GXuseCombW)
 			GX_Position3f32( OGL.vertices[i].x, OGL.vertices[i].y, -OGL.vertices[i].w );
@@ -1462,6 +1484,7 @@ void OGL_DrawTriangles()
 		DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
 #endif // GLN64_SDLOG
 	}
+#endif
 	GX_End();
 #endif // __GX__
 	OGL.numTriangles = OGL.numVertices = 0;
@@ -1532,7 +1555,7 @@ void OGL_DrawLine( SPVertex *vertices, int v0, int v1, float width )
 	}
 
 	//set vertex description here
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 	GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
@@ -1626,7 +1649,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color )
 	}
 
 	//set vertex description here
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 	GX_SetVtxDesc(GX_VA_TEX2MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
@@ -1981,7 +2004,7 @@ void OGL_DrawTexturedRect( float ulx, float uly, float lrx, float lry, float uls
 	}
 
 	//set vertex description here
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 	GX_SetVtxDesc(GX_VA_TEX0MTXIDX, GX_TEXMTX0);
 	GX_SetVtxDesc(GX_VA_TEX1MTXIDX, GX_TEXMTX0);
@@ -2306,7 +2329,7 @@ void OGL_GXclearEFB()
 	GX_LoadPosMtxImm(OGL.GXmodelViewIdent,GX_PNMTX0);
 
 	//set vertex description here
-	GX_ClearVtxDesc();
+	OGL_ClearVtxDesc();
 	GX_SetVtxDesc(GX_VA_PTNMTXIDX, GX_PNMTX0);
 	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
 	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);

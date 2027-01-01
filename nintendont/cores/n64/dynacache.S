@@ -116,15 +116,16 @@
 	blr
 	finish remove_func
 
+	.globl ag_freed
 	.bss
 	.balign 4
-.Lfreed:
+ag_freed:
 	.space 4+4*64
 	.text
 	begin clear_freed_funcs
-	lis 4,.Lfreed@ha
+	lis 4,ag_freed@ha
 	li 5,0
-	stw 5,.Lfreed@l(4)
+	stw 5,ag_freed@l(4)
 	blr
 	finish clear_freed_funcs
 
@@ -149,8 +150,8 @@ ag_recent:
 	mflr 6
 	bl ag_forget_entries
 	mtlr 6
-	lis 4,.Lfreed@ha
-	addi 4,4,.Lfreed@l
+	lis 4,ag_freed@ha
+	addi 4,4,ag_freed@l
 	lwz 5,0(4)
 	cmplwi 5,64
 	bgtlr
@@ -163,8 +164,8 @@ ag_recent:
 	finish note_freed_func
 
 	begin func_was_freed
-	lis 4,.Lfreed@ha
-	addi 4,4,.Lfreed@l
+	lis 4,ag_freed@ha
+	addi 4,4,ag_freed@l
 	lwz 5,0(4)
 	cmpwi 5,0
 	beq .Llive

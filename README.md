@@ -4,9 +4,9 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
-**Update 47** reads NES, SNES, N64 and Game Boy games ahead while they are selected, so they open almost at once. In test programs, Game Boy Advance games take about a quarter less work per picture, and N64 games about half the work per picture that they took in Update 45. Covers load with fewer reads, GameCube games need less preparation before they start, and GameCube games on the SD card no longer wait for a USB drive. All of this was measured in an emulator or estimated. It still needs physical Wii testing.
+**Update 48** finds games in any folder of the SD card and the USB drive, adds them to the list and starts them from where they are. It also brings a large cleanup of unused code, which changes nothing on screen. It was tried in an emulator, with the USB drive only simulated. It still needs physical Wii testing.
 
-## Using Update 47
+## Using Update 48
 
 - The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
 - Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.
@@ -16,7 +16,6 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 - To resize an emulator picture, pause and select **Size**. Left and right change it by 2% from 50% through 100%. A restores 100%. Use **Shape** to choose original proportions or fill the screen. Size is saved separately for NES, SNES, N64, Game Boy, Game Boy Color and Game Boy Advance. Each starts with your previous size. Shape and smoothing remain shared.
 - Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. The launcher checks for a physical console button signal before honoring a system power event. Wii titles and separate programs handle their own input.
 - **Settings → Startup → Open Afterglow** controls the SD-card startup program on supported BootMii installations. Press A to review, then A to confirm or B to cancel. Installing this update leaves startup alone. See the [startup guide](power-on/README.md) before switching.
-
 - Games can be in any folder of the SD card or USB drive (FAT32, or exFAT for everything but Wii games). Afterglow looks through both in the background and adds what it finds. **Settings → Games → Look for games again** starts that by hand. See [Finding games](docs/finding-games.md).
 
 ## Updates

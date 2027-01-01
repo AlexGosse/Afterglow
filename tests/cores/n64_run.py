@@ -117,7 +117,9 @@ class Mips:
             raise Cop1Off
         if op == 0:
             f, sa = w & 63, w >> 6 & 31
-            if f == 8:
+            if f in (8, 9):
+                if f == 9:
+                    r[rd] = sext(pc+8)
                 return a & M32
             if f in (16, 18):
                 r[rd] = r[32+(f >> 1 & 1)]
@@ -222,7 +224,7 @@ class Mips:
                     self.r[31] = link
                     raise
             self.count = self.count+self.per_op & M32
-            at = to or at+4
+            at = at+4 if to is None or to is False else to
             # JR ends the function, wherever it goes.
             if not w >> 26 or stop is None and s32(self.count-self.limit) >= 0:
                 break
@@ -319,6 +321,12 @@ def generate(rng, size, pc):
     code = code[:size]
     if code[-1] >> 26 in BRANCHES:
         code[-1] = 0
+    if rng.random() < .3:
+        # To an address in any register, also one that the delay slot changes.
+        to = rng.choice(free[:-1])
+        slot = rng.choice([[0], plain(), plain(), [rc.r_type(33, rng.choice(free), rng.choice(free), to)],
+                           [rc.i_type(9, rng.choice(free), to, rng.getrandbits(16))], [rc.i_type(35, rng.choice(BASES), to, 4)]])[:1]
+        return code+[rc.r_type(8, to) if rng.random() < .6 else rc.r_type(9, to, 0, rng.choice([31, to]) if not slot[0] else 31), *slot]
     return code+rng.choice([[rc.r_type(8, 31), 0], [rc.r_type(8, 31), 0], plain()[:1]+[rc.r_type(8, 31)]+plain()[:1],
                             [2 << 26 | rng.getrandbits(26), 0], [ERET, 0]])
 
@@ -495,6 +503,8 @@ class Machine:
         before = len(model.stores)
         for i in reversed(range(count)) if reverse else range(count):
             model.access(op, addr+i*SIZE[op] & M32, rt+i*(2 if op in FP else 1))
+        # write_mem() looks for functions there by itself.
+        self.by_c += [s[:2] for s in model.stores[before:]]
         del model.stores[before:]
         cpu.mem_write(STATE+8, struct.pack(">34Q", *model.r))
         cpu.mem_write(STATE+FPR_DATA, bytes(model.fpr))
@@ -541,7 +551,7 @@ class Machine:
 
             def __setitem__(_, s, v):
                 cpu.mem_write(RAM+s.start, bytes(v))
-        self.view, self.model, self.slow, self.freed = View(), Mips(gpr, fpr, fr, b""), 0, []
+        self.view, self.model, self.slow, self.freed, self.by_c = View(), Mips(gpr, fpr, fr, b""), 0, [], []
         self.model.tlb = expected.tlb
         cpu.mem_write(RAM, ram)
         self.pages(pages)
@@ -743,14 +753,14 @@ def main():
             assert model.fpr[i:i+4] == got[1][i:i+4], (*where, "fpr word", i//4, "FR", fr,
                                                        model.fpr[i:i+4].hex(), got[1][i:i+4].hex())
         assert bytes(model.ram) == got[2], (*where, "ram")
-        assert model.io == machine.model.io and end == got[3], where
+        assert model.io == machine.model.io and end == got[3], (hex(end), hex(got[3]), *where)
         assert got[7] == model.fcc, (*where, "compared", model.fcc)
         assert got[6] == model.count, (*where, "count", hex(got[6]), hex(model.count))
         # Whatever was stored over a function must have been reported, unless
         # the base is one that never points at code.
         for a, n, base in model.stores:
             if any(a < e and a+n > f for f, e in pages.get(a >> 12, ())):
-                covered = any(x <= a and a+n <= x+m for x, m in machine.freed)
+                covered = any(x <= a and a+n <= x+m for x, m in machine.freed) or (a, n) in machine.by_c
                 assert covered or base == 29, (*where, "unwatched", hex(a), n)
         for a, n in machine.freed:
             assert any(a < e and a+n > f for p in (a >> 12, a+n-1 >> 12) for f, e in pages.get(p, ())), \

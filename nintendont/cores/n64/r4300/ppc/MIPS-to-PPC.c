@@ -495,16 +495,14 @@ static int J(MIPS_instr mips){
 		return INTERPRETED;
 	}
 
-	flushRegisters();
-	reset_code_addr();
-
-	// Check the delay slot, and note how big it is
+	// Check the delay slot, and note how big it is. Registers stay mapped for it.
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot(1);
+	check_delaySlot(3);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Sets cr0 to (cycle_count ? 0)
 	genCheckCount();
+	flushRegisters();
 
 #ifdef INTERPRET_J
 	genJumpTo(MIPS_GET_LI(mips), JUMPTO_ADDR);
@@ -536,12 +534,9 @@ static int JAL(MIPS_instr mips){
 		return INTERPRETED;
 	}
 
-	flushRegisters();
-	reset_code_addr();
-
-	// Check the delay slot, and note how big it is
+	// Check the delay slot, and note how big it is. Registers stay mapped for it.
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot(1);
+	check_delaySlot(3);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Sets cr0 to (cycle_count ? 0)
@@ -1862,26 +1857,46 @@ static int SRAV(MIPS_instr mips){
 }
 #endif
 
+// JR and JALR need the address from before the delay slot. It stays in its register if the slot cannot write that.
+static int slot_keeps(int reg){
+	MIPS_instr slot = peek_next_src();
+	return !slot || (reg && !mips_is_jump(slot) && MIPS_GET_RT(slot) != reg && MIPS_GET_RD(slot) != reg);
+}
+static void genJumpReg(int reg){
+	if(getRegisterMapping(reg) == MAPPING_NONE){
+		flushRegisters();
+		GEN_LWZ(R3, (reg*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
+	} else {
+		int host = mapRegister(reg);
+		flushRegisters();
+		if(host != R3) GEN_MR(R3, host);
+	}
+	// Count - next_interrupt, which ag_return turns into the clock for that address
+	GEN_ADDI(R4, DYNAREG_CLOCK, get_src_ticks());
+	GEN_B(add_jump((unsigned long)(&ag_return), 1, 1), 0, 0);
+}
+
 static int JR(MIPS_instr mips){
 	if(CANT_COMPILE_DELAY()){
 		genCallInterp(mips);
 		return INTERPRETED;
 	}
 	
-	flushRegisters();
-	reset_code_addr();
-	
-	GEN_STW(mapRegister(MIPS_GET_RS(mips)), offsetof(R4300,local_gpr)+4, DYNAREG_R4300);
+	int rs = MIPS_GET_RS(mips), keep = slot_keeps(rs);
+	if(!keep){
+		flushRegisters();
+		reset_code_addr();
+		GEN_STW(mapRegister(MIPS_GET_RS(mips)), offsetof(R4300,local_gpr)+4, DYNAREG_R4300);
+	}
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot(1);
+	check_delaySlot(3);
 	int delaySlot = get_curr_dst() - preDelay;
 
-	invalidateRegisters();
-
 #ifdef INTERPRET_JR
-	genJumpTo(REG_LOCALRS, JUMPTO_REG);
+	if(keep) genJumpReg(rs);
+	else flushRegisters(), genJumpTo(REG_LOCALRS, JUMPTO_REG);
 #else // INTERPRET_JR
 	// TODO: jr
 #endif
@@ -1903,14 +1918,16 @@ static int JALR(MIPS_instr mips){
 		return INTERPRETED;
 	}
 
-	flushRegisters();
-	reset_code_addr();
-	
-	GEN_STW(mapRegister(MIPS_GET_RS(mips)), offsetof(R4300,local_gpr)+4, DYNAREG_R4300);
+	int rs = MIPS_GET_RS(mips), keep = slot_keeps(rs) && MIPS_GET_RD(mips) != rs;
+	if(!keep){
+		flushRegisters();
+		reset_code_addr();
+		GEN_STW(mapRegister(MIPS_GET_RS(mips)), offsetof(R4300,local_gpr)+4, DYNAREG_R4300);
+	}
 
 	// Check the delay slot, and note how big it is
 	PowerPC_instr* preDelay = get_curr_dst();
-	check_delaySlot(1);
+	check_delaySlot(3);
 	int delaySlot = get_curr_dst() - preDelay;
 
 	// Set LR to next instruction
@@ -1920,10 +1937,9 @@ static int JALR(MIPS_instr mips){
 	// la	lr, pc@l(lr)
 	GEN_ADDI(rd, rd, extractLower16(get_src_pc()+4));
 
-	flushRegisters();
-
 #ifdef INTERPRET_JALR
-	genJumpTo(REG_LOCALRS, JUMPTO_REG);
+	if(keep) genJumpReg(rs);
+	else flushRegisters(), genJumpTo(REG_LOCALRS, JUMPTO_REG);
 #else // INTERPRET_JALR
 	// TODO: jalr
 #endif

@@ -466,16 +466,45 @@
 	close 3,5,6
 	blr
 
-	/* Leave for the address saved by JR and JALR. */
+	/* Leave for the address in register r30, or for the saved one if that
+	 * is negative. */
 .Lleave_register:
 	stwu 1,-16(1)
 	mflr 0
 	stw 0,20(1)
+	cmpwi 30,0
+	blt 2f
+	mr 3,30
+	bl getRegisterMapping
+	cmpwi 3,0
+	beq 1f
+	mr 3,30
+	bl mapRegister
+	mr 29,3
+	bl flushRegisters
+	cmpwi 29,3
+	beq 3f
+	lis 3,0x7c03			/* mr r3,rs */
+	ori 3,3,0x378
+	rlwimi 3,29,21,6,10
+	rlwimi 3,29,11,16,20
+	bl set_next_dst
+	b 3f
+1:	bl flushRegisters
+	slwi 4,30,3
+	const32 3,(0x807c0000+12)
+	add 3,3,4
+	bl set_next_dst
+3:	ticks_here 4,5,6
+	oris 3,4,(0x3880+CLOCK)
+	bl set_next_dst
+	b 4f
+2:	bl flushRegisters
 	ticks_here 4,5,6
 	const32 3,(0x807c0000+LOCAL_RS)
 	oris 4,4,(0x3880+CLOCK)		/* addi r4,clock,ticks */
 	bl ag_emit_pair
-	addr 3,ag_return
+4:	addr 3,ag_return
 	li 4,1
 	li 5,1
 	bl add_jump
@@ -928,9 +957,7 @@
 	frame
 	mr 31,3
 	mr 30,4
-	bl flushRegisters
-	bl reset_code_addr
-	li 3,1
+	li 3,3				/* registers stay mapped for the slot */
 	bl .Ldelay
 	mr 26,3
 	bl .Lcheck_count
@@ -939,8 +966,8 @@
 	bl mapRegisterNew
 	li 4,4
 	bl .Lset_link
-	bl flushRegisters
 	.endif
+	bl flushRegisters
 	clrlwi 3,31,6
 	li 4,1
 	bl is_j_out
@@ -962,21 +989,46 @@
 	jump J,0
 	jump JAL,1
 
-	/* The target is saved before the delay slot can change it. */
+	/* The target stays in its register if the delay slot cannot write
+	 * that. Otherwise it is saved before the slot. r30 is the register,
+	 * or 0 for a target that was saved. */
 	.macro jump_register op,link
 	begin ag_convert_\op
 	interp_if_split
 	frame
 	mr 31,3
-	bl flushRegisters
+	rlwinm 30,31,11,27,31
+	get 4,ag_src
+	lwz 29,0(4)
+	.if \link
+	rlwinm 5,31,21,27,31
+	cmpw 5,30
+	beq 1f
+	.endif
+	cmpwi 29,0
+	beq 3f
+	cmpwi 30,0
+	beq 1f
+	mr 3,29
+	bl ag_is_jump
+	rlwinm 4,29,16,27,31
+	rlwinm 5,29,21,27,31
+	cmpwi 3,0
+	cmpw 1,4,30
+	cmpw 6,5,30
+	bne 1f
+	beq 1,1f
+	bne 6,3f
+1:	bl flushRegisters
 	bl reset_code_addr
-	rlwinm 3,31,11,27,31
+	mr 3,30
 	bl mapRegister
 	const32 4,(0x901c0000+LOCAL_RS)
 	rlwimi 4,3,21,6,10
 	mr 3,4
 	bl set_next_dst
-	li 3,1
+	li 30,-1
+3:	li 3,3
 	bl .Ldelay
 	mr 26,3
 	.if \link
@@ -984,9 +1036,6 @@
 	bl mapRegisterNew
 	li 4,4
 	bl .Lset_link
-	bl flushRegisters
-	.else
-	bl invalidateRegisters
 	.endif
 	bl .Lleave_register
 	delay_in_place 2

@@ -36,12 +36,12 @@ The default build runs the whole MIPS to PowerPC translator in assembly. `recomp
 
 | Generated guest code | C instructions | Assembly instructions |
 |---|---:|---:|
-| Integer | 2,611,003 | 1,529,486 |
-| Loads and stores | 12,773,992 | 6,282,523 |
-| Floating point | 2,385,621 | 1,402,755 |
-| COP0 | 1,146,338 | 720,959 |
-| Branches | 9,274,581 | 4,813,512 |
-| Mixed | 10,154,146 | 5,210,381 |
+| Integer | 2,565,659 | 1,505,470 |
+| Loads and stores | 12,728,015 | 6,258,129 |
+| Floating point | 2,342,979 | 1,380,228 |
+| COP0 | 1,135,523 | 715,663 |
+| Branches | 9,109,565 | 4,702,838 |
+| Mixed | 10,011,573 | 5,116,750 |
 
 These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
 
@@ -67,6 +67,7 @@ A few things that translated code does all the time are shorter now. Both conver
 - `r17` holds `Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op`. Straight code does not change that, and a jump adds a constant. A taken branch inside a function needs 4 instructions for time and interrupts instead of 17, and no memory access. `Count` and `last_pc` in memory are old while translated code runs. Every call from translated code to C that may look at them **has to go through `guest_clock.S`**, which brings them up to date first and works out `r17` again afterwards.
 - A jump to another function takes 5 instructions once it is linked, where it took 12 before. What the dispatcher needs until then comes after the link and is no longer run. `r15` is the time stamp that a linked jump leaves in the function it goes to. It is as old as the last pass through the dispatcher, which is exact enough to choose what to drop from the code cache.
 - `JR` and `JALR` go to `ag_return` in `dispatch.S`. It takes the table of recent entries and jumps there without returning to the dispatcher first. It looks at nothing else, so **anything that makes an entry unusable has to call `ag_forget_entries()`**.
+- The address for `JR` and `JALR` stays in its register while the delay slot runs. Only if the slot may write that register is it saved in memory first.
 - The check whether the floating-point unit is on is one branch on `cr7`, which `guest_clock.S` and the dispatcher set from Status. C code does not keep `cr7`, so a direct call to C has to be followed by setting it again. Dolphin does not copy the summary overflow bit in compares, so no scheme may rely on that bit.
 - A base register that is used more than once gets its host address in `r23`, `r24` or `r25` (`genHostAccess`). Later loads and stores through it are one instruction plus a branch on the first check's result, which stays in `cr2` or `cr3`. `r14` holds the size of RDRAM. Displacements can lead out of RDRAM by up to 32 KiB, so `n64.c` leaves that much room on both sides. A pointer is forgotten whenever a known constant would be: when its register is written, and wherever a branch can come in.
 - Registers stay mapped where a conditional branch is not taken. They are written back on the way the branch takes, and in rare code when an interrupt is due. That code is also the entry for going on afterwards: it loads the registers again, so the function need not be translated a second time. Such an entry relies on what was known before the branch. It is marked by bit 0 of its address in `code_addr`, and the dispatcher takes it only if the last exception returned to that very instruction (`ag_resume_pc`).
@@ -74,9 +75,21 @@ A few things that translated code does all the time are shorter now. Both conver
 - Registers hold 64 bits, but nearly all games use 32. The upper half of a register in memory is only kept up to date if the register has a bit in `ag_wide_regs` (HI and LO share bit 0), otherwise it counts as the sign of the lower half. A bit is set for good, and everything translated again, when translation meets an instruction that can need more (`ag_wide_wanted`), when `LD` or `LWU` loads more (`genNarrowCheck`, `ag_widen`), or when the interpreter leaves more. `LD` and `SD` that only save and restore registers set none. **C code that reads the upper halves needs `ag_upper_halves` first**; the dispatcher calls it before it returns, and looks at all registers when it starts (`ag_registers_in`).
 - What rarely happens (calls to `dyna_mem`, `0xA0000000` addresses, mapped pages, stores near code, a floating-point unit that is off) is collected and put behind the function (`begin_rare` and `place_rare` in `Recompile.c`). Long functions get it in several places, because a conditional branch reaches only 32 KiB.
 
-`tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
+`tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first, others go to an address in any register. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
 
-In Dolphin, one picture of Goose 64 takes 33% less work than in Update 45, and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 10%.
+In Dolphin, one picture of Goose 64 takes 41% less work than in Update 45 (the sound below included), and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 10%.
+
+### N64 sound
+
+`mixer.S` mixes, resamples and applies envelopes to two samples at a time as paired singles. `psq_l` and `psq_st` convert from and to 16 bits and clip by themselves, with the quantization registers that `n64.c` sets (`GQR7` is signed 16 bits without scaling). Moves and clears go by 16 bytes, loads and saves by doublewords. ADPCM stays in integers because each sample is made from the ones before and has to be exact.
+
+A paired result can round the other way than the C code. In `tests/cores/n64_mixer.py` a sample differs by at most 1 in mixing and resampling, 2 in ramps and 6 in the envelopes of Zelda's sound format, out of 32,768. After whole lists of commands it is at most 4 (`n64_audio_commands.py`). Buffers that overlap partly or lie at odd addresses still take the integer loops, sample by sample.
+
+| One block in the tests | Instructions before | After |
+|---|---:|---:|
+| Envelope | 10,651 | 1,617 |
+| Envelope, Zelda format | 14,872 (C) | 2,337 |
+| Resampling | 4,313 | 1,960 |
 
 ### Triangles and the texture hash
 

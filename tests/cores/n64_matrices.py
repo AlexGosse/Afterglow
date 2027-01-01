@@ -94,7 +94,7 @@ static void MultMatrix(float a[4][4],float b[4][4]) {
     CopyMatrix(a,tmp);
 }
 """ + g[g.index("f32 identityMatrix"):g.index("void gSPLoadUcodeEx(")] + (
-        g[g.index("#if defined(__powerpc__) && defined(__GX__)"):g.index("// Shared by gSPProcessVertex")]) + (
+        g[g.index("#if defined(__powerpc__) && defined(__GX__)"):g.index("#ifdef AG_GX_MATRICES\n#define AG_LIGHT_PPC")]) + (
         g[g.index("void gSPMatrix("):g.index("#if !defined(AG_MODES_PPC)\nvoid gSPViewport(")]) + """
 typedef double f64;
 #define GXprojZScale 0.125

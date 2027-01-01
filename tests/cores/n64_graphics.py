@@ -469,7 +469,7 @@ static float guVecDotProduct(float *a, float *b) {
     return (a[0]*b[0]+a[1]*b[1]+a[2]*b[2]) * (1.0f/128);
 }
 
-""" + directional + """
+""" + directional.replace("{", "{\n    if (bPointLighting) *trace = *trace*257 + v + (int)objPos[0] + 3*(int)objPos[1] + 5*(int)objPos[2];", 1) + """
 extern "C" void old_normal(float *v, float *m);
 extern "C" void old_project(float *v, float *m);
 static inline float madd(float a, float b, float c) {
@@ -477,11 +477,9 @@ static inline float madd(float a, float b, float c) {
     asm("fmadds %0,%1,%2,%3" : "=f"(v) : "f"(a),"f"(b),"f"(c));
     return v;
 }
-static void process_normal(u32 i) {
+static void process_normal(u32 i, const float *at) {
     SPVertex &v=gSP.vertices[i];
     auto m=gSP.matrix.modelView[gSP.matrix.modelViewi];
-    if (gSP.geometryMode & G_POINT_LIGHTING)
-        *trace = *trace*257 + i;
     if (gSP.geometryMode & 0x20000000)
         old_normal(&v.nx,&m[0][0]);
     else {
@@ -490,7 +488,7 @@ static void process_normal(u32 i) {
             out[j]=madd(m[2][j],v.nz,madd(m[1][j],v.ny,m[0][j]*v.nx));
         v.nx=out[0]; v.ny=out[1]; v.nz=out[2];
     }
-    ag_shade_vertex(i,false,NULL);
+    ag_shade_vertex(i,gSP.geometryMode & G_POINT_LIGHTING,at);
 }
 static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
     // Model the matrix update at the original callback boundary. Include
@@ -503,11 +501,12 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
     // Mirror TransformVertex's f32 operation order, independently per axis.
     if ((gSP.geometryMode & 0x10000000) && !gSP.matrix.billboard && !(gSP.changed & CHANGED_MATRIX)) {
         SPVertex &v=gSP.vertices[i];
+        const float at[4]={v.x,v.y,v.z,v.w};
         if (gSP.geometryMode & 0x20000000) {
             old_project(&v.x, &gSP.matrix.combined[0][0]);
             if (!(gSP.geometryMode&1)) v.z=-v.w;
             OGL.GXnumVtxMP++;
-            if (gSP.geometryMode&G_LIGHTING) process_normal(i);
+            if (gSP.geometryMode&G_LIGHTING) process_normal(i,at);
             return;
         }
         float out[4];
@@ -520,7 +519,7 @@ static __attribute__((noinline)) void gSPProcessVertex(u32 i) {
         }
         v.x=out[0]; v.y=out[1]; v.z=(gSP.geometryMode&1)?out[2]:-out[3]; v.w=out[3];
         OGL.GXnumVtxMP++;
-        if (gSP.geometryMode&G_LIGHTING) process_normal(i);
+        if (gSP.geometryMode&G_LIGHTING) process_normal(i,at);
         return;
     }
     *trace = (*trace * 257) + i + 1;
@@ -629,14 +628,26 @@ def model_paired_transfers(state, kernels=None):
                 vals = [x*k + y for x, k, y in zip(pair(16), pair(6), pair(11))]
             elif op == 25:  # ps_mul
                 vals = [x*y for x, y in zip(pair(16), pair(6))]
+            elif op == 18:  # ps_div
+                vals = [x/y for x, y in zip(pair(16), pair(11))]
             elif op == 20:  # ps_sub
                 vals = [x-y for x, y in zip(pair(16), pair(11))]
             elif op == 21:
                 vals = [x+y for x, y in zip(pair(16), pair(11))]
+            elif op == 23:  # ps_sel
+                vals = [y if x >= 0 else z for x, y, z in zip(pair(16), pair(6), pair(11))]
+            elif op == 26:  # ps_rsqrte, as far off as the Wii's may be
+                vals = [x**-.5*(1+2**-12) for x in pair(11)]
+            elif op == 30:  # ps_nmsub
+                vals = [y-x*k for x, k, y in zip(pair(16), pair(6), pair(11))]
             elif xo == 40:
                 vals = [-x for x in pair(11)]
             elif xo == 528:
                 vals = [pair(16)[0], pair(11)[0]]
+            elif xo == 560:
+                vals = [pair(16)[0], pair(11)[1]]
+            elif xo == 592:
+                vals = [pair(16)[1], pair(11)[0]]
             elif xo == 624:
                 vals = [pair(16)[1], pair(11)[1]]
             else:
@@ -663,7 +674,7 @@ def model_paired_transfers(state, kernels=None):
                 return
             data = struct.pack(">f", first)
             if not single:
-                data += struct.pack(">f", lane[reg])
+                data += struct.pack(">f", lane.get(reg, first))
             cpu.mem_write(addr, data)
 
     cpu.hook_add(UC_HOOK_CODE, paired, begin=min(ops), end=max(ops))

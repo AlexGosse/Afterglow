@@ -353,6 +353,13 @@ static void genCheckMemoryRange(int rd, int tmp, int nbytes){
 	end_rare();
 }
 
+// CR7 tells whether the floating-point unit is off. Functions in C don't keep it.
+static inline void genTestCop1(void){
+	GEN_LWZ(R0, (12*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
+	GEN_RLWINM(R0, R0, 0, 2, 2);
+	GEN_CMPI(CR7, R0, 0);
+}
+
 #define check_memory_range(nbytes) genCheckMemoryRange(rd, tmp, nbytes)
 
 static int (*gen_ops[64])(MIPS_instr);
@@ -2393,6 +2400,7 @@ static int DDIV(MIPS_instr mips){
 
 	// divide
 	GEN_B(add_jump((unsigned long)&__udivmoddi4, 1, 1), 0, 1);
+	genTestCop1();
 
 	RegMapping lo = mapRegister64New( MIPS_REG_LO );
 	RegMapping hi = mapRegister64( MIPS_REG_HI );
@@ -2429,6 +2437,7 @@ static int DDIVU(MIPS_instr mips){
 
 	// divide
 	GEN_B(add_jump((unsigned long)&__udivmoddi4, 1, 1), 0, 1);
+	genTestCop1();
 
 	mapRegister64New( MIPS_REG_LO );
 
@@ -3063,6 +3072,8 @@ static int MTC0(MIPS_instr mips){
 		GEN_LI(R6, isDelaySlot);
 		genClockCarry(1);
 		GEN_B(add_jump((unsigned long)(&ag_clock_status), 1, 1), 0, 1);
+		// It may have switched the floating-point unit off
+		FP_need_check = 1;
 		// Load the old LR
 		GEN_LWZ(R0, DYNAOFF_LR, R1);
 		// Check if the PC changed
@@ -3383,6 +3394,7 @@ static int SQRT_FP(MIPS_instr mips, int dbl){
 
 	// call sqrt
 	GEN_B(add_jump(dbl ? (unsigned long)&sqrt : (unsigned long)&sqrtf, 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 
 	mapFPRNew( MIPS_GET_FD(mips), dbl ); // maps to f1 (FP return)
 
@@ -3482,8 +3494,10 @@ static int ROUND_L_FP(MIPS_instr mips, int dbl){
 
 	// round
 	GEN_B(add_jump(dbl ? (unsigned long)(&round) : (unsigned long)(&roundf), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	//TODO Tehpola check if we should use tmp register?
 	int addr = 5; // Use r5 for the addr (to not clobber r3/r4)
 	// addr = &FPR fd (see fprOffset)
@@ -3515,6 +3529,7 @@ static int TRUNC_L_FP(MIPS_instr mips, int dbl){
 
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// TODO Tehpola again
 	int addr = 5; // Use r5 for the addr (to not clobber r3/r4)
 	// addr = &FPR fd (see fprOffset)
@@ -3546,8 +3561,10 @@ static int CEIL_L_FP(MIPS_instr mips, int dbl){
 
 	// ceil
 	GEN_B(add_jump(dbl ? (unsigned long)(&ceil) : (unsigned long)(&ceilf), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	//TODO tehpola again
 	int addr = 5; // Use r5 for the addr (to not clobber r3/r4)
 	// addr = &FPR fd (see fprOffset)
@@ -3579,8 +3596,10 @@ static int FLOOR_L_FP(MIPS_instr mips, int dbl){
 
 	// round
 	GEN_B(add_jump(dbl ? (unsigned long)(&floor) : (unsigned long)(&floorf), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	//TODO tehpola again
 	int addr = 5; // Use r5 for the addr (to not clobber r3/r4)
 	// addr = &FPR fd (see fprOffset)
@@ -3777,6 +3796,7 @@ static int CVT_L_FP(MIPS_instr mips, int dbl){
 	// FIXME: I'm fairly certain this will always trunc
 	// convert
 	GEN_B(add_jump(dbl ? (unsigned long)(&__fixdfdi) : (unsigned long)(&__fixsfdi), 1, 1), 0, 1);
+	GEN_CRXOR(CR7*4+2, CR7*4+2, CR7*4+2);	// The unit is on, as this was checked before
 	// TODO Tehpola again
 	int addr = 5; // Use r5 for the addr (to not clobber r3/r4)
 	// addr = &FPR fd (see fprOffset)
@@ -4394,13 +4414,10 @@ static void genCheckFPRun(int count){
 		const unsigned int pc = get_src_pc() - 4*(count-1);
 		RegCacheState live;
 		snapshotRegisters(&live);
-		// lwz r0, 12*4(r4300.reg_cop0)
-		GEN_LWZ(R0, (12*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
-		// andis. r0, r0, 0x2000
-		GEN_ANDIS(R0, R0, 0x2000);
-		// bne cr0, end
+		// beq cr7, unusable
+		//   CR7 holds the result of comparing CU1 in Status with zero, see guest_clock.S
 		int unusable = add_jump_far(0, 0);
-		GEN_BEQ(CR0, unusable, 0, 0);
+		GEN_BEQ(CR7, unusable, 0, 0);
 		begin_rare(unusable);
 		emitFlushOf(&live);
 		genClockCarry(count);
@@ -5085,8 +5102,8 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 			{
 				int rt = mapRegister(_rt);
 				GEN_LWZ(R0, offsetof(R4300,llbit), DYNAREG_R4300);
-				GEN_CMPLI(CR7, R0, 0);
-				GEN_BEQ(CR7, 3, 0, 0);	// to the mfcr, so that rt becomes 0
+				GEN_CMPLI(CR1, R0, 0);
+				GEN_BEQ(CR1, 3, 0, 0);	// to the mfcr, so that rt becomes 0
 				GEN_RLWINM(tmp, rd, 0, 8, 29);
 				GEN_STWUX(rt, tmp, DYNAREG_RDRAM);
 				if(isUnsafe) check_memory_range(4);

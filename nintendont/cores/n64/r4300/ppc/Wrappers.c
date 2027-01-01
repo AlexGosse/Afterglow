@@ -82,6 +82,9 @@ inline u32 dyna_run(PowerPC_func* func, PowerPC_instr *code){
         "lis    14, ram_size@ha \n"
         "lwz    14, ram_size@l(14) \n"
         "lwz    15, 2768(28) \n"
+        "lwz    0, 344(28) \n"	// Status, see guest_clock.S
+        "rlwinm 0, 0, 0, 2, 2 \n"
+        "cmpwi  7, 0, 0   \n"
         "bl     1f        \n"
         "mflr   %3        \n"
         "lwz    %2, 12(1) \n"

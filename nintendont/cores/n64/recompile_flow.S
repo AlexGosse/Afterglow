@@ -396,13 +396,10 @@
 	stw 3,8(1)
 	addi 3,1,16
 	bl snapshotRegisters
-	const32 3,(0x801c0000+STATUS)
-	const32 4,0x74002000		/* andis. r0,r0,0x2000 */
-	bl ag_emit_pair
 	li 3,0
 	bl add_jump_far
 	mr 31,3
-	lis 4,0x4182			/* beq cr0,the call */
+	lis 4,0x419e			/* beq cr7,the call */
 	rlwimi 4,3,2,16,29
 	mr 3,4
 	bl set_next_dst
@@ -1160,6 +1157,10 @@
 	close 3,4,5
 	addr 3,ag_clock_status
 	bl .Lcall_back
+	/* It may have switched the floating-point unit off. */
+	li 3,1
+	lis 4,ag_fp_check@ha
+	stw 3,ag_fp_check@l(4)
 	bl .Lreload_odd
 	addi 3,1,16
 	bl emitReloadOf
@@ -1205,6 +1206,10 @@
 	bl set_next_dst
 	addr 3,__udivmoddi4
 	bl ag_emit_call
+	const32 3,(0x801c0000+STATUS)
+	const32 4,0x54000084		/* rlwinm r0,r0,0,2,2 */
+	lis 5,0x2f80			/* cmpwi cr7,r0,0 */
+	bl ag_emit_triple
 	li 3,33
 	li 4,1
 	bl ag_map64

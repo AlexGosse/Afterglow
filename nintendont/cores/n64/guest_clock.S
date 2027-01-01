@@ -12,6 +12,11 @@
  * comes here first: memory is brought up to date for the instruction that
  * makes the call, and r17 is worked out again from memory afterwards.
  *
+ * cr7 holds the result of comparing CU1 in Status with zero, so a branch
+ * tells translated code whether the floating-point unit is on. C code does
+ * not keep cr7. It is worked out again after each call here, and code that
+ * calls anything else has to do that itself.
+ *
  * Arguments and results are those of the functions that are called. */
 	.text
 	.set LAST_PC,4
@@ -70,6 +75,9 @@ ag_clock_mem:
 	addi 1,1,16
 	subf 17,5,6
 	mtlr 0
+	lwz 4,STATUS(28)
+	rlwinm 4,4,0,2,2
+	cmpwi 7,4,0
 	blr
 	.size ag_clock_mem,.-ag_clock_mem
 

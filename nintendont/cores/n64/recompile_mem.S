@@ -569,8 +569,8 @@
 	bl mapRegister
 	open 5
 	const32 6,(0x801c0000+LLBIT)
-	const32 7,0x2b800000		/* cmplwi cr7,r0,0 */
-	const32 8,0x419e000c		/* beq cr7,+3 to the mfcr */
+	const32 7,0x28800000		/* cmplwi cr1,r0,0 */
+	const32 8,0x4186000c		/* beq cr1,+3 to the mfcr */
 	const32 9,0x5400023a
 	rlwimi 9,24,21,6,10
 	rlwimi 9,23,16,11,15

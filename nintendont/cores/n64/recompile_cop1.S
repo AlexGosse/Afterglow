@@ -110,6 +110,8 @@
 	beq 1f
 	addr 3,\double
 1:	bl ag_emit_call
+	const32 3,0x4fdef182		/* crclr 4*cr7+eq: the unit is on */
+	bl set_next_dst
 	.endm
 	.macro to_long op,single,double
 	enter \op

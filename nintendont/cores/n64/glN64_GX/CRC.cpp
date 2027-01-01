@@ -96,14 +96,21 @@ DWORD CRC_CalculatePalette( DWORD crc, void *buffer, DWORD count )
     return crc ^ orig;
 }
 
-// Bob Jenkins' lookup3 (public domain) over big-endian words. The value only
-// names a texture while the game runs. hash.S has the PowerPC version.
+// Each word turns the state a, b into b, a + word + (b turned left by 9). The end is that of
+// Bob Jenkins' lookup3 (public domain). Words are big-endian. The value only names a texture
+// while the game runs. hash.S has the PowerPC version.
 #ifdef AG_GBI_PPC
 extern "C" DWORD ag_hash( DWORD hash, const void *buffer, DWORD count );
+extern "C" DWORD ag_hash_rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows );
 
 DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
 {
 	return ag_hash( hash, buffer, count );
+}
+
+DWORD Hash_Rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows )
+{
+	return ag_hash_rows( hash, tmem, first, line, bytes, rows );
 }
 #else
 static inline DWORD HashTurn( DWORD x, int n )
@@ -111,34 +118,23 @@ static inline DWORD HashTurn( DWORD x, int n )
 	return (x << n) | (x >> (32 - n));
 }
 
-DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
+static inline void HashRow( DWORD *state, const BYTE *p, DWORD count )
 {
-	const BYTE *p = (const BYTE*) buffer;
-	DWORD a, b, c;
-
-	a = b = c = 0xDEADBEEF + count + hash;
-	if (count == 0)
-		return c;
-	for (;;)
+	for (DWORD i = 0; i < count; i += 4)
 	{
-		DWORD word[3] = { 0, 0, 0 };
-		const DWORD n = count < 12 ? count : 12;
-		for (DWORD i = 0; i < n; i++)
-			word[i >> 2] |= (DWORD) p[i] << (24 - 8 * (i & 3));
-		a += word[0];
-		b += word[1];
-		c += word[2];
-		if (count <= 12)
-			break;
-		a -= c; a ^= HashTurn( c, 4 );  c += b;
-		b -= a; b ^= HashTurn( a, 6 );  a += c;
-		c -= b; c ^= HashTurn( b, 8 );  b += a;
-		a -= c; a ^= HashTurn( c, 16 ); c += b;
-		b -= a; b ^= HashTurn( a, 19 ); a += c;
-		c -= b; c ^= HashTurn( b, 4 );  b += a;
-		p += 12;
-		count -= 12;
+		DWORD word = 0;
+		for (DWORD j = i; j < i + 4 && j < count; j++)
+			word |= (DWORD) p[j] << (24 - 8 * (j & 3));
+		const DWORD next = state[0] + word + HashTurn( state[1], 9 );
+		state[0] = state[1];
+		state[1] = next;
 	}
+}
+
+static inline DWORD HashEnd( const DWORD *state )
+{
+	DWORD a = state[0], b = state[1], c = 0xDEADBEEF;
+
 	c ^= b; c -= HashTurn( b, 14 );
 	a ^= c; a -= HashTurn( c, 11 );
 	b ^= a; b -= HashTurn( a, 25 );
@@ -147,5 +143,27 @@ DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
 	b ^= a; b -= HashTurn( a, 14 );
 	c ^= b; c -= HashTurn( b, 24 );
 	return c;
+}
+
+DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count )
+{
+	DWORD state[2] = { 0xDEADBEEF + hash + count, 0xDEADBEEF + hash + count + 1 };
+
+	HashRow( state, (const BYTE*) buffer, count );
+	return HashEnd( state );
+}
+
+// Rows of a texture in TMEM, which has 512 doublewords. first and line count doublewords.
+// A row stops at the end of TMEM, and the next one may be back at its start.
+DWORD Hash_Rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows )
+{
+	DWORD state[2] = { 0xDEADBEEF + hash + bytes, 0xDEADBEEF + hash + bytes + rows };
+
+	for (; rows; rows--, first += line)
+	{
+		const DWORD offset = first & 0x1FF, room = (512 - offset) << 3;
+		HashRow( state, (const BYTE*) tmem + (offset << 3), (bytes < room) ? bytes : room );
+	}
+	return HashEnd( state );
 }
 #endif

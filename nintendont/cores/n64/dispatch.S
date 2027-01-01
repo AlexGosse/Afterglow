@@ -180,9 +180,12 @@ dynarec:
 	lwz 7,332(28)
 	lwz 8,944(28)
 	lwz 15,2768(28)
+	lwz 9,344(28)
 	rlwinm 6,6,30,22,31
+	rlwinm 9,9,0,2,2
 	mullw 6,6,16
 	subf 7,8,7
+	cmpwi 7,9,0		/* see guest_clock.S */
 	subf 17,6,7
 	mtctr 25
 	mr 30,21

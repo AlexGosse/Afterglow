@@ -54,7 +54,8 @@ class Mips:
         self.r, self.fpr, self.fr, self.ram, self.io = list(gpr), bytearray(fpr), fr, bytearray(ram), {}
         self.stores, self.steps, self.base = [], 0, 0
         self.count, self.limit, self.per_op, self.epc, self.counts = count, limit, per_op, epc, {}
-        self.cop1, self.tlb = cop1, {}
+        self.cop1 = self.cop1_first = cop1
+        self.tlb = {}
 
     def single(self, i):
         return 8*i+4 if not i & 1 or self.fr else 8*i-8
@@ -137,6 +138,8 @@ class Mips:
                 r[rt] = sext(self.count)
             elif rd == 9:
                 self.count = b & M32
+            else:
+                self.cop1 = b >> 29 & 1
         elif op == 9:
             r[rt] = sext(a+imm)
         elif op == 10:
@@ -294,6 +297,12 @@ class Machine:
         for i in range(14):
             self.cpu.reg_write(UC_PPC_REG_FPR0+i, self.rng.getrandbits(64))
         self.cpu.reg_write(UC_PPC_REG_CTR, self.rng.getrandbits(32))
+        # cr2 to cr4 are kept.
+        keep = 0x00fff000
+        self.cpu.reg_write(UC_PPC_REG_CR, self.cpu.reg_read(UC_PPC_REG_CR) & keep | self.rng.getrandbits(32) & ~keep)
+
+    def float_off(self):
+        return self.cpu.reg_read(UC_PPC_REG_CR) >> 1 & 1
 
     def ag_return(self, cpu, *_):
         to, due = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(2))
@@ -354,12 +363,14 @@ class Machine:
 
     def dyna_cop0_status(self, cpu, *_):
         self.clock(cpu.reg_read(UC_PPC_REG_3))
+        assert cpu.reg_read(UC_PPC_REG_4) == self.status
+        self.status = cpu.reg_read(UC_PPC_REG_5)
         self.word(STATUS, self.status)
         self.destroy()
         cpu.reg_write(UC_PPC_REG_3, 0)
 
     def dyna_check_cop1_unusable(self, cpu, *_):
-        assert not self.expected.cop1
+        assert not self.status >> 29 & 1
         self.clock(cpu.reg_read(UC_PPC_REG_3))
         self.word(LAST_PC, VECTOR)
         self.destroy()
@@ -400,7 +411,7 @@ class Machine:
         struct.pack_into(">32Q", state, 8, *gpr)
         state[FPR_DATA:FPR_DATA+256] = fpr
         per_op = expected.per_op
-        self.expected, self.move, self.moved, self.status = expected, move, 0, expected.cop1 << 29 | 2 | fr << 26
+        self.expected, self.move, self.moved, self.status = expected, move, 0, expected.cop1_first << 29 | 2 | fr << 26
         for offset, value in {STATUS: self.status, NEXT: expected.limit, EPC: expected.epc, LLBIT: 1,
                               COUNT: 0xbad0bad0, LAST_PC: 0xbad0bad0}.items():
             struct.pack_into(">I", state, offset, value)
@@ -432,6 +443,7 @@ class Machine:
             cpu.reg_write(UC_PPC_REG_0+i, v)
         cpu.mem_write(STACK+12, struct.pack(">I", STOP))
         cpu.reg_write(UC_PPC_REG_LR, STOP)
+        cpu.reg_write(UC_PPC_REG_CR, self.rng.getrandbits(32) & ~2 | (~self.status >> 29 & 1) << 1)
         steps = 0
 
         def one(*_):
@@ -448,6 +460,7 @@ class Machine:
             cpu.hook_del(hook)
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0+1) == STACK
         assert all(cpu.reg_read(UC_PPC_REG_0+i) == v for i, v in keep.items())
+        assert self.float_off() == ~self.status >> 29 & 1
         end = cpu.reg_read(UC_PPC_REG_3)
         # The dispatcher reads which function wants to be linked.
         back = cpu.reg_read(UC_PPC_REG_LR)

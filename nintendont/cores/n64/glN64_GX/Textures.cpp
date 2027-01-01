@@ -2176,8 +2176,7 @@ void TextureCache_Load( CachedTexture *texInfo )
 u32 TextureCache_CalculateCRC( u32 t, u32 width, u32 height )
 {
 	u32 crc;
-	u32 y, bpl, line;
-	u64 *src;
+	u32 bpl, line;
 
 	bpl = width << gSP.textureTile[t]->size >> 1;
 
@@ -2185,14 +2184,7 @@ u32 TextureCache_CalculateCRC( u32 t, u32 width, u32 height )
  	if (gSP.textureTile[t]->size == G_IM_SIZ_32b)
 		line <<= 1;
 
-	crc = 0xFFFFFFFF;
- 	for (y = 0; y < height; y++)
-	{
-		const u32 offset = (gSP.textureTile[t]->tmem + line * y) & 0x1FF;
-		const u32 avail = (512 - offset) << 3;
-		src = (u64*)&TMEM[offset];
-		crc = Hash_Calculate( crc, src, (bpl < avail) ? bpl : avail );
-	}
+	crc = Hash_Rows( 0xFFFFFFFF, TMEM, gSP.textureTile[t]->tmem, line, bpl, height );
 
    	if ((gDP.otherMode.textureLUT != G_TT_NONE) || (gSP.textureTile[t]->format == G_IM_FMT_CI))
 	{

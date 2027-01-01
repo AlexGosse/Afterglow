@@ -36,12 +36,12 @@ The default build runs the whole MIPS to PowerPC translator in assembly. `recomp
 
 | Generated guest code | C instructions | Assembly instructions |
 |---|---:|---:|
-| Integer | 1,157,274 | 681,992 |
-| Loads and stores | 5,229,429 | 2,575,372 |
-| Floating point | 1,175,050 | 755,312 |
-| COP0 | 795,643 | 512,153 |
-| Branches | 3,504,548 | 1,940,264 |
-| Mixed | 3,235,809 | 1,738,928 |
+| Integer | 1,158,414 | 682,712 |
+| Loads and stores | 5,229,267 | 2,575,231 |
+| Floating point | 1,177,156 | 757,523 |
+| COP0 | 795,977 | 512,375 |
+| Branches | 3,501,727 | 1,938,241 |
+| Mixed | 3,233,737 | 1,737,458 |
 
 These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
 
@@ -57,7 +57,7 @@ Seven corrections apply to both versions:
 
 The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
-`n64.core` shrinks from 499,232 to 479,424 bytes. None of this has been measured on a Wii.
+`n64.core` shrinks from 499,232 to 479,392 bytes. None of this has been measured on a Wii.
 
 ### Translated game code
 
@@ -67,17 +67,17 @@ A few things that translated code does all the time are shorter now. Both conver
 - `r17` holds `Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op`. Straight code does not change that, and a jump adds a constant. A taken branch inside a function needs 4 instructions for time and interrupts instead of 17, and no memory access. `Count` and `last_pc` in memory are old while translated code runs. Every call from translated code to C that may look at them **has to go through `guest_clock.S`**, which brings them up to date first and works out `r17` again afterwards.
 - A jump to another function takes 5 instructions once it is linked, where it took 12 before. What the dispatcher needs until then comes after the link and is no longer run. `r15` is the time stamp that a linked jump leaves in the function it goes to. It is as old as the last pass through the dispatcher, which is exact enough to choose what to drop from the code cache.
 - `JR` and `JALR` go to `ag_return` in `dispatch.S`. It takes the table of recent entries and jumps there without returning to the dispatcher first. It looks at nothing else, so **anything that makes an entry unusable has to call `ag_forget_entries()`**.
-- The check whether the floating-point unit is on no longer empties the register cache.
+- The check whether the floating-point unit is on is one branch on `cr7`, which `guest_clock.S` and the dispatcher set from Status. C code does not keep `cr7`, so a direct call to C has to be followed by setting it again. Dolphin does not copy the summary overflow bit in compares, so no scheme may rely on that bit.
 - A base register that is used more than once gets its host address in `r23`, `r24` or `r25` (`genHostAccess`). Later loads and stores through it are one instruction plus a branch on the first check's result, which stays in `cr2` or `cr3`. `r14` holds the size of RDRAM. Displacements can lead out of RDRAM by up to 32 KiB, so `n64.c` leaves that much room on both sides. A pointer is forgotten whenever a known constant would be: when its register is written, and wherever a branch can come in.
 - What rarely happens (calls to `dyna_mem`, `0xA0000000` addresses, mapped pages, stores near code, a floating-point unit that is off) is collected and put behind the function (`begin_rare` and `place_rare` in `Recompile.c`). Long functions get it in several places, because a conditional branch reaches only 32 KiB.
 
 `tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
 
-In Dolphin, one picture of Goose 64 takes 19% less work than in Update 45, and the translated code itself 36% less. The program with 100 turning cubes, which spends most of its time on graphics, gains 5%.
+In Dolphin, one picture of Goose 64 takes 23% less work than in Update 45, and the translated code itself 38% less. The program with 100 turning cubes, which spends most of its time on graphics, gains 7%.
 
 ### Triangles and the texture hash
 
-Each texture is found again by a hash of its data. `glN64_GX/hash.S` uses lookup3, which has no multiplications, in place of xxHash. The values are only compared with each other while a game runs. The C++ version in `CRC.cpp` gives the same values.
+Each texture is found again by a hash of its data. `glN64_GX/hash.S` takes four instructions for each word and no multiplication, where lookup3 took eight. It goes over all rows of a texture in one call. In a test with pairs of changed pixels, filled rectangles and random bits, different textures got the same value as rarely as 32 random bits would. The values are only compared with each other while a game runs. The C++ version in `CRC.cpp` gives the same values.
 
 `triangle.S` also decides whether a triangle uses the game's own projection and sends the finished vertices to the graphics chip. The projection test stops at the first vertex that settles it. `OGL_DrawTriangles()` sets the vertex layout only after something else has changed it, so any other code that sets a layout has to call `OGL_ClearVtxDesc()` first. `tests/cores/n64_draw.py` checks that, the hash and the order of everything that reaches the chip.
 

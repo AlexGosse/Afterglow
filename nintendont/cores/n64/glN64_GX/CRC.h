@@ -21,3 +21,4 @@ DWORD CRC_Calculate( DWORD crc, void *buffer, DWORD count );
 DWORD CRC_CalculatePalette( DWORD crc, void *buffer, DWORD count );
 
 DWORD Hash_Calculate( DWORD hash, void *buffer, DWORD count );
+DWORD Hash_Rows( DWORD hash, const void *tmem, DWORD first, DWORD line, DWORD bytes, DWORD rows );

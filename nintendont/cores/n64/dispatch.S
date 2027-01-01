@@ -7,6 +7,7 @@
 	/* r22 virtual PC, r23 physical PC, r24 page, r25 block then entry,
 	 * r26 pending branch, r30 source function, r21 destination function.
 	 * r18 recent entries, r19 where the guest code returns to.
+	 * r15 the LRU stamp that linked jumps store,
 	 * r16 count_per_op, r17 the clock of translated code (guest_clock.S).
 	 * It is worked out when that code is entered, from Count in memory. */
 	.macro pageblock
@@ -48,6 +49,7 @@ dynarec:
 	mflr 0
 	stwu 1,-96(1)
 	stw 0,100(1)
+	stw 15,24(1)
 	mfcr 0
 	stw 0,16(1)
 	stw 2,20(1)
@@ -173,7 +175,8 @@ dynarec:
 	lwz 6,4(28)
 	lwz 7,332(28)
 	lwz 8,944(28)
-	srwi 6,6,2
+	lwz 15,2768(28)
+	rlwinm 6,6,30,22,31
 	mullw 6,6,16
 	subf 7,8,7
 	subf 17,6,7
@@ -184,14 +187,11 @@ dynarec:
 .Lenter:
 	bctrl
 .Lreturned:
-	/* blr preserves LR; blrl reports the source branch as LR - 4.
-	 * A chain of previously linked blocks can also replace r30.
-	 * Most returns of guest functions need no link and no interrupt, and
-	 * go to a recent entry. Run that at once. Everything it skips is
-	 * checked: pending link, exception, event, stop, dirty pages. */
+	/* blr preserves LR; blrl reports the source branch as LR - 4, and
+	 * r30 is its function then. */
 	mflr 26
 	lwz 4,2772(28)
-	srwi 5,3,2
+	rlwinm 5,3,30,22,31
 	stw 3,0(28)
 	mr 22,3
 	mullw 5,5,16
@@ -200,47 +200,6 @@ dynarec:
 	addi 26,26,-4
 	bne .Lcheck
 	li 26,0
-	bne 1,.Lnext
-	/* Count is r5 past the next interrupt. */
-	add. 5,5,17
-	rlwinm 7,3,2,20,27
-	bge .Lcount
-	lwzux 9,7,18
-	lwz 4,960(28)
-	lwz 8,4(7)
-	lwz 6,256*16(18)
-	cmpw 9,3
-	cmpwi 1,4,0
-	bne .Lcount
-	cmpw 8,6
-	bne 1,.Lcount
-	bne .Lcount
-	srwi 11,3,12
-	lwz 10,2768(28)
-	xoris 6,11,2
-	lbzx 11,20,11
-	lbzx 6,20,6
-	cmpwi 1,10,0
-	or. 11,11,6
-	bne .Lcount
-	blt 1,.Lcount
-	lwz 30,8(7)
-	lwz 0,12(7)
-#ifdef USE_RECOMP_CACHE
-	addi 6,10,1
-	stw 10,12(30)
-	stw 6,2768(28)
-#endif
-	li 31,0
-	lis 4,ag_freed@ha
-	lis 5,fpr_odd_base@ha
-	lis 6,rdram@ha
-	mtctr 0
-	stw 31,ag_freed@l(4)
-	lwz 27,fpr_odd_base@l(5)
-	lwz 29,rdram@l(6)
-	stw 19,12(1)
-	b .Lenter
 .Lcheck:
 	/* If C code changed the PC, Count and last_pc are right already. */
 	bne 1,.Lnext
@@ -264,6 +223,7 @@ dynarec:
 	mtcrf 0x38,0
 	lwz 0,100(1)
 	lwz 2,20(1)
+	lwz 15,24(1)
 	lwz 16,88(1)
 	lwz 17,92(1)
 	lwz 18,80(1)
@@ -343,4 +303,39 @@ dynarec:
 	b .Lready
 #endif
 	.size dynarec,.-dynarec
+
+	/* JR and JALR come here with the address in r3, and with Count minus
+	 * the next interrupt in r4. Most go to a recent entry. Whatever makes
+	 * one unusable drops it: freed, moved or changed code. A request to
+	 * stop has to wait for the next interrupt or for a new entry. */
+	.globl ag_return
+	.type ag_return,@function
+ag_return:
+	rlwinm 5,3,30,22,31
+	rlwinm 7,3,2,20,27
+	mullw 5,5,16
+	cmpwi 4,0
+	lwzux 9,7,18
+	lwz 6,256*16(18)
+	lwz 8,4(7)
+	lwz 0,12(7)
+	cmpw 1,9,3
+	lwz 11,8(7)
+	cmpw 6,8,6
+	subf 17,5,4
+	bge .Lleft
+	mtctr 0
+	bne 1,.Lleft
+	bne 6,.Lleft
+#ifdef USE_RECOMP_CACHE
+	stw 15,12(11)
+#endif
+	bctr
+.Lleft:
+	stw 3,0(28)
+	mr 22,3
+	li 26,0
+	mr 5,4
+	b .Lcount
+	.size ag_return,.-ag_return
 #endif

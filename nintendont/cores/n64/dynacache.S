@@ -250,6 +250,7 @@ ag_recent:
 .Linvalidate:
 	stbx 8,4,5
 	stbx 8,4,6
-	blr
+	/* The entries of those pages are not good any more. */
+	b ag_forget_entries
 	finish update_invalid_addr
 #endif

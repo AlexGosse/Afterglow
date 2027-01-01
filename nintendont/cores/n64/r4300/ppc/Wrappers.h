@@ -34,8 +34,10 @@
 #define DYNAREG_FPRODD  27
 // What DYNAREG_FPRODD holds: &r4300.fpr_data, or 12 less with FR clear. Kept by set_fpr_pointers.
 extern unsigned int fpr_odd_base;
-// Count - next_interrupt - (pc >> 2) * count_per_op, see guest_clock.S
+// Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op, see guest_clock.S
 #define DYNAREG_CLOCK   17
+// What jumps between functions store as the LRU stamp of the destination
+#define DYNAREG_LRU     15
 
 #define DYNAOFF_LR     12
 
@@ -68,6 +70,7 @@ void ag_clock_interpret(void);
 void ag_clock_status(void);
 void ag_clock_cop1(void);
 void ag_clock_eret(void);
+void ag_return(void);
 unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
                       memType type, unsigned int pc, int isDelaySlot,
                       int reverse);

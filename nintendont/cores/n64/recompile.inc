@@ -15,6 +15,7 @@
 	.set NEXT_LRU,2768
 	.set TWO16,2776
 	.set CLOCK,17			/* see guest_clock.S */
+	.set CODE_FUNC,30
 	.set FUNC_LRU,12
 	.set LR_SLOT,12
 
@@ -116,10 +117,26 @@
 	clrlwi \lo,\value,16
 	oris \lo,\lo,(0x3800+\rd*33)
 	.endm
-	/* The same added to the clock, with rd in both words. */
-	.macro clock_add hi,lo,value
-	address \hi,\lo,\value,CLOCK
-	oris \hi,\hi,CLOCK
+	/* get_src_ticks: from the page's start to the instruction after the
+	 * one read last. reg, t1 and t2 differ. */
+	.macro ticks_here reg,t1,t2
+	lis \reg,ag_src@ha
+	lis \t1,ag_src_first@ha
+	lwz \reg,ag_src@l(\reg)
+	lwz \t1,ag_src_first@l(\t1)
+	get \t2,ag_addr_first
+	subf \reg,\t1,\reg
+	clrlwi \t2,\t2,20
+	get \t1,count_per_op
+	add \reg,\reg,\t2
+	srwi \reg,\reg,2
+	mullw \reg,\reg,\t1
+	.endm
+	/* clock_ticks: the same for any address, which reg holds. */
+	.macro ticks_at reg,t1
+	get \t1,count_per_op
+	rlwinm \reg,\reg,30,22,31
+	mullw \reg,\reg,\t1
 	.endm
 	.macro const32 reg,value
 	lis \reg,(\value)>>16

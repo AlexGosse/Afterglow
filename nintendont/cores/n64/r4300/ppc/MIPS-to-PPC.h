@@ -41,6 +41,7 @@ extern PowerPC_instr* get_curr_dst(void);
 extern void unget_last_src(void);
 extern void nop_ignored(void);
 extern int is_j_dst(int i);
+void genClockCarry(int back);
 extern unsigned int get_src_pc(void);
 // Adjust code_addr to not include flushing of previous mappings
 void reset_code_addr(void);

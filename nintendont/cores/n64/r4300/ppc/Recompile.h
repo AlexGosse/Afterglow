@@ -86,6 +86,10 @@ typedef struct {
 #define CODE_PAGES 2048
 extern unsigned char code_pages[CODE_PAGES];
 
+// The ticks of Count from the start of the page to the instruction after the one read last. A
+// delay slot can be on the next page, this goes on counting then.
+unsigned int get_src_ticks(void);
+
 MIPS_instr get_next_src(void);
 MIPS_instr peek_next_src(void);
 int        has_next_src(void);

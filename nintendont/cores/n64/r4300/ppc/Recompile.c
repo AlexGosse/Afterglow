@@ -70,7 +70,11 @@ static PowerPC_instr* code_addr_buffer[1024];
 
 unsigned char code_pages[CODE_PAGES];
 
+#if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
+PowerPC_func* current_func __asm__("ag_current_func");
+#else
 PowerPC_func* current_func;
+#endif
 // Funcs whose code was freed or moved since the trampoline last called clear_freed_funcs.
 // The trampoline must not link a branch that sits in one of these: it would patch freed
 // memory and leave a link record that unlink_func later writes nop/blrl through.
@@ -104,6 +108,7 @@ int has_next_src(void){ return (src_last-src) > 0; }
  int is_j_dst(int i){ return isJmpDst[i + ((get_src_pc()&0xfff)>>2)]; }
 // Returns the MIPS PC
 unsigned int get_src_pc(void){ return addr_first + ((src-1-src_first)<<2); }
+unsigned int get_src_ticks(void){ return (((addr_first&0xfff)>>2) + (src-src_first)) * count_per_op; }
 void set_next_dst(PowerPC_instr i){ *(ppc_dst++) = i; ++code_length; }
 #if defined(__powerpc__) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE)
 // Like set_next_dst, but account for each batch once. Keep the code cursor
@@ -601,8 +606,9 @@ void jump_to(unsigned int address){
 unsigned long jump_target;
 
 static void genJumpPad(void){
-	// Set the next address to the first address in the next block if
+	// Go on at the next instruction, which is the first one of the next block if
 	//   we've really reached the end of the block, not jumped to the pad
+	genClockCarry(0);
 	GEN_LIS(R3, extractUpper16((void*)(get_src_pc()+4)));
 	GEN_ADDI(R3, R3, extractLower16((void*)(get_src_pc()+4)));
 

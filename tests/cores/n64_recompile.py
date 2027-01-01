@@ -16,7 +16,7 @@ from nes_engine import invoke, SRC, DST, DELTA
 
 CODE, TABLE, INFO, GUEST = DST, DELTA, DELTA+0x1100, DELTA+0x1200
 EXTERNAL = """ag_clock_mem ag_clock_interpret ag_clock_status
-    ag_clock_cop1 ag_clock_eret __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
+    ag_clock_cop1 ag_clock_eret ag_return __udivmoddi4 sqrt sqrtf round roundf ceil ceilf
     floor floorf __fixdfdi __fixsfdi fpr_odd_base tlb_r ag_store_watch code_pages""".split()
 # Spread the addresses so that both halves and their carries are covered.
 ADDRESS = {name: 0x00a07ff0 + i*0x12344 for i, name in enumerate(EXTERNAL)}
@@ -63,7 +63,7 @@ unsigned int get_src_pc(void);
     passes = recompile[recompile.index("int is_j_out("):recompile.index("inline unsigned long update_invalid_addr")]
     pad = recompile[recompile.index("static void genJumpPad(void){"):recompile.index("void invalidate_block(", recompile.index("static void genJumpPad(void){"))]
     body = recompile[recompile.index("	src = src_first;\n	ppc_dst = code_buffer;"):recompile.index("	// Allocate the func buffers and copy the code")]
-    state = recompile[begin:recompile.index("PowerPC_func* current_func;")]
+    state = recompile[begin:recompile.index("// Funcs whose code was freed")]
     for name in ("PowerPC_instr code_buffer[1024*32];", "PowerPC_instr* code_addr_buffer[1024];"):
         assert state.count("static "+name) == 1
         state = state.replace("static "+name, "extern "+name)
@@ -90,6 +90,7 @@ void replay(MIPS_instr *page,unsigned addr,unsigned mode){
     ram_mask=ram_size-1;
     dynarec_tlb_tier=mode&2;
     count_per_op=(mode>>2)+1;
+    current_func=(PowerPC_func*)0x00b7d6a8;
     src_first=page+((addr&0xfff)>>2);
     addr_first=addr;
     // An earlier function must not influence this one.

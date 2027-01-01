@@ -6,7 +6,8 @@ that C may change, so a guest value that is missing from memory before a call or
 not loaded again after it shows up. Stores to pages with compiled code go through
 the real ag_store_watch with a stub behind it, and all calls through the real
 guest_clock.S: Count has to be right for every C function, for MFC0 and at the
-end, and a due interrupt has to end the run at the next branch.
+end, and a due interrupt has to end the run at the next branch. Jumps out of the
+function run as they are written and as RecompCache_Link() changes them.
 """
 from pathlib import Path
 import random
@@ -20,6 +21,7 @@ from n64_dynacache import build, CORE
 from nes_engine import invoke, SRC
 
 RAM, RAM_SIZE = 0x01000000, 0x400000
+LRU, OWN, TO, DONE, JUMP = 0x00012345, 0x00b7d6a8, 0x00b7d800, 0x00b7e800, 0x00b7f100
 STACK, STATE, STOP = 0x00b70000, rc.GUEST, 0x00b7f000
 CODE_PAGES, INVALID, INVALID_TABLE, BLOCKS = 0x00b80000, 0x00b81000, 0x00c00000, 0x00b82000
 FPR_DATA, STATUS, COUNT, NEXT, LAST_PC, EPC, LLBIT = 424, 344, 332, 944, 4, 352, 964
@@ -151,7 +153,8 @@ class Mips:
 
     def run(self, code, pc):
         at = pc
-        while pc <= at < pc+4*len(code):
+        # The translated function ends with the page, except for a last delay slot.
+        while pc <= at < min(pc+4*len(code), (pc | 0xfff)+1):
             w = code[(at-pc) >> 2]
             if w == ERET:
                 self.counts[at+4] = self.count = self.count+self.per_op & M32
@@ -249,6 +252,7 @@ class Machine:
         for name in [n for n in names if n.startswith("ag_")]:
             del names[name]
         names.update((n, 0x00b7e000+16*i) for i, n in enumerate(CALLED))
+        names["ag_return"] = JUMP
         names.update(code_pages=CODE_PAGES, invalid_code=INVALID, block_table=BLOCKS)
         link = [f"--defsym={n}={a:#x}" for n, a in names.items()]
         link += [f"--defsym=r4300={rc.GUEST:#x}", f"--defsym=code_buffer={rc.CODE:#x}",
@@ -261,12 +265,15 @@ class Machine:
         cpu.mem_map(0x00a00000, 0x300000)
         cpu.mem_map(RAM, RAM_SIZE)
         self.rng = random.Random(5)
-        self.freed = []
+        self.freed, self.followed = [], 0
         self.odd = names["fpr_odd_base"]
         for name in CALLED:
             cpu.mem_write(names[name], bytes.fromhex("4e800020"))
             cpu.hook_add(UC_HOOK_CODE, getattr(self, name), begin=names[name], end=names[name])
         cpu.mem_write(INVALID, struct.pack(">I", INVALID_TABLE))
+        cpu.mem_write(JUMP, bytes.fromhex("4e800020"))
+        cpu.hook_add(UC_HOOK_CODE, self.ag_return, begin=JUMP, end=JUMP)
+        cpu.hook_add(UC_HOOK_CODE, self.linked, begin=DONE, end=DONE+0x7fc)
 
     def destroy(self):
         for i in (0, *range(3, 13)):
@@ -274,6 +281,35 @@ class Machine:
         for i in range(14):
             self.cpu.reg_write(UC_PPC_REG_FPR0+i, self.rng.getrandbits(64))
         self.cpu.reg_write(UC_PPC_REG_CTR, self.rng.getrandbits(32))
+
+    def ag_return(self, cpu, *_):
+        to, due = (cpu.reg_read(UC_PPC_REG_3+i) for i in range(2))
+        cpu.reg_write(UC_PPC_REG_0+17, due-(to >> 2 & 1023)*self.expected.per_op & M32)
+
+    def linked(self, cpu, at, *_):
+        # The next function's code. It does not get its address in r3.
+        assert struct.unpack(">I", cpu.mem_read(TO+12, 4))[0] == LRU
+        cpu.reg_write(UC_PPC_REG_3, self.links[at])
+        # A due interrupt comes first.
+        assert s32(cpu.reg_read(UC_PPC_REG_0+17)+(self.links[at] >> 2 & 1023)*self.expected.per_op) < 0
+        self.followed += 1
+
+    def link(self, words):
+        """Do to some jumps what RecompCache_Link() does."""
+        self.links = {}
+        cpu = self.cpu
+        code = struct.unpack(f">{words}I", cpu.mem_read(rc.CODE, 4*words))
+        for i, w in enumerate(code):
+            if w != 0x4e800021 or self.rng.random() < .5:
+                continue
+            at, to = rc.CODE+4*i, DONE+4*len(self.links)
+            assert code[i-9] == code[i-8] == code[i-6] == 0x60000000 and len(self.links) < 512
+            assert code[i-3] >> 16 == 0x3c60 and code[i-2] >> 16 == 0x3863
+            self.links[to] = (code[i-3] << 16)+s32(code[i-2] << 16)//65536 & M32
+            cpu.mem_write(at-36, struct.pack(">II", 0x3c600000 | TO+12+0x8000 >> 16, 0x91e30000 | TO+12 & 0xffff))
+            cpu.mem_write(at-24, struct.pack(">I", 0x48000000 | to-(at-24) & 0x03fffffc))
+            cpu.mem_write(to, struct.pack(">I", 0x48000000 | STOP-to & 0x03fffffc))
+        cpu.ctl_flush_tb()
 
     def invalidate_func_range(self, cpu, *_):
         self.freed.append((cpu.reg_read(UC_PPC_REG_3), cpu.reg_read(UC_PPC_REG_4)))
@@ -340,7 +376,7 @@ class Machine:
 
     def run(self, code, pc, gpr, fpr, fr, ram, pages, count, expected, start, move):
         cpu = self.cpu
-        page = bytearray(4*1040)
+        page = bytearray(4*1120)
         struct.pack_into(f">{len(code)}I", page, pc & 0xfff, *code)
         state = bytearray(2824)
         struct.pack_into(">32Q", state, 8, *gpr)
@@ -356,6 +392,7 @@ class Machine:
         words = struct.unpack_from(">I", out[rc.INFO])[0]
         entry, = struct.unpack_from(">I", out[rc.TABLE], 0)
         assert entry == rc.CODE
+        self.link(words)
 
         class View:
             """RDRAM as the model's bytearray."""
@@ -367,12 +404,12 @@ class Machine:
         self.view, self.model, self.slow, self.freed = View(), Mips(gpr, fpr, fr, b""), 0, []
         cpu.mem_write(RAM, ram)
         self.pages(pages)
-        keep = {i: 0xabc00000+i for i in range(14, 27) if i != 17}
+        keep = {i: 0xabc00000+i for i in range(14, 27) if i not in (15, 17)}
         for i, v in keep.items():
             cpu.reg_write(UC_PPC_REG_0+i, v)
         odd = STATE+FPR_DATA-(0 if fr else 12)
         cpu.mem_write(self.odd, struct.pack(">I", odd))
-        for i, v in {1: STACK, 17: start-expected.limit-(pc >> 2)*per_op & M32, 27: odd, 28: STATE, 29: RAM, 30: 0x00b7d000, 31: 0}.items():
+        for i, v in {1: STACK, 15: LRU, 17: start-expected.limit-(pc >> 2 & 1023)*per_op & M32, 27: odd, 28: STATE, 29: RAM, 30: 0x00b7d000, 31: 0}.items():
             cpu.reg_write(UC_PPC_REG_0+i, v)
         cpu.mem_write(STACK+12, struct.pack(">I", STOP))
         cpu.reg_write(UC_PPC_REG_LR, STOP)
@@ -393,7 +430,10 @@ class Machine:
         assert cpu.reg_read(UC_PPC_REG_PC) == STOP and cpu.reg_read(UC_PPC_REG_0+1) == STACK
         assert all(cpu.reg_read(UC_PPC_REG_0+i) == v for i, v in keep.items())
         end = cpu.reg_read(UC_PPC_REG_3)
-        clock = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(end >> 2)*per_op-self.moved & M32
+        # The dispatcher reads which function wants to be linked.
+        back = cpu.reg_read(UC_PPC_REG_LR)
+        assert back == STOP or cpu.mem_read(back-4, 4) == bytes.fromhex("4e800021") and cpu.reg_read(UC_PPC_REG_30) == OWN
+        clock = cpu.reg_read(UC_PPC_REG_0+17)+self.word(NEXT)+(end >> 2 & 1023)*per_op-self.moved & M32
         state = cpu.mem_read(STATE, 2824)
         return (struct.unpack_from(">32Q", state, 8), bytes(state[FPR_DATA:FPR_DATA+256]),
                 bytes(cpu.mem_read(RAM, RAM_SIZE)), end, steps, words, clock)
@@ -449,6 +489,8 @@ def main():
     guest = host = slow = freed = cleared = early = 0
     for trial in range(1500):
         pc = rng.choice([0x80000000, 0x80246000, 0xa0007000])+4*rng.randrange(600)
+        if rng.random() < .15:
+            pc = (pc & ~0xfff)+0x1000-4*rng.randrange(1, 40)
         code = generate(rng, rng.randrange(6, 60), pc)
         ram = bytearray(RAM_SIZE)
         gpr = [0]+[rng.choice([sext(rng.getrandbits(32)), rng.getrandbits(64 if i in WIDE else 31), rng.randrange(4), M64])
@@ -523,8 +565,8 @@ def main():
         if trial < 300:
             guest += model.steps
             host += got[4]
-    assert slow and freed and cleared
-    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code.",
+    assert slow and freed and cleared and machine.followed
+    print("PASS 1500 functions,", slow, "slow accesses,", freed, "stores over compiled code,", machine.followed, "linked jumps.",
           f"300 measured: {host} PPC for {guest} MIPS instructions ({host/guest:.2f} each)")
 
 

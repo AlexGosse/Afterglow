@@ -704,6 +704,10 @@
 	put 3,10
 	put 3,11
 	close 3,4,5
+	li 3,0
+	bl ag_clock_carry
+	mr 14,3
+	bl ag_emit_clock
 	addr 3,ag_clock_mem
 	bl ag_emit_call
 	open 3
@@ -716,6 +720,8 @@
 	put 3,6
 	put 3,7
 	close 3,8,9
+	neg 3,14
+	bl ag_emit_clock
 	andi. 0,25,HOT
 	beq .Lend
 	addi 3,1,AFTER

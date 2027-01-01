@@ -36,22 +36,23 @@ The default build runs the whole MIPS to PowerPC translator in assembly. `recomp
 
 | Generated guest code | C instructions | Assembly instructions |
 |---|---:|---:|
-| Integer | 1,138,597 | 671,008 |
-| Loads and stores | 3,907,353 | 1,911,263 |
-| Floating point | 1,026,568 | 676,321 |
-| COP0 | 668,114 | 426,990 |
-| Branches | 2,704,792 | 1,567,552 |
-| Mixed | 2,101,967 | 1,264,563 |
+| Integer | 1,140,043 | 672,619 |
+| Loads and stores | 3,980,767 | 1,936,976 |
+| Floating point | 1,078,164 | 686,467 |
+| COP0 | 678,432 | 432,328 |
+| Branches | 3,026,433 | 1,666,148 |
+| Mixed | 2,356,782 | 1,344,146 |
 
 These instructions run when a game reaches code for the first time or again after it was dropped. They do not run on every frame, so they affect hitches and not the steady frame rate.
 
-Five corrections apply to both versions:
+Six corrections apply to both versions:
 
 - A run of accesses ends at the end of the function instead of reading past it.
 - Runs at negative offsets are merged, and a run no longer continues from `0x7ffc` to `0x8000`.
 - `SC` writes 0 to its register when the link was lost.
 - `DDIV` stores the corrected sign of the remainder.
 - The upper half of a register whose lower half was only read comes from memory. It was made up from the sign before, which is wrong for a 64-bit value.
+- When a game's thread uses the floating-point unit for the first time, it goes on at the right instruction. After a run of loads or stores that are converted as one, all but the last were lost.
 
 The dispatcher keeps 256 recent entry points with their code address. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 310,453 instructions instead of 372,166, including the modeled guest code. When six pages compete for the same entries the count rises from 307,073 to 327,137. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
 
@@ -59,14 +60,17 @@ The dispatcher keeps 256 recent entry points with their code address. A function
 
 ### Translated game code
 
-Two things that translated code does all the time are shorter now. Both converters write the same new code, and both builds use the two assembly files that go with it.
+A few things that translated code does all the time are shorter now. Both converters write the same new code, and both builds use the two assembly files that go with it.
 
 - After a store to RAM, one byte per 4 KiB page (`code_pages`) says whether compiled code may be near. Only then does `ag_store_watch` in `store_watch.S` look for a function that was written over. It keeps all registers, so loads and stores no longer empty the register cache.
-- `r17` holds `Count - next_interrupt - (pc >> 2) * count_per_op`. Straight code does not change that, and a jump adds a constant. A taken branch inside a function needs 7 instructions for time and interrupts instead of 17, and no memory access. `Count` and `last_pc` in memory are old while translated code runs. Every call from translated code to C that may look at them **has to go through `guest_clock.S`**, which brings them up to date first and works out `r17` again afterwards.
+- `r17` holds `Count - next_interrupt - ((pc & 0xfff) >> 2) * count_per_op`. Straight code does not change that, and a jump adds a constant. A taken branch inside a function needs 4 instructions for time and interrupts instead of 17, and no memory access. `Count` and `last_pc` in memory are old while translated code runs. Every call from translated code to C that may look at them **has to go through `guest_clock.S`**, which brings them up to date first and works out `r17` again afterwards.
+- A jump to another function takes 5 instructions once it is linked, where it took 12 before. What the dispatcher needs until then comes after the link and is no longer run. `r15` is the time stamp that a linked jump leaves in the function it goes to. It is as old as the last pass through the dispatcher, which is exact enough to choose what to drop from the code cache.
+- `JR` and `JALR` go to `ag_return` in `dispatch.S`. It takes the table of recent entries and jumps there without returning to the dispatcher first. It looks at nothing else, so **anything that makes an entry unusable has to call `ag_forget_entries()`**.
+- The check whether the floating-point unit is on no longer empties the register cache.
 
-`tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches.
+`tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first.
 
-In Dolphin, one picture of Goose 64 takes 8% less work than in Update 45. The translated code itself takes 17% less. The program with 100 turning cubes, which spends most of its time on graphics, gains 3%.
+In Dolphin, one picture of Goose 64 takes 15% less work than in Update 45, and the translated code itself 26% less. The program with 100 turning cubes, which spends most of its time on graphics, gains 4%.
 
 ### Triangles and the texture hash
 

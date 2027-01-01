@@ -679,6 +679,9 @@ void do_SP_task()
 						// TODO: fast_memory = 0?
 						for(j=0; j<0x100000; j++)
 							invalid_code_set(j, 1);
+#if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
+						ag_forget_entries();	// The dispatcher does not look at these for every return
+#endif
 					}
 				}
 			}

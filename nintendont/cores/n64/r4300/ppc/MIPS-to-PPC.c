@@ -50,10 +50,11 @@ static void genCallInterp(MIPS_instr);
 #define JUMPTO_REG  0
 #define JUMPTO_OFF  1
 #define JUMPTO_ADDR 2
-#define JUMPTO_OFF_SIZE  12
 static void genJumpTo(unsigned int loc, unsigned int type);
+extern PowerPC_func* current_func;
 static void genCheckCount(void);
-static void genInterruptExit(unsigned int pc);
+static void genInterruptExit(void);
+static void genClockCarryBack(int back);
 static void genCheckFP(void);
 static void genCheckFPRun(int count);
 static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _rt, short immed);
@@ -72,7 +73,7 @@ long long __fixsfdi(float);
 // DYNAREG_CLOCK is Count - next_interrupt - clock_ticks(pc) at any instruction pc, so straight
 // code leaves it alone and a jump adds the difference of two constants. Count and last_pc in
 // memory are only up to date outside translated code, see guest_clock.S.
-static inline unsigned int clock_ticks(unsigned int pc){ return (pc >> 2) * count_per_op; }
+static inline int clock_ticks(unsigned int pc){ return ((pc & 0xfff) >> 2) * count_per_op; }
 
 #define CANT_COMPILE_DELAY() \
 	((get_src_pc()&0xFFF) == 0xFFC && \
@@ -212,10 +213,8 @@ typedef enum { NONE=0, EQ, NE, LT, GT, LE, GE } condition;
 //   likely: if nonzero, the delay slot will only be executed when cond is true
 // Jump within the function. On an interrupt, return to the trampoline with the target instead.
 static void genJumpNear(int dst, int absolute, unsigned int target){
-	// Both are in one page, so this fits in 16 bits
-	int ticks = ((int)(get_src_pc()+4 - target) >> 2) * (int)count_per_op;
-	GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, ticks);
-	GEN_BGE(CR3, 2, 0, 0);
+	GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, (int)get_src_ticks() - clock_ticks(target));
+	GEN_BGE(CR0, 2, 0, 0);
 	// Even though this is an absolute branch for J and JAL
 	//   in pass 2, we generate a relative branch
 	GEN_B(add_jump(dst, absolute, 0), 0, 0);
@@ -281,30 +280,30 @@ static int branch(short offset, condition cond, int link, int likely){
 
 	if(likely) set_jump_special(likely_id, delaySlot+1);
 
-	// Sets cr3 to (cycle_count ? 0)
+	// Sets cr0 to (cycle_count ? 0)
 	genCheckCount();
+
+	// b[!cond] <past the jump>
+	//   Note: if there's a delay slot, I will branch to the branch over it
+	int not_taken = add_jump_special(0);
+	PowerPC_instr* jump = get_curr_dst();
+	GEN_BC(not_taken, 0, 0, nbo, bi);
 
 #ifndef INTERPRET_BRANCH
 	// If we're jumping out, we need to trampoline using genJumpTo
 	if(is_j_out(offset, 0)){
 #endif // INTEPRET_BRANCH
 
-		// b[!cond] <past jumpto & delay>
-		//   Note: if there's a delay slot, I will branch to the branch over it
-		GEN_BC(JUMPTO_OFF_SIZE+1, 0, 0, nbo, bi);
-
 		genJumpTo(offset, JUMPTO_OFF);
-
-		// The branch isn't taken, but we need to check interrupts
-		genInterruptExit(get_src_pc()+4);
 
 #ifndef INTERPRET_BRANCH
 	} else {
-		GEN_BC(7, 0, 0, nbo, bi);
 		genJumpNear(offset, 0, get_src_pc() + (offset<<2));
-		genInterruptExit(get_src_pc()+4);
 	}
 #endif // INTERPRET_BRANCH
+	set_jump_special(not_taken, get_curr_dst() - jump);
+	// The branch isn't taken, but we need to check interrupts
+	genInterruptExit();
 
 	// Let's still recompile the delay slot in place in case its branched to
 	// Unless the delay slot is in the next block, in which case there's nothing to skip
@@ -454,7 +453,7 @@ static int J(MIPS_instr mips){
 	check_delaySlot();
 	int delaySlot = get_curr_dst() - preDelay;
 
-	// Sets cr3 to (cycle_count ? 0)
+	// Sets cr0 to (cycle_count ? 0)
 	genCheckCount();
 
 #ifdef INTERPRET_J
@@ -495,7 +494,7 @@ static int JAL(MIPS_instr mips){
 	check_delaySlot();
 	int delaySlot = get_curr_dst() - preDelay;
 
-	// Sets cr3 to (cycle_count ? 0)
+	// Sets cr0 to (cycle_count ? 0)
 	genCheckCount();
 
 	// Set LR to next instruction
@@ -2887,6 +2886,7 @@ static int ERET(MIPS_instr mips){
 	flushRegisters();
 
 	// The rest is in guest_clock.S, as it may move the next interrupt
+	genClockCarry(0);
 	GEN_LIS(R3, extractUpper16(get_src_pc()+4));
 	GEN_ADDI(R3, R3, extractLower16(get_src_pc()+4));
 	GEN_B(add_jump((unsigned long)(&ag_clock_eret), 1, 1), 0, 1);
@@ -2919,10 +2919,8 @@ static int MFC0(MIPS_instr mips){
 	int rt = mapRegisterNew(MIPS_GET_RT(mips));
 	if(MIPS_GET_RD(mips) == 9){
 		// Count = clock + next_interrupt + the ticks up to here
-		unsigned int ticks = clock_ticks(get_src_pc());
 		GEN_LWZ(R0, offsetof(R4300,next_interrupt), DYNAREG_R4300);
-		GEN_ADDIS(rt, DYNAREG_CLOCK, extractUpper16(ticks));
-		GEN_ADDI(rt, rt, extractLower16(ticks));
+		GEN_ADDI(rt, DYNAREG_CLOCK, get_src_ticks() - count_per_op);
 		GEN_ADD(rt, rt, R0);
 		return CONVERT_SUCCESS;
 	}
@@ -3040,6 +3038,7 @@ static int MTC0(MIPS_instr mips){
 		GEN_STW(R5, (12*4)+offsetof(R4300,reg_cop0), DYNAREG_R4300);
 		// isDelaySlot
 		GEN_LI(R6, isDelaySlot);
+		genClockCarry(1);
 		GEN_B(add_jump((unsigned long)(&ag_clock_status), 1, 1), 0, 1);
 		// Load the old LR
 		GEN_LWZ(R0, DYNAOFF_LR, R1);
@@ -3051,6 +3050,7 @@ static int MTC0(MIPS_instr mips){
 		// the trampoline with it. We're leaving this function for good, so
 		// there's no need to reload the register cache first.
 		GEN_BNELR(CR5, 0);
+		genClockCarryBack(1);
 
 		// An MTC0 to Status may have changed FR, so pick up DYNAREG_FPRODD again
 		GEN_LIS(DYNAREG_FPRODD, extractUpper16((unsigned int)&fpr_odd_base));
@@ -4276,6 +4276,7 @@ static void genCallInterp(MIPS_instr mips){
 	GEN_ADDI(R3, R3, extractLower16(mips));
 	GEN_ADDI(R4, R4, extractLower16(get_src_pc()));
 	// Branch to decodeNInterpret
+	genClockCarry(1);
 	GEN_B(add_jump((unsigned long)(&ag_clock_interpret), 1, 1), 0, 1);
 	// Load the old LR
 	GEN_LWZ(R0, DYNAOFF_LR, R1);
@@ -4286,6 +4287,7 @@ static void genCallInterp(MIPS_instr mips){
 	// if decodeNInterpret returned an address
 	//   jumpTo it
 	GEN_BNELR(CR5, 0);
+	genClockCarryBack(1);
 	// An interpreted MTC0 to Status may have changed FR, so pick up DYNAREG_FPRODD again
 	if(MIPS_GET_OPCODE(mips) == MIPS_OPCODE_COP0 && MIPS_GET_RS(mips) == 4 && MIPS_GET_RD(mips) == 12){
 		GEN_LIS(DYNAREG_FPRODD, extractUpper16((unsigned int)&fpr_odd_base));
@@ -4300,57 +4302,62 @@ static void genJumpTo(unsigned int loc, unsigned int type){
 	if(type == JUMPTO_REG){
 		// Load the register as the return value
 		GEN_LWZ(R3, (loc*8+4)+offsetof(R4300,gpr), DYNAREG_R4300);
-		// clock += ticks(here) - ticks(r3)
-		unsigned int ticks = clock_ticks(get_src_pc()+4);
-		GEN_ADDIS(DYNAREG_CLOCK, DYNAREG_CLOCK, extractUpper16(ticks));
-		if(count_per_op == 2){
-			GEN_RLWINM(R0, R3, 31, 1, 30);
-		} else {
-			GEN_RLWINM(R0, R3, 30, 2, 31);
-			if(count_per_op != 1) GEN_MULLI(R0, R0, count_per_op);
-		}
-		GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, extractLower16(ticks));
-		GEN_SUBF(DYNAREG_CLOCK, R0, DYNAREG_CLOCK);
-		GEN_BLR(0);
+		// Count - next_interrupt, which ag_return turns into the clock for that address
+		GEN_ADDI(R4, DYNAREG_CLOCK, get_src_ticks());
+		GEN_B(add_jump((unsigned long)(&ag_return), 1, 1), 0, 0);
 	} else {
 		// Calculate the destination address
 		loc <<= 2;
 		if(type == JUMPTO_OFF) loc += get_src_pc();
 		else loc |= get_src_pc() & 0xf0000000;
-		unsigned int ticks = clock_ticks(get_src_pc()+4) - clock_ticks(loc);
-		GEN_ADDIS(DYNAREG_CLOCK, DYNAREG_CLOCK, extractUpper16(ticks));
-		// Create space to load destination func*, 10 words before the branch (see RecompCache_Link)
+		GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, (int)get_src_ticks() - clock_ticks(loc));
+		// Room for RecompCache_Link: make the destination the LRU and branch there
 		set_next_dst(PPC_NOP);
 		set_next_dst(PPC_NOP);
-		// Make this function the LRU
-		GEN_LWZ(R3, offsetof(R4300,nextLRU), DYNAREG_R4300);
-		GEN_STW(R3, offsetof(PowerPC_func, lru), DYNAREG_FUNC);
-		GEN_ADDI(R0, R3, 1);
-		GEN_STW(R0, offsetof(R4300,nextLRU), DYNAREG_R4300);
+		GEN_BGE(CR0, 2, 0, 0);
+		set_next_dst(PPC_NOP);
+		// Until then, tell the trampoline what to link
+		GEN_LIS(DYNAREG_FUNC, (unsigned int)current_func >> 16);
+		GEN_ORI(DYNAREG_FUNC, DYNAREG_FUNC, (unsigned int)current_func);
 		// Load the address as the return value
 		GEN_LIS(R3, extractUpper16(loc));
 		GEN_ADDI(R3, R3, extractLower16(loc));
-		GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, extractLower16(ticks));
 		// Since we could be linking, return on interrupt
-		GEN_BGELR(CR3, 0);
+		GEN_BGELR(CR0, 0);
 		GEN_BLR(1);
 	}
 }
 
 
-// Compares Count after the instruction read last with the next interrupt, in cr3
+// Compares Count after the instruction read last with the next interrupt, in cr0
 static void genCheckCount(void){
-	unsigned int ticks = clock_ticks(get_src_pc()+4);
 	int tmp = mapRegisterTemp();
-	GEN_ADDIS(tmp, DYNAREG_CLOCK, extractUpper16(ticks));
-	GEN_ADDI(tmp, tmp, extractLower16(ticks));
-	GEN_CMPI(CR3, tmp, 0);
+	GEN_ADDIC_(tmp, DYNAREG_CLOCK, get_src_ticks());
 	unmapRegisterTemp(tmp);
 }
 
+// What the clock has to gain when the address of an instruction is given to other code: nothing,
+// or a page when it was counted on into the next one. back is how many instructions it is before
+// the one after the one read last.
+static int clock_carry(int back){
+	return (int)(get_src_ticks() - back*count_per_op) - clock_ticks(get_src_pc() + 4 - back*4);
+}
+void genClockCarry(int back){
+	int carry = clock_carry(back);
+	if(carry) GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, carry);
+}
+
+// After a call that came back to this function
+static void genClockCarryBack(int back){
+	int carry = clock_carry(back);
+	if(carry) GEN_ADDI(DYNAREG_CLOCK, DYNAREG_CLOCK, -carry);
+}
+
 // Return to the trampoline for the interrupt found by genCheckCount, or go on here
-static void genInterruptExit(unsigned int pc){
-	GEN_BLT(CR3, 4, 0, 0);
+static void genInterruptExit(void){
+	unsigned int pc = get_src_pc()+4;
+	GEN_BLT(CR0, clock_carry(0) ? 5 : 4, 0, 0);
+	genClockCarry(0);
 	GEN_LIS(R3, extractUpper16(pc));
 	GEN_ADDI(R3, R3, extractLower16(pc));
 	GEN_BLR(0);
@@ -4373,6 +4380,7 @@ static void genCheckFPRun(int count){
 		PowerPC_instr* start = get_curr_dst();
 		GEN_BNE(CR0, usable, 0, 0);
 		emitFlushOf(&live);
+		genClockCarry(count);
 		// Load the current PC as arg 1 (upper half)
 		GEN_LIS(R3, extractUpper16(pc));
 		// Pass in whether this instruction is in the delay slot as arg 2
@@ -4973,6 +4981,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		// reverse as arg 7
 		GEN_LI(R9, reverse);
 		// call dyna_mem
+		genClockCarry(0);
 		GEN_B(add_jump((unsigned long)&ag_clock_mem, 1, 1), 0, 1);
 		// Load old LR
 		GEN_LWZ(R0, DYNAOFF_LR, R1);
@@ -4982,6 +4991,7 @@ static void genCallDynaMem(memType type, int count, int reverse, int _rs, int _r
 		GEN_MTLR(R0);
 		// If so, return to trampoline
 		GEN_BNELR(CR5, 0);
+		genClockCarryBack(0);
 #if defined(FASTMEM_HOT_NOFLUSH) && defined(FASTMEM)
 		if(hotNoFlush){
 			// No interrupt

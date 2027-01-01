@@ -2,8 +2,10 @@
  * GPL-2.0-or-later. The portable build uses this file too, because both
  * converters write the same words.
  *
- * Translated code keeps r17 = Count - next_interrupt - (pc>>2)*count_per_op.
- * That does not change along straight code. A jump adds a constant, and a
+ * Translated code keeps r17 = Count - next_interrupt - t, where t is
+ * ((pc & 0xfff) >> 2) * count_per_op. That does not change along straight
+ * code. At the end of a page a whole page of ticks has to be added. A jump
+ * adds a constant, and a
  * check for interrupts compares r17 plus a constant with zero. Count and
  * last_pc in memory are older then. C code reads both, and can move Count,
  * the next interrupt and the PC. So each call from translated code to C
@@ -47,7 +49,7 @@ ag_clock_mem:
 	stwu 1,-16(1)
 	stw 0,20(1)
 	lwz 10,count_per_op@l(10)
-	srwi 0,11,2
+	rlwinm 0,11,30,22,31
 	stw 11,LAST_PC(28)
 	mtctr 12
 	mullw 0,0,10
@@ -59,7 +61,7 @@ ag_clock_mem:
 	lis 4,count_per_op@ha
 	lwz 5,LAST_PC(28)
 	lwz 4,count_per_op@l(4)
-	srwi 5,5,2
+	rlwinm 5,5,30,22,31
 	lwz 6,COUNT(28)
 	mullw 5,5,4
 	lwz 7,NEXT_INTERRUPT(28)
@@ -89,3 +91,18 @@ ag_clock_mem:
 	mtlr 0
 	addi 1,1,16
 	blr
+
+	/* JR and JALR jump here with the address in r3, and with Count minus
+	 * the next interrupt in r4. The assembly dispatcher has its own. */
+#ifdef AFTERGLOW_PORTABLE
+	.globl ag_return
+	.type ag_return,@function
+ag_return:
+	lis 5,count_per_op@ha
+	rlwinm 6,3,30,22,31
+	lwz 5,count_per_op@l(5)
+	mullw 6,6,5
+	subf 17,6,4
+	blr
+	.size ag_return,.-ag_return
+#endif

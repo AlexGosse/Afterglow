@@ -1,6 +1,5 @@
 """Package the Wii menu artifact in a checkout of the updates branch."""
 import base64
-import hashlib
 import os
 from pathlib import Path
 import re

@@ -5,7 +5,6 @@ twice on the host: once as they are, and once with OGL_LeaveRects() after
 every rectangle. Each draw has to see the same state of the graphics chip.
 """
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 

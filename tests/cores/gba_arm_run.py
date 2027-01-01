@@ -9,7 +9,6 @@ import struct
 import sys
 from tempfile import TemporaryDirectory
 
-from unicorn import UC_HOOK_CODE
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC
 from gba_arm import alu
 from gba_gb_render import CODE, INPUT, OUT, STACK

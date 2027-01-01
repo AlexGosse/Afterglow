@@ -6,7 +6,6 @@ import tempfile
 
 from unicorn.ppc_const import UC_PPC_REG_MSR
 from quick_input import ROOT, SRC, compile_test, run
-from check import DST
 
 
 def header(path,section):

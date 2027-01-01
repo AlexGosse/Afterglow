@@ -1,7 +1,7 @@
 """Afterglow AI, the part on the computer. The Wii sends wishes; Claude Code or Codex, signed in with the person's own
 account and unchanged, edits the sources; this program builds them and hands the result to the Wii.
 Uses only Python's own library. GPL v2 or later."""
-import base64, hashlib, hmac, html, http.server, ipaddress, json, os, pathlib, queue, re, secrets, shutil, socket
+import base64, hashlib, hmac, http.server, ipaddress, json, os, pathlib, queue, re, secrets, shutil, socket
 import socketserver, subprocess, sys, threading, time, unicodedata, webbrowser, zipfile
 
 import build, qr

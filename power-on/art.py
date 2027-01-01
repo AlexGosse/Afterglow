@@ -1,6 +1,6 @@
 # Draws the menu and writes it as YUY2 data for the Wii framebuffer.
 # Text uses the Outfit font (SIL Open Font License); pass its path as argv[1].
-import sys, math
+import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import numpy as np
 W,H,S=640,480,3

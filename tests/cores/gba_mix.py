@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from unicorn import UC_HOOK_BLOCK
 from unicorn.ppc_const import UC_PPC_REG_0, UC_PPC_REG_LR, UC_PPC_REG_PC
-from gba_gb_render import CODE, GUARD, INPUT, OUT, STACK, STOP, build_renderer
+from gba_gb_render import GUARD, INPUT, OUT, STACK, STOP, build_renderer
 
 source = """
 typedef unsigned u32;

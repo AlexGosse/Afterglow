@@ -98,7 +98,7 @@ def seq(notes,total,wet=.22):   # short effects: notes as (start, sound), plus a
     for s,y in notes: i=int(s*SR); y=y[:n-i]; x[i:i+len(y)]+=y
     ir=room(.5,4000)[0]; w=np.convolve(x,ir)[:n]; return soft(x+w*wet,.001,min(.12,total/3))
 def effects():
-    t=tt(.10); puff=soft(noise(.05,1500,5000,70),.002,.02)*.05
+    puff=soft(noise(.05,1500,5000,70),.002,.02)*.05
     return {
      'move':  (seq([(0,plink(84,.8,.13)*np.exp(-16*tt(.13))),(0,puff)],.16,.15),.30),
      'pick':  (seq([(0,plink(84,.8,.5)),(.075,plink(89,1,.6)),(.075,bell(101,.12,.6))],.62),.50),

@@ -160,7 +160,7 @@ def solo(ins,text,base,late,leg):
         for i,t in enumerate(bar):
             t0=t; acc,sc=('!' in t),('~' in t); t=t.strip('!~').replace('!','').replace('~',''); dot=t[-1]=='.'; t=t.rstrip('.'); d=DUR[t[-1]]*(1.5 if dot else 1); body=t[:-1]
             if body!='r':
-                ps=[pitch(p) for p in body.split('+')]; at=8+4*k+b; short=d<=.25 or abs(d-1/3)<.01; up=max(ps)
+                ps=[pitch(p) for p in body.split('+')]; at=8+4*k+b; up=max(ps)
                 v=base*heat*(1.17 if acc else .97 if abs(b%1)<.01 else .88)*(1+.004*(up-74)); length=d*(leg if d<1 else .93)
                 ch=H[M1[2+k][-1] if b>=1.99 else M1[2+k][0]]; pcs={c%12 for c in ch[1]+[ch[0]]}
                 if d>=.9 and any((ps[-1]-c)%12==1 for c in pcs) and ps[-1]%12 not in pcs: clash.append((ins,k+1,t0,M1[2+k]))
@@ -224,7 +224,7 @@ C5x! D5x E5x G5x! E5x D5x Eb5x! F5x G5x Bb5x! G5x Eb5x Ab5x! G5x Eb5x C5x! Eb5x 
 C5x! E5x G5x B5x! G5x E5x Bb4x! Db5x Eb5x G5x! Eb5x Db5x rh | E5x! G#5x B5x G#5x! E5x B4x D5x! F5x G5x B5x! G5x F5x rh | """
 alto+=' | '.join(re.sub(r'(\d)',lambda m:str(int(m[0])-1),b) for b in tpt.split('|')[14:])   # from here on together, an octave apart
 def lines(ins,text):
-    LAYERS('epic'); bars=[b.split() for b in text.replace('\n',' ').split('|')]; assert len(bars)==22,(ins,len(bars)); last=0
+    LAYERS('epic'); bars=[b.split() for b in text.replace('\n',' ').split('|')]; assert len(bars)==22,(ins,len(bars))
     for k,bar in enumerate(bars):
         b=0
         for t0 in bar:

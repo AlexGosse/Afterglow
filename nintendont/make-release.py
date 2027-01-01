@@ -54,7 +54,6 @@ def main():
     says = set(re.findall(rb'AFTERGLOW_UPDATE=([0-9.]+);', boot))
     if says != {a.number.encode()}: sys.exit(f'the menu says it is update {says}')
     text = f'AFTERGLOW 1\nupdate {a.number}\nneeds {a.needs}\n' + ''.join(f'news {n}\n' for n in a.news)
-    build = None
     for path, name in FILES.items():
         f = a.card / path
         if not f.exists(): print('left out:', path); continue

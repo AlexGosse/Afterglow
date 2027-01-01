@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-from n64 import CORE, ROOT, STOP, ZIG, Cartridge
+from n64 import CORE, ROOT, ZIG, Cartridge
 
 ROOM = 0x90a00000
 PAGE = 65536

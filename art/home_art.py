@@ -1,6 +1,6 @@
 # Draws the home screen's pictures, see-through so that the moving waves show behind them.
 # Usage: home_art.py <old art.py> <Outfit.ttf> <image dir> <home_art.h>
-import sys,re
+import sys
 old,font,out,hdr=sys.argv[1:5]
 sys.argv=['art.py',font]
 src=open(old).read()

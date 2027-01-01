@@ -52,6 +52,8 @@ void soundEvent(u32 a,u8 b) { hooks=hooks*31+a+b; }
     if arm_test:
         source += """
 int armMode=0x1f;
+// The pages with translated Thumb code, which arm.S leaves to the handlers.
+struct { u8 *smcPageFlags; } jitCache = { (u8*)0x3d0000 };
 unsigned modeSwitches;
 void CPUUpdateFlags() { __builtin_trap(); }
 void CPUUpdateCPSR() { __builtin_trap(); }
@@ -255,7 +257,7 @@ extern "C" void PREF_alu(u32 seed) {
     types = header[header.index("typedef struct {"):header.index("extern memoryMap map")]
     types = types[:types.index("typedef struct __attribute__")] + types[types.index("typedef union"):]
     code = code.replace("struct { u32 I; } reg[16];", types + " reg_pair reg[45];")
-    return build_renderer(folder, code, "video affine objects thumb", STOP)
+    return build_renderer(folder, code, "video affine objects thumb arm", STOP)
 
 
 def run_interpreter(cases, programs, arm_test=None):

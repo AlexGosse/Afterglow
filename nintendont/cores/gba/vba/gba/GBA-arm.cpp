@@ -2612,6 +2612,31 @@ static inline insnfunc_t armHandlerPpc(u32 opcode)
 }
 #endif
 
+#if defined(AG_VBA_PPC) && !defined(VBAGX_DEBUG)
+#define AG_ARM_RUN
+// Runs ARM code from the work RAM until the next event (1) or until there is
+// an instruction that only the handlers above can do (0). See arm.S.
+extern "C" int ag_arm_run(const void*);
+
+static const struct ArmContext {
+	reg_pair *registers;
+	u32 *pipeline;
+	memoryMap *pages;
+	int *total, *limit;
+	CPUFlags *flags;
+	GBAReadPageTable *read;
+	u8 **write;
+	u8 **translated;
+	u8 *wait32, *wait, *sequential;
+	u32 *pc;
+} armContext = {
+	reg, cpuPrefetch, map, &cpuTotalTicks, &cpuNextEvent, &gbaFlags, &gbaReadTable, gbaWritePagePtrs,
+	&jitCache.smcPageFlags, memoryWait32, memoryWait, memoryWaitSeq32, &armNextPC
+};
+static_assert(sizeof(ArmContext) == 52 && sizeof(memoryMap) == 8 && sizeof(gbaFlags.N) == 4,
+              "Broadway ARM context layout");
+#endif
+
 int armExecute()
 {
 	PROFILER_INC(armInvocations);
@@ -2620,6 +2645,17 @@ int armExecute()
 		if( cheatsEnabled ) {
 			cpuMasterCodeCheck();
 		}
+#ifdef AG_ARM_RUN
+		// Not in the last 64 KB of a region, whose end is another one's start.
+		else if ((armNextPC >> 25) == 1 && !busPrefetchCount && reg[15].I == armNextPC + 4 &&
+		         !(armNextPC & 3) && (armNextPC & 0xFF0000) != 0xFF0000) {
+			busPrefetch = false;
+			if (ag_arm_run(&armContext)) {
+				PROFILER_ADD_TIME(timeSpentARM, armTimeStart);
+				return 1;
+			}
+		}
+#endif
 
 		if ((armNextPC & 0x0803FFFF) == 0x08020000)
 			busPrefetchCount = 0x100;

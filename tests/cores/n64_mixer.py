@@ -67,6 +67,7 @@ def build(tmp, portable):
 
 
 def check_resampling(machines, rng):
+    off = 0
     for i in range(128):
         # Pad the state for sample()'s 12-bit halfword index. Compare all
         # writes, including any into the adjacent state in the C model.
@@ -75,7 +76,7 @@ def check_resampling(machines, rng):
         struct.pack_into(">I", state, 84, DST + 12)
         buffers = {DST: bytes(state), DELTA: rng.randbytes(4096)}
         pitch = (0, 32768, 65536, 90000, 131070, 0xffffffff, rng.getrandbits(32))[i % 7]
-        dst = (0, 2, 1024, 8190)[i % 4]
+        dst = (0, 2, 1024, 8188)[i // 2 % 4]
         src = (0, 10, 1024, 8190, 65535)[i % 5]
         addr = (32, 0xff000044, 4000)[i % 3]
         n = (0, 1, 2, 7, 32, 256)[i % 6]
@@ -88,11 +89,17 @@ def check_resampling(machines, rng):
                 args = (DST, int(j == 0 and i % 3 != 0), int(j == 1), dst, src, n, pitch, addr)
             measure = i == 17 and j in (0, 3)
             a, b = [invoke(m, op, args, buffers, measure) for m in machines]
-            assert a[0] == b[0], (i, j, op, args)
+            # Floats can differ by one in what is written there.
+            x, y = (struct.unpack(f">{len(state)//2}h", m[0][DST]) for m in (a, b))
+            apart = [k for k, (v, w) in enumerate(zip(x, y)) if v != w]
+            off += len(apart)
+            assert a[0][DELTA] == b[0][DELTA] and all(abs(x[k]-y[k]) < 2 and op == "alist_resample" and
+                                                      0 <= k-48-(dst >> 1) < n//2 for k in apart), (i, j, op, args)
             if measure:
                 print(op, "instructions C / PPC", a[1], b[1])
             buffers = {key: bytes(value) for key, value in a[0].items()}
-    print("PASS N64 RSP 512 successive resample blocks, pitch, history, warning and wrap")
+    assert off
+    print("PASS N64 RSP 512 successive resample blocks,", off, "off by one, pitch, history, warning and wrap")
 
 
 def check_transfers(machines, rng):
@@ -213,7 +220,7 @@ def check_envelope(machines, rng):
             samples = struct.unpack(">2048h", buffers[DST][96:])
             buffers[DST] = buffers[DST][:96]+struct.pack(">2048h", *(v >> 3 for v in samples))
         for swap in (0, 1):
-            args = (DST, swap, n, DELTA, (i // 8) % 4)
+            args = (DST, swap, n, DELTA, (i // 8) % 5)
             a, b = [invoke(m, "env", args, buffers, i == 7 and not swap) for m in machines]
             if i % 3:
                 # Floats can differ a little, and more often if channels share a buffer.
@@ -272,7 +279,7 @@ def check_ramps(machines, rng):
             buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),
                        DELTA: bytes(ram)}
             for j in range(3):
-                flags = int(j == 0 and i % 5 != 0) | (i & 2)
+                flags = int(j == 0 and i % 5 != 0) | (i & 2) | 4*(i % 7 == 3)
                 n = (0, 1, 2, 8, 16, 33, 128, 256)[(i+j) % 8]
                 args = (DST, mode, flags, n, DELTA+512)
                 a, b = [invoke(m, "ramp", args, buffers, i == 7 and j == 0) for m in machines]
@@ -299,7 +306,7 @@ void ramp(struct hle_t *h, unsigned mode, unsigned flags, unsigned n, short *p) 
                          p[0], p[1], p+2, p+4, (int32_t *)(p+6), 128);
     else
         (mode == 1 ? alist_envmix_ge : alist_envmix_exp)(
-            h, flags & 1, flags & 2, 0, 512, 1024, 1536, 2048, n,
+            h, flags & 1, flags & 2, 0, flags & 4 ? 4 : 512, 1024, 1536, 2048, n,
             p[0], p[1], p+2, p+4, (int32_t *)(p+6), 128);
 }
 """)
@@ -314,7 +321,7 @@ void alist_envmix_nead(void *, _Bool, unsigned short, unsigned short, unsigned s
                        unsigned short, unsigned short, unsigned, unsigned short *,
                        unsigned short *, const short *);
 void env(void *h, unsigned swap, unsigned n, unsigned short *p, unsigned mode) {
-    alist_envmix_nead(h, swap, 0, mode==1 ? 0 : 512, 1024, mode==2 ? 1024 : 1536,
+    alist_envmix_nead(h, swap, 0, mode==1 ? 0 : mode==4 ? 4 : 512, 1024, mode==2 ? 1024 : 1536,
                       mode==3 ? 0 : 2048, n, p, p+3, (const short *)(p+6));
 }
 typedef void (*callback)(void *, unsigned, unsigned);
@@ -350,7 +357,7 @@ void *memcpy(void *d, const void *s, unsigned n) {
 }
 """)
         machines = [build(tmp, p) for p in (True, False)]
-    model_paired_transfers(machines[1], ("alist_add", "alist_mix", "alist_envmix_nead", "alist_envmix_exp*"))
+    model_paired_transfers(machines[1], ("alist_add", "alist_mix", "alist_envmix_nead", "alist_resample", "alist_envmix_exp*"))
     rng, off = random.Random(132), 0
     for i in range(240):
         buffers = {DST: struct.pack(">I", DELTA) + rng.randbytes(92+4096),

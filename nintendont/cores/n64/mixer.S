@@ -447,10 +447,77 @@
 	lhzx 4,30,12
 .Lready:
 	cmpwi 8,0
+	stw 8,12(1)
 	beq .Lsave
 	lis 5,RESAMPLE_LUT@ha
 	addi 5,5,RESAMPLE_LUT@l
 	rlwimi 4,7,15,0,15
+	/* Two samples at a time as floats if no index wraps and if nothing
+	 * that is written is read as well. */
+	srwi. 29,8,1
+	mullw 11,8,9
+	srwi 12,9,18
+	add 11,11,4
+	clrlwi 0,6,30
+	cmpwi 1,12,0
+	lis 12,0x0ffc
+	cmpwi 7,0,0
+	cmplw 6,11,12
+	rlwinm 11,11,17,15,30		/* the input's end */
+	slwi 31,8,1
+	addi 11,11,8
+	add 31,31,6
+	beq .Lfir
+	cmplwi 31,8192
+	bne 1,.Lfir
+	bne 7,.Lfir
+	bge 6,.Lfir
+	bgt .Lfir
+	cmplw 31,7
+	cmplw 1,11,6
+	ble 2f
+	bgt 1,.Lfir
+2:	lis 11,0x3800			/* 2^-15 */
+	stw 11,8(1)
+	add 31,6,3
+	lfs 0,8(1)
+	mtctr 29
+.LfirPairs:
+	rlwinm 8,4,25,23,28
+	rlwinm 11,4,17,19,30
+	add 4,4,9
+	add 8,8,5
+	add 11,11,3
+	rlwinm 12,4,25,23,28
+	rlwinm 28,4,17,19,30
+	qload 1,0,11,0,7
+	add 12,12,5
+	qload 2,0,8,0,7
+	add 28,28,3
+	qload 3,4,11,0,7
+	add 4,4,9
+	qload 4,4,8,0,7
+	qload 5,0,28,0,7
+	qload 6,0,12,0,7
+	pair_math 25,1,1,2
+	qload 7,4,28,0,7
+	qload 8,4,12,0,7
+	pair_math 25,5,5,6
+	pair_math 29,1,3,4,1
+	pair_math 29,5,7,8,5
+	pair_math 528,2,1,0,5		/* ps_merge00 */
+	pair_math 624,3,1,0,5		/* ps_merge11 */
+	pair_math 21,2,2,0,3
+	pair_math 12,2,2,0
+	qstore 2,0,31,7
+	addi 31,31,4
+	bdnz .LfirPairs
+	lwz 12,12(1)
+	rlwinm 7,4,17,19,30
+	subf 6,3,31
+	andi. 12,12,1
+	beq .Lsave
+	mtctr 12
 .Lfir:
 	rlwinm 8,4,25,23,28
 	add 8,8,5
@@ -1585,7 +1652,7 @@
 	addi 1,1,160
 	blr
 
-	/* Eight samples. Keeps r14 to r19 except for r18. */
+	/* Eight samples. Keeps r14 to r17 and r19. A settled volume stays. */
 .LrampPairs:
 	or. 11,25,26
 	bne .Lramping
@@ -1618,7 +1685,6 @@
 	.endr
 	blr
 .Lramping:
-	li 18,0
 	li 0,8
 	addi 12,1,94
 	mtctr 0

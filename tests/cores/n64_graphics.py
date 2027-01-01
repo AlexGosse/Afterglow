@@ -633,6 +633,8 @@ def model_paired_transfers(state, kernels=None):
                 vals = [x+y for x, y in zip(pair(16), pair(11))]
             elif xo == 40:
                 vals = [-x for x in pair(11)]
+            elif xo == 528:
+                vals = [pair(16)[0], pair(11)[0]]
             elif xo == 624:
                 vals = [pair(16)[1], pair(11)[1]]
             else:

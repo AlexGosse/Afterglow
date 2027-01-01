@@ -16,7 +16,7 @@ PAGE = 65536
 def build(tmp):
     patch = (ROOT/"nintendont/start-menu.patch").read_text().split("+++ b/loader/source/play.c\n")[1]
     code = "\n".join(line[1:] for line in patch.split("diff --git")[0].splitlines())
-    menu = code[code.index("static FIL romFile;"):code.index("static bool load(void)")]
+    menu = code[code.index("static FIL romFile;"):code.index("#ifdef AG_ROM_PPC\n/* A GBA game's engine")]
     defines = "\n".join(x for x in (ROOT/"nintendont/cores/include/core.h").read_text().splitlines()
                         if x.startswith("#define CORE_N64_"))
     (tmp/"stream.c").write_text(defines + r"""

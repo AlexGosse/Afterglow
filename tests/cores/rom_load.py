@@ -85,7 +85,11 @@ static int f_read(FIL *f,void *to,u32 n,UINT *got){
     f->pos+=*got;
     return in->fail==i+1;
 }
-""" + probe + read + load + """
+""" + probe + read + """
+static bool lookStart(u32 size) { return false; }	/* rom_look.py */
+static bool lookChunk(FIL *file, void *out, u32 size) { return false; }
+static void lookEnd(bool good) { }
+""" + load + """
     out->slash=slash-game.path;
     return true;
 }

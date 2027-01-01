@@ -48945,10 +48945,10 @@ index 0000000..5025b62
 +}
 diff --git a/loader/source/play.c b/loader/source/play.c
 new file mode 100644
-index 0000000..7362e23
+index 0000000..0d71fc7
 --- /dev/null
 +++ b/loader/source/play.c
-@@ -0,0 +1,2382 @@
+@@ -0,0 +1,2490 @@
 +/* See play.h.
 + *
 + * The drawing thread runs the engine, one picture of the game for one of the TV, and the pause menu on top of it. The
@@ -48965,6 +48965,7 @@ index 0000000..7362e23
 +#include <unistd.h>
 +#include <ogc/lwp_watchdog.h>
 +#include <ogc/machine/processor.h>
++#include <zlib.h>
 +#include <wiiuse/wpad.h>
 +#include "global.h"
 +#include "ff_utf8.h"
@@ -51109,6 +51110,110 @@ index 0000000..7362e23
 +	return ask.good;
 +}
 +
++#ifdef AG_ROM_PPC
++/* A GBA game's engine wants the CRC-32 of the whole file and the first name of a library for saving in it. A thread of
++ * its own finds both while the main thread waits for the drive. It only touches what has come. */
++extern void ag_rom_tables(u32 *);
++extern u32 ag_rom_look(u32 *, const u8 *, u32, bool);
++#define LOOK_STACK	0x2000
++static struct { u32 *tables, size, crc, name; volatile u32 come; volatile bool ends; bool good; lwp_t thread; sem_t more; } look;
++
++static bool isName(const u8 *p)
++{
++	static const char names[][11] = { "EEPROM_V", "SRAM_V", "SRAM_F_V", "FLASH_V", "FLASH512_V", "FLASH1M_V" };
++	u32 i;
++	for (i = 0; i < sizeof(names) / sizeof(names[0]); i++)
++		if (memcmp(p, names[i], strlen(names[i])) == 0)
++			return true;
++	return false;
++}
++
++static void *looking(void *unused)
++{
++	u32 done = 0;
++	bool last;
++	ag_rom_tables(look.tables);
++	look.tables[2048] = 0;
++	do
++	{
++		u32 to;
++		LWP_SemWait(look.more);
++		last = look.ends;
++		__sync_synchronize();
++		to = look.come & ~7;
++		while (done < to)
++		{
++			done += ag_rom_look(look.tables, ENGINE_ROOM + done, to - done, look.name == CORE_NO_NAME);
++			if (done < to)
++			{
++				u32 at;
++				if (done + 16 > look.come && !last)
++					break;	/* the end of the name is still to come */
++				for (at = done; at < done + 8 && look.name == CORE_NO_NAME; at += 4)
++					if (at + 12 <= look.size && isName(ENGINE_ROOM + at))
++						look.name = at;
++				done += ag_rom_look(look.tables, ENGINE_ROOM + done, 8, false);
++			}
++		}
++	} while (!last);
++	look.crc = crc32(look.tables[2048], ENGINE_ROOM + done, look.size - done);
++	return NULL;
++}
++
++static bool lookChunk(FIL *file, void *out, u32 size)
++{
++	if (!romChunk(file, out, size))
++		return false;
++	__sync_synchronize();
++	look.come = (u8*)out + size - ENGINE_ROOM;
++	LWP_SemPost(look.more);
++	return true;
++}
++
++static bool lookStart(u32 size)
++{
++	look.good = false;
++	if (strcmp(game.sys, "GBA") != 0 || (look.tables = memalign(32, 2049 * 4 + LOOK_STACK)) == NULL)
++		return false;
++	look.size = size;
++	look.come = 0;
++	look.ends = false;
++	look.name = CORE_NO_NAME;
++	if (LWP_SemInit(&look.more, 0, 1000) == 0)
++	{
++		/* below everything else */
++		if (LWP_CreateThread(&look.thread, looking, NULL, look.tables + 2049, LOOK_STACK, 40) >= 0)
++			return true;
++		LWP_SemDestroy(look.more);
++	}
++	free(look.tables);
++	return false;
++}
++
++static void lookEnd(bool good)
++{
++	if (!good)
++		look.size = look.come;
++	look.ends = true;
++	LWP_SemPost(look.more);
++	LWP_JoinThread(look.thread, NULL);
++	LWP_SemDestroy(look.more);
++	free(look.tables);
++	look.good = good;
++}
++#endif
++
++bool Core_Look(u32 *crc, u32 *name)
++{
++#ifdef AG_ROM_PPC
++	*crc = look.crc;
++	*name = look.name;
++	return look.good;
++#else
++	return false;
++#endif
++}
++
 +static bool load(void)
 +{
 +#ifdef AG_ROM_PPC
@@ -51133,7 +51238,10 @@ index 0000000..7362e23
 +	size = f_size(&f);
 +	const u32 keep = systems[sysAt].keep;
 +	const u32 early = keep == CORE_N64_KEEP ? CORE_N64_PRELOAD : keep;	/* the rest of an N64 game comes while it runs */
-+	first = ag_rom_preload(&f, ENGINE_ROOM, size, early, systems[sysAt].most, early, romChunk);
++	const bool looks = lookStart(size);
++	first = ag_rom_preload(&f, ENGINE_ROOM, size, early, systems[sysAt].most, early, looks ? lookChunk : romChunk);
++	if (looks)
++		lookEnd(first == size);
 +	if (!first)
 +	{
 +		f_close(&f);

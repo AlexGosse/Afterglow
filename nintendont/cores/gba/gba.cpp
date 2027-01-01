@@ -159,8 +159,13 @@ static void lookAtRom(u32 *crc)
 		{ "SRAM_F_V", 8, SMALL }, { "FLASH_V", 7, SMALL }, { "FLASH512_V", 10, SMALL }, { "FLASH1M_V", 9, BIG } };
 	int at;
 	marker = NOTHING;
-	*crc = crc32(crc32(0, NULL, 0), rom, romSize);
-	for (at = 0; at + 12 <= romSize && marker == NOTHING; at += 4)
+	u32 name;
+	if (!Core_Look(crc, &name))
+	{
+		*crc = crc32(crc32(0, NULL, 0), rom, romSize);
+		name = 0;
+	}
+	for (at = name < (u32)romSize ? name : romSize; at + 12 <= romSize && marker == NOTHING; at += 4)
 		if (!memcmp(rom + at, "EEPR", 4) || !memcmp(rom + at, "SRAM", 4) || !memcmp(rom + at, "FLAS", 4))
 			for (u32 k = 0; k < sizeof(is) / sizeof(is[0]); k++)
 				if (memcmp(rom + at, is[k].text, is[k].length) == 0)

@@ -594,10 +594,11 @@ def model_paired_transfers(state, kernels=None):
     ops = {}
     lane = {}
     for kernel in kernels or ("ag_vtx", "ag_vtx_am", "ag_vtx_ci", "ag_vtx_ni", "ag_vtx_dma", "old_project", "old_normal"):
-        addr = symbols[kernel]
-        for pc in range(addr, addr+1024, 4):
+        whole = kernel.endswith("*")        # up to the next one, not to the first return
+        addr = symbols[kernel.rstrip("*")]
+        for pc in range(addr, addr+4096, 4):
             word = int.from_bytes(cpu.mem_read(pc, 4), "big")
-            if word == 0x4e800020:  # blr
+            if pc > addr and pc in symbols.values() if whole else word == 0x4e800020:
                 break
             if word >> 26 in (4, 56, 60):
                 ops[pc] = word
@@ -614,7 +615,7 @@ def model_paired_transfers(state, kernels=None):
         if insn >> 26 == 4:
             def pair(shift):
                 r = UC_PPC_REG_FPR0 + ((insn >> shift) & 31)
-                return struct.unpack(">d", cpu.reg_read(r).to_bytes(8, "big"))[0], lane[r]
+                return (x := struct.unpack(">d", cpu.reg_read(r).to_bytes(8, "big"))[0]), lane.get(r, x)
 
             op, xo = (insn >> 1) & 31, (insn >> 1) & 1023
             if op == 12:  # ps_muls0
@@ -622,6 +623,10 @@ def model_paired_transfers(state, kernels=None):
             elif op in (14, 15):  # ps_madds0/1
                 k = pair(6)[op-14]
                 vals = [x*k + y for x, y in zip(pair(16), pair(11))]
+            elif op == 13:  # ps_muls1
+                vals = [x * pair(6)[1] for x in pair(16)]
+            elif op == 29:  # ps_madd
+                vals = [x*k + y for x, k, y in zip(pair(16), pair(6), pair(11))]
             elif op == 25:  # ps_mul
                 vals = [x*y for x, y in zip(pair(16), pair(6))]
             elif op == 21:

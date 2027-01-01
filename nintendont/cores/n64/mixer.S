@@ -1362,7 +1362,7 @@
 	lwz 0,8(1)
 	addi 12,1,12
 .LrampSetup:
-	stwu 1,-96(1)
+	stwu 1,-160(1)
 	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
 	stw \r,4*\r-40(1)
 	.endr
@@ -1421,11 +1421,50 @@
 	lwz 29,24(20)
 	lwz 30,28(20)
 .LrampCount:
+	/* Blocks of eight go as pairs of floats if the buffers in use are the
+	 * same or whole lines of 16 bytes apart. r17 says so, r18 whether
+	 * f0 and f2 hold the gains of a volume that has settled. */
+	xor 11,6,10
+	xor 12,7,10
+	or 11,11,12
+	cmpwi 6,5,0
+	beq 6,1f
+	xor 12,8,10
+	or 11,11,12
+	xor 12,9,10
+	or 11,11,12
+1:	addi 12,10,2
+	clrlwi 11,11,28
+	clrlwi 12,12,30
+	or 11,11,12
+	cntlzw 17,11
+	srwi 17,17,5
+	li 18,0
+	lis 11,0x3080			/* 2^-30 */
+	sth 15,8(1)
+	sth 16,10(1)
+	stw 11,12(1)
+	qload 9,8,1,0,7
+	lfs 8,12(1)
+	pair_math 12,9,9,8		/* dry and wet */
 	cmpwi 31,2
 	beq .Lexponential
 	srwi. 14,14,1
 	beq .LsaveRamp
-	mtctr 14
+	cmpwi 17,0
+	srwi 17,14,3
+	beq 1f
+	cmpwi 17,0
+	beq 1f
+	clrlwi 14,14,29
+	mflr 19
+2:	bl .LrampPairs
+	addic. 17,17,-1
+	bne 2b
+	mtlr 19
+	cmpwi 14,0
+	beq .LsaveRamp
+1:	mtctr 14
 	b .LrampSample
 .Lexponential:
 	addi 14,14,15
@@ -1453,7 +1492,15 @@
 .LrampBlock:
 	exponent 21,25,27,29
 	exponent 22,26,28,30
-	li 11,8
+	cmpwi 17,0
+	beq 1f
+	mflr 19
+	bl .LrampPairs
+	mtlr 19
+	addic. 14,14,-1
+	bne .LrampBlock
+	b .LsaveRamp
+1:	li 11,8
 	mtctr 11
 
 	/* A signed overflow crosses the target in the step direction. */
@@ -1535,7 +1582,73 @@
 	.irp r,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
 	lwz \r,4*\r-40(1)
 	.endr
-	addi 1,1,96
+	addi 1,1,160
 	blr
+
+	/* Eight samples. Keeps r14 to r19 except for r18. */
+.LrampPairs:
+	or. 11,25,26
+	bne .Lramping
+	cmpwi 18,0
+	bne .Lsettled
+	li 18,1
+	mr 21,23
+	mr 22,24
+	srwi 11,23,16
+	srwi 12,24,16
+	sth 11,96(1)
+	sth 12,98(1)
+	qload 8,96,1,0,7
+	pair_math 12,0,8,9
+	pair_math 13,2,8,9		/* ps_muls1 */
+.Lsettled:
+	.irp o,2,10
+	qload 3,\o,10,0,7
+	qload 4,\o+4,10,0,7
+	channels 6,\o,0,14
+	channels 7,\o,0,15
+	beq 6,1f
+	channels 8,\o,2,14
+	channels 9,\o,2,15
+1:
+	.endr
+.LpairsNext:
+	.irp r,6,7,8,9,10
+	addi \r,\r,16
+	.endr
+	blr
+.Lramping:
+	li 18,0
+	li 0,8
+	addi 12,1,94
+	mtctr 0
+4:	advance 21,25,23
+	srwi 0,21,16
+	advance 22,26,24
+	srwi 11,22,16
+	sthu 0,2(12)
+	sth 11,16(12)
+	bdnz 4b
+	.macro ramped base,offset,gain
+	qload 5,\offset,\base,0,7
+	pair_math 29,5,3,\gain,5	/* ps_madd */
+	qstore 5,\offset,\base,7
+	.endm
+	.irp n,0,1,2,3
+	qload 8,96+4*\n,1,0,7
+	qload 7,112+4*\n,1,0,7
+	qload 3,2+4*\n,10,0,7
+	pair_math 12,0,8,9
+	pair_math 12,1,7,9
+	ramped 6,2+4*\n,0
+	ramped 7,2+4*\n,1
+	beq 6,1f
+	pair_math 13,2,8,9
+	pair_math 13,4,7,9
+	ramped 8,2+4*\n,2
+	ramped 9,2+4*\n,4
+1:
+	.endr
+	b .LpairsNext
 	endfn alist_envmix_exp
 #endif

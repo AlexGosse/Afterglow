@@ -1474,20 +1474,30 @@ void gSPInterpolateVertex( SPVertex *dest, f32 percent, SPVertex *first, SPVerte
 	dest->t = first->t + percent * (second->t - first->t);
 }
 
-void gSPTriangle( s32 v0, s32 v1, s32 v2 )
+static inline void addTriangle( s32 v0, s32 v1, s32 v2 )
 {
 	if ((v0 < SP_VERTEX_COUNT) && (v1 < SP_VERTEX_COUNT) && (v2 < SP_VERTEX_COUNT))
 	{
-		OGL_AddTriangle( gSP.vertices, v0, v1, v2 );
+		ag_add_triangle( gSP.vertices, v0, v1, v2 );
 	}
 #ifdef DEBUG
 	else
 		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_TRIANGLE, "// Vertex index out of range\n" );
 #endif
+}
 
+// Once after all triangles of a command
+static inline void trianglesAdded()
+{
 	if (depthBuffer.current) depthBuffer.current->cleared = FALSE;
 
 	gDPBufferChanged( gDP.scissor.lry );
+}
+
+void gSPTriangle( s32 v0, s32 v1, s32 v2 )
+{
+	addTriangle( v0, v1, v2 );
+	trianglesAdded();
 }
 
 void gSP1Triangle( s32 v0, s32 v1, s32 v2 )
@@ -1505,9 +1515,10 @@ void gSP1Triangle( s32 v0, s32 v1, s32 v2 )
 void gSP2Triangles( s32 v00, s32 v01, s32 v02,
 				    s32 v10, s32 v11, s32 v12 )
 {
-	gSPTriangle( v00, v01, v02 );
-	gSPTriangle( v10, v11, v12 );
+	addTriangle( v00, v01, v02 );
+	addTriangle( v10, v11, v12 );
 
+	trianglesAdded();
 	gSPFlushTriangles();
 
 #ifdef DEBUG
@@ -1523,11 +1534,12 @@ void gSP4Triangles( s32 v00, s32 v01, s32 v02,
 					s32 v20, s32 v21, s32 v22,
 					s32 v30, s32 v31, s32 v32 )
 {
-	gSPTriangle( v00, v01, v02 );
-	gSPTriangle( v10, v11, v12 );
-	gSPTriangle( v20, v21, v22 );
-	gSPTriangle( v30, v31, v32 );
+	addTriangle( v00, v01, v02 );
+	addTriangle( v10, v11, v12 );
+	addTriangle( v20, v21, v22 );
+	addTriangle( v30, v31, v32 );
 
+	trianglesAdded();
 	gSPFlushTriangles();
 
 #ifdef DEBUG
@@ -3227,8 +3239,8 @@ void gSPObjSprite( u32 sp )
 	OGL.GXuseCombW = FALSE;
 #endif // __GX__
 
-	OGL_AddTriangle( gSP.vertices, 0, 1, 2 );
-	OGL_AddTriangle( gSP.vertices, 0, 2, 3 );
+	ag_add_triangle( gSP.vertices, 0, 1, 2 );
+	ag_add_triangle( gSP.vertices, 0, 2, 3 );
 
 #ifdef __GX__
 	Mtx44 GXprojection;

@@ -55,7 +55,7 @@ Seven corrections apply to both versions:
 - When a game's thread uses the floating-point unit for the first time, it goes on at the right instruction. After a run of loads or stores that are converted as one, all but the last were lost.
 - A branch that is not taken steps over its delay slot if that is converted a second time for other branches. The distance was taken from the first time, and it was wrong whenever the second one came out longer or shorter.
 
-The dispatcher keeps up to 4,096 recent entry points with their code address, also from one picture to the next. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 4 KiB of memory.
+The dispatcher keeps up to 4,096 recent entry points with their code address, also from one picture to the next. A function return that cannot be linked then skips the page's function tree. Freeing or compiling any function drops all entries. In `tests/cores/n64_dispatch.py`, 1,500 returns into 24 functions take 410,600 instructions instead of 534,522, including the modeled guest code. When six pages compete for the same entries it is 411,619 instead of 468,767. A return without an interrupt, a pending link or a changed page runs the recent entry directly. The entries use 64 KiB of memory.
 
 `n64.core` shrinks from 499,232 to 479,392 bytes. None of this has been measured on a Wii.
 
@@ -77,7 +77,7 @@ A few things that translated code does all the time are shorter now. Both conver
 
 `tests/cores/n64_run.py` runs 1,500 translated functions next to a model of the N64's processor. Calls to C destroy every register that C may change and move `Count`, and interrupts fall due at random branches. Some jumps out are linked first, others go to an address in any register. A quarter of the functions use mapped pages, whose neighbors can lie elsewhere in RDRAM.
 
-In Dolphin, one picture of Goose 64 takes 41% less work than in Update 45 (the sound below included), and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 10%.
+In Dolphin, one picture of Goose 64 takes 43% less work than in Update 45 (sound and triangles below included), and the translated code itself about half. The program with 100 turning cubes, which spends most of its time on graphics, gains 23%.
 
 ### N64 sound
 
@@ -95,13 +95,17 @@ A paired result can round the other way than the C code. In `tests/cores/n64_mix
 
 Each texture is found again by a hash of its data. `glN64_GX/hash.S` takes four instructions for each word and no multiplication, where lookup3 took eight. It goes over all rows of a texture in one call. In a test with pairs of changed pixels, filled rectangles and random bits, different textures got the same value as rarely as 32 random bits would. The values are only compared with each other while a game runs. The C++ version in `CRC.cpp` gives the same values.
 
+Adding a triangle is one function, `ag_add_triangle`. It reads the same state as `OGL_AddTriangle()` and hands over to that function before it writes anything if the state has changed, the projection has to be switched or a framebuffer texture repeats.
+
+Changes to textures used to stay marked while the combiner uses none. Each untextured triangle then set up the blending, the depth test and two empty textures again. `OGL_UpdateStates()` now remembers in `textureWaits` that textures are due, and looks at them as soon as a combiner needs one.
+
 `triangle.S` also decides whether a triangle uses the game's own projection and sends the finished vertices to the graphics chip. The projection test stops at the first vertex that settles it. `OGL_DrawTriangles()` sets the vertex layout only after something else has changed it, so any other code that sets a layout has to call `OGL_ClearVtxDesc()` first. `tests/cores/n64_draw.py` checks that, the hash and the order of everything that reaches the chip.
 
 | Input | C++ instructions | Assembly instructions |
 |---|---:|---:|
 | 255 vertices with the game's projection, both textures | 35,147 | 5,120 |
 | 255 vertices without it, both textures | 38,475 | 8,183 |
-| 128 triangles added, both textures | 89,792 | 53,951 |
+| 128 triangles added, both textures | 89,797 | 44,100 |
 
 In Dolphin, which models instruction times only roughly, one picture of Goose 64 takes 8% less work than in Update 44 and one of a program with 100 turning cubes 12% less. That includes the dispatcher above. Times on a Wii are not known.
 

@@ -841,8 +841,23 @@ void OGL_UpdateStates()
 		Combiner_UpdateCombineColors();
 	}
 
+	// Changes that came while the combiner used no texture. They must not stay in changed,
+	// or every untextured triangle comes here.
+	static bool textureWaits;
+	if (textureWaits && (combiner.usesT0 || combiner.usesT1))
+	{
+		textureWaits = false;
+		gSP.changed |= CHANGED_TEXTURE;
+	}
+
 	if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & CHANGED_TILE) || (gDP.changed & CHANGED_TMEM))
 	{
+		if (!combiner.usesT0 && !combiner.usesT1)
+		{
+			textureWaits = true;
+			gSP.changed &= ~CHANGED_TEXTURE;
+			gDP.changed &= ~(CHANGED_TILE | CHANGED_TMEM);
+		}
 		Combiner_BeginTextureUpdate();
 		if (combiner.usesT0)
 		{
@@ -1162,6 +1177,28 @@ static_assert(PRIMITIVE == 3 && ENVIRONMENT == 5 && PRIMITIVE_ALPHA == 11 &&
 extern "C" void ag_triangle_colors(GLVertex *, const gDPInfo *, u32, u32, u32, u32);
 extern "C" void ag_triangle_wrapped(GLVertex *, const SPVertex *, const SPVertex *, const SPVertex *,
                                     const float *, u32, float, float, double, double);
+static_assert(__builtin_offsetof(GLInfo, EXT_secondary_color) == 0x54 &&
+              __builtin_offsetof(GLInfo, vertices) == 0x88 &&
+              __builtin_offsetof(GLInfo, numTriangles) == 0x4578 &&
+              __builtin_offsetof(GLInfo, numVertices) == 0x4579 &&
+              __builtin_offsetof(GLInfo, GXcombW) == 0xc59c &&
+              __builtin_offsetof(GLInfo, GXuseCombW) == 0xc68c &&
+              __builtin_offsetof(GLInfo, GXcombWok) == 0xc690 &&
+              __builtin_offsetof(gSPInfo, changed) == 17184 &&
+              __builtin_offsetof(gSPInfo, geometryMode) == 17176 && G_ZBUFFER == 1 &&
+              __builtin_offsetof(gSPInfo, texture.scales) == 17044 &&
+              __builtin_offsetof(gSPInfo, texture.scalet) == 17048 &&
+              __builtin_offsetof(gSPInfo, textureTile) == 17064 &&
+              __builtin_offsetof(gDPInfo, changed) == 11308 && __builtin_offsetof(gDPInfo, otherMode) == 0 &&
+              __builtin_offsetof(gDPTile, maskt) == 32 && __builtin_offsetof(gDPTile, masks) == 36 &&
+              __builtin_offsetof(CombinerInfo, usesT0) == 20 && __builtin_offsetof(CombinerInfo, usesT1) == 24 &&
+              __builtin_offsetof(TextureCache, current) == 8 && __builtin_offsetof(CachedTexture, offsetS) == 64 &&
+              __builtin_offsetof(CachedTexture, frameBufferTexture) == 172 &&
+              SHADE == 4 && SHADE_ALPHA == 12, "ag_add_triangle() in triangle.S");
+extern "C" __attribute__((used)) void ag_triangle_slow(SPVertex *v0, SPVertex *v1, SPVertex *v2)
+{
+	OGL_AddTriangle(v0, 0, v1 - v0, v2 - v0);
+}
 #endif
 
 void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 )

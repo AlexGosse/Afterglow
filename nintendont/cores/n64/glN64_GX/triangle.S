@@ -225,26 +225,26 @@ ag_triangle_wrapped:
 	 * vertex lies exactly on the near plane of a depth-buffered draw. The
 	 * first vertex that is neither decides, so usually one division does.
 	 * r3..5 vertices, r6 depth supplied, r7 projection row 2. */
-	.macro nearby v
+	.macro nearby v,depth,near,own
 	lfs 3,12(\v)
 	lfs 4,8(\v)
 	fcmpu 0,3,0
 	fadds 4,4,3
-	bng .Lown
+	bng \own
 	fcmpu 1,4,0
 	beq 1,.Lon\@
-	li 6,0
+	li \depth,0
 .Lon\@:
-	cmpwi 8,0
+	cmpwi \near,0
 	beq .Lfar\@
 	fdivs 5,2,3
 	fsubs 5,5,1
 	fcmpu 0,5,6
 	blt .Lnext\@
-	li 8,0
+	li \near,0
 .Lfar\@:
-	cmpwi 6,0
-	beq .Lown
+	cmpwi \depth,0
+	beq \own
 .Lnext\@:
 	.endm
 	.globl ag_triangle_projected
@@ -257,15 +257,172 @@ ag_triangle_projected:
 	lfs 0,0(9)
 	lfs 6,4(9)
 	li 8,1
-	nearby 3
-	nearby 4
-	nearby 5
+	nearby 3,6,8,.Lown
+	nearby 4,6,8,.Lown
+	nearby 5,6,8,.Lown
 	li 3,0
 	blr
 .Lown:
 	li 3,1
 	blr
 	.size ag_triangle_projected,.-ag_triangle_projected
+
+	/* Add a triangle: r3 SPVertex, r4..6 the three numbers. This is
+	 * OGL_AddTriangle() for when nothing has changed since the last one.
+	 * Whatever else there is to do goes to the C++ function, before
+	 * anything is written. OpenGL.cpp checks the offsets. */
+	.set OGL_FAR,0x8000			/* r10 is OGL+OGL_FAR */
+	.set SECONDARY,0x54-OGL_FAR
+	.set VERTICES,0x88-OGL_FAR
+	.set NUM_TRIANGLES,0x4578-OGL_FAR
+	.set NUM_VERTICES,0x4579-OGL_FAR
+	.set COMBW,0xc59c-OGL_FAR
+	.set USE_COMBW,0xc68c-OGL_FAR
+	.set COMBW_OK,0xc690-OGL_FAR
+	.macro ogl
+	lis 10,(OGL+OGL_FAR)@ha
+	addi 10,10,(OGL+OGL_FAR)@l
+	.endm
+	.globl ag_add_triangle
+	.type ag_add_triangle,@function
+ag_add_triangle:
+	mulli 4,4,56
+	lis 11,gSP@ha
+	lis 12,gDP@ha
+	mulli 5,5,56
+	addi 11,11,gSP@l
+	addi 12,12,gDP@l
+	mulli 6,6,56
+	lwz 0,17184(11)			/* changed */
+	lwz 7,11308(12)
+	add 4,3,4
+	lis 9,(GBI+0x408)@ha
+	or. 0,0,7
+	add 5,3,5
+	lwz 9,(GBI+0x408)@l(9)		/* current microcode */
+	add 6,3,6
+	bne .Lslow
+	cmpwi 9,0
+	ogl
+	beq .Lslow
+	lwz 0,COMBW_OK(10)
+	lis 7,.Lunits@ha
+	lwz 3,16(9)			/* NoN */
+	addi 7,7,.Lunits@l
+	cmpwi 0,0
+	cmpwi 1,3,0
+	lfs 0,0(7)
+	beq .Lclip
+	lwz 3,17176(11)
+	beq 1,.Lclip
+	lfs 1,COMBW+40(10)
+	clrlwi 3,3,31			/* G_ZBUFFER */
+	lfs 2,COMBW+44(10)
+	li 8,1
+	lfs 6,4(7)
+	li 0,1
+	nearby 4,3,8,.Lchosen
+	nearby 5,3,8,.Lchosen
+	nearby 6,3,8,.Lchosen
+	li 0,0
+.Lchosen:
+	lwz 3,USE_COMBW(10)
+	cmpw 3,0
+	beq .Ladd
+.Lslow:
+	mr 3,4
+	mr 4,5
+	mr 5,6
+	b ag_triangle_slow
+	/* Without the game's projection nothing may lie behind the eye. */
+.Lclip:
+	lwz 3,USE_COMBW(10)
+	cmpwi 3,0
+	bne .Ladd
+	.irp v,4,5,6
+	lfs 3,12(\v)
+	fcmpu 0,3,0
+	cror 2,0,2
+	beqlr
+	.endr
+.Ladd:
+	lwz 0,28(9)			/* texturePersp */
+	lbz 3,NUM_VERTICES(10)
+	lfs 1,17044(11)			/* texture scale */
+	cmpwi 0,0
+	lfs 2,17048(11)
+	mulli 3,3,68
+	lis 9,combiner@ha
+	beq 1f
+	lwz 0,0(12)			/* the same in otherMode */
+	andis. 0,0,8
+	bne 1f
+	lfs 0,12(7)
+	fmuls 1,1,0
+	fmuls 2,2,0
+1:	addi 9,9,combiner@l
+	lis 7,cache@ha
+	lwz 0,20(9)			/* usesT0 */
+	addi 7,7,cache@l
+	add 3,3,10
+	lwz 10,8(7)
+	cmpwi 1,0,0
+	lwz 8,17064(11)			/* textureTile[0] */
+	addi 3,3,VERTICES
+	beq 1,2f
+	lwz 0,172(10)			/* frameBufferTexture */
+	cmpwi 0,0
+	beq 2f
+	lwz 0,32(8)			/* maskt, masks */
+	cmpwi 0,0
+	bne .Lslow
+	lwz 0,36(8)
+	cmpwi 0,0
+	bne .Lslow
+2:	copy 4,0
+	copy 5,68
+	copy 6,136
+	beq 1,3f
+	addi 10,10,64
+	texture 10,8,48
+3:	lwz 0,24(9)			/* usesT1 */
+	cmpwi 0,0
+	beq 4f
+	lwz 10,12(7)
+	lwz 8,17068(11)
+	addi 10,10,64
+	texture 10,8,56
+4:	ogl
+	lhz 5,0(9)
+	lhz 6,4(9)
+	lwz 8,SECONDARY(10)
+	cmplwi 5,4			/* SHADE */
+	cmplwi 1,6,12			/* SHADE_ALPHA */
+	cmpwi 5,8,0
+	bne .Lcolored
+	bne 1,.Lcolored
+	bne 5,.Lcolored
+.Lcount:
+	lbz 8,NUM_VERTICES(10)
+	lbz 9,NUM_TRIANGLES(10)
+	addi 8,8,3
+	addi 9,9,1
+	cmplwi 8,255
+	stb 8,NUM_VERTICES(10)
+	stb 9,NUM_TRIANGLES(10)
+	bltlr
+	b _Z17OGL_DrawTrianglesv
+.Lcolored:
+	mflr 0
+	lhz 7,2(9)
+	mtctr 0
+	mr 4,12
+	bl ag_triangle_colors		/* keeps ctr */
+	mfctr 0
+	ogl
+	mtlr 0
+	b .Lcount
+	.size ag_add_triangle,.-ag_add_triangle
 
 	/* Send r4 GLVertex (nonzero) from r3 to the graphics chip's pipe r5.
 	 * r6 bit 0: the game's projection, bit 1: texture 0, bit 2: texture 1.
@@ -356,7 +513,7 @@ ag_send_vertices:
 	.section .rodata
 	.balign 4
 .Lunits:
-	.float 0,-1,1
+	.float 0,-1,1,0.5
 	.text
 
 	/* DKR DMA batches. r3 gSP, r4 command stream, r5 count (nonzero),

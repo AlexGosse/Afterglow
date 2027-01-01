@@ -209,6 +209,11 @@ extern PFNWGLCHOOSEPIXELFORMATARBPROC wglChoosePixelFormatARB;
 bool OGL_Start();
 void OGL_Stop();
 void OGL_AddTriangle( SPVertex *vertices, int v0, int v1, int v2 );
+#if defined(AG_MODES_PPC)
+extern "C" void ag_add_triangle( SPVertex *vertices, int v0, int v1, int v2 );
+#else
+#define ag_add_triangle OGL_AddTriangle
+#endif
 void OGL_DrawTriangles();
 void OGL_DrawLine( SPVertex *vertices, int v0, int v1, float width );
 void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color );

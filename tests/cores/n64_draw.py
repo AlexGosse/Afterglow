@@ -66,7 +66,9 @@ extern "C" void send_cpp(const GLVertex *vertices, u32 n, u32 parts) {
                         "-O3", "-fno-exceptions", "-fno-strict-aliasing", "-ffp-contract=off",
                         "-c", name, "-o", name.name+".o"], cwd=tmp, check=True)
     subprocess.run([ZIG, "ld.lld", "-m", "elf32ppc", "-Ttext=0x100000", "-e", "send_cpp",
-                    "draw.cpp.o", "triangle.S.o", "hash.S.o", "-o", "draw.elf"], cwd=tmp, check=True)
+                    "draw.cpp.o", "triangle.S.o", "hash.S.o", *[f"--defsym={n}=0" for n in (      # only ag_add_triangle() needs these
+                        "OGL", "gSP", "gDP", "GBI", "combiner", "cache", "ag_triangle_slow", "_Z17OGL_DrawTrianglesv")],
+                    "-o", "draw.elf"], cwd=tmp, check=True)
     cpu = Uc(UC_ARCH_PPC, UC_MODE_BIG_ENDIAN | UC_MODE_PPC32)
     cpu.reg_write(UC_PPC_REG_MSR, cpu.reg_read(UC_PPC_REG_MSR) | 0x2000)
     cpu.mem_map(BASE, 0x210000)

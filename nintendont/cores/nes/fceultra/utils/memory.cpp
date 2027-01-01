@@ -32,25 +32,12 @@ void *FCEU_amalloc(size_t size, size_t alignment)
 {
 	size = (size + alignment - 1) & ~(alignment-1);
 
-	#ifdef _MSC_VER
-	void *ret = _aligned_malloc(size,alignment);
-	#else
 	void *ret = aligned_alloc(alignment,size);
-	#endif
 
 	if(!ret)
 		FCEU_abort("Error allocating memory!");
 
 	return ret;
-}
-
-void FCEU_afree(void* ptr)
-{
-	#ifdef _MSC_VER
-	_aligned_free(ptr);
-	#else
-	free(ptr);
-	#endif
 }
 
 static void *_FCEU_malloc(size_t size)
@@ -98,16 +85,6 @@ void FCEU_free(void *ptr)
 void *FCEU_dmalloc(size_t size)
 {
 	return FCEU_malloc(size);
-}
-
-void FCEU_dfree(void *ptr)
-{
-	return FCEU_free(ptr);
-}
-
-void* FCEU_realloc(void* ptr, size_t size)
-{
-	return realloc(ptr,size);
 }
 
 void FCEU_abort(const char* message)

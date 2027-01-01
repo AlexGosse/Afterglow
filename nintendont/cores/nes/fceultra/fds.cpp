@@ -44,7 +44,6 @@
 //	when the virtual motor is on (mmm...virtual motor).
 extern int disableBatteryLoading;
 
-bool isFDS = false; //flag for determining if a FDS game is loaded, movie.cpp needs this
 
 static DECLFR(FDSRead4030);
 static DECLFR(FDSRead4031);
@@ -70,11 +69,6 @@ static uint8 IRQa;
 
 static uint8 *FDSRAM = NULL;
 static uint32 FDSRAMSize;
-#ifdef FCEUGX
-uint8 *FDSBIOS = NULL;
-#else
-static uint8 *FDSBIOS = NULL;
-#endif
 static uint32 FDSBIOSsize;
 static uint8 *CHRRAM = NULL;
 static uint32 CHRRAMSize;
@@ -106,19 +100,6 @@ static uint8  mapperFDS_diskaccess;	// disk needs to be accessed at least once b
 
 #define DC_INC    1
 
-void FDSGI(GI h) {
-	switch (h)
-	{
-		case GI_CLOSE: FDSClose(); break;
-		case GI_POWER: FDSInit(); break;
-
-		// Unhandled Cases
-		case GI_RESETM2:
-		case GI_RESETSAVE:
-			break;
-	}
-}
-
 static void FDSStateRestore(int version) {
 	int x;
 
@@ -134,7 +115,6 @@ static void FDSStateRestore(int version) {
 
 void FDSSound();
 void FDSSoundReset(void);
-void FDSSoundStateAdd(void);
 static void RenderSound(void);
 static void RenderSoundHQ(void);
 
@@ -274,10 +254,8 @@ static DECLFR(FDSRead4030) {
 	if (X.IRQlow & FCEU_IQEXT) ret |= 1;
 	if (X.IRQlow & FCEU_IQEXT2) ret |= 2;
 
-	if (!fceuindbg) {
-		X6502_IRQEnd(FCEU_IQEXT);
-		X6502_IRQEnd(FCEU_IQEXT2);
-	}
+	X6502_IRQEnd(FCEU_IQEXT);
+	X6502_IRQEnd(FCEU_IQEXT2);
 	return ret;
 }
 
@@ -298,9 +276,6 @@ static DECLFR(FDSRead4031) {
 						case 13: mapperFDS_filesize = ret; break;
 						case 14:
 							mapperFDS_filesize |= ret << 8;
-							//char fdsfile[10];
-							//strncpy(fdsfile, (char*)&diskdata[InDisk][mapperFDS_blockstart + 3], 8);
-							//printf("Read file: %s (size: %d)\n"), fdsfile, mapperFDS_filesize);
 							break;
 					}
 					mapperFDS_diskaddr++;
@@ -385,25 +360,6 @@ static const int bias_tab[8] = { 0, 1, 2, 4, 0, -4, -2, -1 };
 #define mod_disabled fdso.mod_disabled
 
 #define sweep_bias fdso.sweep_bias
-
-void FDSSoundStateAdd(void) {
-	AddExState(fdso.cwave, 64, 0, "WAVE");
-	AddExState(fdso.mwave, 32, 0, "MWAV");
-	AddExState(amplitude, 2, 0, "AMPL");
-	AddExState(SPSG, 0xB, 0, "SPSG");
-
-	AddExState(&cwave_freq, 4, 1, "CFRQ");
-	AddExState(&cwave_pos, 4, 1, "CPOS");
-
-	AddExState(&mod_freq, 4, 1, "MFRQ");
-	AddExState(&mod_pos, 4, 1, "MPOS");
-	AddExState(&mod_disabled, 1, 1, "MDIS");
-
-	AddExState(&sweep_bias, 4, 1, "BIAS");
-
-	AddExState(&fdso.mod_out, 4, 1, "MOUT");
-	AddExState(&fdso.sample_cache_out, 4, 1, "WOUT");
-}
 
 static DECLFR(FDSSRead) {
 	switch (A & 0xF) {
@@ -707,9 +663,6 @@ static DECLFW(FDSWrite) {
 							case 13: mapperFDS_filesize = V; break;
 							case 14:
 								mapperFDS_filesize |= V << 8;
-								//char fdsfile[10];
-								//strncpy(fdsfile, (char*)&diskdata[InDisk][mapperFDS_blockstart + 3], 8);
-								//printf("Write file: %s (size: %d)\n"), fdsfile, mapperFDS_filesize);
 								break;
 						}
 						mapperFDS_diskaddr++;
@@ -841,205 +794,13 @@ static void PostSave(void) {
 	}
 }
 
-int FDSLoad(const char *name, FCEUFILE *fp) {
-#ifndef FCEUGX
-	FILE *zp;
-#endif
-	int x;
-	
-	// try to load FDS image first
-	FreeFDSMemory();
-	int load_result = SubLoad(fp);
-	switch (load_result)
-	{
-	case 1:
-		FreeFDSMemory();
-		return LOADER_INVALID_FORMAT;
-	case 2:
-		FreeFDSMemory();
-		FCEU_PrintError("Unable to allocate memory.");
-		return LOADER_HANDLED_ERROR;
-	}
-
-	// load FDS BIOS next
-#ifndef FCEUGX
-	char *fn = strdup(FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-
-	if (!(zp = FCEUD_UTF8fopen(fn, "rb"))) {
-		FCEU_PrintError("FDS BIOS ROM image missing: %s", FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-		free(fn);
-		FreeFDSMemory();
-		return LOADER_HANDLED_ERROR;
-	}
-	free(fn);
-
-	fseek(zp, 0L, SEEK_END);
-	if (ftell(zp) != 8192) {
-		fclose(zp);
-		FreeFDSMemory();
-		FCEU_PrintError("FDS BIOS ROM image incompatible: %s", FCEU_MakeFName(FCEUMKF_FDSROM, 0, 0).c_str());
-		return LOADER_HANDLED_ERROR;
-	}
-	fseek(zp, 0L, SEEK_SET);
-#endif
-	ResetCartMapping();
-#ifndef FCEUGX
-	if(FDSBIOS)
-		free(FDSBIOS);
-	FDSBIOS = NULL;
-#endif
-	if(FDSRAM)
-		free(FDSRAM);
-	FDSRAM = NULL;
-	if(CHRRAM)
-		free(CHRRAM);
-	CHRRAM = NULL;
-
-	FDSBIOSsize = 8192;
-#ifndef FCEUGX
-	FDSBIOS = (uint8*)FCEU_gmalloc(FDSBIOSsize);
-#endif
-	SetupCartPRGMapping(0, FDSBIOS, FDSBIOSsize, 0);
-#ifndef FCEUGX
-	if (fread(FDSBIOS, 1, FDSBIOSsize, zp) != FDSBIOSsize) {
-		if(FDSBIOS)
-			free(FDSBIOS);
-		FDSBIOS = NULL;
-		fclose(zp);
-		FreeFDSMemory();
-		FCEU_PrintError("Error reading FDS BIOS ROM image.");
-		return LOADER_HANDLED_ERROR;
-	}
-
-	fclose(zp);
-#endif
-
-	if (!disableBatteryLoading) {
-		FCEUFILE *tp;
-		char *fn = strdup(FCEU_MakeFName(FCEUMKF_FDS, 0, 0).c_str());
-
-		int x;
-		for (x = 0; x < TotalSides; x++) {
-			diskdatao[x] = (uint8*)FCEU_malloc(65500);
-			memcpy(diskdatao[x], diskdata[x], 65500);
-		}
-#ifndef FCEUGX
-		if ((tp = FCEU_fopen(fn, 0, "rb", 0))) {
-			FCEU_printf("Disk was written. Auxiliary FDS file open \"%s\".\n",fn);
-			FreeFDSMemory();
-			if (SubLoad(tp)) {
-				FCEU_PrintError("Error reading auxiliary FDS file.");
-				if(FDSBIOS)
-					free(FDSBIOS);
-				FDSBIOS = NULL;
-				free(fn);
-				FreeFDSMemory();
-				return LOADER_HANDLED_ERROR;
-			}
-			FCEU_fclose(tp);
-			DiskWritten = 1;  /* For save state handling. */
-		}
-		free(fn);
-#endif
-	}
-#ifndef FCEUGX
-	extern char LoadedRomFName[2048];
-	strcpy(LoadedRomFName, name); //For the debugger list
-#endif
-	GameInfo->type = GIT_FDS;
-	GameInterface = FDSGI;
-	isFDS = true;
-
-	SelectDisk = 0;
-	InDisk = 255;
-
-	ResetExState(PreSave, PostSave);
-	FDSSoundStateAdd();
-
-	for (x = 0; x < TotalSides; x++) {
-		char temp[8];
-		snprintf(temp, sizeof(temp), "DDT%d", x);
-		AddExState(diskdata[x], 65500, 0, temp);
-	}
-
-	AddExState(FDSRegs, sizeof(FDSRegs), 0, "FREG");
-	AddExState(&IRQCount, 4, 1, "IRQC");
-	AddExState(&IRQLatch, 4, 1, "IQL1");
-	AddExState(&IRQa, 1, 0, "IRQA");
-	AddExState(&writeskip, 1, 0, "WSKI");
-	AddExState(&DiskPtr, 4, 1, "DPTR");
-	AddExState(&DiskSeekIRQ, 4, 1, "DSIR");
-	AddExState(&SelectDisk, 1, 0, "SELD");
-	AddExState(&InDisk, 1, 0, "INDI");
-	AddExState(&DiskWritten, 1, 0, "DSKW");
-	AddExState(&mapperFDS_control, 1, 0, "CTRG");
-	AddExState(&mapperFDS_filesize, 2, 1, "FLSZ");
-	AddExState(&mapperFDS_block, 1, 0, "BLCK");
-	AddExState(&mapperFDS_blockstart, 2, 1, "BLKS");
-	AddExState(&mapperFDS_blocklen, 2, 1, "BLKL");
-	AddExState(&mapperFDS_diskaddr, 2, 1, "DADR");
-	AddExState(&mapperFDS_diskaccess, 1, 0, "DACC");
-
-	CHRRAMSize = 8192;
-	CHRRAM = (uint8*)FCEU_gmalloc(CHRRAMSize);
-	SetupCartCHRMapping(0, CHRRAM, CHRRAMSize, 1);
-	AddExState(CHRRAM, CHRRAMSize, 0, "CHRR");
-
-	FDSRAMSize = 32768;
-	FDSRAM = (uint8*)FCEU_gmalloc(FDSRAMSize);
-	SetupCartPRGMapping(1, FDSRAM, FDSRAMSize, 1);
-	AddExState(FDSRAM, FDSRAMSize, 0, "FDSR");
-
-	SetupCartMirroring(0, 0, 0);
-
-	FCEU_printf(" Sides: %d\n\n", TotalSides);
-
-	FCEUI_SetVidSystem(0);
-
-	return LOADER_OK;
-}
-
 void FDSClose(void) {
-#ifndef FCEUGX
-	FILE *fp;
-	int x;
-	isFDS = false;
-
-	if (!DiskWritten) return;
-
-	const std::string &fn = FCEU_MakeFName(FCEUMKF_FDS, 0, 0);
-	if (!(fp = FCEUD_UTF8fopen(fn.c_str(), "wb"))) {
-		return;
-	}
-
-	for (x = 0; x < TotalSides; x++) {
-		if (fwrite(diskdata[x], 1, 65500, fp) != 65500) {
-			FCEU_PrintError("Error saving FDS image!");
-			fclose(fp);
-			return;
-		}
-	}
-
-	for (x = 0; x < TotalSides; x++)
-		if (diskdatao[x]) {
-			free(diskdatao[x]);
-			diskdatao[x] = 0;
-		}
-#endif
 	FreeFDSMemory();
-#ifndef FCEUGX
-	if(FDSBIOS)
-		free(FDSBIOS);
-	FDSBIOS = NULL;
-#endif
 	if(FDSRAM)
 		free(FDSRAM);
 	FDSRAM = NULL;
 	if(CHRRAM)
 		free(CHRRAM);
 	CHRRAM = NULL;
-#ifndef FCEUGX
-	fclose(fp);
-#endif
 
 }

@@ -38,23 +38,13 @@
 #include "input.h"
 #include "zlib.h"
 #include "driver.h"
-#ifdef _S9XLUA_H
-#include "fceulua.h"
-#endif
 
 //TODO - we really need some kind of global platform-specific options api
-#ifdef __WIN_DRIVER__
-#include "drivers/win/main.h"
-#include "drivers/win/cheat.h"
-#include "drivers/win/ram_search.h"
-#include "drivers/win/ramwatch.h"
-#endif
 
 #include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-//#include <unistd.h> //mbg merge 7/17/06 removed
 
 #include <vector>
 #include <fstream>
@@ -79,7 +69,6 @@ std::string lastLoadstateMade; //Stores the filename of the last state loaded (n
 bool undoLS = false;		  //This will be true if a backupstate was made and it was made since ROM was loaded
 bool redoLS = false;		  //This will be true if a backupstate was loaded, meaning redoLoadState can be run
 
-bool internalSaveLoad = false;
 
 bool backupSavestates = true;
 bool compressSavestates = true;  //By default FCEUX compresses savestates when a movie is inactive.
@@ -167,21 +156,12 @@ static int SubWrite(EMUFILE* os, SFORMAT *sf)
 			os->fwrite(sf->desc,4);
 			write32le(sf->s&(~FCEUSTATE_FLAGS),os);
 
-#ifdef FCEU_LITTLE_ENDIAN
-			if(sf->s&RLSB)
-				FlipByteOrder((uint8*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
-#endif
-
 			if(sf->s&FCEUSTATE_INDIRECT)
 				os->fwrite(*(char **)sf->v,sf->s&(~FCEUSTATE_FLAGS));
 			else
 				os->fwrite((char*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
 
 			//Now restore the original byte order.
-#ifdef FCEU_LITTLE_ENDIAN
-			if(sf->s&RLSB)
-				FlipByteOrder((uint8*)sf->v,sf->s&(~FCEUSTATE_FLAGS));
-#endif
 		}
 		sf++;
 	}
@@ -246,10 +226,6 @@ static bool ReadStateChunk(EMUFILE* is, SFORMAT *sf, int size)
 			else
 				is->fread((char *)tmp->v,tmp->s&(~FCEUSTATE_FLAGS));
 
-#ifdef FCEU_LITTLE_ENDIAN
-			if(tmp->s&RLSB)
-				FlipByteOrder((uint8*)tmp->v,tmp->s&(~FCEUSTATE_FLAGS));
-#endif
 		}
 		else
 			is->fseek(tsize,SEEK_CUR);
@@ -338,13 +314,6 @@ static bool ReadStateChunks(EMUFILE* is, int32 totalsize)
 
 				//MBG TODO - can this be moved to a better place?
 				//does it even make sense, displaying XBuf when its XBackBuf we just loaded?
-#ifdef __WIN_DRIVER__
-				if(ret)
-				{
-					FCEUD_BlitScreen(XBuf);
-					UpdateFCEUWindow();
-				}
-#endif
 
 			}
 			break;
@@ -364,7 +333,6 @@ static bool ReadStateChunks(EMUFILE* is, int32 totalsize)
 				FCEUD_PrintError(str);
 				warned=true;
 			}
-			//if(fseek(st,size,SEEK_CUR)<0) goto endo;break;
 			is->fseek(size,SEEK_CUR);
 		}
 	}
@@ -497,7 +465,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 	}
 	else		//Else, generate one
 	{
-		//FCEU_PrintError("daCurrentState=%d",CurrentState);
 		strcpy(fn, FCEU_MakeFName(FCEUMKF_STATE,CurrentState,0).c_str());
 
 		//backup existing savestate first
@@ -520,30 +487,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 		return;
 	}
 
-	#ifdef _S9XLUA_H
-	if (!internalSaveLoad)
-	{
-		LuaSaveData saveData;
-		CallRegisteredLuaSaveFunctions(CurrentState, saveData);
-
-		std::string luaSaveFilename;
-		luaSaveFilename.assign(fn.c_str());
-		luaSaveFilename.append(".luasav");
-		if(saveData.recordList)
-		{
-			FILE* luaSaveFile = fopen(luaSaveFilename.c_str(), "wb");
-			if(luaSaveFile)
-			{
-				saveData.ExportRecords(luaSaveFile);
-				fclose(luaSaveFile);
-			}
-		}
-		else
-		{
-			unlink(luaSaveFilename.c_str());
-		}
-	}
-	#endif
 
 	if(FCEUMOV_Mode(MOVIEMODE_INACTIVE))
 		FCEUSS_SaveMS(st,-1);
@@ -563,8 +506,6 @@ void FCEUSS_Save(const char *fname, bool display_message)
 
 int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 {
-	//if(params==SSLOADPARAM_DUMMY && suppress_scan_chunks)
-	//	return 1;
 
 	int x;
 	uint8 header[16];
@@ -593,7 +534,6 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	//	}
 	//}
 
-	//if(params!=SSLOADPARAM_DUMMY)
 	{
 		FCEUMOV_PreLoad();
 	}
@@ -610,16 +550,7 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	{
 		stateversion=header[3] * 100;
 	}
-	//if(params == SSLOADPARAM_DUMMY)
-	//{
-	//	scan_chunks=1;
-	//}
 	x=ReadStateChunks(is,*(uint32*)(header+4));
-	//if(params == SSLOADPARAM_DUMMY)
-	//{
-	//	scan_chunks=0;
-	//	return 1;
-	//}
 	if(read_sfcpuc && stateversion<9500)
 	{
 		X.IRQlow=0;
@@ -654,12 +585,6 @@ int FCEUSS_LoadFP_old(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	return(x);
 }
 
-#ifdef __QT_DRIVER__
-// Qt Driver NetPlay state load handler. This is to control state loading
-// during netplay, only hosts can load states and clients can request loads.
-bool NetPlayStateLoadReq(EMUFILE* is);
-#endif
-
 bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 {
 	if(!is) return false;
@@ -684,13 +609,6 @@ bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 		if(!ret && backup) FCEUSS_LoadFP(&msBackupSavestate,SSLOADPARAM_NOBACKUP);
 		return ret;
 	}
-
-#ifdef __QT_DRIVER__
-	if ( NetPlayStateLoadReq(is) )
-	{
-		return false;
-	}
-#endif
 
 	size_t totalsize  = FCEU_de32lsb(header + 4);
 	int stateversion  = FCEU_de32lsb(header + 8);
@@ -737,7 +655,6 @@ bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 	{
 		FCEUPPU_LoadState(stateversion);
 		FCEUSND_LoadState(stateversion);
-		//x=FCEUMOV_PostLoad();
 	}
 	else if (backup)
 	{
@@ -751,143 +668,6 @@ bool FCEUSS_LoadFP(EMUFILE* is, ENUM_SSLOADPARAMS params)
 		SPostLoad(x);
 	}
 	return x;
-}
-
-void FCEUSS_SetLoadCallback( void (*cb)(bool) )
-{
-	SPostLoad = cb;
-}
-
-bool FCEUSS_Load(const char *fname, bool display_message)
-{
-	EMUFILE* st;
-	char fn[2048];
-
-	//mbg movie - this needs to be overhauled
-	////this fixes read-only toggle problems
-	//if(FCEUMOV_IsRecording()) {
-	//	FCEUMOV_AddCommand(0);
-	//	MovieFlushHeader();
-	//}
-
-	if (geniestage == 1)
-	{
-		if (display_message)
-			FCEU_DispMessage("Cannot load FCS in GG screen.",0);
-		return false;
-	}
-	if (fname)
-	{
-		st = FCEUD_UTF8_fstream(fname, "rb");
-		strcpy(fn, fname);
-	} else
-	{
-		strcpy(fn, FCEU_MakeFName(FCEUMKF_STATE,CurrentState,fname).c_str());
-		st=FCEUD_UTF8_fstream(fn,"rb");
-        lastLoadstateMade.assign(fn);
-	}
-
-	if (st == NULL || (st->get_fp() == NULL))
-	{
-		if (display_message)
-		{
-			FCEU_DispMessage("State %d load error.", 0, CurrentState);
-			//FCEU_DispMessage("State %d load error. Filename: %s", 0, CurrentState, fn);
-		}
-		SaveStateStatus[CurrentState] = 0;
-		return false;
-	}
-
-	//If in bot mode, don't do a backup when loading.
-	//Otherwise you eat at the hard disk, since so many
-	//states are being loaded.
-	if (FCEUSS_LoadFP(st, backupSavestates ? SSLOADPARAM_BACKUP : SSLOADPARAM_NOBACKUP))
-	{
-		if (fname)
-		{
-			char szFilename[260]={0};
-			splitpath(fname, 0, 0, szFilename, 0);
-			if (display_message)
-			{
-				FCEU_DispMessage("State %s loaded.", 0, szFilename);
-				//FCEU_DispMessage("State %s loaded. Filename: %s", 0, szFilename, fn.c_str());
-			}
-		}
-		else
-		{
-			if (display_message)
-			{
-				FCEU_DispMessage("State %d loaded.", 0, CurrentState);
-				//FCEU_DispMessage("State %d loaded. Filename: %s", 0, CurrentState, fn.c_str());
-			}
-			SaveStateStatus[CurrentState] = 1;
-		}
-		delete st;
-
-		#ifdef _S9XLUA_H
-		if (!internalSaveLoad)
-		{
-			LuaSaveData saveData;
-
-			std::string luaSaveFilename;
-			luaSaveFilename.assign(fn.c_str());
-			luaSaveFilename.append(".luasav");
-			FILE* luaSaveFile = fopen(luaSaveFilename.c_str(), "rb");
-			if(luaSaveFile)
-			{
-				saveData.ImportRecords(luaSaveFile);
-				fclose(luaSaveFile);
-			}
-
-			CallRegisteredLuaLoadFunctions(CurrentState, saveData);
-		}
-		#endif
-
-#ifdef __WIN_DRIVER__
-		Update_RAM_Search(); // Update_RAM_Watch() is also called.
-#endif
-
-		//Update input display if movie is loaded
-		extern uint32 cur_input_display;
-		extern uint8 FCEU_GetJoyJoy(void);
-
-		cur_input_display = FCEU_GetJoyJoy(); //Input display should show the last buttons pressed (stored in the savestate)
-
-		return true;
-	}
-	else
-	{
-		if(!fname)
-			SaveStateStatus[CurrentState] = 1;
-
-		if (display_message)
-		{
-			FCEU_DispMessage("Error(s) reading state %d!", 0, CurrentState);
-			//FCEU_DispMessage("Error(s) reading state %d! Filename: %s", 0, CurrentState, fn);
-		}
-		return 0;
-	}
-}
-
-void FCEUSS_CheckStates(void)
-{
-	FILE *st=NULL;
-	int ssel;
-
-	for(ssel=0;ssel<10;ssel++)
-	{
-		st=FCEUD_UTF8fopen(FCEU_MakeFName(FCEUMKF_STATE,ssel,0),"rb");
-		if(st)
-		{
-			SaveStateStatus[ssel]=1;
-			fclose(st);
-		}
-		else
-			SaveStateStatus[ssel]=0;
-	}
-
-	CurrentState=1;
-	StateShow=0;
 }
 
 void ResetExState(void (*PreSave)(void), void (*PostSave)(void))
@@ -922,11 +702,7 @@ void AddExState(void *v, uint32 s, int type, const char *desc)
 			std::string desc = tmp;
 			if(names.find(desc) != names.end())
 			{
-#ifdef _MSC_VER
-				MessageBox(NULL,"OH NO!!! YOU HAVE AN INVALID SFORMAT! POST A BUG TICKET ALONG WITH INFO ON THE ROM YOURE USING\n","OOPS",MB_OK);
-#else
 				printf("OH NO!!! YOU HAVE AN INVALID SFORMAT! POST A BUG TICKET ALONG WITH INFO ON THE ROM YOURE USING\n");
-#endif
 				exit(0);
 			}
 			names[desc] = true;
@@ -958,111 +734,6 @@ void AddExState(void *v, uint32 s, int type, const char *desc)
 	SFMDATA[SFEXINDEX].v=0;		// End marker.
 }
 
-void FCEUI_SelectStateNext(int n)
-{
-	if(n>0)
-		CurrentState=(CurrentState+1)%10;
-	else
-		CurrentState=(CurrentState+9)%10;
-	FCEUI_SelectState(CurrentState, 1);
-}
-
-int FCEUI_SelectState(int w, int show)
-{
-	int oldstate=CurrentState;
-	FCEUSS_CheckStates();
-	if(w == -1) { StateShow = 0; return 0; } //mbg merge 7/17/06 had to make return a value
-
-	CurrentState=w;
-	if(show)
-	{
-		StateShow=180;
-		FCEU_DispMessage("-select state-",0);
-	}
-	return oldstate;
-}
-
-void FCEUI_SaveState(const char *fname, bool display_message)
-{
-	if(!FCEU_IsValidUI(FCEUI_SAVESTATE)) return;
-
-	StateShow = 0;
-
-	FCEUSS_Save(fname, display_message);
-}
-
-int loadStateFailed = 0; // hack, this function should return a value instead
-
-bool file_exists(const char * filename)
-{
-    if (FILE * file = fopen(filename, "r")) //I'm sure, you meant for READING =)
-    {
-        fclose(file);
-        return true;
-    }
-    return false;
-}
-void FCEUI_LoadState(const char *fname, bool display_message)
-{
-	if(!FCEU_IsValidUI(FCEUI_LOADSTATE)) return;
-
-	StateShow = 0;
-	loadStateFailed = 0;
-
-	/* For network play, be load the state locally, and then save the state to a temporary file,
-	and send that.  This insures that if an older state is loaded that is missing some
-	information expected in newer save states, desynchronization won't occur(at least not
-	from this ;)).
-	*/
-	if (backupSavestates)
-		BackupLoadState();	// If allowed, backup the current state before loading a new one
-
-	if (!movie_readonly && autoMovieBackup && freshMovie) //If auto-backup is on, movie has not been altered this session and the movie is in read+write mode
-	{
-		FCEUI_MakeBackupMovie(false);	//Backup the movie before the contents get altered, but do not display messages
-	}
-	if (fname != NULL && !file_exists(fname))
-	{
-		loadStateFailed = 1;
-		return; // state doesn't exist; exit cleanly
-	}
-
-	if (FCEUSS_Load(fname, display_message))
-	{
-		//in case we're loading a savestate made with old ppu, we need to make sure ppur's regs used for dividing are ready to go
-		newppu_hacky_emergency_reset();
-
-		//mbg todo netplay
-#if 0 
-		if(FCEUnetplay)
-		{
-			char *fn = strdup(FCEU_MakeFName(FCEUMKF_NPTEMP, 0, 0).c_str());
-			FILE *fp;
-
-			if((fp = fopen(fn," wb")))
-			{
-				if(FCEUSS_SaveFP(fp,0))
-				{
-					fclose(fp);
-					FCEUNET_SendFile(FCEUNPCMD_LOADSTATE, fn);
-				}
-				else
-				{
-					fclose(fp);
-				}
-
-				unlink(fn);
-			}
-
-			free(fn);
-		}
-#endif
-		freshMovie = false;		//The movie has been altered so it is no longer fresh
-	} else
-	{
-		loadStateFailed = 1;
-	}
-}
 
 void FCEU_DrawSaveStates(uint8 *XBuf)
 {
@@ -1098,46 +769,6 @@ void CreateBackupSaveState(const char *fname)
 	undoSS = true;		//There is a backup savestate file to mast last loaded, so undo is possible
 }
 
-void SwapSaveState()
-{
-	//--------------------------------------------------------------------------------------------
-	//Both files must exist
-	//--------------------------------------------------------------------------------------------
-
-	if (lastSavestateMade.empty())
-	{
-		FCEUI_DispMessage("Can't Undo",0);
-		FCEUI_printf("Undo savestate was attempted but unsuccessful because there was not a recently used savestate.\n");
-		return;		//If there is no last savestate, can't undo
-	}
-	string backup = GenerateBackupSaveStateFn(lastSavestateMade.c_str());	//Get filename of backup state
-	if (!CheckFileExists(backup.c_str()))
-	{
-		FCEUI_DispMessage("Can't Undo",0);
-		FCEUI_printf("Undo savestate was attempted but unsuccessful because there was not a backup of the last used savestate.\n");
-		return;		//If no backup, can't undo
-	}
-
-	//--------------------------------------------------------------------------------------------
-	//So both exists, now swap the last savestate and its backup
-	//--------------------------------------------------------------------------------------------
-	string temp = backup;					//Put backup filename in temp
-	temp.append("x");						//Add x
-
-	rename(backup.c_str(),temp.c_str());			//rename backup file to temp file
-	rename(lastSavestateMade.c_str(),backup.c_str());	//rename current as backup
-	rename(temp.c_str(),lastSavestateMade.c_str());		//rename backup as current
-
-	undoSS = true;	//Just in case, if this was run, then there is definately a last savestate and backup
-	if (redoSS)				//This was a redo function, so if run again it will be an undo again
-		redoSS = false;
-	else					//This was an undo function so next will be redo, so flag it
-		redoSS = true;
-
-	FCEUI_DispMessage("%s restored",0,backup.c_str());
-	FCEUI_printf("%s restored\n",backup.c_str());
-}
-
 //------------------------------------------------------------------------------------------------------------------------------------------------------
 //*************************************************************************
 //Loadstate backup functions
@@ -1159,74 +790,5 @@ string GetBackupFileName()
 	return filename;
 }
 
-bool CheckBackupSaveStateExist()
-{
-	//This function simply checks to see if the backup loadstate exists, the backup loadstate is a special savestate
-	//That is made before loading any state, so that the user never loses his data
-	string filename = GetBackupFileName(); //Get backup savestate filename
-
-	//Check if this filename exists
-	fstream test;
-	test.open(filename.c_str(),fstream::in);
-
-	if (test.fail())
-	{
-		test.close();
-		return false;
-	}
-	else
-	{
-		test.close();
-		return true;
-	}
-}
-
-void BackupLoadState()
-{
-	string filename = GetBackupFileName();
-	internalSaveLoad = true;
-	FCEUSS_Save(filename.c_str());
-	internalSaveLoad = false;
-	undoLS = true;
-}
-
-void LoadBackup()
-{
-	if (!undoLS) return;
-	string filename = GetBackupFileName();	//Get backup filename
-	if (CheckBackupSaveStateExist())
-	{
-		//internalSaveLoad = true;
-		FCEUSS_Load(filename.c_str());		//Load it
-		//internalSaveLoad = false;
-		redoLS = true;						//Flag redoLoadState
-		undoLS = false;						//Flag that LoadBackup cannot be run again
-	}
-	else
-		FCEUI_DispMessage("Error: Could not load %s",0,filename.c_str());
-}
-
-void RedoLoadState()
-{
-	if (!redoLS) return;
-	if (!lastLoadstateMade.empty() && redoLS)
-	{
-		FCEUSS_Load(lastLoadstateMade.c_str());
-		FCEUI_printf("Redoing %s\n",lastLoadstateMade.c_str());
-	}
-	redoLS = false;		//Flag that RedoLoadState can not be run again
-	undoLS = true;		//Flag that LoadBackup can be run again
-}
-
-int FCEU_StateRecorderStart(void) { return 0; }
 int FCEU_StateRecorderStop(void) { return 0; }
 int FCEU_StateRecorderUpdate(void) { return 0; }
-bool FCEU_StateRecorderIsEnabled(void) { return false; }
-void FCEU_StateRecorderSetEnabled(bool enabled) { }
-bool FCEU_StateRecorderRunning(void) { return false; }
-int FCEU_StateRecorderGetMaxSnaps(void) { return 0; }
-int FCEU_StateRecorderGetNumSnapsSaved(void) { return 0; }
-int FCEU_StateRecorderLoadState(int snapIndex) { return -1; }
-int FCEU_StateRecorderGetStateIndex(void) { return 0; }
-int FCEU_StateRecorderLoadPrevState(void) { return -1; }
-int FCEU_StateRecorderLoadNextState(void) { return -1; }

@@ -48,11 +48,7 @@
 #include "../main/rom.h"
 #include "Saves.h"
 
-#ifdef HW_RVL
 #include "MEM2.h"
-#else
-#include "ARAM.h"
-#endif
 unsigned char eeprom[0x800] __attribute__((aligned(32)));
 static unsigned char (*const mempack)[0x8000] = (unsigned char(*)[])(MEMPACK_LO);
 
@@ -92,18 +88,6 @@ static inline unsigned char byte2bcd(int n)
 void init_eeprom() {
 	memset(&eeprom[0], 0, sizeof(eeprom));
 }
-
-//#define DEBUG_PIF
-#ifdef DEBUG_PIF
-void print_pif()
-{
-	int i;
-	for (i=0; i<(64/8); i++)
-		printf("%x %x %x %x | %x %x %x %x\n",
-			PIF_RAMb[i*8+0], PIF_RAMb[i*8+1],PIF_RAMb[i*8+2], PIF_RAMb[i*8+3],
-			PIF_RAMb[i*8+4], PIF_RAMb[i*8+5],PIF_RAMb[i*8+6], PIF_RAMb[i*8+7]);
-}
-#endif
 
 void EepromCommand(BYTE *Command)
 {
@@ -175,7 +159,6 @@ void EepromCommand(BYTE *Command)
 			//RTC write in EepromCommand(): %d not yet implemented", Command[2]
 			//break;
 	//default:
-	//printf("unknown command in EepromCommand : %x\n", Command[2]);
 	//break;
     }
 }
@@ -357,9 +340,6 @@ void update_pif_write()
 {
 	int i=0, channel=0;
 	char challenge[30], response[30];
-#ifdef DEBUG_PIF
-	print_pif();
-#endif
 	if (PIF_RAMb[0x3F] > 1)
 	{
 		switch (PIF_RAMb[0x3F])
@@ -421,9 +401,6 @@ void update_pif_write()
 	}
 	cic_challenge=0;
 	controllerCommand(-1, NULL);
-#ifdef DEBUG_PIF
-	print_pif();
-#endif
 }
 
 void pif_reset_state()
@@ -435,10 +412,6 @@ void update_pif_read()
 {
 	int i=0, channel=0;
 	if (cic_challenge) return;
-#ifdef DEBUG_PIF
-	//   printf("read\n");
-	print_pif();
-#endif
 	while (i<0x40)
 	{
 		switch(PIF_RAMb[i])
@@ -475,7 +448,4 @@ void update_pif_read()
 		i++;
 	}
 	readController(-1, NULL);
-#ifdef DEBUG_PIF
-	print_pif();
-#endif
 }

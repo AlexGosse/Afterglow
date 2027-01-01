@@ -9,7 +9,6 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include <string.h>
 #include <stdio.h>
@@ -17,7 +16,6 @@
 extern "C" {
 #include "../main/gamehacks.h"
 }
-#endif // __GX__
 
 #include "glN64.h"
 #include "N64.h"
@@ -35,15 +33,11 @@ extern "C" {
 #include "DepthBuffer.h"
 #include "DepthCopy.h"
 #include "VI.h"
-#ifdef __GX__
 #include "Textures.h"
-#endif // __GX__
 
 #include <math.h>
 
-#ifdef __LINUX__
 #include <stdlib.h>
-#endif
 
 gDPInfo gDP;
 char enablegDPUpdateColorImage = 0;
@@ -92,31 +86,6 @@ void gDPSetOtherMode( u32 mode0, u32 mode1 )
 
 	gDP.changed |= CHANGED_RENDERMODE | CHANGED_CYCLETYPE | CHANGED_ALPHACOMPARE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetOtherMode( %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s, %s | %s | %s%s%s%s%s | %s | %s%s%s );\n",
-		AlphaDitherText[gDP.otherMode.alphaDither],
-		ColorDitherText[gDP.otherMode.colorDither],
-		CombineKeyText[gDP.otherMode.combineKey],
-		TextureConvertText[gDP.otherMode.textureConvert],
-		TextureFilterText[gDP.otherMode.textureFilter],
-		TextureLUTText[gDP.otherMode.textureLUT],
-		TextureLODText[gDP.otherMode.textureLOD],
-		TextureDetailText[gDP.otherMode.textureDetail],
-		TexturePerspText[gDP.otherMode.texturePersp],
-		CycleTypeText[gDP.otherMode.cycleType],
-		PipelineModeText[gDP.otherMode.pipelineMode],
-		AlphaCompareText[gDP.otherMode.alphaCompare],
-		DepthSourceText[gDP.otherMode.depthSource],
-		gDP.otherMode.AAEnable ? "AA_EN | " : "",
-		gDP.otherMode.depthCompare ? "Z_CMP | " : "",
-		gDP.otherMode.depthUpdate ? "Z_UPD | " : "",
-		gDP.otherMode.imageRead ? "IM_RD | " : "",
-		CvgDestText[gDP.otherMode.cvgDest],
-		DepthModeText[gDP.otherMode.depthMode],
-		gDP.otherMode.cvgXAlpha ? "CVG_X_ALPHA | " : "",
-		gDP.otherMode.alphaCvgSel ? "ALPHA_CVG_SEL | " : "",
-		gDP.otherMode.forceBlender ? "FORCE_BL" : "" );
-#endif
 }
 
 #endif
@@ -127,20 +96,8 @@ void gDPSetPrimDepth( u16 z, u16 dz )
 	gDP.primDepth.z = _FIXED2FLOAT( _SHIFTR( z, 0, 15 ), 15 );
 	gDP.primDepth.deltaZ = _FIXED2FLOAT( _SHIFTR( dz, 0, 15 ), 15 );
 
-#ifdef __GX__
 	gDP.changed |= CHANGED_RENDERMODE;
 
-#ifdef SHOW_DEBUG
-	sprintf(txtbuffer,"gDP: Setting PrimDepth to %f", gDP.primDepth.z);
-	DEBUG_print(txtbuffer,DBG_RSPINFO1);
-#endif
-#endif //__GX__
-
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetPrimDepth( %f, %f );\n",
-		gDP.primDepth.z,
-		gDP.primDepth.deltaZ);
-#endif
 }
 #endif
 
@@ -149,10 +106,6 @@ void gDPPipelineMode( u32 mode )
 {
 	gDP.otherMode.pipelineMode = mode;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPPipelineMode( %s );\n",
-		PipelineModeText[gDP.otherMode.pipelineMode] );
-#endif
 }
 
 void gDPSetCycleType( u32 type )
@@ -161,20 +114,12 @@ void gDPSetCycleType( u32 type )
 
 	gDP.changed |= CHANGED_CYCLETYPE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetCycleType( %s );\n",
-		CycleTypeText[gDP.otherMode.cycleType] );
-#endif
 }
 
 void gDPSetTexturePersp( u32 enable )
 {
 	gDP.otherMode.texturePersp = enable;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTexturePersp( %s );\n",
-		TexturePerspText[gDP.otherMode.texturePersp] );
-#endif
 }
 
 void gDPSetTextureDetail( u32 type )
@@ -183,10 +128,6 @@ void gDPSetTextureDetail( u32 type )
 	gSPUpdateTextureTiles();
 	gSP.changed |= CHANGED_TEXTURE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureDetail( %s );\n",
-		TextureDetailText[gDP.otherMode.textureDetail] );
-#endif
 }
 
 void gDPSetTextureLOD( u32 mode )
@@ -195,70 +136,42 @@ void gDPSetTextureLOD( u32 mode )
 	gSPUpdateTextureTiles();
 	gSP.changed |= CHANGED_TEXTURE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureLOD( %s );\n",
-		TextureLODText[gDP.otherMode.textureLOD] );
-#endif
 }
 
 void gDPSetTextureLUT( u32 mode )
 {
 	gDP.otherMode.textureLUT = mode;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureLUT( %s );\n",
-		TextureLUTText[gDP.otherMode.textureLUT] );
-#endif
 }
 
 void gDPSetTextureFilter( u32 type )
 {
 	gDP.otherMode.textureFilter = type;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureFilter( %s );\n",
-		TextureFilterText[gDP.otherMode.textureFilter] );
-#endif
 }
 
 void gDPSetTextureConvert( u32 type )
 {
 	gDP.otherMode.textureConvert = type;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureConvert( %s );\n",
-		TextureConvertText[gDP.otherMode.textureConvert] );
-#endif
 }
 
 void gDPSetCombineKey( u32 type )
 {
 	gDP.otherMode.combineKey = type;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_COMBINE, "gDPSetCombineKey( %s );\n",
-		CombineKeyText[gDP.otherMode.combineKey] );
-#endif
 }
 
 void gDPSetColorDither( u32 type )
 {
 	gDP.otherMode.colorDither = type;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetColorDither( %s );\n",
-		ColorDitherText[gDP.otherMode.colorDither] );
-#endif
 }
 
 void gDPSetAlphaDither( u32 type )
 {
 	gDP.otherMode.alphaDither = type;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetAlphaDither( %s );\n",
-		AlphaDitherText[gDP.otherMode.alphaDither] );
-#endif
 }
 
 void gDPSetAlphaCompare( u32 mode )
@@ -267,24 +180,14 @@ void gDPSetAlphaCompare( u32 mode )
 
 	gDP.changed |= CHANGED_ALPHACOMPARE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetAlphaCompare( %s );\n",
-		AlphaCompareText[gDP.otherMode.alphaCompare] );
-#endif
 }
 
 void gDPSetDepthSource( u32 source )
 {
 	gDP.otherMode.depthSource = source;
 
-#ifdef __GX__
 	gDP.changed |= CHANGED_RENDERMODE;
-#endif // __GX__
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetDepthSource( %s );\n",
-		DepthSourceText[gDP.otherMode.depthSource] );
-#endif
 }
 
 void gDPSetRenderMode( u32 mode1, u32 mode2 )
@@ -294,19 +197,6 @@ void gDPSetRenderMode( u32 mode1, u32 mode2 )
 
 	gDP.changed |= CHANGED_RENDERMODE;
 
-#ifdef DEBUG
-	// THIS IS INCOMPLETE!!!
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetRenderMode( %s%s%s%s%s | %s | %s%s%s );\n",
-		gDP.otherMode.AAEnable ? "AA_EN | " : "",
-		gDP.otherMode.depthCompare ? "Z_CMP | " : "",
-		gDP.otherMode.depthUpdate ? "Z_UPD | " : "",
-		gDP.otherMode.imageRead ? "IM_RD | " : "",
-		CvgDestText[gDP.otherMode.cvgDest],
-		DepthModeText[gDP.otherMode.depthMode],
-		gDP.otherMode.cvgXAlpha ? "CVG_X_ALPHA | " : "",
-		gDP.otherMode.alphaCvgSel ? "ALPHA_CVG_SEL | " : "",
-		gDP.otherMode.forceBlender ? "FORCE_BL" : "" );
-#endif
 }
 
 void gDPSetCombine( s32 muxs0, s32 muxs1 )
@@ -316,28 +206,6 @@ void gDPSetCombine( s32 muxs0, s32 muxs1 )
 
 	gDP.changed |= CHANGED_COMBINE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_COMBINE, "gDPSetCombine( %s, %s, %s, %s, %s, %s, %s, %s,\n",
-		saRGBText[gDP.combine.saRGB0],
-		sbRGBText[gDP.combine.sbRGB0],
-		mRGBText[gDP.combine.mRGB0],
-		aRGBText[gDP.combine.aRGB0],
-		saAText[gDP.combine.saA0],
-		sbAText[gDP.combine.sbA0],
-		mAText[gDP.combine.mA0],
-		aAText[gDP.combine.aA0] );
-
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_COMBINE, "               %s, %s, %s, %s, %s, %s, %s, %s );\n",
-		saRGBText[gDP.combine.saRGB1],
-		sbRGBText[gDP.combine.sbRGB1],
-		mRGBText[gDP.combine.mRGB1],
-		aRGBText[gDP.combine.aRGB1],
-		saAText[gDP.combine.saA1],
-		sbAText[gDP.combine.sbA1],
-		mAText[gDP.combine.mA1],
-		aAText[gDP.combine.aA1] );
-
-#endif
 }
 
 #endif
@@ -431,60 +299,6 @@ void gDPUpdateColorImage(void)
     }
 }
 
-#if 0
-void gDPUpdateColorImage()
-{
-	return;
-	if ((gDP.colorImage.size == G_IM_SIZ_16b) && (gDP.colorImage.format == G_IM_FMT_RGBA))
-	{
-		u16 *frameBuffer = (u16*)malloc( (unsigned int)(gDP.colorImage.width * OGL.scaleX * gDP.colorImage.height * OGL.scaleY * 2) );
-		u16 *colorImage = (u16*)&RDRAM[gDP.colorImage.address];
-		u32 frameX, frameY;
-		u32 i = 0;
-
-		glReadBuffer( GL_BACK );
-		glReadPixels( 0, (int)(OGL.height - gDP.colorImage.height * OGL.scaleY + OGL.heightOffset), (int)(gDP.colorImage.width * OGL.scaleX), (int)(gDP.colorImage.height * OGL.scaleY), GL_RGBA, GL_UNSIGNED_SHORT_5_5_5_1_EXT, frameBuffer );
-
-		for (u32 y = 0; y < gDP.colorImage.height; y++)
-		{
-			frameY = (unsigned long)((gDP.colorImage.height - 1) * OGL.scaleY - y * OGL.scaleY);
-			for (u32 x = 0; x < gDP.colorImage.width; x++)
-			{
-				frameX = (unsigned long)(x * OGL.scaleX);
-				colorImage[i^1] = frameBuffer[(u32)(gDP.colorImage.width * OGL.scaleX) * frameY + frameX];
-
-				i++;
-			}
-		}
-
-		free( frameBuffer );
-	}
-	else if ((gDP.colorImage.size == G_IM_SIZ_8b) && (gDP.colorImage.format == G_IM_FMT_I))
-	{
-		u8 *frameBuffer = (u8*)malloc( (unsigned int)(gDP.colorImage.width * OGL.scaleX * gDP.colorImage.height * OGL.scaleY) );
-		u8 *colorImage = (u8*)&RDRAM[gDP.colorImage.address];
-		u32 frameX, frameY;
-		u32 i = 0;
-
-		glReadPixels( 0, (int)(OGL.height - gDP.colorImage.height * OGL.scaleY + OGL.heightOffset), (int)(gDP.colorImage.width * OGL.scaleX), (int)(gDP.colorImage.height * OGL.scaleY), GL_LUMINANCE, GL_UNSIGNED_BYTE, frameBuffer );
-
-		for (u32 y = 0; y < gDP.colorImage.height; y++)
-		{
-			frameY = (unsigned long)((gDP.colorImage.height - 1) * OGL.scaleY - y * OGL.scaleY);
-			for (u32 x = 0; x < gDP.colorImage.width; x++)
-			{
-				frameX = (unsigned long)(x * OGL.scaleX);
-				colorImage[i^3] = frameBuffer[(u32)(gDP.colorImage.width * OGL.scaleX) * frameY + frameX];
-
-				i++;
-			}
-		}
-
-		free( frameBuffer );
-	}
-}
-#endif
-
 static void _gDPWriteRDRAM( u32 dst, const u8 *src, u32 fill, u32 numBytes );
 
 void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
@@ -497,7 +311,6 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 		if(enablegDPUpdateColorImage) {
 			gDPUpdateColorImage();
 		}
-		//OGL_ClearDepthBuffer();
 		gDP.colorImage.changed = FALSE;
 		gDP.colorImage.height = 1;
 	}
@@ -532,7 +345,6 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 			if (address != gDP.depthImageAddress)
 				FrameBuffer_RestoreBuffer( address, size, width );
 
-			//OGL_ClearDepthBuffer();
 		}
 
 		gDP.colorImage.changed = FALSE;
@@ -565,13 +377,6 @@ void gDPSetColorImage( u32 format, u32 size, u32 width, u32 address )
 	gDP.colorImage.width = width;
 	gDP.colorImage.address = RSP_SegmentToPhysical( address );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetColorImage( %s, %s, %i, 0x%08X );\n",
-		ImageFormatText[gDP.colorImage.format],
-		ImageSizeText[gDP.colorImage.size],
-		gDP.colorImage.width,
-		gDP.colorImage.address );
-#endif
 }
 
 #ifndef AG_MODES_PPC
@@ -583,20 +388,11 @@ void gDPSetTextureImage( u32 format, u32 size, u32 width, u32 address )
 	gDP.textureImage.address = RSP_SegmentToPhysical( address );
 	gDP.textureImage.bpl = gDP.textureImage.width << gDP.textureImage.size >> 1;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTextureImage( %s, %s, %i, 0x%08X );\n",
-		ImageFormatText[gDP.textureImage.format],
-		ImageSizeText[gDP.textureImage.size],
-		gDP.textureImage.width,
-		gDP.textureImage.address );
-#endif
 }
 #endif
 
 void gDPSetDepthImage( u32 address )
 {
-	//if (address != gDP.depthImageAddress)
-	//	OGL_ClearDepthBuffer();
 
 	const u32 depthAddress = RSP_SegmentToPhysical( address );
 
@@ -612,9 +408,6 @@ void gDPSetDepthImage( u32 address )
 
 	gDP.depthImageAddress = depthAddress;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetDepthImage( 0x%08X );\n", gDP.depthImageAddress );
-#endif
 }
 
 #ifndef AG_MODES_PPC
@@ -627,10 +420,6 @@ void gDPSetEnvColor( u32 r, u32 g, u32 b, u32 a )
 
 	gDP.changed |= CHANGED_COMBINE_COLORS;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_COMBINE, "gDPSetEnvColor( %i, %i, %i, %i );\n",
-		r, g, b, a );
-#endif
 }
 
 void gDPSetBlendColor( u32 r, u32 g, u32 b, u32 a )
@@ -640,10 +429,6 @@ void gDPSetBlendColor( u32 r, u32 g, u32 b, u32 a )
 	gDP.blendColor.b = GXcastu8f32( b );
 	gDP.blendColor.a = GXcastu8f32( a );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetBlendColor( %i, %i, %i, %i );\n",
-		r, g, b, a );
-#endif
 }
 
 void gDPSetFogColor( u32 r, u32 g, u32 b, u32 a )
@@ -655,10 +440,6 @@ void gDPSetFogColor( u32 r, u32 g, u32 b, u32 a )
 
 	gDP.changed |= CHANGED_FOGCOLOR;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetFogColor( %i, %i, %i, %i );\n",
-		r, g, b, a );
-#endif
 }
 
 void gDPSetFillColor( u32 c )
@@ -673,9 +454,6 @@ void gDPSetFillColor( u32 c )
 
 	gDP.fillColor.color = c;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPSetFillColor( 0x%08X );\n", c );
-#endif
 }
 
 void gDPSetPrimColor( u32 m, u32 l, u32 r, u32 g, u32 b, u32 a )
@@ -689,10 +467,6 @@ void gDPSetPrimColor( u32 m, u32 l, u32 r, u32 g, u32 b, u32 a )
 
 	gDP.changed |= CHANGED_COMBINE_COLORS;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_COMBINE, "gDPSetPrimColor( %i, %i, %i, %i, %i, %i );\n",
-		m, l, r, g, b, a );
-#endif
 }
 
 void gDPSetTile( u32 format, u32 size, u32 line, u32 tmem, u32 tile, u32 palette, u32 cmt, u32 cms, u32 maskt, u32 masks, u32 shiftt, u32 shifts )
@@ -715,23 +489,6 @@ void gDPSetTile( u32 format, u32 size, u32 line, u32 tmem, u32 tile, u32 palette
 	if (!gDP.tiles[tile].masks) gDP.tiles[tile].clamps = 1;
     if (!gDP.tiles[tile].maskt) gDP.tiles[tile].clampt = 1;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTile( %s, %s, %i, %i, %i, %i, %s%s, %s%s, %i, %i, %i, %i );\n",
-		ImageFormatText[format],
-		ImageSizeText[size],
-		line,
-		tmem,
-		tile,
-		palette,
-		cmt & G_TX_MIRROR ? "G_TX_MIRROR" : "G_TX_NOMIRROR",
-		cmt & G_TX_CLAMP ? " | G_TX_CLAMP" : "",
-		cms & G_TX_MIRROR ? "G_TX_MIRROR" : "G_TX_NOMIRROR",
-		cms & G_TX_CLAMP ? " | G_TX_CLAMP" : "",
-		maskt,
-		masks,
-		shiftt,
-		shifts );
-#endif
 }
 
 
@@ -749,14 +506,6 @@ void gDPSetTileSize( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 
 	gDP.changed |= CHANGED_TILE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPSetTileSize( %i, %.2f, %.2f, %.2f, %.2f );\n",
-		tile,
-		gDP.tiles[tile].fuls,
-		gDP.tiles[tile].fult,
-		gDP.tiles[tile].flrs,
-		gDP.tiles[tile].flrt );
-#endif
 }
 #endif
 
@@ -895,11 +644,6 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	if (((address + height * bpl) > RDRAMSize) ||
 		(((gDP.loadTile->tmem << 3) + bpl * height) > 4096)) // Stay within TMEM
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_TEXTURE, "// Attempting to load texture tile out of range\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPLoadTile( %i, %i, %i, %i, %i );\n",
-			tile, gDP.loadTile->uls, gDP.loadTile->ult, gDP.loadTile->lrs, gDP.loadTile->lrt );
-#endif
 		return;
 	}
 
@@ -912,11 +656,7 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 #else
 	for (u32 y = 0; y < height; y++)
 	{
-#ifndef _BIG_ENDIAN
-		UnswapCopy( src, dest, bpl );
-#else // !_BIG_ENDIAN
 		memcpy( dest, src, bpl );
-#endif // _BIG_ENDIAN
 		if (y & 1) Interleave( dest, line );
 
 		src += gDP.textureImage.bpl;
@@ -927,10 +667,6 @@ void gDPLoadTile( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	gDP.loadType = LOADTYPE_TILE;
 	gDP.changed |= CHANGED_TMEM;
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPLoadTile( %i, %i, %i, %i, %i );\n",
-			tile, gDP.loadTile->uls, gDP.loadTile->ult, gDP.loadTile->lrs, gDP.loadTile->lrt );
-#endif
 }
 
 void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
@@ -949,12 +685,6 @@ void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
 		((address + bytes) > RDRAMSize) ||
 		(((gDP.loadTile->tmem << 3) + bytes) > 4096))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_TEXTURE, "// Attempting to load texture block out of range\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPLoadBlock( %i, %i, %i, %i, %i );\n",
-			tile, uls, ult, lrs, dxt );
-#endif
-//		bytes = min( bytes, min( RDRAMSize - gDP.textureImage.address, 4096 - (gDP.loadTile->tmem << 3) ) );
 		return;
 	}
 
@@ -970,11 +700,7 @@ void gDPLoadBlock( u32 tile, u32 uls, u32 ult, u32 lrs, u32 dxt )
 #ifdef AG_TMEM_PPC
 	ag_tmem_block(dest, src, bytes >> 3, dxt, gDP.loadTile->size == G_IM_SIZ_32b);
 #else
-#ifndef _BIG_ENDIAN
-	UnswapCopy( src, dest, bytes );
-#else // !_BIG_ENDIAN
 	memcpy( dest, src, bytes );
-#endif // _BIG_ENDIAN
 
 	if (dxt != 0)
 	{
@@ -1018,10 +744,6 @@ end_dxt:
 	gDP.loadType = LOADTYPE_BLOCK;
 	gDP.changed |= CHANGED_TMEM;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPLoadBlock( %i, %i, %i, %i, %i );\n",
-		tile, uls, ult, lrs, dxt );
-#endif
 }
 
 #ifndef AG_MODES_PPC
@@ -1030,9 +752,6 @@ void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	gDPSetTileSize( tile, uls, ult, lrs, lrt );
 
 	if (gDP.tiles[tile].tmem < 256) {
-#ifdef DEBUG
-		DebugMsg(DEBUG_NORMAL | DEBUG_ERROR, "gDPLoadTLUT wrong tile tmem addr: tile[%d].tmem=%04x;\n", tile, gDP.tiles[tile].tmem);
-#endif
 		return;
 	}
 
@@ -1052,11 +771,7 @@ void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 	while (i < count) {
 		for (u16 j = 0; (j < 16) && (i < count); ++j, ++i) {
 			u64 *dest = &TMEM[((destIdx | 0x0400) & 0x07FF) >> 2];
-#ifndef _BIG_ENDIAN
-			*dest = (u64) swapword( *(u16*)(RDRAM + (address ^ 2)) );
-#else // !_BIG_ENDIAN
 			*dest = (u64) *(u16*)(RDRAM + address) << 48;
-#endif // _BIG_ENDIAN
 			address += 2;
 			destIdx += 4;
 		}
@@ -1066,10 +781,6 @@ void gDPLoadTLUT( u32 tile, u32 uls, u32 ult, u32 lrs, u32 lrt )
 
 	gDP.changed |= CHANGED_TMEM;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gDPLoadTLUT( %i, %i, %i, %i, %i );\n",
-		tile, gDP.tiles[tile].uls, gDP.tiles[tile].ult, gDP.tiles[tile].lrs, gDP.tiles[tile].lrt );
-#endif
 }
 
 #endif
@@ -1100,14 +811,6 @@ void gDPSetScissor( u32 mode, f32 ulx, f32 uly, f32 lrx, f32 lry )
 
 	gDP.changed |= CHANGED_SCISSOR;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED, "gDPSetScissor( %s, %.2f, %.2f, %.2f, %.2f );\n",
-		ScissorModeText[gDP.scissor.mode],
-		gDP.scissor.ulx,
-		gDP.scissor.uly,
-		gDP.scissor.lrx,
-		gDP.scissor.lry );
-#endif
 }
 #endif
 
@@ -1193,8 +896,6 @@ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
 
 	if (gDP.otherMode.cycleType == G_CYC_FILL)
 	{
-		//if (gDP.fillColor.a == 0.0f)
-		//	return;
 
 		if ((ulx == 0) && (uly == 0) &&
 		    ((unsigned int)lrx >= VI.width) && ((unsigned int)lry >= VI.height))
@@ -1213,10 +914,6 @@ void gDPFillRectangle( s32 ulx, s32 uly, s32 lrx, s32 lry )
 	else
 		gDPBufferChanged( gDP.scissor.lry );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPFillRectangle( %i, %i, %i, %i );\n",
-		ulx, uly, lrx, lry );
-#endif
 }
 
 #ifndef AG_MODES_PPC
@@ -1416,7 +1113,6 @@ static BOOL _gDPTextureRectangleBGCopy( f32 ulx, f32 uly, f32 lrx, f32 lry, f32 
 	return TRUE;
 }
 
-#ifdef __GX__
 // GLideN64 does hack_rectDepthBufferCopyPD with texturedRectDepthBufferCopy(),
 // which copies the whole depth buffer back to RDRAM.
 //
@@ -1571,7 +1267,6 @@ static void _gDPResolveArtifactDepths()
 
 	gDPArtifactSampleCount = 0;
 }
-#endif // __GX__
 
 void gDPTextureRectangle( f32 ulx, f32 uly, f32 lrx, f32 lry, s32 tile, f32 s, f32 t, f32 dsdx, f32 dtdy, const f32 *colorOverride )
 {
@@ -1641,20 +1336,12 @@ void gDPTextureRectangle( f32 ulx, f32 uly, f32 lrx, f32 lry, s32 tile, f32 s, f
 	if (depthBuffer.current) depthBuffer.current->cleared = FALSE;
 	gDPBufferChanged( gDP.scissor.lry );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPTextureRectangle( %f, %f, %f, %f, %i, %i, %f, %f, %f, %f );\n",
-		ulx, uly, lrx, lry, tile, s, t, dsdx, dtdy );
-#endif
 }
 
 void gDPTextureRectangleFlip( f32 ulx, f32 uly, f32 lrx, f32 lry, s32 tile, f32 s, f32 t, f32 dsdx, f32 dtdy )
 {
 	gDPTextureRectangle( ulx, uly, lrx, lry, tile, s + (lrx - ulx) * dsdx, t + (lry - uly) * dtdy, -dsdx, -dtdy );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPTextureRectangleFlip( %f, %f, %f, %f, %i, %i, %f, %f, %f, %f );\n",
-		ulx, uly, lrx, lry, tile, s, t, dsdx, dtdy );
-#endif
 }
 
 // GLideN64's copyWhiteToRDRAM(). Zelda OoT reads the frame buffer back out of RDRAM
@@ -1695,36 +1382,21 @@ void gDPFullSync()
 
 	CheckInterrupts();
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gDPFullSync();\n" );
-#endif
 }
 
 void gDPTileSync()
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED | DEBUG_TEXTURE, "gDPTileSync();\n" );
-#endif
 }
 
 void gDPPipeSync()
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED, "gDPPipeSync();\n" );
-#endif
 }
 
 void gDPLoadSync()
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED, "gDPLoadSync();\n" );
-#endif
 }
 
 void gDPNoOp()
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED, "gDPNoOp();\n" );
-#endif
 }
 

@@ -12,15 +12,7 @@
 #ifndef RSP_H
 #define RSP_H
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
-# ifndef __GX__
-# include "SDL.h"
-# include "SDL_thread.h"
-# endif // !__GX__
-#endif
 #include "N64.h"
 #include "GBI.h"
 #include "gSP.h"
@@ -35,18 +27,6 @@
 
 typedef struct
 {
-#ifdef RSPTHREAD
-# ifndef __LINUX__
-	HANDLE thread;
-	// Events for thread messages, see defines at the top, or RSP_Thread
-	HANDLE			threadMsg[6];
-	// Event to notify main process that the RSP is finished with what it was doing
-	HANDLE			threadFinished;
-# else
-	SDL_Thread *thread;
-	int        threadMsg[6];
-# endif // !__LINUX__
-#endif // RSPTHREAD
 
 	u32 PC[18], PCi, busy, halt, infloop, close, DList, uc_start, uc_dstart, cmd, nextCmd, count;
 	u32 F5DL[18];
@@ -59,9 +39,6 @@ extern RSPInfo RSP;
 
 void RSP_Init();
 void RSP_ProcessDList();
-#ifdef RSPTHREAD
-DWORD WINAPI RSP_ThreadProc( LPVOID lpParameter );
-#endif
 void RSP_LoadMatrix( f32 mtx[4][4], u32 address );
 
 #endif

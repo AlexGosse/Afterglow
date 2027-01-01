@@ -7,9 +7,7 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include <malloc.h>
 #include "DepthBuffer.h"
@@ -23,71 +21,6 @@ void DepthBuffer_Init()
 	depthBuffer.top = NULL;
 	depthBuffer.bottom = NULL;
 	depthBuffer.numBuffers = 0;
-}
-
-void DepthBuffer_RemoveBottom()
-{
-	DepthBuffer *newBottom = depthBuffer.bottom->higher;
-
-	if (depthBuffer.bottom == depthBuffer.top)
-		depthBuffer.top = NULL;
-
-	free( depthBuffer.bottom );
-
-    depthBuffer.bottom = newBottom;
-	
-	if (depthBuffer.bottom != NULL)
-		depthBuffer.bottom->lower = NULL;
-
-	depthBuffer.numBuffers--;
-}
-
-void DepthBuffer_Remove( DepthBuffer *buffer )
-{
-	if ((buffer == depthBuffer.bottom) &&
-		(buffer == depthBuffer.top))
-	{
-		depthBuffer.top = NULL;
-		depthBuffer.bottom = NULL;
-	}
-	else if (buffer == depthBuffer.bottom)
-	{
-		depthBuffer.bottom = buffer->higher;
-
-		if (depthBuffer.bottom)
-			depthBuffer.bottom->lower = NULL;
-	}
-	else if (buffer == depthBuffer.top)
-	{
-		depthBuffer.top = buffer->lower;
-
-		if (depthBuffer.top)
-			depthBuffer.top->higher = NULL;
-	}
-	else
-	{
-		buffer->higher->lower = buffer->lower;
-		buffer->lower->higher = buffer->higher;
-	}
-
-	free( buffer );
-
-	depthBuffer.numBuffers--;
-}
-
-void DepthBuffer_RemoveBuffer( u32 address )
-{
-	DepthBuffer *current = depthBuffer.bottom;
-
-	while (current != NULL)
-	{
-		if (current->address == address)
-		{
-			DepthBuffer_Remove( current );
-			return;
-		}
-		current = current->higher;
-	}
 }
 
 DepthBuffer *DepthBuffer_AddTop()
@@ -130,14 +63,6 @@ void DepthBuffer_MoveToTop( DepthBuffer *newtop )
 	newtop->lower = depthBuffer.top;
 	depthBuffer.top->higher = newtop;
 	depthBuffer.top = newtop;
-}
-
-void DepthBuffer_Destroy()
-{
-	while (depthBuffer.bottom)
-		DepthBuffer_RemoveBottom();
-
-	depthBuffer.top = NULL;
 }
 
 void DepthBuffer_SetBuffer( u32 address )

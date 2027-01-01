@@ -42,28 +42,13 @@ static inline u32 swap32(u32 v)
 #define WRITE32LE(base, value) \
   __asm__ ("stwbrx %0, 0, %1" : : "r" (value), "r" (base) : "memory")
 
-#elif defined(VBA_BIG_ENDIAN)
+#else
 
 // Other big-endian targets: load/store natively and swap
 static inline u16 vbaRead16LE(const void *p) { u16 v; __builtin_memcpy(&v, p, sizeof(v)); return swap16(v); }
 static inline u32 vbaRead32LE(const void *p) { u32 v; __builtin_memcpy(&v, p, sizeof(v)); return swap32(v); }
 static inline void vbaWrite16LE(void *p, u16 v) { v = swap16(v); __builtin_memcpy(p, &v, sizeof(v)); }
 static inline void vbaWrite32LE(void *p, u32 v) { v = swap32(v); __builtin_memcpy(p, &v, sizeof(v)); }
-
-#define READ16LE(base) vbaRead16LE((const void *)(base))
-#define READ32LE(base) vbaRead32LE((const void *)(base))
-#define WRITE16LE(base, value) vbaWrite16LE((void *)(base), (u16)(value))
-#define WRITE32LE(base, value) vbaWrite32LE((void *)(base), (u32)(value))
-
-#else
-
-// Little-endian targets: memory already is in GBA byte order.
-// memcpy keeps this safe for byte buffers accessed as 16/32-bit values;
-// compilers emit a single load/store.
-static inline u16 vbaRead16LE(const void *p) { u16 v; __builtin_memcpy(&v, p, sizeof(v)); return v; }
-static inline u32 vbaRead32LE(const void *p) { u32 v; __builtin_memcpy(&v, p, sizeof(v)); return v; }
-static inline void vbaWrite16LE(void *p, u16 v) { __builtin_memcpy(p, &v, sizeof(v)); }
-static inline void vbaWrite32LE(void *p, u32 v) { __builtin_memcpy(p, &v, sizeof(v)); }
 
 #define READ16LE(base) vbaRead16LE((const void *)(base))
 #define READ32LE(base) vbaRead32LE((const void *)(base))

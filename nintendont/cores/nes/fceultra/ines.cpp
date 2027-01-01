@@ -53,11 +53,7 @@ uint8 *MiscROM = NULL;
 uint8 *ExtraNTARAM = NULL;
 iNES_HEADER head;
 
-#ifdef FCEUGX
 CartInfo iNESCart;
-#else
-static CartInfo iNESCart;
-#endif
 
 uint8 Mirroring = 0;
 uint8 MirroringAs2bits = 0;
@@ -65,7 +61,6 @@ uint32 ROM_size = 0;
 uint32 VROM_size = 0;
 uint32 MiscROM_size = 0;
 char LoadedRomFName[4096]; //mbg merge 7/17/06 added
-char LoadedRomFNamePatchToUse[4096];
 
 static int CHRRAMSize = -1;
 static int iNES_Init(int num);
@@ -944,18 +939,15 @@ int iNESLoad(const char *name, FCEUFILE *fp, int OverwriteVidMode) {
 	if (GameInfo->type == GIT_VSUNI && !(head.ROM_type2 & 2)) {
 		switch (head.VS_hardware & 0xF) { 
 		case 0x0: GameInfo->vs_ppu = GIPPU_RC2C03B; break;
-		//case 0x1: GameInfo->vs_ppu = GIPPU_RPC2C03C; break;
 		case 0x2: GameInfo->vs_ppu = GIPPU_RP2C04_0001; break;
 		case 0x3: GameInfo->vs_ppu = GIPPU_RP2C04_0002; break;
 		case 0x4: GameInfo->vs_ppu = GIPPU_RP2C04_0003; break;
 		case 0x5: GameInfo->vs_ppu = GIPPU_RP2C04_0004; break;
 		case 0x6: GameInfo->vs_ppu = GIPPU_RC2C03B; break;
-		//case 0x7: GameInfo->ppu = GIPPU_RPC2C03C; break;
 		case 0x8: GameInfo->vs_ppu = GIPPU_RC2C05_01; break;
 		case 0x9: GameInfo->vs_ppu = GIPPU_RC2C05_02; break;
 		case 0xA: GameInfo->vs_ppu = GIPPU_RC2C05_03; break;
 		case 0xB: GameInfo->vs_ppu = GIPPU_RC2C05_04; break;
-		//case 0xC: GameInfo->ppu = GIPPU_RPC2C05_05; break;
 		default:
 			FCEU_PrintError("Vs. System PPU type is not supported at all.");
 			goto init_error;
@@ -1132,64 +1124,6 @@ init_ok:
 			FCEUI_SetVidSystem(0);
 	}
 	return LOADER_OK;
-}
-
-// bbit edited: the whole function below was added
-int iNesSave(void) {
-	char name[2048];
-
-	strcpy(name, LoadedRomFName);
-	if (strcmp(name + strlen(name) - 4, ".nes") != 0) { //para edit
-		strcat(name, ".nes");
-	}
-
-	return iNesSaveAs(name);
-}
-
-int iNesSaveAs(const char* name)
-{
-	//adelikat: TODO: iNesSave() and this have pretty much the same code, outsource the common code to a single function
-	//caitsith2: done. iNesSave() now gets filename and calls iNesSaveAs with that filename.
-	FILE *fp;
-
-	if ((GameInfo->type != GIT_CART) && (GameInfo->type != GIT_VSUNI)) return 0;
-	if (GameInterface != iNESGI) return 0;
-
-	fp = fopen(name, "wb");
-	if (!fp)
-		return 0;
-
-	if (fwrite(&head, 1, 16, fp) != 16)
-	{
-		fclose(fp);
-		return 0;
-	}
-
-	if (head.ROM_type & 4)
-	{
-		/* Trainer */
-		fwrite(trainerpoo, 512, 1, fp);
-	}
-
-	fwrite(ROM, 0x4000, ROM_size, fp);
-
-	if (head.VROM_size)
-		fwrite(VROM, 0x2000, head.VROM_size, fp);
-
-	fclose(fp);
-	return 1;
-}
-
-//para edit: added function below
-char *iNesShortFName(void) {
-	char *ret;
-
-	if (!(ret = strrchr(LoadedRomFName, '\\')))
-	{
-		if (!(ret = strrchr(LoadedRomFName, '/')))
-			return 0;
-	}
-	return ret + 1;
 }
 
 static int iNES_Init(int num) {

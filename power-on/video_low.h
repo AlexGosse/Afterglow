@@ -48,8 +48,6 @@ of Crazy Nation and the GC Linux project.
 void VIDEO_Init            (int VideoMode);
 void VIDEO_SetFrameBuffer  (void *FrameBufferAddr);
 void VIDEO_WaitVSync       (void);
-void VIDEO_BlackOut        (void);
-void VIDEO_Shutdown        (void);
 void VISetupEncoder        (void);
 
 #endif /* VIDEO_H */

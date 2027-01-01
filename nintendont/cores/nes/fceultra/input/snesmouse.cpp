@@ -71,8 +71,6 @@ static void WriteSNESMouse(uint8 v)
 		if (dx > 127) dx = 127;
 		if (dy > 127) dy = 127;
 
-		//FCEU_printf("SNES Mouse: %1d %3d, %1d %3d %1d x%1d\n",sx,dx,sy,dy,SNESMouse.mb,SNESMouse.sensitivity);
-
 		uint8 byte0 = 0x00;
 		uint8 byte1 =
 			0x1 | // signature

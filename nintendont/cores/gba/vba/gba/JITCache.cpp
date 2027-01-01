@@ -39,14 +39,7 @@
 
 #include "JIT.h"
 
-#if defined(__WIIU__) && VBA_JIT
-// CPUWrite*() consults smcPageFlags[] on every EWRAM/IWRAM write without first
-// asking whether the JIT is up, so the pointer must never be null.
-static u8 smcPageFlagsIdle[SMC_MAP_SIZE];
-#define SMC_PAGE_FLAGS_IDLE smcPageFlagsIdle
-#else
 #define SMC_PAGE_FLAGS_IDLE nullptr
-#endif
 
 JITCache jitCache;
 
@@ -115,7 +108,6 @@ BasicBlock* JITCache::registerBlock(u32 pc, u32 length, JITBlockFunc execute) {
 	u32 index = ((pc >> 1) ^ (pc >> 13)) & (HASH_TABLE_SIZE - 1);
 
 	u32 evictedPC = blockTable[index].startPC;
-	PROFILER_CACHE_EVICT(evictedPC, pc);
 
 	BasicBlock* block = &blockTable[index];
 
@@ -164,17 +156,13 @@ BasicBlock* JITCache::registerBlock(u32 pc, u32 length, JITBlockFunc execute) {
 		}
 	}
 
-	JIT_LOG_CACHE_EVENT(index, pc, evictedPC, arenaOffset, arenaOffset);
 	return block;
 }
 
 void JITCache::flushCache() {
 	if (!isInitialized) return;
-	PROFILER_CACHE_FLUSH_START();
-	JIT_LOG_CACHE_FLUSH();
 
 	JITWriteScope scope;
-	PROFILER_INC(codegenScopesFlush);
 
 	arenaOffset = 0;
 
@@ -215,7 +203,6 @@ void JITCache::flushCache() {
 		u32* branchFailBlock = emitPtr;
 		*emitPtr++ = PPC_BEQ(0);
 
-#ifndef __WIIU__
 		// 6. DIRECT PATCHING (Only runs for valid, executable JIT blocks!)
 		*emitPtr++ = PPC_MFLR(PPC_R10);
 		*emitPtr++ = PPC_ADDI(PPC_R10, PPC_R10, -4);
@@ -230,7 +217,6 @@ void JITCache::flushCache() {
 		*emitPtr++ = PPC_ICBI(0, PPC_R10);
 		*emitPtr++ = PPC_SYNC();
 		*emitPtr++ = PPC_ISYNC();
-#endif
 
 		// 8. Execute Target Block
 		*emitPtr++ = PPC_MTCTR(PPC_R12);
@@ -256,15 +242,11 @@ void JITCache::flushCache() {
 		DCStoreRange((void*)jitArena, stubSize);
 		ICInvalidateRange((void*)jitArena, stubSize);
 	}
-	PROFILER_CACHE_FLUSH_END();
 }
 
 // SMC eviction handler
 void JITCache::invalidateSMCTarget(u32 targetEA) {
 	JITWriteScope scope;
-	PROFILER_INC(codegenScopesSMC);
-	PROFILER_INC(smcInvalidateCalls);
-	bool didPatch = false;
 
 	// Maximum trace length is (JIT_TRACE_MAX_INSTRUCTIONS+1)*2 bytes. Maximum write size is 36 bytes.
 	// Branchless minimum boundary clamping at 0
@@ -295,7 +277,6 @@ void JITCache::invalidateSMCTarget(u32 targetEA) {
 					DCStoreRange(codePtr, 4);
 					ICInvalidateRange(codePtr, 4);
 					curr->execute = nullptr; // Mark execute as null to force cache miss on next lookup
-					didPatch = true;
 				}
 
 				// Remove block from the SMC bucket linked list
@@ -318,7 +299,6 @@ void JITCache::invalidateSMCTarget(u32 targetEA) {
 		}
 	}
 
-	if (didPatch) PROFILER_INC(smcInvalidatePatched);
 }
 
 #else // !VBA_JIT

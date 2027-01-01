@@ -110,7 +110,6 @@ struct SMCBailoutPatch {
 
 BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 	JITWriteScope scope;
-	PROFILER_INC(codegenScopesCompile);
 
 	DeferredBailout bailouts[MAX_BAILOUTS];
 	u32 bailoutCount = 0;
@@ -674,7 +673,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 		// BUFFER OVERFLOW PROTECTION: Ensure we have enough words for the worst-case instruction + Epilogue
 		if (arenaAllocated && (emitPtr - blockStart) > (s32)(MAX_WORDS - EPILOGUE_RESERVE_WORDS - bailoutCount * MAX_BAILOUT_STUB_WORDS - smcBailoutCount * MAX_SMC_BAILOUT_STUB_WORDS)) {
 			endBlock = true;
-			JIT_LOG_BAILOUT(currentPC, 0, BAILOUT_BUFFER_OVERFLOW);
 			break;
 		}
 
@@ -1106,7 +1104,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 					// NOTE: CMP (op == 1) only reads Rd, it does not modify it, so skip bailout!
 					if (actualRd == 15 && op != 1) {
 						endBlock = true;
-						JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_CONDITIONAL_BRANCH);
 						break;
 					}
 
@@ -1283,7 +1280,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 					AddCost(STATIC_DATA_TICKS_32(targetAddr) + STATIC_CODE_TICKS_16(currentPC) + 3);
 				} else {
 					endBlock = true;
-					JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_UNSUPPORTED_MEM_BANK);
 					break;
 				}
 				break;
@@ -1659,7 +1655,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 
 					if (numRegs == 0) {
 						endBlock = true;
-						JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_PUSH_POP_REGS);
 						break;
 					}
 
@@ -1875,7 +1870,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 				}
 				else {
 					endBlock = true;
-					JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_FMT14_UNSUPPORTED_OPCODE);
 				}
 				break;
 			}
@@ -1893,7 +1887,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 
 				if (numRegs == 0) {
 					endBlock = true;
-					JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_LDMIA_STMIA_REGS);
 					break;
 				}
 
@@ -2161,14 +2154,12 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 						// FALSE PATH (Branch Not Taken)
 						AddCost(STATIC_CODE_TICKS_SEQ16(currentPC + 2) + 1);
 					} else {
-						JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_CONDITIONAL_BRANCH);
 						endBlock = true;
 						break;
 					}
 				}
 				else {
 					endBlock = true;
-					JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_SWI_OPCODE); // SWI Unsupported
 				}
 				break;
 			}
@@ -2285,13 +2276,11 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 					blockTerminatedEarly = true;
 					break;
 				} else {
-					JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_BRANCH_WITH_LINK);
 					endBlock = true;
 				}
 				break;
 			}
 			default: {
-				JIT_LOG_BAILOUT(currentPC, opcode, BAILOUT_UNSUPPORTED_OPCODE);
 				endBlock = true;
 				break;
 			}
@@ -2304,7 +2293,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 	}
 
 	if (instrCount == 0) {
-		JIT_LOG_ARENA(startPC, arenaOffsetStart, MAX_WORDS, 0, MAX_WORDS);
 		// Nothing was ever compilable -- the arena was never touched at all.
 		return cache.registerBlock(startPC, 0, nullptr);
 	}
@@ -2439,8 +2427,6 @@ BasicBlock* JITCompileThumbTrace(u32 startPC, JITCache& cache) {
 	// Branchless 32-byte aligned rewind (protects against unsigned underflow natively)
 	s32 diff = (s32)(allocatedBytes - committedBytes);
 	u32 rewindAmount = diff & ~(diff >> 31);
-
-	JIT_LOG_ARENA(startPC, arenaOffsetStart, MAX_WORDS, emittedWords, rewindAmount / sizeof(u32));
 
 	cache.rewindJITMemory(rewindAmount);
 	JIT_CODE_MARK_DIRTY(blockStart, actualBytes);

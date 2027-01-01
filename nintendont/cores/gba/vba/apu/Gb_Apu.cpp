@@ -68,8 +68,6 @@ void Gb_Apu::apply_volume()
 	int data  = regs [vol_reg - start_addr];
 	int left  = data >> 4 & 7;
 	int right = data & 7;
-	//if ( data & 0x88 ) dprintf( "Vin: %02X\n", data & 0x88 );
-	//if ( left != right ) dprintf( "l: %d r: %d\n", left, right );
 	synth_volume( max( left, right ) + 1 );
 }
 

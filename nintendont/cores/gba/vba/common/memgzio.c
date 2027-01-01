@@ -39,11 +39,7 @@
 /*struct internal_state {int dummy;};*/ /* for buggy compilers */
 
 #ifndef Z_BUFSIZE
-#  ifdef MAXSEG_64K
-#    define Z_BUFSIZE 4096 /* minimize memory usage for 16-bit DOS */
-#  else
 #    define Z_BUFSIZE 16384
-#  endif
 #endif
 #ifndef Z_PRINTF_BUFSIZE
 #  define Z_PRINTF_BUFSIZE 4096
@@ -293,15 +289,11 @@ local gzFile gz_open(char *memory, const int available, const char *mode)
     if (s->mode == '\0') return destroy(s), (gzFile)Z_NULL;
 
     if (s->mode == 'w') {
-#ifdef NO_DEFLATE
-        err = Z_STREAM_ERROR;
-#else
         err = deflateInit2(&(s->stream), level,
                            Z_DEFLATED, -MAX_WBITS, DEF_MEM_LEVEL, strategy);
         /* windowBits is passed < 0 to suppress zlib header */
 
         s->stream.next_out = s->outbuf = (Byte*)ALLOC(Z_BUFSIZE);
-#endif
         if (err != Z_OK || s->outbuf == Z_NULL) {
             return destroy(s), (gzFile)Z_NULL;
         }
@@ -448,11 +440,7 @@ local int destroy(mem_stream *s)
 
     if (s->stream.state != NULL) {
 	if (s->mode == 'w') {
-#ifdef NO_DEFLATE
-	    err = Z_STREAM_ERROR;
-#else
 	    err = deflateEnd(&(s->stream));
-#endif
 	} else if (s->mode == 'r') {
 	    err = inflateEnd(&(s->stream));
 	}
@@ -560,8 +548,6 @@ int ZEXPORT memgzread(gzFile file, voidp buf, unsigned len)
     return (int)(len - s->stream.avail_out);
 }
 
-
-#ifndef NO_DEFLATE
 /* ===========================================================================
      Writes the given number of uncompressed bytes into the compressed file.
    gzwrite returns the number of bytes actually written (0 in case of error).
@@ -593,7 +579,6 @@ int ZEXPORT memgzwrite(gzFile file, const voidp buf, unsigned len)
 
     return (int)(len - s->stream.avail_in);
 }
-#endif
 /* ===========================================================================
      Flushes all pending output into the compressed file. The parameter
    flush is as in the deflate() function.
@@ -676,15 +661,11 @@ int ZEXPORT memgzclose(gzFile file)
     if (s == NULL) return Z_STREAM_ERROR;
 
     if (s->mode == 'w') {
-#ifdef NO_DEFLATE
-	return Z_STREAM_ERROR;
-#else
         err = do_flush (file, Z_FINISH);
         if (err != Z_OK) return destroy((mem_stream*)file);
 
         putLong (s->file, s->crc);
         putLong (s->file, s->stream.total_in);
-#endif
     }
     return destroy((mem_stream*)file);
 }

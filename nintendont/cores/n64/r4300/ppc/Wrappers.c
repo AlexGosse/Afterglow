@@ -124,12 +124,6 @@ void dynarec(unsigned int address){
 	ag_registers_in();
 	link_branch = NULL;	/* it was somewhere else a moment ago */
 	while(!r4300.stop){
-		//print_gecko("PC: %08X cop0[9]: %08X\r\n",address,r4300.reg_cop0[9]);
-#ifdef PROFILE
-		refresh_stat();
-		
-		start_section(TRAMP_SECTION);
-#endif
 		unsigned long paddr = update_invalid_addr(address);
 		/*
 		sprintf(txtbuffer, "trampolining to 0x%08x\n", address);
@@ -166,19 +160,10 @@ void dynarec(unsigned int address){
 
 		if(!code){
 			block_at(address>>12)->mips_code = (MIPS_instr*)fast_mem_access(paddr & ~0xFFF);
-#ifdef PROFILE
-			start_section(COMPILER_SECTION);
-#endif
-			//print_gecko("Recompile %08X\r\n",address);
 			func = recompile_block(block_at(address>>12), address);
 			code = func->code_addr[(address-func->start_addr)>>2];
-#ifdef PROFILE
-			end_section(COMPILER_SECTION);
-#endif
 		} else {
-#ifdef USE_RECOMP_CACHE
 			RecompCache_Update(func);
-#endif
 		}
 
 		// Create a link if possible
@@ -273,14 +258,8 @@ unsigned int decodeNInterpret(MIPS_instr mips, unsigned int pc,
                               int isDelaySlot){
 	r4300.delay_slot = isDelaySlot; // Make sure we set r4300.delay_slot properly
 	r4300.pc = pc;
-#ifdef PROFILE
-	start_section(INTERP_SECTION);
-#endif
 	prefetch_opcode(mips);
 	interp_ops[MIPS_GET_OPCODE(mips)]();
-#ifdef PROFILE
-	end_section(INTERP_SECTION);
-#endif
 	r4300.delay_slot = 0;
 
 	if(r4300.pc != pc + 4) r4300.noCheckInterrupt = 1;
@@ -288,20 +267,9 @@ unsigned int decodeNInterpret(MIPS_instr mips, unsigned int pc,
 	return r4300.pc != pc + 4 ? r4300.pc : 0;
 }
 
-#ifdef COMPARE_CORE
-int dyna_update_count(unsigned int pc, int isDelaySlot){
-#else
 int dyna_update_count(unsigned int pc){
-#endif
 	Count += ((pc - r4300.last_pc) >> 2) * count_per_op;
 	r4300.last_pc = pc;
-
-#ifdef COMPARE_CORE
-	if(isDelaySlot){
-		r4300.pc = pc;
-		compare_core();
-	}
-#endif
 
 	return cp0_cycle_count;
 }
@@ -362,7 +330,6 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 	const int iend   = reverse ? -1        : count;
 	const int istep  = reverse ? -1        : 1;
 
-	//start_section(DYNAMEM_SECTION);
 	r4300.pc = pc;
 	r4300.delay_slot = isDelaySlot;
 	
@@ -617,7 +584,6 @@ unsigned int dyna_mem(unsigned int addr, unsigned int value, int count,
 	r4300.delay_slot = 0;
 
 	if(r4300.pc != pc) r4300.noCheckInterrupt = 1;
-	//end_section(DYNAMEM_SECTION);
 	return r4300.pc != pc ? r4300.pc : 0;
 }
 #endif

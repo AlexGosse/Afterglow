@@ -32,112 +32,6 @@ u32 boot2_run(u32 hi, u32 lo)
 	return req->args[0];
 }
 
-tmd *boot2_tmd(void)
-{
-	tmd *ret = phys_to_virt(ipc_exchange(IPC_BOOT2_TMD, 0)->args[0]);
-	sync_before_read(ret, sizeof(tmd));
-	return ret;
-}
-
-void getotp(otp_t *otp)
-{
-	sync_before_read(otp, sizeof(*otp));
-	ipc_exchange(IPC_KEYS_GETOTP, 1, virt_to_phys(otp));
-}
-
-void getMiniGitVer(char *buf, u16 len)
-{
-	if (len < 32)
-	{
-		memset((void *)buf, 0, 32);
-		return;
-	}
-	sync_before_read(buf, len);
-	ipc_exchange(IPC_SYS_GETGITS, 1, virt_to_phys(buf));
-}
-
-void getseeprom(seeprom_t *seeprom)
-{
-	sync_before_read(seeprom, sizeof(*seeprom));
-	ipc_exchange(IPC_KEYS_GETEEP, 1, virt_to_phys(seeprom));
-}
-
-void aes_reset(void)
-{
-	ipc_exchange(IPC_AES_RESET, 0);
-}
-
-void aes_set_key(u8 *key)
-{
-	u32 *keyptr = (u32 *)key;
-	ipc_exchange(IPC_AES_SETKEY, 4, keyptr[0], keyptr[1], keyptr[2], keyptr[3]);
-}
-
-void aes_set_iv(u8 *iv)
-{
-	u32 *ivptr = (u32 *)iv;
-	ipc_exchange(IPC_AES_SETIV, 4, ivptr[0], ivptr[1], ivptr[2], ivptr[3]);
-}
-
-void aes_decrypt(u8 *src, u8 *dst, u32 blocks, u8 keep_iv)
-{
-	sync_after_write(src, (blocks+1)*16);
-	ipc_exchange(IPC_AES_DECRYPT, 4, virt_to_phys(src), virt_to_phys(dst), blocks, keep_iv);
-	sync_before_read(dst, (blocks+1)*16);
-}
-
-void nand_reset(void)
-{
-	ipc_exchange(IPC_NAND_RESET, 0);
-}
-
-u32 nand_getid(void)
-{
-	static u8 idbuf[64] __attribute__((aligned(64)));
-
-	ipc_exchange(IPC_NAND_GETID, 1, virt_to_phys(&idbuf));
-	sync_before_read(idbuf, 0x40);
-
-	return idbuf[0] << 24 | idbuf[1] << 16 | idbuf[2] << 8 | idbuf[3];
-}
-
-u8 nand_status(void)
-{
-	static u8 buf[64] __attribute__((aligned(64)));
-
-	ipc_exchange(IPC_NAND_STATUS, 1, virt_to_phys(&buf));
-	sync_before_read(buf, 0x40);
-
-	return buf[0];
-}
-
-int nand_read(u32 pageno, void *data, void *ecc)
-{
-	if (data)
-		sync_before_read(data, 0x800);
-	if (ecc)
-		sync_before_read(ecc, 0x40);
-	return ipc_exchange(IPC_NAND_READ, 3, pageno,
-		(!data ? (u32)-1 : virt_to_phys(data)),
-		(!ecc ? (u32)-1 : virt_to_phys(ecc)))->args[0];
-}
-
-void nand_write(u32 pageno, void *data, void *ecc)
-{
-	if (data)
-		sync_after_write(data, 0x800);
-	if (ecc)
-		sync_after_write(ecc, 0x40);
-	ipc_exchange(IPC_NAND_WRITE, 3, pageno,
-		(!data ? (u32)-1 : virt_to_phys(data)),
-		(!ecc ? (u32)-1 : virt_to_phys(ecc)));
-}
-
-void nand_erase(u32 pageno)
-{
-	ipc_exchange(IPC_NAND_ERASE, 1, pageno);
-}
-
 int sd_mount(void)
 {
 	return ipc_exchange(IPC_SDMMC_ACK, 0)->args[0];
@@ -146,18 +40,6 @@ int sd_mount(void)
 int sd_get_state(void)
 {
 	return ipc_exchange(IPC_SDMMC_STATE, 0)->args[0];
-}
-
-int sd_protected(void)
-{
-//	return (ipc_exchange(IPC_SD_GETSTATE, 0)->args[0] & SDHC_WRITE_PROTECT) == SDHC_WRITE_PROTECT;
-	return 0;
-}
-
-int sd_select(void)
-{
-	return 1;
-//	return ipc_exchange(IPC_SD_SELECT, 0)->args[0];
 }
 
 int sd_read(u32 start_block, u32 blk_cnt, void *buffer)

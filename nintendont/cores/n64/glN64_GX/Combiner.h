@@ -246,45 +246,13 @@ int aAExpanded[] =
 	SHADE_ALPHA,		ENV_ALPHA,			ONE,				ZERO
 };
 
-int CCEncodeA[] =
-{
-	0, 1, 2, 3, 4, 5, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 7, 15, 15, 6, 15
-};
 
-int CCEncodeB[] =
-{
-	0, 1, 2, 3, 4, 5, 6, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 7, 15, 15, 15
-};
 
-int CCEncodeC[] =
-{
-	0, 1, 2, 3, 4, 5, 31, 6, 7, 8, 9, 10, 11, 12, 13, 14, 31, 31, 15, 31, 31
-};
 
-int CCEncodeD[] =
-{
-	0, 1, 2, 3, 4, 5, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 6, 15
-};
 
-DWORD64 ACEncodeA[] =
-{
-	7, 7, 7, 7, 7, 7, 7, 7, 0, 1, 2, 3, 4, 5, 7, 7, 7, 7, 7, 6, 7
-};
 
-DWORD64 ACEncodeB[] =
-{
-	7, 7, 7, 7, 7, 7, 7, 7, 0, 1, 2, 3, 4, 5, 7, 7, 7, 7, 7, 6, 7
-};
 
-DWORD64 ACEncodeC[] =
-{
-	7, 7, 7, 7, 7, 7, 7, 7, 0, 1, 2, 3, 4, 5, 7, 6, 7, 7, 7, 7, 7
-};
 
-DWORD64 ACEncodeD[] =
-{
-	7, 7, 7, 7, 7, 7, 7, 7, 0, 1, 2, 3, 4, 5, 7, 7, 7, 7, 7, 6, 7
-};
 #else
 extern int saRGBExpanded[];
 extern int sbRGBExpanded[];
@@ -294,14 +262,6 @@ extern int saAExpanded[];
 extern int sbAExpanded[];
 extern int mAExpanded[];
 extern int aAExpanded[];
-extern int CCEncodeA[];
-extern int CCEncodeB[];
-extern int CCEncodeC[];
-extern int CCEncodeD[];
-extern DWORD64 ACEncodeA[];
-extern DWORD64 ACEncodeB[];
-extern DWORD64 ACEncodeC[];
-extern DWORD64 ACEncodeD[];
 #endif
 
 struct CachedCombiner

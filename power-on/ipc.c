@@ -111,14 +111,6 @@ int ipc_initialize(void)
 	return 0;
 }
 
-void ipc_shutdown(void)
-{
-	if(!initialized)
-		return;
-	ipc_flush();
-	initialized = 0;
-}
-
 void ipc_vpost(u32 code, u32 tag, u32 num_args, va_list ap)
 {
 	int arg = 0;
@@ -162,23 +154,6 @@ void ipc_post(u32 code, u32 tag, u32 num_args, ...)
 
 	if(num_args)
 		va_end(ap);
-}
-
-void ipc_flush(void)
-{
-	int n = 0;
-	if(!initialized) {
-		gecko_printf("IPC: not inited\n");
-		return;
-	}
-	while(peek_inhead() != in_tail) {
-		usleep(10);
-		if(n++ > 20000) {
-			gecko_printf("IPC: ARM might be stuck, still waiting for inhead %d == intail %d\n",
-				peek_inhead(), in_tail);
-			n = 0;
-		}
-	}
 }
 
 // last IPC message received, copied because we need to make space in the queue

@@ -286,10 +286,3 @@ void Mapper69_Init(CartInfo *info) {
 	Mapper69_ESI();
 	AddExState(&StateRegs, ~0, 0, 0);
 }
-
-void NSFAY_Init(void) {
-	sndcmd = 0;
-	SetWriteHandler(0xC000, 0xDFFF, M69SWrite0);
-	SetWriteHandler(0xE000, 0xFFFF, M69SWrite1);
-	Mapper69_ESI();
-}

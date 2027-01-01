@@ -88,10 +88,8 @@ typedef struct {
 	void (*CheckInterrupts)( void );
 } GFX_INFO;
 
-#ifdef __GX__
 void gfx_set_fb(unsigned int*, unsigned int*);
 void showLoadIcon(void);
-#endif // __GX__
 /******************************************************************
   Function: CaptureScreen
   Purpose:  This function dumps the current frame to a file

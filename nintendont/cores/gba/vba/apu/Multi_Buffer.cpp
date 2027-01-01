@@ -15,10 +15,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA */
 
 #include "blargg_source.h"
 
-#ifdef BLARGG_ENABLE_OPTIMIZER
-	#include BLARGG_ENABLE_OPTIMIZER
-#endif
-
 Multi_Buffer::Multi_Buffer( int spf ) : samples_per_frame_( spf )
 {
 	length_                 = 0;
@@ -104,15 +100,6 @@ void Tracked_Blip_Buffer::remove_samples( long n )
 {
 	remove_( n );
 	Blip_Buffer::remove_samples( n );
-}
-
-void Tracked_Blip_Buffer::remove_all_samples()
-{
-	long avail = samples_avail();
-	if ( !non_silent() )
-		remove_silence( avail );
-	else
-		remove_samples( avail );
 }
 
 long Tracked_Blip_Buffer::read_samples( blip_sample_t* out, long count )

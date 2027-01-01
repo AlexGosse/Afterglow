@@ -77,11 +77,6 @@ static void ZapperFrapper(int w, uint8 *bg, uint8 *spr, uint32 linets, int final
 endo:
 	ZD[w].zappo=final;
 
-#ifndef FCEUGX
-    //if this was a miss, clear out the hit
-    if(ZD[w].mzb&2)
-        ZD[w].zaphit=0;
-#endif
 }      
 
 static INLINE int CheckColor(int w)
@@ -105,7 +100,6 @@ static INLINE int CheckColor(int w)
             uint8 a1 = pix[ZD[w].mzx];
             a1&=63;
             uint32 sum=palo[a1].r+palo[a1].g+palo[a1].b;
-            //return ZD[w].zaphit = sum != 0;
             ZD[w].zaphit = (sum>=100*3)?1:0;
         }
         else
@@ -116,16 +110,8 @@ static INLINE int CheckColor(int w)
         return ZD[w].zaphit?0:1;
     }
 
-
-#ifdef FCEUGX
 	if((ZD[w].zaphit+100)>=(timestampbase+timestamp)
 		&& !(ZD[w].mzb&2)) return 0;
-#else
-    if((ZD[w].zaphit+100)>=(timestampbase+timestamp))
-    {
-        return 0;
-    }
-#endif
 
 	return 1;
 }
@@ -146,8 +132,7 @@ static uint8 ReadZapperVS(int w)
 		if(!CheckColor(w))
 			ret|=0x1;
 	}
-	if(!fceuindbg)
-		ZD[w].zap_readbit++; 
+	ZD[w].zap_readbit++; 
 	return ret;
 }
 
@@ -174,7 +159,6 @@ static void DrawZapper(int w, uint8 *buf, int arg)
 static void UpdateZapper(int w, void *data, int arg)
 {
 	uint32 *ptr=(uint32 *)data;
-#ifdef FCEUGX
 	if(ZD[w].bogo)
 		ZD[w].bogo--;	
 	if(ptr[2]&3 && (!(ZD[w].mzb&3)))
@@ -183,31 +167,6 @@ static void UpdateZapper(int w, void *data, int arg)
 	ZD[w].mzx=ptr[0];
 	ZD[w].mzy=ptr[1];
 	ZD[w].mzb=ptr[2];
-#else
-	bool newclicked = (ptr[2]&3)!=0;
-	bool oldclicked = (ZD[w].lastInput)!=0;
-
-	if(ZD[w].bogo)
-	{
-		ZD[w].bogo--;	
-	}
-
-	ZD[w].lastInput = ptr[2]&3;
-
-    //woah.. this looks like broken bit logic.
-	if (newclicked && !oldclicked)
-	{
-		ZD[w].bogo=5;
-		ZD[w].mzb=ptr[2];
-		ZD[w].mzx=ptr[0];
-		ZD[w].mzy=ptr[1];
-	}
-	// Always update X,Y so that gunsight draw function
-	// is always following the cursor.
-	ZD[w].mzx=ptr[0];
-	ZD[w].mzy=ptr[1];
-    }
-#endif
 }
 
 static void LogZapper(int w, MovieRecord* mr)

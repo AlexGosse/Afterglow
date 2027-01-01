@@ -9,9 +9,7 @@
  * All credit goes to https://github.com/gonetz/GLideN64/blob/master/src/uCodes/F3DEX095.cpp
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include "glN64.h"
 #include "Debug.h"

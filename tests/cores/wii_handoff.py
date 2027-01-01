@@ -2,7 +2,7 @@
 from pathlib import Path
 import tempfile
 
-from quick_input import ROOT, SRC, compile_test, run
+from quick_input import ROOT, compile_test, run
 from check import DST
 
 

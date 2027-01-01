@@ -12,7 +12,6 @@
 bool soundInit();
 
 // Manages sound volume, where 1.0 is normal
-void soundSetVolume( float );
 float soundGetVolume();
 
 // Manages muting bitmask. The bits control the following channels:
@@ -22,7 +21,6 @@ float soundGetVolume();
 // 0x008 Noise
 // 0x100 PCM 1
 // 0x200 PCM 2
-void soundSetEnable( int mask );
 int  soundGetEnable();
 
 // Pauses/resumes system sound output

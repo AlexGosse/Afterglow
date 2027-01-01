@@ -781,14 +781,3 @@ convert(UINTMAX_T value, char *buf, size_t size, int base, int caps)
 	return (int)pos;
 }
 
-int snprintf(char *buffer, size_t size, const char *fmt, ...)
-{
-	va_list args;
-	int i;
-
-	va_start(args, fmt);
-	i = vsnprintf(buffer, size, fmt, args);
-	va_end(args);
-	return i;
-}
-

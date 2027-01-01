@@ -9,7 +9,6 @@
  *
 **/
 
-#ifdef __GX__
 #include <stdio.h>
 #include <gccore.h>
 #include <malloc.h>
@@ -17,8 +16,6 @@
 #include "../gui/DEBUG.h"
 #include "../main/timers.h"
 #include "../main/wii64config.h"
-//#include "Textures.h"
-#endif // __GX__
 
 #include <math.h>
 #include "glN64.h"
@@ -32,35 +29,27 @@
 #include "FrameBuffer.h"
 #include "Debug.h"
 #include "F3D.h"
-#ifdef __GX__
 #include "Textures.h"
-#endif // __GX__
 
 VIInfo VI;
 
 extern GXRModeObj *vmode, *rmode;
 extern int GX_xfb_offset;
 
-#ifdef __GX__
-char printToScreen;
-char showFPSonScreen;
 char renderCpuFramebuffer;
 
 /*bool updateDEBUGflag;
 bool new_fb;
 unsigned int* xfb[2];
 int which_fb;*/
-#endif // __GX__
 
 static u32 widthPrev = 0;
 
 void VI_UpdateSize()
 {
 	f32 xScale = _FIXED2FLOAT( _SHIFTR( *REG.VI_X_SCALE, 0, 12 ), 10 );
-	//f32 xOffset = _FIXED2FLOAT( _SHIFTR( *REG.VI_X_SCALE, 16, 12 ), 10 );
 
 	f32 yScale = _FIXED2FLOAT( _SHIFTR( *REG.VI_Y_SCALE, 0, 12 ), 10 );
-	//f32 yOffset = _FIXED2FLOAT( _SHIFTR( *REG.VI_Y_SCALE, 16, 12 ), 10 );
 
 	u32 hEnd = _SHIFTR( *REG.VI_H_START, 0, 10 );
 	u32 hStart = _SHIFTR( *REG.VI_H_START, 16, 10 );
@@ -149,7 +138,6 @@ void VI_UpdateScreen()
 	}
 }
 
-#ifdef __GX__
 void VI_GX_init() {
 	VI.updateOSD = true;
 	VI.EFBcleared = true;
@@ -177,18 +165,10 @@ void VI_GX_renderCpuFramebuffer()
 	//Only render N64 framebuffer in RDRAM and not EFB drawn by glN64
 	if (!(*REG.VI_STATUS & 3)) //bpp != 16 or 32
 	{
-#ifdef SHOW_DEBUG
-		sprintf(txtbuffer,"VI (CpuFramebuffer): No bits per pixel specified");
-		DEBUG_print(txtbuffer,DBG_VIINFO); 
-#endif
 		return; 
 	}
 	if (!*REG.VI_H_START)
 	{
-#ifdef SHOW_DEBUG
-		sprintf(txtbuffer,"VI (CpuFramebuffer): VI_H_START_REG is NULL");
-		DEBUG_print(txtbuffer,DBG_VIINFO); 
-#endif
 		return; 
 	}
 	VI_UpdateSize();
@@ -199,14 +179,7 @@ void VI_GX_renderCpuFramebuffer()
 	if(!GXtexCache)
 	{
 		GXtexCache = (heap_cntrl*)malloc(sizeof(heap_cntrl));
-#ifdef HW_RVL
 		__lwp_heap_init(GXtexCache, TEXCACHE_LO,GX_TEXTURE_CACHE_SIZE, 32);
-#else //HW_RVL
-		__lwp_heap_init(GXtexCache, memalign(32,GX_TEXTURE_CACHE_SIZE),GX_TEXTURE_CACHE_SIZE, 32);
-#endif //!HW_RVL
-#ifdef SHOW_DEBUG
-		DEBUG_registerHeap(GXtexCache, "TEX");
-#endif
 	}
 	u16* FBtex = (u16*) __lwp_heap_allocate(GXtexCache,FBtexW*FBtexH*2+32);
 	while (!FBtex && TextureCache_FreeOneTexture())
@@ -214,10 +187,6 @@ void VI_GX_renderCpuFramebuffer()
 
 	if (!FBtex)
 	{
-#ifdef SHOW_DEBUG
-		sprintf(txtbuffer,"VI (CpuFramebuffer): out of texture cache");
-		DEBUG_print(txtbuffer,DBG_VIINFO);
-#endif
 		return;
 	}
 	GXTexObj	FBtexObj;
@@ -350,4 +319,3 @@ void VI_GX_renderCpuFramebuffer()
 	__lwp_heap_free(GXtexCache, FBtex);
 }
 
-#endif // __GX__

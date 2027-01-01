@@ -264,8 +264,6 @@ void gbRenderLine()
         inUseRegister_WY = oldRegister_WY;
         if (register_LY>oldRegister_WY)
           gbWindowLine = 146;
-     // for (i = 0; i<160; i++)
-     //   gbWindowColor[i] = gbLineMix[i];
       }
 
       int wy = inUseRegister_WY;
@@ -302,11 +300,8 @@ void gbRenderLine()
             if (swx == 1)
               swx = 2;
 
-            //bx >>= ((gbSCXLine[0]+(((swx>1) && (swx != 7)) ? 1 : 0)) & 7);
-
             if ((swx == 7))
             {
-              //wx = 0;
               if ((gbWindowLine>0) || (wy == 0))
                 swx = 0;
             }
@@ -422,8 +417,6 @@ void gbRenderLine()
             tile_pattern_address = tile_pattern + tile * 16 + by * 2;
           }
 
-          //for (i = swx; i<160; i++)
-          //  gbLineMix[i] = gbWindowColor[i];
           gbWindowLine++;
         }
       }

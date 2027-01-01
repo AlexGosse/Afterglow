@@ -8,11 +8,9 @@
  *
 **/
 
-//#ifdef __GX__
 #include <gccore.h>
 #include "../gui/DEBUG.h"
 #include <stdio.h>
-//#endif // __GX__
 
 //#ifndef __LINUX__
 //# include <windows.h>
@@ -23,7 +21,6 @@
 # ifndef max
 #  define max(a,b) ((a) > (b) ? (a) : (b))
 # endif
-//#endif
 #include "OpenGL.h"
 #include "Combiner.h"
 #include "TEV_combiner.h"
@@ -169,31 +166,6 @@ void Init_TEV_combine()	//Called at Combiner Init
 	TextureCache_ActivateDummy( 0 );
 	TextureCache_ActivateDummy( 1 );
 	TextureCache_ActivateDummy( 2 );
-
-	/*
-	if ((OGL.ARB_texture_env_crossbar) || (OGL.NV_texture_env_combine4) || (OGL.ATIX_texture_env_route))
-	{
-		TexEnvArgs[TEXEL0].source = GL_TEXTURE0_ARB;
-		TexEnvArgs[TEXEL0_ALPHA].source = GL_TEXTURE0_ARB;
-
-		TexEnvArgs[TEXEL1].source = GL_TEXTURE1_ARB;
-		TexEnvArgs[TEXEL1_ALPHA].source = GL_TEXTURE1_ARB;
-	}
-
-	if (OGL.ATI_texture_env_combine3)
-	{
-		TexEnvArgs[ONE].source = GL_ONE;
-		TexEnvArgs[ZERO].source = GL_ZERO;
-	}*/
-}
-
-void Uninit_TEV_combine()	//Never Called...
-{
-/*	for (int i = 0; i < OGL.maxTextureUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glTexEnvi( GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE );
-	}*/
 }
 
 void Update_TEV_combine_Colors( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates()
@@ -253,10 +225,6 @@ void Update_TEV_combine_Colors( TEVCombiner *TEVcombiner )	//Called from OGL_Upd
 			GX_SetTevKColor(TEVconstRegs[TEVcombiner->TEVconstant[i]].tev_regid, GXconstantColor);
 
 #ifdef DBGCOMBINE
-#ifdef GLN64_SDLOG
-			sprintf(txtbuffer,"SetTEVConst: TEVinp %d, TEVind %d, TEVregID %d, GXcol %d,%d,%d,%d\n", i, TEVcombiner->TEVconstant[i], TEVconstRegs[TEVcombiner->TEVconstant[i]].tev_regid, GXconstantColor.r, GXconstantColor.g, GXconstantColor.b, GXconstantColor.a);
-			DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
 #endif // DBGCOMBINE
 		}
 	}
@@ -266,8 +234,6 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 {
 	u8 alphaTEX, alphaCONST, colorTEX, colorCONST;
 	bool colorCONST_AAA;
-//	bool useT0, useT1;
-//	int curUnitA, curUnitC, combinedUnit; //, iA, iC, jA, jC, numConst;
 	u8 currStageA, currStageC;
 
 	TEVCombiner *TEVcombiner = (TEVCombiner*)malloc( sizeof( TEVCombiner ) );
@@ -290,10 +256,6 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 
 	currStageA = 0;
 	currStageC = 0;
-//	iA = 0;
-//	iC = 0;
-//	jA = 0;
-//	jC = 0;
 
 	for (int i = 0; i < alpha->numStages; i++)
 	{
@@ -756,38 +718,7 @@ TEVCombiner *Compile_TEV_combine( Combiner *color, Combiner *alpha )
 	TEVcombiner->numColChans = 1;	//input for GX_SetNumChans(u8 num)
 	TEVcombiner->numTevStages = currStageA;	//input for GX_SetNumTevStages(u8 num)
 
-#if 0 //def DBGCOMBINE
-	sprintf(txtbuffer,"TEV:%d stages, %d tex, %d chans", TEVcombiner->numTevStages, TEVcombiner->numTexGens, TEVcombiner->numColChans);
-	DEBUG_print(txtbuffer,18);
-
-	for (u8 tevstage = 0; tevstage < TEVcombiner->numTevStages; tevstage++)
-	{
-		sprintf(txtbuffer,"stage%d: tx %d, map %d, col %d; inCol %d, %d, %d, %d; ColorOp %d, ColorOut %d", tevstage, TEVcombiner->TEVstage[tevstage].texcoord, TEVcombiner->TEVstage[tevstage].texmap, TEVcombiner->TEVstage[tevstage].color, TEVcombiner->TEVstage[tevstage].colorA, TEVcombiner->TEVstage[tevstage].colorB, TEVcombiner->TEVstage[tevstage].colorC, TEVcombiner->TEVstage[tevstage].colorD, TEVcombiner->TEVstage[tevstage].colorTevop, TEVcombiner->TEVstage[tevstage].colorTevRegOut);
-		DEBUG_print(txtbuffer,19+2*tevstage);
-		sprintf(txtbuffer," Kcol %d, Kalp %d;  inAlpha %d, %d, %d, %d; AlphaOp %d, AlphaOut %d", TEVcombiner->TEVstage[tevstage].tevKColSel, TEVcombiner->TEVstage[tevstage].tevKAlphaSel, TEVcombiner->TEVstage[tevstage].alphaA, TEVcombiner->TEVstage[tevstage].alphaB, TEVcombiner->TEVstage[tevstage].alphaC, TEVcombiner->TEVstage[tevstage].alphaD, TEVcombiner->TEVstage[tevstage].alphaTevop, TEVcombiner->TEVstage[tevstage].alphaTevRegOut);
-		DEBUG_print(txtbuffer,20+2*tevstage);
-	}
-#endif
-
 	return TEVcombiner;
-}
-
-void BeginTextureUpdate_TEV_combine()	//Called from OGL_UpdateStates() before loading new textures.
-{
-/*	for (int i = 0; i < OGL.maxTextureUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glDisable( GL_TEXTURE_2D );
-	}*/
-}
-
-void EndTextureUpdate_TEV_combine()	//Never called - Set_texture_env_combine() is called instead.
-{
-/*	for (int i = 0; i < ((TexEnvCombiner*)combiner.current->compiled)->usedUnits; i++)
-	{
-		glActiveTextureARB( GL_TEXTURE0_ARB + i );
-		glEnable( GL_TEXTURE_2D );
-	}*/
 }
 
 void Set_TEV_combine( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates() after loading new textures.
@@ -806,11 +737,6 @@ void Set_TEV_combine( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates(
 	GX_SetNumTevStages(TEVcombiner->numTevStages + 1);	//TODO: Rearrange code to make this smarter.
 
 #ifdef DBGCOMBINE
-#ifdef GLN64_SDLOG
-	sprintf(txtbuffer,"TEV:%d stages, %d tex, %d chans\n", TEVcombiner->numTevStages, TEVcombiner->numTexGens, TEVcombiner->numColChans);
-//	DEBUG_print(txtbuffer,18);
-	DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
 #endif // DBGCOMBINE
 
 	//Set TEV stage variables
@@ -825,14 +751,6 @@ void Set_TEV_combine( TEVCombiner *TEVcombiner )	//Called from OGL_UpdateStates(
 		GX_SetTevKAlphaSel(tevstage, TEVcombiner->TEVstage[tevstage].tevKAlphaSel);
 
 #ifdef DBGCOMBINE
-#ifdef GLN64_SDLOG
-		sprintf(txtbuffer,"stage%d: tx %d, map %d, col %d; inCol %d, %d, %d, %d; ColorOp %d, ColorOut %d\n", tevstage, TEVcombiner->TEVstage[tevstage].texcoord, TEVcombiner->TEVstage[tevstage].texmap, TEVcombiner->TEVstage[tevstage].color, TEVcombiner->TEVstage[tevstage].colorA, TEVcombiner->TEVstage[tevstage].colorB, TEVcombiner->TEVstage[tevstage].colorC, TEVcombiner->TEVstage[tevstage].colorD, TEVcombiner->TEVstage[tevstage].colorTevop, TEVcombiner->TEVstage[tevstage].colorTevRegOut);
-//		DEBUG_print(txtbuffer,19+2*tevstage);
-		DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-		sprintf(txtbuffer," Kcol %d, Kalp %d;  inAlpha %d, %d, %d, %d; AlphaOp %d, AlphaOut %d\n", TEVcombiner->TEVstage[tevstage].tevKColSel, TEVcombiner->TEVstage[tevstage].tevKAlphaSel, TEVcombiner->TEVstage[tevstage].alphaA, TEVcombiner->TEVstage[tevstage].alphaB, TEVcombiner->TEVstage[tevstage].alphaC, TEVcombiner->TEVstage[tevstage].alphaD, TEVcombiner->TEVstage[tevstage].alphaTevop, TEVcombiner->TEVstage[tevstage].alphaTevRegOut);
-//		DEBUG_print(txtbuffer,20+2*tevstage);
-		DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
 #endif // DBGCOMBINE
 	}
 	//Configure final stage for Ztexture

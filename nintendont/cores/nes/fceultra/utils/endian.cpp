@@ -52,29 +52,6 @@
 # define LOCAL_TO_LE_64(x) (x)
 #endif
 
-///endian-flips count bytes.  count should be even and nonzero.
-void FlipByteOrder(uint8 *src, uint32 count)
-{
-	uint8 *start=src;
-	uint8 *end=src+count-1;
-
-	if((count&1) || !count)        return;         /* This shouldn't happen. */
-
-	// Swap each pair once: count/2 swaps. (The loop used to run count times,
-	// which swapped every pair twice and left the bytes exactly as they were.)
-	count>>=1;
-	while(count--)
-	{
-		uint8 tmp;
-
-		tmp=*end;
-		*end=*start;
-		*start=tmp;
-		end--;
-		start++;
-	}
-}
-
 ///writes a little endian 16bit value to the specified file
 int write16le(uint16 b, FILE *fp)
 {
@@ -128,11 +105,7 @@ int read32le(uint32 *Bufo, FILE *fp)
 	uint32 buf;
 	if(fread(&buf,1,4,fp)<4)
 		return 0;
-#ifdef FCEU_LITTLE_ENDIAN
-	*(uint32*)Bufo=buf;
-#else
 	*(uint32*)Bufo=((buf&0xFF)<<24)|((buf&0xFF00)<<8)|((buf&0xFF0000)>>8)|((buf&0xFF000000)>>24);
-#endif
 	return 1;
 }
 
@@ -141,11 +114,7 @@ int read16le(uint16 *Bufo, std::istream *is)
 	uint16 buf;
 	if(is->read((char*)&buf,2).gcount() != 2)
 		return 0;
-#ifdef FCEU_LITTLE_ENDIAN
-	*Bufo=buf;
-#else
 	*Bufo = FCEU_de16lsb((uint8*)&buf);
-#endif
 	return 1;
 }
 
@@ -155,11 +124,7 @@ int read64le(uint64 *Bufo, std::istream *is)
 	uint64 buf;
 	if(is->read((char*)&buf,8).gcount() != 8)
 		return 0;
-#ifdef FCEU_LITTLE_ENDIAN
-	*Bufo=buf;
-#else
 	*Bufo = FCEU_de64lsb((uint8*)&buf);
-#endif
 	return 1;
 }
 
@@ -169,25 +134,17 @@ int read32le(uint32 *Bufo, std::istream *is)
 	uint32 buf;
 	if(is->read((char*)&buf,4).gcount() != 4)
 		return 0;
-#ifdef FCEU_LITTLE_ENDIAN
-	*(uint32*)Bufo=buf;
-#else
 	*(uint32*)Bufo=((buf&0xFF)<<24)|((buf&0xFF00)<<8)|((buf&0xFF0000)>>8)|((buf&0xFF000000)>>24);
-#endif
 	return 1;
 }
 
 ///reads a little endian 16bit value from the specified file
 int read16le(char *d, FILE *fp)
 {
-#ifdef FCEU_LITTLE_ENDIAN
-	return((fread(d,1,2,fp)<2)?0:2);
-#else
 	int ret;
 	ret=fread(d+1,1,1,fp);
 	ret+=fread(d,1,1,fp);
 	return ret<2?0:2;
-#endif
 }
 
 ///stores a 32bit value into the provided byte array in guaranteed little endian form
@@ -262,8 +219,6 @@ int write32le(u32 b, EMUFILE *fp)
 	return 4;
 }
 
-void writebool(bool b, EMUFILE* os) { write32le(b?1:0,os); }
-
 int write64le(uint64 b, EMUFILE* os)
 {
 	uint8 s[8];
@@ -285,11 +240,7 @@ int read32le(uint32 *Bufo, EMUFILE *fp)
 	uint32 buf=0;
 	if(fp->_fread(&buf,4)<4)
 		return 0;
-#ifdef LOCAL_LE
-	*(u32*)Bufo=buf;
-#else
 	*(u32*)Bufo=((buf&0xFF)<<24)|((buf&0xFF00)<<8)|((buf&0xFF0000)>>8)|((buf&0xFF000000)>>24);
-#endif
 	return 1;
 }
 
@@ -298,11 +249,7 @@ int read16le(u16 *Bufo, EMUFILE *is)
 	u16 buf=0;
 	if(is->_fread((char*)&buf,2) != 2)
 		return 0;
-#ifdef LOCAL_LE
-	*Bufo=buf;
-#else
 	*Bufo = LE_TO_LOCAL_16(buf);
-#endif
 	return 1;
 }
 
@@ -311,10 +258,6 @@ int read64le(uint64 *Bufo, EMUFILE *is)
 	uint64 buf=0;
 	if(is->_fread((char*)&buf,8) != 8)
 		return 0;
-#ifdef LOCAL_LE
-	*Bufo=buf;
-#else
 	*Bufo = LE_TO_LOCAL_64(buf);
-#endif
 	return 1;
 }

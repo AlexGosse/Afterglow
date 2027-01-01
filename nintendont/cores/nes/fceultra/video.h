@@ -1,12 +1,8 @@
 #ifndef _VIDEO_H_
 #define _VIDEO_H_
 int FCEU_InitVirtualVideo(void);
-void FCEU_KillVirtualVideo(void);
 int SaveSnapshot(void);
 int SaveSnapshot(const char*);
-void ResetScreenshotsCounter();
-uint32 GetScreenPixel(int x, int y, bool usebackup);
-int GetScreenPixelPalette(int x, int y, bool usebackup);
 
 //in case we need more flags in the future we can change the size here
 //bit0 : monochrome bit
@@ -55,11 +51,6 @@ extern bool vidGuiMsgEna;
 void FCEU_DrawNumberRow(uint8 *XBuf, int *nstatus, int cur);
 
 std::string FCEUI_GetSnapshotAsName();
-void FCEUI_SetSnapshotAsName(std::string name);
-bool FCEUI_ShowFPS();
-void FCEUI_SetShowFPS(bool showFPS);
-void FCEUI_ToggleShowFPS();
 void ShowFPS(void);
-void ResetFPS(void);
 void snapAVI(void);
 #endif

@@ -92,8 +92,6 @@ char buffer[1024];
 int count = 0;
 
 int capture = 0;
-int capturePrevious = 0;
-int captureNumber = 0;
 
 int armOpcodeCount = 0;
 int thumbOpcodeCount = 0;
@@ -861,23 +859,6 @@ void CPUCleanUp()
   emulating = 0;
 }
 
-void doMirroring (bool b)
-{
-  u32 mirroredRomSize = (((romSize)>>20) & 0x3F)<<20;
-  u32 mirroredRomAddress = romSize;
-  if ((mirroredRomSize <=0x800000) && (b))
-  {
-    mirroredRomAddress = mirroredRomSize;
-    if (mirroredRomSize==0)
-        mirroredRomSize=0x100000;
-    while (mirroredRomAddress<0x01000000)
-    {
-      memcpy ((u16 *)(rom+mirroredRomAddress), (u16 *)(rom), mirroredRomSize);
-      mirroredRomAddress+=mirroredRomSize;
-    }
-  }
-}
-
 void CPUUpdateRender()
 {
   switch(DISPCNT & 7) {
@@ -988,8 +969,6 @@ static void CPUSwap(volatile u32 *a, volatile u32 *b)
 
 void CPUSwitchMode(int mode, bool saveState, bool breakLoop)
 {
-  //  if(armMode == mode)
-  //    return;
 
   CPUUpdateCPSR();
 
@@ -1315,7 +1294,6 @@ static const SWIHandler SWITable[43] = {
 // -------------------------------------------------------------------------
 void CPUSoftwareInterrupt(int comment)
 {
-	PROFILER_INC(swiInvocations);
   if (armState) comment >>= 16;
 
   if (comment == 0xfa) return;
@@ -1688,7 +1666,6 @@ void CPUUpdateRegister(u32 address, u16 value)
         layerEnable = layerSettings & value & (~changeBGon);
       } else {
         layerEnable = layerSettings & value;
-        // CPUUpdateTicks();
       }
 
       windowOn = (layerEnable & 0x6000) ? true : false;
@@ -2181,7 +2158,6 @@ void applyTimer ()
     TM0CNT = timer0Value & 0xC7;
     interp_rate();
     WriteReg16(0x102, TM0CNT);
-    //    CPUUpdateTicks();
   }
   if (timerOnOffDelay & 2)
   {
@@ -2667,7 +2643,6 @@ void CPUInterrupt()
   reg[15].I += 4;
   ARM_PREFETCH;
 
-  //  if(!holdState)
   biosProtected[0] = 0x02;
   biosProtected[1] = 0xc0;
   biosProtected[2] = 0x5e;

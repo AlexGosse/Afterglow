@@ -90,7 +90,6 @@ static DECLFR(UNLSB2000Read) {
 //		return 0xff;
 	default:
 		FCEU_printf("unk read: %04x\n",A);
-//		break;
 		return 0xff; // needed to prevent C4715 warning?
 	}
 }
@@ -103,7 +102,6 @@ static DECLFW(UNLSB2000Write) {
 		break;
 	case 0x4032:	// IRQ mask
 		IRQa &= ~V;
-//		X6502_IRQEnd(FCEU_IQEXT);
 		break;
 	case 0x4040:
 	case 0x4041:
@@ -133,8 +131,6 @@ static void UNLSB2000Reset(void) {
 	preg[6] = 6;
 	preg[7] = 7;
 	IRQa = 0;
-//	BWrite[0x4017](0x4017,0xC0);
-//	BWrite[0x4015](0x4015,0x1F);
 }
 
 static void UNLSB2000Power(void) {
@@ -171,7 +167,6 @@ void UNLSB2000_Init(CartInfo *info) {
 	info->Reset = UNLSB2000Reset;
 	info->Power = UNLSB2000Power;
 	info->Close = UNLSB2000Close;
-//	GameHBIRQHook = UNLSB2000IRQHook;
 	GameStateRestore = StateRestore;
 /*
 	CHRRAMSIZE = 8192;
@@ -179,8 +174,6 @@ void UNLSB2000_Init(CartInfo *info) {
 	SetupCartCHRMapping(0x10, CHRRAM, CHRRAMSIZE, 1);
 	AddExState(CHRRAM, CHRRAMSIZE, 0, "CRAM");
 */
-
-//	SetupCartCHRMapping(0, PRGptr[0], PRGsize[0], 0);
 
 	WRAMSIZE = 512 * 1024;
 	WRAM = (uint8*)FCEU_gmalloc(WRAMSIZE);

@@ -94,9 +94,6 @@ static void NamcoIRQHook(int a) {
 static DECLFR(Namco_Read4800) {
 	uint8 ret = IRAM[dopol & 0x7f];
 	/* Maybe I should call NamcoSoundHack() here? */
-	#ifdef FCEUDEF_DEBUGGER
-	if (!fceuindbg)
-	#endif
 	if (dopol & 0x80)
 		dopol = (dopol & 0x80) | ((dopol + 1) & 0x7f);
 	return ret;
@@ -383,13 +380,6 @@ void Mapper19_ESI(void) {
 	memset(vcount, 0, sizeof(vcount));
 	memset(PlayIndex, 0, sizeof(PlayIndex));
 	CVBC = 0;
-}
-
-void NSFN106_Init(void) {
-	SetWriteHandler(0xf800, 0xffff, Mapper19_write);
-	SetWriteHandler(0x4800, 0x4fff, Mapper19_write);
-	SetReadHandler(0x4800, 0x4fff, Namco_Read4800);
-	Mapper19_ESI();
 }
 
 static int battery = 0;

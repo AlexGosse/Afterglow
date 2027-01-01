@@ -88,7 +88,6 @@ static int freed_count;	// more than FREED_FUNCS_MAX means some weren't recorded
 
 static int pass0(PowerPC_block* ppc_block);
 static void pass2(PowerPC_block* ppc_block);
-//static void genRecompileBlock(PowerPC_block*);
 static void genJumpPad(void);
 void invalidate_block(PowerPC_block* ppc_block, int is_deinit);
 
@@ -421,7 +420,6 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 			src++; start_new_mapping(); src--;
 		}
 
-		//ppc_block->code_addr[offset] = dst;
 		convert();
 		if(is_rare_full()) place_rare(1);
 	}
@@ -437,11 +435,7 @@ PowerPC_func* recompile_block(PowerPC_block* ppc_block, unsigned int addr){
 	// Allocate the func buffers and copy the code
 	if(!func->code){
 		// We aren't recompiling from a hole
-#ifdef USE_RECOMP_CACHE
 		RecompCache_Alloc(code_length * sizeof(PowerPC_instr), addr, func);
-#else
-		func->code = malloc(code_length * sizeof(PowerPC_instr));
-#endif
 	} else {
 		// We're recompiling from a hole, and we need to adjust the buffer size
 		RecompCache_Realloc(func, code_length * sizeof(PowerPC_instr));
@@ -513,30 +507,6 @@ void init_block(PowerPC_block* ppc_block){
 	}
 
 	invalid_code_set(ppc_block->start_address>>12, 0);
-}
-
-void deinit_block(PowerPC_block* ppc_block){
-
-	invalidate_block(ppc_block, 1);
-
-	// We need to mark all equivalent addresses as invalid
-	if(ppc_block->start_address+0x1000 < 0x80000000 || ppc_block->start_address >= 0xc0000000){
-		unsigned long paddr = virtual_to_physical_address(ppc_block->start_address, 2);
-		
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-
-		paddr += 0x1000 - 4;
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-	} else {
-		unsigned long paddr = ppc_block->start_address ^ 0x20000000;
-		if(block_at(paddr>>12)){
-		     invalid_code_set(paddr>>12, 1);
-		}
-	}
 }
 
 int is_j_out(int branch, int is_aa){
@@ -611,15 +581,8 @@ static void pass2(PowerPC_block* ppc_block){
 
 			jump_table[i].new_jump = code_addr[jump_offset] - current;
 
-#if 0
-			// FIXME: Reenable this when blocks are small enough to BC within
-			//          Make sure that branch is using BC/B as appropriate
-			*current &= ~(PPC_BD_MASK << PPC_BD_SHIFT);
-			PPC_SET_BD(*current, jump_table[i].new_jump);
-#else
 			*current &= ~(PPC_LI_MASK << PPC_LI_SHIFT);
 			PPC_SET_LI(*current, jump_table[i].new_jump);
-#endif
 
 		} else { // Jump instruction
 			// The destination is actually calculated from the delay slot
@@ -721,10 +684,6 @@ static int pass0(PowerPC_block* ppc_block){
 
 inline unsigned long update_invalid_addr(unsigned long addr);
 
-void jump_to(unsigned int address){
-	r4300.stop = 1;
-}
-unsigned long jump_target;
 
 static void genJumpPad(void){
 	// Go on at the next instruction, which is the first one of the next block if

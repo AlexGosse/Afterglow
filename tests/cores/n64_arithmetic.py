@@ -7,7 +7,7 @@ import tempfile
 
 from unicorn.ppc_const import UC_PPC_REG_MSR
 
-from n64_dynacache import CORE, build
+from n64_dynacache import build
 from nes_engine import SRC, DST, invoke
 
 

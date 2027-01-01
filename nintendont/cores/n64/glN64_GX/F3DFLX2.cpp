@@ -7,9 +7,7 @@
  * All credit goes to https://github.com/gonetz/GLideN64/blob/master/src/uCodes/F3DFLX2.cpp
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include "glN64.h"
 #include "Debug.h"
@@ -32,35 +30,19 @@ void F3DFLX2_LoadAlphaLight( u32 _a )
 	// The last alpha component uses data[6], beyond the standard Light record.
 	if ((address + 7 * sizeof(s16)) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load alpha light from invalid address\n" );
-#endif
 		return;
 	}
 
 	const s16 *data = (const s16*)&RDRAM[address];
 
-#ifndef _BIG_ENDIAN
-	gSP.lookat.xyz[0][0] = _FIXED2FLOAT( data[4 ^ 1], 8 );
-	gSP.lookat.xyz[0][1] = _FIXED2FLOAT( data[5 ^ 1], 8 );
-	gSP.lookat.xyz[0][2] = _FIXED2FLOAT( data[6 ^ 1], 8 );
-#else // !_BIG_ENDIAN
 	gSP.lookat.xyz[0][0] = _FIXED2FLOAT( data[4], 8 );
 	gSP.lookat.xyz[0][1] = _FIXED2FLOAT( data[5], 8 );
 	gSP.lookat.xyz[0][2] = _FIXED2FLOAT( data[6], 8 );
-#endif // _BIG_ENDIAN
 
 	gSP.lookat.enable = TRUE;
 
-#ifndef __GX__
-	Normalize( gSP.lookat.xyz[0] );
-#else //!__GX__
 	guVecNormalize((guVector*) gSP.lookat.xyz[0]);
-#endif //__GX__
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "F3DFLX2_LoadAlphaLight( 0x%08X );\n", _a );
-#endif
 }
 
 void F3DFLX2_MoveMem( u32 w0, u32 w1 )

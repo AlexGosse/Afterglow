@@ -15,7 +15,6 @@
 #include "Config.h"
 #include "FrameBuffer.h"
 
-#ifdef HW_RVL
 #include "../gc_memory/MEM2.h"
 
 extern "C" int getVmodeAA();
@@ -311,14 +310,3 @@ void DepthCopy_NoteDepthImageWritten()
 	}
 }
 
-#else // HW_RVL
-
-// Not for GameCube, at least not now anyway, maybe someday.
-void DepthCopy_Reset() {}
-BOOL DepthCopy_Active() { return FALSE; }
-void DepthCopy_BeginDList() {}
-void DepthCopy_EndDList() {}
-void DepthCopy_NoteDepthClear() {}
-void DepthCopy_NoteDepthImageWritten() {}
-
-#endif // HW_RVL

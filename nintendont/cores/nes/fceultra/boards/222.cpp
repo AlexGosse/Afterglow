@@ -44,7 +44,6 @@ static void M222IRQ(void) {
 		IRQCount++;
 		if (IRQCount >= 238) {
 			X6502_IRQBegin(FCEU_IQEXT);
-//			IRQa=0;
 		}
 	}
 }

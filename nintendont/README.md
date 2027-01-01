@@ -23,7 +23,7 @@ The emulators' engines are in `cores/`. Copy that folder into the clone too, so 
 
     make -C cores -j4
 
-Commit everything and add the tag `v1.13.3-afterglow29` before `make`: the build reads its version from git. Use `git add -Af`, because some of the `.bin` files are ignored otherwise. `make` gives `loader/loader.dol` and one file for each engine in `loader/cores-out/`. An engine works only with the `loader.dol` of the same build.
+Commit everything and add the tag `v1.13.3-afterglow<update number>` before `make`: the build reads its version from git. Use `git add -Af`, because some of the `.bin` files are ignored otherwise. `make` gives `loader/loader.dol` and one file for each engine in `loader/cores-out/`. An engine works only with the `loader.dol` of the same build.
 
 On the card, `loader.dol` is `/apps/wiiflow/boot.dol`, and the engines go in `/apps/wiiflow/cores/`. It was built with devkitPPC r47.1, devkitARM r66 and libogc 2.13.0.
 

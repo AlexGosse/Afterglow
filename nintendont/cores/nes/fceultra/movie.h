@@ -94,19 +94,13 @@ inline bool FCEUMOV_IsRecording() { return FCEUMOV_Mode(MOVIEMODE_RECORD); }
 inline bool FCEUMOV_IsFinished() { return FCEUMOV_Mode(MOVIEMODE_FINISHED);}
 inline bool FCEUMOV_IsLoaded() { return (FCEUMOV_Mode(MOVIEMODE_PLAY|MOVIEMODE_RECORD|MOVIEMODE_FINISHED)); }
 
-bool FCEUMOV_ShouldPause(void);
 int FCEUMOV_GetFrame(void);
-int FCEUI_GetLagCount(void);
-bool FCEUI_GetLagged(void);
-void FCEUI_SetLagFlag(bool value);
 
 int FCEUMOV_WriteState(EMUFILE* os);
 bool FCEUMOV_ReadState(EMUFILE* is, uint32 size);
 void FCEUMOV_PreLoad();
 bool FCEUMOV_PostLoad();
 void FCEUMOV_IncrementRerecordCount();
-
-bool FCEUMOV_FromPoweron();
 
 void FCEUMOV_CreateCleanMovie();
 void FCEUMOV_ClearCommands();
@@ -163,15 +157,9 @@ public:
 	}
 
 	bool Compare(MovieRecord& compareRec);
-	void Clone(MovieRecord& sourceRec);
 	void clear();
 
 	void parse(MovieData* md, EMUFILE* is);
-	bool parseBinary(MovieData* md, EMUFILE* is);
-	void dump(MovieData* md, EMUFILE* os, int index);
-	void dumpBinary(MovieData* md, EMUFILE* os, int index);
-	void parseJoy(EMUFILE* is, uint8& joystate);
-	void dumpJoy(EMUFILE* os, uint8 joystate);
 
 	static const char mnemonics[8];
 
@@ -246,18 +234,6 @@ public:
 
 	};
 
-	void truncateAt(int frame);
-	void installValue(std::string& key, std::string& val);
-	int dump(EMUFILE* os, bool binary, bool seekToCurrFramePos = false);
-
-	void clearRecordRange(int start, int len);
-	void eraseRecords(int at, int frames = 1);
-	void insertEmpty(int at, int frames);
-	void cloneRegion(int at, int frames);
-
-	static bool loadSavestateFrom(std::vector<uint8>* buf);
-	static void dumpSavestateTo(std::vector<uint8>* buf, int compressionLevel);
-
 	static bool loadSaveramFrom(std::vector<uint8>* buf);
 	static void dumpSaveramTo(std::vector<uint8>* buf, int compressionLevel);
 
@@ -276,24 +252,10 @@ private:
 extern MovieData currMovieData;
 extern int currFrameCounter;
 extern std::string curMovieFilename;
-extern bool subtitlesOnAVI;
-extern bool freshMovie;
-extern bool movie_readonly;
-extern bool autoMovieBackup;
-extern bool fullSaveStateLoads;
-extern int movieRecordMode;
 extern int input_display;
 
 //--------------------------------------------------
-void FCEUI_MakeBackupMovie(bool dispMessage);
-void FCEUI_CreateMovieFile(std::string fn);
-void FCEUI_SaveMovie(const char *fname, EMOVIE_FLAG flags, std::wstring author);
-bool FCEUI_LoadMovie(const char *fname, bool read_only, int _stopframe);
-void FCEUI_MoviePlayFromBeginning(void);
 void FCEUI_StopMovie(void);
-bool FCEUI_MovieGetInfo(FCEUFILE* fp, MOVIE_INFO& info, bool skipFrameCount = false);
-//char* FCEUI_MovieGetCurrentName(int addSlotNumber);
-void FCEUI_MovieToggleReadOnly(void);
 void FCEUI_MovieToggleRecording();
 void FCEUI_MovieInsertFrame();
 void FCEUI_MovieDeleteFrame();
@@ -303,21 +265,10 @@ void FCEUI_MoviePrevRecordMode();
 void FCEUI_MovieRecordModeTruncate();
 void FCEUI_MovieRecordModeOverwrite();
 void FCEUI_MovieRecordModeInsert();
-bool FCEUI_GetMovieToggleReadOnly();
-void FCEUI_SetMovieToggleReadOnly(bool which);
-int FCEUI_GetMovieLength();
-int FCEUI_GetMovieRerecordCount();
 std::string FCEUI_GetMovieName(void);
-void FCEUI_MovieToggleFrameDisplay();
-void FCEUI_MovieToggleRerecordDisplay();
-void FCEUI_ToggleInputDisplay(void);
 
-void LoadSubtitles(MovieData &);
 void ProcessSubtitles(void);
-void FCEU_DisplaySubtitles(const char *format, ...);
 
 void poweron(bool shouldDisableBatteryLoading);
-bool LoadFM2(MovieData& movieData, EMUFILE* fp, int size, bool stopAfterHeader);
-
 
 #endif //__MOVIE_H_

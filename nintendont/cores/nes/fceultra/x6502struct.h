@@ -16,11 +16,6 @@ typedef struct __X6502 {
 
   int preexec;      /* Pre-exec'ing for debug breakpoints. */
 
-	#ifdef FCEUDEF_DEBUGGER
-        void (*CPUHook)(struct __X6502 *);
-        uint8 (*ReadHook)(struct __X6502 *, unsigned int);
-        void (*WriteHook)(struct __X6502 *, unsigned int, uint8);
-	#endif
 
 } X6502;
 

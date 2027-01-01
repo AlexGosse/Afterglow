@@ -752,7 +752,6 @@ void prefetch_opcode(unsigned long instr)
 {
    src = instr;
    op = instr;
-   //printf("Interpreting %08x\n",op);
    recomp_ops[((src >> 26) & 0x3F)]();
 }
 #endif

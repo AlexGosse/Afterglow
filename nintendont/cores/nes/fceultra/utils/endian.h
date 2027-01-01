@@ -54,8 +54,6 @@ int read32le(uint32 *Bufo, std::istream *is);
 int read32le(uint32 *Bufo, FILE *fp);
 int read16le(uint16 *Bufo, std::istream *is);
 
-void FlipByteOrder(uint8 *src, uint32 count);
-
 void FCEU_en32lsb(uint8 *, uint32);
 void FCEU_en16lsb(uint8* buf, uint16 val);
 uint64 FCEU_de64lsb(uint8 *morp);
@@ -82,7 +80,6 @@ inline int read_double_le(double *Bufo, EMUFILE*is) { uint64 temp; int ret = rea
 template<typename T>
 int readle(T *Bufo, EMUFILE*is)
 {
-	//CTASSERT(sizeof(T)==1||sizeof(T)==2||sizeof(T)==4||sizeof(T)==8);
 	switch(sizeof(T)) {
 		case 1: return read8le((uint8*)Bufo,is);
 		case 2: return read16le((uint16*)Bufo,is);
@@ -96,7 +93,6 @@ int readle(T *Bufo, EMUFILE*is)
 template<typename T>
 int writele(T *Bufo, EMUFILE*os)
 {
-	//CTASSERT(sizeof(T)==1||sizeof(T)==2||sizeof(T)==4||sizeof(T)==8);
 	switch(sizeof(T)) {
 		case 1: return write8le(*(uint8*)Bufo,os);
 		case 2: return write16le(*(uint16*)Bufo,os);

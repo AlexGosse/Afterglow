@@ -7,11 +7,9 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include <stdio.h>
 #include "../gui/DEBUG.h"
-#endif // __GX__
 
 #include "OpenGL.h"
 #include "S2DEX.h"
@@ -92,10 +90,6 @@ void S2DEX_RDPHalf_0( u32 w0, u32 w1 )
 		return;
 	}
 
-#ifdef SHOW_DEBUG
-	sprintf( txtbuffer, "S2DEX: RDPHALF_0 nextCmd=0x%02X", (unsigned int)RSP.nextCmd );
-	DEBUG_print( txtbuffer, DBG_RSPINFO );
-#endif
 }
 
 void S2DEX_Select_DL( u32 w0, u32 w1 )

@@ -38,11 +38,7 @@
 #include "flashram.h"
 #include "Saves.h"
 
-#ifdef HW_RVL
 #include "MEM2.h"
-#else
-#include "ARAM.h"
-#endif
 static unsigned char *const flashram = (unsigned char*)(FLASHRAM_LO);
 
 bool flashramWritten = false;
@@ -121,7 +117,6 @@ void flashram_command(unsigned long command)
 			flashRAMInfo.status = 0x11118004f0000000LL;
 		break;
 		default:
-			//printf("unknown flashram command:%x\n", (int)command);
 			r4300.stop=1;
 		break;
 	}
@@ -143,7 +138,6 @@ void dma_read_flashram()
 				flashram[(((pi_register.pi_cart_addr_reg-0x08000000)&0xFFFE)*2+i)^S8];
 		break;
 		default:
-			//printf("unknown dma_read_flashram:%x\n", flashRAMInfo.mode);
 			r4300.stop=1;
 		break;
 	}
@@ -157,7 +151,6 @@ void dma_write_flashram()
 			flashRAMInfo.write_pointer = pi_register.pi_dram_addr_reg;
 		break;
 		default:
-			//printf("unknown dma_read_flashram:%x\n", flashRAMInfo.mode);
 			r4300.stop=1;
 		break;
 	}

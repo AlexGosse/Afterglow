@@ -382,71 +382,9 @@ void SetupCartMirroring(int m, int hard, uint8 *extra) {
 	mirrorhard = hard;
 }
 
-#ifdef FCEUGX
 uint8 *GENIEROM=0;
-#else
-static uint8 *GENIEROM=0;
-#endif
 
 void FixGenieMap(void);
-
-// Called when a game(file) is opened successfully. Returns TRUE on error.
-bool FCEU_OpenGenie(void)
-{
-	FILE *fp;
-	int x;
-
-	if (!GENIEROM)
-	{
-		char *fn;
-
-		if (!(GENIEROM = (uint8*)FCEU_malloc(4096 + 1024)))
-			return true;
-
-		fn = strdup(FCEU_MakeFName(FCEUMKF_GGROM, 0, 0).c_str());
-		fp = FCEUD_UTF8fopen(fn, "rb");
-		if (!fp)
-		{
-			FCEU_PrintError("Error opening Game Genie ROM image!\nIt should be named \"gg.rom\"!");
-			free(GENIEROM);
-			GENIEROM = 0;
-			return true;
-		}
-		if (fread(GENIEROM, 1, 16, fp) != 16)
-		{
- grerr:
-			FCEU_PrintError("Error reading from Game Genie ROM image!");
-			free(GENIEROM);
-			GENIEROM = 0;
-			fclose(fp);
-			return true;
-		}
-		if (GENIEROM[0] == 0x4E)
-		{
-			/* iNES ROM image */
-			if (fread(GENIEROM, 1, 4096, fp) != 4096)
-				goto grerr;
-			if (fseek(fp, 16384 - 4096, SEEK_CUR))
-				goto grerr;
-			if (fread(GENIEROM + 4096, 1, 256, fp) != 256)
-				goto grerr;
-		} else
-		{
-			if (fread(GENIEROM + 16, 1, 4352 - 16, fp) != (4352 - 16))
-				goto grerr;
-		}
-		fclose(fp);
-
-		/* Workaround for the FCE Ultra CHR page size only being 1KB */
-		for (x = 0; x < 4; x++)
-		{
-			memcpy(GENIEROM + 4096 + (x << 8), GENIEROM + 4096, 256);
-		}
-	}
-
-	geniestage = 1;
-	return false;
-}
 
 /* Called when a game is closed. */
 void FCEU_CloseGenie(void) {
@@ -454,13 +392,6 @@ void FCEU_CloseGenie(void) {
 	geniestage = 0;
 	FlushGenieRW();
 	VPageR = VPage;
-}
-
-void FCEU_KillGenie(void) {
-	if (GENIEROM) {
-		free(GENIEROM);
-		GENIEROM = 0;
-	}
 }
 
 static DECLFR(GenieRead) {
@@ -543,7 +474,6 @@ void FixGenieMap(void) {
 
 	VPageR = VPage;
 	FlushGenieRW();
-	//printf("Rightyo\n");
 	for (x = 0; x < 3; x++)
 		if ((modcon >> (4 + x)) & 1) {
 			readfunc tmp[3] = { GenieFix1, GenieFix2, GenieFix3 };

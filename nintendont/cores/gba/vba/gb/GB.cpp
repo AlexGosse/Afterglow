@@ -30,8 +30,6 @@ bool gbUpdateSizes();
 bool inBios = false;
 
 // debugging
-bool memorydebug = false;
-char gbBuffer[2048];
 
 extern u16 gbLineMix[160];
 
@@ -116,7 +114,6 @@ bool gbSystemMessage = false;
 int gbGBCColorType = 0;
 int gbHardware = 0;
 int gbRomType = 0;
-int gbRemainingClockTicks = 0;
 int gbOldClockTicks = 0;
 int gbIntBreak = 0;
 int gbInterruptLaunched = 0;
@@ -135,7 +132,6 @@ bool gbTimerOn = false;
 int gbTimerTicks = GBTIMER_MODE_0_CLOCK_TICKS;
 int gbTimerClockTicks = GBTIMER_MODE_0_CLOCK_TICKS;
 int gbTimerMode = 0;
-bool gbIncreased = false;
 // The internal timer is always active, and it is
 // not reset by writing to register_TIMA/TMA, but by
 // writing to register_DIV...
@@ -255,16 +251,11 @@ int gbHdmaBytes = 0x0000;
 int gbHdmaOn = 0;
 int gbSpeed = 0;
 // frame counting
-int gbFrameSkip = 0;
 int gbFrameSkipCount = 0;
 // timing
 int gbSynchronizeTicks = GBSYNCHRONIZE_CLOCK_TICKS;
 // emulator features
 int gbBattery = 0;
-bool gbBatteryError = false;
-int gbCaptureNumber = 0;
-bool gbCapture = false;
-bool gbCapturePrevious = false;
 int gbJoymask[4] = { 0, 0, 0, 0 };
 
 u8 gbRamFill = 0xff;
@@ -1027,7 +1018,6 @@ void gbWriteMemory(u16 address, u8 value) {
 
 	case 0x0f: {
 		gbMemory[0xff0f] = register_IF = value;
-		//gbMemory[0xff0f] = register_IE |= value;
 		return;
 	}
 
@@ -1079,7 +1069,6 @@ void gbWriteMemory(u16 address, u8 value) {
 	case 0x3e:
 	case 0x3f: {
 		SOUND_EVENT(address, value);
-		//gbMemory[address] = value;
 		return;
 	}
 
@@ -1747,8 +1736,6 @@ u8 gbReadOpcode(u16 address) {
 					//   ((gbLcdMode == 3) && (gbLcdTicks>(GBLCD_MODE_3_CLOCK_TICKS-2))) ||
 					//   ((gbLcdMode == 0) && (gbLcdTicks<=(GBLCD_MODE_0_CLOCK_TICKS-gbSpritesTicks[299]-2))))))
 					return (gbMemory[address]);
-					//else
-					//  return 0xff;
 				} else
 					return 0xff;
 			case 0x70:
@@ -1993,8 +1980,6 @@ u8 gbReadMemory(u16 address) {
 				//   ((gbLcdMode == 3) && (gbLcdTicks>(GBLCD_MODE_3_CLOCK_TICKS-2))) ||
 				//   ((gbLcdMode == 0) && (gbLcdTicks<=(GBLCD_MODE_0_CLOCK_TICKS-gbSpritesTicks[299]-2))))))
 				return (gbMemory[address]);
-				//else
-				//  return 0xff;
 			} else
 				return 0xff;
 		case 0x70:
@@ -2112,8 +2097,6 @@ void gbSpeedSwitch() {
 		gbLcdLYIncrementTicksDelayed *= 2;
 		gbLcdLYIncrementTicksDelayed--;
 		gbSerialTicks *= 2;
-		//SOUND_CLOCK_TICKS = soundQuality * 24 * 2;
-		//soundTicks *= 2;
 		gbLine99Ticks = 3;
 	} else {
 		gbSpeed = 0;
@@ -2135,8 +2118,6 @@ void gbSpeedSwitch() {
 		gbLcdLYIncrementTicksDelayed++;
 		gbLcdLYIncrementTicksDelayed >>= 1;
 		gbSerialTicks /= 2;
-		//SOUND_CLOCK_TICKS = soundQuality * 24;
-		//soundTicks /= 2;
 		gbLine99Ticks = 1;
 		if (gbHardware & 8)
 			gbLine99Ticks++;
@@ -2690,432 +2671,6 @@ void gbReset() {
 
 	gbCheatWrite(true); // Emulates GS codes.
 
-}
-
-void gbWriteSaveMBC1(const char *name) {
-	if (gbRam) {
-		FILE *gzFile = fopen(name, "wb");
-
-		if (gzFile == NULL) {
-			systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-			return;
-		}
-
-		fwrite(gbRam, 1, (gbRamSizeMask + 1), gzFile);
-
-		fclose(gzFile);
-	}
-}
-
-void gbWriteSaveMBC2(const char *name) {
-	if (gbRam) {
-		FILE *file = fopen(name, "wb");
-
-		if (file == NULL) {
-			systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-			return;
-		}
-
-		fwrite(gbMemoryMap[0x0a], 1, 512, file);
-
-		fclose(file);
-	}
-}
-
-void gbWriteSaveMBC3(const char *name, bool extendedSave) {
-	if (gbRam || extendedSave) {
-		FILE *gzFile = fopen(name, "wb");
-		if (gbRam) {
-
-			if (gzFile == NULL) {
-				systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-				return;
-			}
-
-			fwrite(gbRam, 1, (gbRamSizeMask + 1), gzFile);
-		}
-
-		if (extendedSave)
-			fwrite(&gbDataMBC3.mapperSeconds, 1, 10 * sizeof(int) + sizeof(time_t), gzFile);
-
-		fclose(gzFile);
-	}
-}
-
-void gbWriteSaveMBC5(const char *name) {
-	if (gbRam) {
-		FILE *gzFile = fopen(name, "wb");
-
-		if (gzFile == NULL) {
-			systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-			return;
-		}
-
-		fwrite(gbRam, 1, (gbRamSizeMask + 1), gzFile);
-
-		fclose(gzFile);
-	}
-}
-
-void gbWriteSaveMBC7(const char *name) {
-	if (gbRam) {
-		FILE *file = fopen(name, "wb");
-
-		if (file == NULL) {
-			systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-			return;
-		}
-
-		fwrite(gbRam, 1, 256, file);
-
-		fclose(file);
-	}
-}
-
-void gbWriteSaveTAMA5(const char *name, bool extendedSave) {
-	FILE *gzFile = fopen(name, "wb");
-
-	if (gzFile == NULL) {
-		systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-		return;
-	}
-	if (gbRam)
-		fwrite(gbRam, 1, (gbRamSizeMask + 1), gzFile);
-
-	fwrite(gbTAMA5ram, 1, (gbTAMA5ramSize), gzFile);
-
-	if (extendedSave)
-		fwrite(&gbDataTAMA5.mapperSeconds, 1, 14 * sizeof(int) + sizeof(time_t), gzFile);
-
-	fclose(gzFile);
-}
-
-void gbWriteSaveMMM01(const char *name) {
-	if (gbRam) {
-		FILE *gzFile = fopen(name, "wb");
-
-		if (gzFile == NULL) {
-			systemMessage(MSG_ERROR_CREATING_FILE, N_("Error creating file %s"), name);
-			return;
-		}
-
-		fwrite(gbRam, 1, (gbRamSizeMask + 1), gzFile);
-
-		fclose(gzFile);
-	}
-}
-
-bool gbReadSaveMBC1(const char *name) {
-	if (gbRam) {
-		gzFile gzFile = gzopen(name, "rb");
-
-		if (gzFile == NULL) {
-			return false;
-		}
-
-		int read = gzread(gzFile, gbRam, (gbRamSizeMask + 1));
-
-		if (read != (gbRamSizeMask + 1)) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		// Also checks if the battery file it bigger than gbRamSizeMask+1 !
-		u8 data[1];
-		data[0] = 0;
-
-		read = gzread(gzFile, data, 1);
-		if (read > 0) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		gzclose(gzFile);
-		return true;
-	} else
-		return false;
-}
-
-bool gbReadSaveMBC2(const char *name) {
-	if (gbRam) {
-		FILE *file = fopen(name, "rb");
-
-		if (file == NULL) {
-			return false;
-		}
-
-		size_t read = fread(gbMemoryMap[0x0a], 1, 512, file);
-
-		if (read != 512) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			fclose(file);
-			gbBatteryError = true;
-			return false;
-		}
-
-		// Also checks if the battery file it bigger than gbRamSizeMask+1 !
-		u8 data[1];
-		data[0] = 0;
-
-		read = fread(&data[0], 1, 1, file);
-		if (read > 0) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			fclose(file);
-			gbBatteryError = true;
-			return false;
-		}
-
-		fclose(file);
-		return true;
-	} else
-		return false;
-}
-
-bool gbReadSaveMBC3(const char *name) {
-	gzFile gzFile = gzopen(name, "rb");
-
-	if (gzFile == NULL) {
-		return false;
-	}
-
-	int read = 0;
-
-	if (gbRam)
-		read = gzread(gzFile, gbRam, (gbRamSizeMask + 1));
-	else
-		read = (gbRamSizeMask + 1);
-
-	bool res = true;
-
-	if (read != (gbRamSizeMask + 1)) {
-		systemMessage(MSG_FAILED_TO_READ_SGM,
-				N_(
-						"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-				name, read);
-		gbBatteryError = true;
-		res = false;
-	} else if ((gbRomType == 0xf) || (gbRomType == 0x10)) {
-		read = gzread(gzFile, &gbDataMBC3.mapperSeconds, sizeof(int) * 10 + sizeof(time_t));
-
-		if (read != (sizeof(int) * 10 + sizeof(time_t)) && read != 0) {
-			systemMessage(MSG_FAILED_TO_READ_RTC, N_("Failed to read RTC from save game %s (continuing)"), name);
-			res = false;
-		} else if (read == 0) {
-			systemMessage(MSG_FAILED_TO_READ_RTC, N_("Failed to read RTC from save game %s (continuing)"), name);
-			res = false;
-		} else {
-			// Also checks if the battery file it bigger than gbRamSizeMask+1+RTC !
-			u8 data[1];
-			data[0] = 0;
-
-			read = gzread(gzFile, data, 1);
-			if (read > 0) {
-				systemMessage(MSG_FAILED_TO_READ_SGM,
-						N_(
-								"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-						name, read);
-				gbBatteryError = true;
-				res = false;
-			}
-		}
-	}
-
-	gzclose(gzFile);
-	return res;
-}
-
-bool gbReadSaveMBC5(const char *name) {
-	if (gbRam) {
-		gzFile gzFile = gzopen(name, "rb");
-
-		if (gzFile == NULL) {
-			return false;
-		}
-
-		int read = gzread(gzFile, gbRam, (gbRamSizeMask + 1));
-
-		if (read != (gbRamSizeMask + 1)) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		// Also checks if the battery file it bigger than gbRamSizeMask+1 !
-		u8 data[1];
-		data[0] = 0;
-
-		read = gzread(gzFile, data, 1);
-		if (read > 0) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		gzclose(gzFile);
-		return true;
-	} else
-		return false;
-}
-
-bool gbReadSaveMBC7(const char *name) {
-	if (gbRam) {
-		FILE *file = fopen(name, "rb");
-
-		if (file == NULL) {
-			return false;
-		}
-
-		size_t read = fread(gbRam, 1, 256, file);
-
-		if (read != 256) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			fclose(file);
-			gbBatteryError = true;
-			return false;
-		}
-
-		// Also checks if the battery file it bigger than gbRamSizeMask+1 !
-		u8 data[1];
-		data[0] = 0;
-
-		read = fread(&data[0], 1, 1, file);
-		if (read > 0) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			fclose(file);
-			gbBatteryError = true;
-			return false;
-		}
-
-		fclose(file);
-		return true;
-	} else
-		return false;
-}
-
-bool gbReadSaveTAMA5(const char *name) {
-	gzFile gzFile = gzopen(name, "rb");
-
-	if (gzFile == NULL) {
-		return false;
-	}
-
-	int read = 0;
-
-	if (gbRam)
-		read = gzread(gzFile, gbRam, (gbRamSizeMask + 1));
-	else
-		read = gbRamSizeMask;
-
-	read += gzread(gzFile, gbTAMA5ram, gbTAMA5ramSize);
-
-	bool res = true;
-
-	if (read != (gbRamSizeMask + gbTAMA5ramSize + 1)) {
-		systemMessage(MSG_FAILED_TO_READ_SGM,
-				N_(
-						"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-				name, read);
-		gbBatteryError = true;
-		res = false;
-	} else {
-		read = gzread(gzFile, &gbDataTAMA5.mapperSeconds, sizeof(int) * 14 + sizeof(time_t));
-
-		if (read != (sizeof(int) * 14 + sizeof(time_t)) && read != 0) {
-			systemMessage(MSG_FAILED_TO_READ_RTC, N_("Failed to read RTC from save game %s (continuing)"), name);
-			res = false;
-		} else if (read == 0) {
-			systemMessage(MSG_FAILED_TO_READ_RTC, N_("Failed to read RTC from save game %s (continuing)"), name);
-			res = false;
-		} else {
-			// Also checks if the battery file it bigger than gbRamSizeMask+1+RTC !
-			u8 data[1];
-			data[0] = 0;
-
-			read = gzread(gzFile, data, 1);
-			if (read > 0) {
-				systemMessage(MSG_FAILED_TO_READ_SGM,
-						N_(
-								"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-						name, read);
-				gbBatteryError = true;
-				res = false;
-			}
-		}
-	}
-
-	gzclose(gzFile);
-	return res;
-}
-
-bool gbReadSaveMMM01(const char *name) {
-	if (gbRam) {
-		gzFile gzFile = gzopen(name, "rb");
-
-		if (gzFile == NULL) {
-			return false;
-		}
-
-		int read = gzread(gzFile, gbRam, (gbRamSizeMask + 1));
-
-		if (read != (gbRamSizeMask + 1)) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		// Also checks if the battery file it bigger than gbRamSizeMask+1 !
-		u8 data[1];
-		data[0] = 0;
-
-		read = gzread(gzFile, data, 1);
-		if (read > 0) {
-			systemMessage(MSG_FAILED_TO_READ_SGM,
-					N_(
-							"Battery file's size incompatible with the rom settings %s (%d).\nWarning : save of the battery file is now disabled !"),
-					name, read);
-			gzclose(gzFile);
-			gbBatteryError = true;
-			return false;
-		}
-
-		gzclose(gzFile);
-		return true;
-	} else
-		return false;
 }
 
 void gbInit() {
@@ -3857,8 +3412,6 @@ bool gbUpdateSizes() {
 
 	gbInit();
 
-	//gbReset();
-
 	switch (gbRomType) {
 	case 0x1c:
 	case 0x1d:
@@ -3904,9 +3457,6 @@ int gbGetNextEvent(int _clockTicks) {
 
 	if (gbTimerOn && (((gbInternalTimer) & gbTimerMask[gbTimerMode]) + 1 < _clockTicks))
 		_clockTicks = ((gbInternalTimer) & gbTimerMask[gbTimerMode]) + 1;
-
-	//if(soundTicks && (soundTicks < _clockTicks))
-	//  _clockTicks = soundTicks;
 
 	if ((_clockTicks <= 0) || (gbInterruptWait))
 		_clockTicks = 1;
@@ -4476,7 +4026,6 @@ void gbEmulate(int ticksToStop) {
 						framesToSkip = 9; // try 6 FPS during turboMode
 					else if (!frameToRender)
 						framesToSkip = 1; // timed pacing (50Hz output) asked to drop this frame - see systemFrame()
-					//gbLcdTicksDelayed = gbLcdTicks+1;
 					gbLCDChangeHappened = false;
 					switch (gbLcdModeDelayed) {
 					case 0: {
@@ -4565,8 +4114,6 @@ void gbEmulate(int ticksToStop) {
 					case 1: {
 						// V-Blank
 						// next mode is OAM being accessed mode
-
-						// gbScreenOn = true;
 
 						oldRegister_WY = register_WY;
 
@@ -5013,21 +4560,6 @@ struct EmulatedSystem GBSystem = {
  * doing it memory-based
  * Daryl Borth - October 2008
  ***************************************************************************/
-
-void swap_endian_32(void *ptr, int length) {
-	u8 *byteptr = (u8*) ptr;
-	u8 b1, b2, b3, b4;
-	for (int i = 0; i < length; i += 4) {
-		b1 = byteptr[i + 0];
-		b2 = byteptr[i + 1];
-		b3 = byteptr[i + 2];
-		b4 = byteptr[i + 3];
-		byteptr[i + 0] = b4;
-		byteptr[i + 1] = b3;
-		byteptr[i + 2] = b2;
-		byteptr[i + 3] = b1;
-	}
-}
 
 // The clock of the MBC3 and TAMA5 mappers in a battery file is a run of ints (stored as
 // 32 bit little-endian values) followed by the time of the last update, a time_t stored

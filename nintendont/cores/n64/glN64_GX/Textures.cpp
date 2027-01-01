@@ -9,7 +9,6 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include <ogc/lwp_heap.h>
 #include <ogc/machine/processor.h>
@@ -17,11 +16,7 @@
 #include <malloc.h>
 #include <string.h>
 #include "../gui/DEBUG.h"
-#endif // __GX__
 
-#ifndef __LINUX__
-# include <windows.h>
-#else
 # include "../main/winlnxdefs.h"
 # include <time.h>
 # include <stdlib.h>
@@ -32,10 +27,6 @@
 #  define max(a,b) ((a) > (b) ? (a) : (b))
 # endif
 # define timeGetTime() time(NULL)
-#endif
-#ifndef __GX__
-#include <memory.h>
-#endif // !__GX__
 #include "OpenGL.h"
 #include "Textures.h"
 #include "GBI.h"
@@ -45,13 +36,10 @@
 #include "N64.h"
 #include "CRC.h"
 #include "convert.h"
-#include "2xSAI.h"
 #include "FrameBuffer.h"
 
 TextureCache	cache;
-#ifdef __GX__
 heap_cntrl* GXtexCache;
-#endif //__GX__
 
 typedef u32 (*GetTexelFunc)( u64 *src, u16 x, u16 i, u8 palette );
 
@@ -362,22 +350,11 @@ inline u32 GetRGBA8888_RGBA4444( u64 *src, u16 x, u16 i, u8 palette )
 
 const struct
 {
-#ifdef __GX__
 	GetTexelFunc	GetGX;
 	u8				GXtexfmt;
 	u32				GXsize;
-#else // __GX__
-	GetTexelFunc	Get16;
-	GLenum			glType16;
-	GLint			glInternalFormat16;
-	GetTexelFunc	Get32;
-	GLenum			glType32;
-	GLint			glInternalFormat32;
-	u32				autoFormat; 
-#endif // !__GX__
 	u32				lineShift, maxTexels;
 } imageFormat[4][4][5] =
-#ifdef __GX__
 { //			GetGX					GXtexfmt		GXsize	lineShift	maxTexels
 	{ // G_TT_NONE
 		{ // 4-bit
@@ -500,39 +477,6 @@ const struct
 		}
 	}
 };
-#else // __GX__
-{ //		Get16					glType16						glInternalFormat16	Get32					glType32						glInternalFormat32	autoFormat
-	{ // 4-bit
-		{	GetCI4RGBA_RGBA5551,	GL_UNSIGNED_SHORT_5_5_5_1_EXT,	GL_RGB5_A1,			GetCI4RGBA_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGB5_A1, 4, 4096 }, // CI (Banjo-Kazooie uses this, doesn't make sense, but it works...)
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 4, 8192 }, // YUV
-		{	GetCI4RGBA_RGBA5551,	GL_UNSIGNED_SHORT_5_5_5_1_EXT,	GL_RGB5_A1,			GetCI4RGBA_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGB5_A1, 4, 4096 }, // CI
-		{	GetIA31_RGBA4444,		GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetIA31_RGBA8888,		GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 4, 8192 }, // IA
-		{	GetI4_RGBA4444,			GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetI4_RGBA8888,			GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 4, 8192 }, // I
-	},
-	{ // 8-bit
-		{	GetCI8RGBA_RGBA5551,	GL_UNSIGNED_SHORT_5_5_5_1_EXT,	GL_RGB5_A1,			GetCI8RGBA_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGB5_A1, 3, 2048 }, // RGBA
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 4096 }, // YUV
-		{	GetCI8RGBA_RGBA5551,	GL_UNSIGNED_SHORT_5_5_5_1_EXT,	GL_RGB5_A1,			GetCI8RGBA_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGB5_A1, 3, 2048 }, // CI
-		{	GetIA44_RGBA4444,		GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetIA44_RGBA8888,		GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 3, 4096 }, // IA
-		{	GetI8_RGBA4444,			GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetI8_RGBA8888,			GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA8, 3, 4096 }, // I
-	},
-	{ // 16-bit
-		{	GetRGBA5551_RGBA5551,	GL_UNSIGNED_SHORT_5_5_5_1_EXT,	GL_RGB5_A1,			GetRGBA5551_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGB5_A1, 2, 2048 }, // RGBA
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 2, 2048 }, // YUV
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 2048 }, // CI
-		{	GetIA88_RGBA4444,		GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetIA88_RGBA8888,		GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA8, 2, 2048 }, // IA
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 2048 }, // I
-	},
-	{ // 32-bit
-		{	GetRGBA8888_RGBA4444,	GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetRGBA8888_RGBA8888,	GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA8, 2, 1024 }, // RGBA
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 1024 }, // YUV
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 1024 }, // CI
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 1024 }, // IA
-		{	GetNone,				GL_UNSIGNED_SHORT_4_4_4_4_EXT,	GL_RGBA4,			GetNone,				GL_UNSIGNED_BYTE,				GL_RGBA8,			GL_RGBA4, 0, 1024 }, // I
-	}
-};
-#endif // !__GX__
-
 
 static CachedTexture  textureSlots[GX_MAX_TEXTURES];
 
@@ -749,7 +693,6 @@ static void TextureCache_ForgetAllBackgrounds()
 	bgKeepNext = 0;
 }
 
-#ifdef __GX__
 #ifdef AG_MODES_PPC
 BOOL TextureCache_FreeOneTexture()
 {
@@ -800,7 +743,6 @@ BOOL TextureCache_FreeOneTexture()
 	return (cache.numCached < numBefore) ? TRUE : FALSE;
 }
 #endif
-#endif // __GX__
 
 static void _texHeapDropRetired();
 
@@ -814,60 +756,23 @@ void TextureCache_Init()
 	cache.bottom = NULL;
 	cache.numCached = 0;
 	cache.cachedBytes = 0;
-	cache.enable2xSaI = OGL.enable2xSaI;
 	cache.bitDepth = OGL.textureBitDepth;
 
-#ifdef __GX__
 	//Init texture cache heap if not yet inited
 	if(!GXtexCache)
 	{
 		GXtexCache = (heap_cntrl*)malloc(sizeof(heap_cntrl));
-#ifdef HW_RVL
 		GXtexCacheBase = TEXCACHE_LO;
-#else //HW_RVL
-		GXtexCacheBase = memalign(32,GX_TEXTURE_CACHE_SIZE);
-#endif //!HW_RVL
 		__lwp_heap_init(GXtexCache, GXtexCacheBase, GX_TEXTURE_CACHE_SIZE, 32);
-#ifdef SHOW_DEBUG
-		DEBUG_registerHeap(GXtexCache, "TEX");
-#endif
 	}
 	else if (GXtexCacheBase != NULL)
 	{
 		_texHeapDropRetired();
 		__lwp_heap_init(GXtexCache, GXtexCacheBase, GX_TEXTURE_CACHE_SIZE, 32);
 	}
-#endif //__GX__
 
-#ifndef __GX__
-	u32 dummyTexture[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-
-	glGenTextures( 32, cache.glNoiseNames );
-
-	u8 noise[64*64*4];
-	for (s16 i = 0; i < 32; i++)
-	{
-		glBindTexture( GL_TEXTURE_2D, cache.glNoiseNames[i] );
-
-		srand( timeGetTime() );
-
-		for (s16 y = 0; y < 64; y++)
-		{
-			for (s16 x = 0; x < 64; x++)
-			{
-				u8 random = rand();
-				noise[y*64*4+x*4] = random;
-				noise[y*64*4+x*4+1] = random;
-				noise[y*64*4+x*4+2] = random;
-				noise[y*64*4+x*4+3] = random;
-			}
-		}
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, noise );
-	}
-#else // !__GX__
 	//Noise textures don't seem to be necessary and would take 512kB of memory, so don't use for now.
 	//TODO: Implement if needed?
-#endif // __GX__
 
 	cache.dummy = TextureCache_AddTop();
 
@@ -893,10 +798,6 @@ void TextureCache_Init()
 	cache.dummy->textureBytes = 64;
 	cache.dummy->tMem = 0;
 
-#ifndef __GX__
-	glBindTexture( GL_TEXTURE_2D, cache.dummy->glName );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, dummyTexture );
-#else // !__GX__
 	//Dummy texture doesn't seem to be needed, so don't load into GX for now.
 //	cache.dummy->GXtexture = (u16*) memalign(32,cache.dummy->textureBytes);
 	cache.dummy->GXtexture = (u16*) __lwp_heap_allocate(GXtexCache,cache.dummy->textureBytes);
@@ -904,39 +805,11 @@ void TextureCache_Init()
 	DCZeroRange(cache.dummy->GXtexture, cache.dummy->textureBytes);
 	DCFlushRange(cache.dummy->GXtexture, cache.dummy->textureBytes);
 
-#endif // __GX__
-
 	cache.cachedBytes = cache.dummy->textureBytes;
 
 	TextureCache_ActivateDummy( 0 );
 	TextureCache_ActivateDummy( 1 );
 	TextureCache_ActivateDummy( 2 );
-}
-
-BOOL TextureCache_Verify()
-{
-	s16 i = 0;
-	CachedTexture *current;
-	
-	current = cache.top;
-
-	while (current)
-	{
-		i++;
-		current = current->lower;
-	}
-	if ((unsigned short)i != cache.numCached) return FALSE;
-
-	i = 0;
-	current = cache.bottom;
-	while (current)
-	{
-		i++;
-		current = current->higher;
-	}
-	if ((unsigned short)i != cache.numCached) return FALSE;
-
-	return TRUE;
 }
 
 // Special case handling because a CachedTexture slot was re-used while a FrameBuffer still referenced it.
@@ -1023,10 +896,6 @@ void TextureCache_RemoveBottom()
 
 	CachedTexture *newBottom = cache.bottom->higher;
 
-#ifndef __GX__
-	glDeleteTextures( 1, &cache.bottom->glName );
-#endif // !__GX__
-
 	cache.cachedBytes -= cache.bottom->textureBytes;
 
 	if (cache.bottom->frameBufferTexture)
@@ -1035,13 +904,9 @@ void TextureCache_RemoveBottom()
 	if (cache.bottom == cache.top)
 		cache.top = NULL;
 
-#ifdef __GX__
 	_texHeapFree(cache.bottom);
 
 	TextureCache_FreeSlot( cache.bottom );
-#else
-	free( cache.bottom );
-#endif // __GX__
     cache.bottom = newBottom;
 	
 	if (cache.bottom)
@@ -1055,10 +920,8 @@ void TextureCache_Remove( CachedTexture *texture )
 	TextureCache_ForgetBackground( texture );
 	TextureCache_ForgetCurrent(texture);
 
-#ifdef __GX__
 	if (texture->frameBufferTexture)
 		FrameBuffer_RemoveBufferForTexture(texture);
-#endif //__GX__
 
 	if ((texture == cache.bottom) &&
 		(texture == cache.top))
@@ -1086,17 +949,9 @@ void TextureCache_Remove( CachedTexture *texture )
 		texture->lower->higher = texture->higher;
 	}
 
-#ifndef __GX__
-	glDeleteTextures( 1, &texture->glName );
-#endif // !__GX__
-
 	cache.cachedBytes -= texture->textureBytes;
-#ifdef __GX__
 	_texHeapFree(texture);
 	TextureCache_FreeSlot( texture );
-#else // !__GX__
-	free( texture );
-#endif // __GX__
 
 	cache.numCached--;
 }
@@ -1105,16 +960,6 @@ void TextureCache_Remove( CachedTexture *texture )
 
 CachedTexture *TextureCache_AddTop()
 {
-#ifndef __GX__
-	while (cache.cachedBytes > cache.maxBytes)
-//	while (cache.cachedBytes > 64) //cache.dummy->textureBytes)
-	{
-		if (cache.bottom != cache.dummy)
-			TextureCache_RemoveBottom();
-		else if (cache.dummy->higher)
-			TextureCache_Remove( cache.dummy->higher );
-	}
-#else //!__GX__
 	// Evict through TextureCache_FreeOneTexture(), which honours the framebuffer
 	// and background protections but still guarantees progress.
 	// TextureCache_RemoveBottom() takes the LRU entry whatever it is, and the
@@ -1124,7 +969,6 @@ CachedTexture *TextureCache_AddTop()
 		if (!TextureCache_FreeOneTexture())
 			break;	// nothing evictable left
 	}
-#endif //__GX__
 
 #ifdef AG_SLOT_PPC
 	while (freeTextureSlots == NULL)
@@ -1132,40 +976,20 @@ CachedTexture *TextureCache_AddTop()
 			return NULL;
 	return ag_texture_add(textureSlots, textureHeads, &cache, &freeTextureSlots);
 #else
-#ifdef __GX__
 	CachedTexture *newtop = TextureCache_AllocSlot();
-#else // !__GX__
-	CachedTexture *newtop = (CachedTexture*)malloc( sizeof( CachedTexture ) );
-#endif // __GX__
 	while(!newtop) {
-#ifdef __GX__
 		if (!TextureCache_FreeOneTexture())
 			break;
-#else // !__GX__
-		if (cache.bottom != cache.dummy)
-			TextureCache_RemoveBottom();
-		else if (cache.dummy->higher)
-			TextureCache_Remove( cache.dummy->higher );
-#endif // __GX__
 		//print_gecko("Out of memory %d/%d, next %d/%d\r\n", cache.cachedBytes, cache.maxBytes, cache.numCached, GX_MAX_TEXTURES);
-#ifdef __GX__
 		newtop = TextureCache_AllocSlot();
-#else // !__GX__
-		newtop = (CachedTexture*)malloc( sizeof( CachedTexture ) );
-#endif // __GX__
 	}
-	//print_gecko("Memory %d/%d, next %d/%d\r\n", cache.cachedBytes, cache.maxBytes, cache.numCached, GX_MAX_TEXTURES);
 	if (newtop == NULL)
 		return NULL;
 
 	memset( newtop, 0x00, sizeof( CachedTexture ) );
 
-#ifndef __GX__
-	glGenTextures( 1, &newtop->glName );
-#else // !__GX__
 	//This should be taken care of later when we call GX_InitTexObj()
 	newtop->GXtexture = NULL;
-#endif // __GX__
 
 	newtop->lower = cache.top;
 	newtop->higher = NULL;
@@ -1255,13 +1079,7 @@ void TextureCache_Destroy()
 	cache.dummy = NULL;
 	TextureCache_ForgetAllBackgrounds();
 	TextureCache_PinTexture( NULL );
-#ifndef __GX__
-	glDeleteTextures( 32, cache.glNoiseNames );
-//	glDeleteTextures( 1, &cache.glDummyName );
-#else // !__GX__
 	//For now we're not using Noise textures.
-
-#endif // __GX__
 
 	cache.top = NULL;
 	cache.bottom = NULL;
@@ -1392,14 +1210,8 @@ static void GXConvertRows(GXRow *row, u8 *dest, CachedTexture *tex, u32 size,
 
 void TextureCache_LoadBackground( CachedTexture *texInfo )
 {
-	u8 *dest = NULL, *scaledDest;
-#ifndef __GX__
-	u8 *swapped;
-	GLuint			glInternalFormat;
-	GLenum			glType;
-#else // !__GX__
+	u8 *dest = NULL;
 	u32	GXsize, k, l;
-#endif // __GX__
 
 	u8 *src;
 	u32 numBytes, bpl;
@@ -1408,80 +1220,6 @@ void TextureCache_LoadBackground( CachedTexture *texInfo )
 	u16 clampTClamp;
 	GetTexelFunc	GetTexel;
 
-#ifndef __GX__
-	if (((imageFormat[texInfo->size][texInfo->format].autoFormat == GL_RGBA8) || 
-		((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16)) || (cache.bitDepth == 2)) && (cache.bitDepth != 0))
-	{
-	 	texInfo->textureBytes = (texInfo->realWidth * texInfo->realHeight) << 2;
-		if ((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16))
-		{
-			if (texInfo->size == G_IM_SIZ_4b)
-				GetTexel = GetCI4IA_RGBA8888;
-			else
-				GetTexel = GetCI8IA_RGBA8888;
-
-			glInternalFormat = GL_RGBA8;
-			glType = GL_UNSIGNED_BYTE;
-		}
-		else
-		{
-			GetTexel = imageFormat[texInfo->size][texInfo->format].Get32;
-			glInternalFormat = imageFormat[texInfo->size][texInfo->format].glInternalFormat32;
-			glType = imageFormat[texInfo->size][texInfo->format].glType32;
-		}
-	}
-	else
-	{
-	 	texInfo->textureBytes = (texInfo->realWidth * texInfo->realHeight) << 1;
-		if ((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16))
-		{
-			if (texInfo->size == G_IM_SIZ_4b)
-				GetTexel = GetCI4IA_RGBA4444;
-			else
-				GetTexel = GetCI8IA_RGBA4444;
-
-			glInternalFormat = GL_RGBA4;
-			glType = GL_UNSIGNED_SHORT_4_4_4_4_EXT;
-		}
-		else
-		{
-			GetTexel = imageFormat[texInfo->size][texInfo->format].Get16;
-			glInternalFormat = imageFormat[texInfo->size][texInfo->format].glInternalFormat16;
-			glType = imageFormat[texInfo->size][texInfo->format].glType16;
-		}
-	}
-
-	bpl = gSP.bgImage.width << gSP.bgImage.size >> 1;
-	numBytes = bpl * gSP.bgImage.height;
-	swapped = (u8*)malloc( numBytes );
-#ifndef _BIG_ENDIAN
-	UnswapCopy( &RDRAM[gSP.bgImage.address], swapped, numBytes );
-#else // !_BIG_ENDIAN
-	memcpy( swapped, &RDRAM[gSP.bgImage.address], numBytes );
-#endif // _BIG_ENDIAN
-	dest = (u32*)malloc( texInfo->textureBytes );
-
-	clampSClamp = texInfo->width - 1;
-	clampTClamp = texInfo->height - 1;
-
-	j = 0;
-	for (y = 0; y < texInfo->realHeight; y++)
-	{
-		ty = min(y, clampTClamp);
-
-		src = &swapped[bpl * ty];
-
-		for (x = 0; x < texInfo->realWidth; x++)
-		{
-			tx = min(x, clampSClamp);
-
-			if (glInternalFormat == GL_RGBA8)
-				((u32*)dest)[j++] = GetTexel( (u64*)src, tx, 0, texInfo->palette );
-			else
-				((u16*)dest)[j++] = GetTexel( (u64*)src, tx, 0, texInfo->palette );
-		}
-	}
-#else // !__GX__
 	if (texInfo->format == G_IM_FMT_CI)
 	{
 		GetTexel = imageFormat[G_TT_RGBA16][texInfo->size][texInfo->format].GetGX;
@@ -1501,28 +1239,20 @@ void TextureCache_LoadBackground( CachedTexture *texInfo )
 	if(texInfo->realWidth % blockWidth || texInfo->realWidth == 0)
 	{
 		texInfo->GXrealWidth = texInfo->realWidth + blockWidth - (texInfo->realWidth % blockWidth);
-//		sprintf(txtbuffer,"texture:GXrealWidth = %d, realWidth = %d",texInfo->GXrealWidth,texInfo->realWidth);
-//		DEBUG_print(txtbuffer,DBG_TXINFO1); 
 	}
 	else
 		texInfo->GXrealWidth = texInfo->realWidth;
 	if(texInfo->realHeight % blockHeight || texInfo->realHeight == 0)
 	{
 		texInfo->GXrealHeight = texInfo->realHeight + blockHeight - (texInfo->realHeight % blockHeight);
-//		sprintf(txtbuffer,"texture:GXrealHeight = %d, realHeight = %d",texInfo->GXrealHeight,texInfo->realHeight);
-//		DEBUG_print(txtbuffer,DBG_TXINFO1); 
 	}
 	else
 		texInfo->GXrealHeight = texInfo->realHeight;
 
 	texInfo->textureBytes = (texInfo->GXrealWidth * texInfo->GXrealHeight) * GXsize;
-//	texInfo->textureBytes = (texInfo->realWidth * texInfo->realHeight) * GXsize;
 
 	bpl = gSP.bgImage.width << gSP.bgImage.size >> 1;
 	numBytes = bpl * gSP.bgImage.height;
-//	swapped = (u8*)malloc( numBytes );
-//	UnswapCopy( &RDRAM[gSP.bgImage.address], swapped, numBytes );
-//	dest = (u32*)malloc( texInfo->textureBytes );
 
 	if (texInfo->textureBytes > 0)
 	{
@@ -1530,10 +1260,6 @@ void TextureCache_LoadBackground( CachedTexture *texInfo )
 		while (!dest && TextureCache_FreeOneTexture())
 			dest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
 	}
-#ifdef SHOW_DEBUG
-	else
-		DEBUG_print((char*)"Textures: Trying to malloc a 0 byte GX texture",DBG_TXINFO);
-#endif
 
 	if (texInfo->textureBytes > 0 && dest == NULL)
 	{
@@ -1547,199 +1273,91 @@ void TextureCache_LoadBackground( CachedTexture *texInfo )
 	clampSClamp = texInfo->width - 1;
 	clampTClamp = texInfo->height - 1;
 
-	if (!cache.enable2xSaI)
-	{
-		texInfo->GXtexture = (u16*) dest;
+	texInfo->GXtexture = (u16*) dest;
 
 #ifdef AG_GX_ROWS
-		if (GXRow *row = GXChooseRow(GetTexel, GXsize))
-			GXConvertRows<true>(row, dest, texInfo, GXsize, &RDRAM[gSP.bgImage.address],
-				bpl, wrapS, wrapT, 0, 0, 0, 0, 0, 0, 0, 0);
-		else
-#endif
-		switch(GXsize)
-		{
-		case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=8)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = (y+k) % wrapT;
-						src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
-						for (l = 0; l < 8; l++)
-						{
-							tx = (x+l) % wrapS;
-							((u8*)dest)[j++] = (u8) GetTexel( (u64*)src, tx, 0, texInfo->palette );
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
-					dest += 32;
-				}
-			}
-			_sync();
-			break;
-		case 2: // 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=4)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = (y+k) % wrapT;
-						src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
-						for (l = 0; l < 4; l++)
-						{
-							tx = (x+l) % wrapS;
-							((u16*)dest)[j++] = (u16) GetTexel( (u64*)src, tx, 0, texInfo->palette );
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
-					dest += 32;
-				}
-			}
-			_sync();
-			break;
-		case 4: // 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=4)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(dest[0]) :: "memory");
-					__asm__ volatile("dcbz %y0" : "=Z"(dest[32]) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = (y+k) % wrapT;
-						src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
-						for (l = 0; l < 4; l++)
-						{
-							tx = (x+l) % wrapS;
-							((u16*)dest)[j] =		(u16) GetTexel( (u64*)src, tx, 0, 0 );	// AARR texels
-							((u16*)dest)[j+16] =	(u16) GetTexel( (u64*)src, tx, 0, 1 );	// GGBB texels -> next 32B block
-							j++;
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(dest[0]) :: "memory");
-					__asm__ volatile("dcbf %y0" : "=Z"(dest[32]) :: "memory");
-					dest += 64;
-				}
-			}
-			_sync();
-			break;
-#ifdef SHOW_DEBUG
-		default:
-			DEBUG_print((char*)"Textures: Converting Invalid Texture Format",DBG_TXINFO);
-#endif
-		}
-	}
-	else //	!cache.enable2xSaI
-	{
-		j = 0;
-		for (y = 0; y < texInfo->realHeight; y++)
-		{
-			ty = y % wrapT;
-			src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
-	
-			for (x = 0; x < texInfo->realWidth; x++)
-			{
-				tx = x % wrapS;
-
-				if (GXsize == 1)		// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
-					((u8*)dest)[j++] = (u8) GetTexel( (u64*)src, tx, 0, texInfo->palette );
-				else if (GXsize == 2)	// 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
-					((u16*)dest)[j++] = (u16) GetTexel( (u64*)src, tx, 0, texInfo->palette );
-				else if (GXsize == 4)	// 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
-				{
-					((u16*)dest)[j++] =	(u16) GetTexel( (u64*)src, tx, 0, 0 );	// AARR texels
-					((u16*)dest)[j++] =	(u16) GetTexel( (u64*)src, tx, 0, 1 );	// GGBB texels -> next 32B block
-				}
-			}
-		}
-
-		static InterpolatorGXIA4	iGXIA4;
-		static InterpolatorGXIA8	iGXIA8;
-		static InterpolatorGXRGB5A3	iGXRGB5A3;
-		static InterpolatorGXRGBA8	iGXRGBA8;
-		
-		texInfo->textureBytes <<= 2;
-
-		scaledDest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
-		while (!scaledDest && TextureCache_FreeOneTexture())
-			scaledDest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
-
-		if (!scaledDest)
-		{
-			__lwp_heap_free(GXtexCache, dest);
-			texInfo->GXtexture = NULL;
-			texInfo->textureBytes = 0;
-			return;
-		}
-
-		Interpolator* interpolator;
-		if (texInfo->GXtexfmt == GX_TF_IA4)
-			interpolator = &iGXIA4;
-		else if (texInfo->GXtexfmt == GX_TF_IA8)
-			interpolator = &iGXIA8;
-		else if (texInfo->GXtexfmt == GX_TF_RGB5A3)
-			interpolator = &iGXRGB5A3;
-		else //(texInfo->GXtexfmt == GX_TF_RGBA8)
-			interpolator = &iGXRGBA8;
-		
-		_2xSaI( dest, scaledDest,
-		        texInfo->realWidth, texInfo->realHeight,
-		        texInfo->clampS, texInfo->clampT,
-		        interpolator );
-
-		texInfo->GXtexture = (u16*) scaledDest;
-		__lwp_heap_free(GXtexCache, dest);
-		DCFlushRange(scaledDest, texInfo->textureBytes);
-	}	//	cache.enable2xSaI
-#endif // __GX__
-
-#ifndef __GX__
-	if (cache.enable2xSaI)
-	{
-		static Interpolator8888 i8888;
-		static Interpolator4444 i4444;
-		static Interpolator5551 i5551;
-		
-		texInfo->textureBytes <<= 2;
-
-		scaledDest = (u32*)malloc( texInfo->textureBytes );
-
-		Interpolator* interpolator;
-		if (glInternalFormat == GL_RGBA8)
-			interpolator = &i8888;
-		else if (glInternalFormat == GL_RGBA4)
-			interpolator = &i4444;
-		else
-			interpolator = &i5551;
-		
-		_2xSaI( dest, scaledDest,
-		        texInfo->realWidth, texInfo->realHeight,
-		        texInfo->clampS, texInfo->clampT,
-		        interpolator );
-
-		glTexImage2D( GL_TEXTURE_2D, 0, glInternalFormat, texInfo->realWidth << 1, texInfo->realHeight << 1, 0, GL_RGBA, glType, scaledDest );
-
-		free( swapped );
-		free( dest );
-		free( scaledDest );
-	}
+	if (GXRow *row = GXChooseRow(GetTexel, GXsize))
+		GXConvertRows<true>(row, dest, texInfo, GXsize, &RDRAM[gSP.bgImage.address],
+			bpl, wrapS, wrapT, 0, 0, 0, 0, 0, 0, 0, 0);
 	else
+#endif
+	switch(GXsize)
 	{
-		glTexImage2D( GL_TEXTURE_2D, 0, glInternalFormat, texInfo->realWidth, texInfo->realHeight, 0, GL_RGBA, glType, dest );
-
-		free (swapped );
-		free( dest );
+	case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=8)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = (y+k) % wrapT;
+					src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
+					for (l = 0; l < 8; l++)
+					{
+						tx = (x+l) % wrapS;
+						((u8*)dest)[j++] = (u8) GetTexel( (u64*)src, tx, 0, texInfo->palette );
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
+				dest += 32;
+			}
+		}
+		_sync();
+		break;
+	case 2: // 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=4)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = (y+k) % wrapT;
+					src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
+					for (l = 0; l < 4; l++)
+					{
+						tx = (x+l) % wrapS;
+						((u16*)dest)[j++] = (u16) GetTexel( (u64*)src, tx, 0, texInfo->palette );
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
+				dest += 32;
+			}
+		}
+		_sync();
+		break;
+	case 4: // 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=4)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(dest[0]) :: "memory");
+				__asm__ volatile("dcbz %y0" : "=Z"(dest[32]) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = (y+k) % wrapT;
+					src = &RDRAM[gSP.bgImage.address + (bpl * ty)];
+					for (l = 0; l < 4; l++)
+					{
+						tx = (x+l) % wrapS;
+						((u16*)dest)[j] =		(u16) GetTexel( (u64*)src, tx, 0, 0 );	// AARR texels
+						((u16*)dest)[j+16] =	(u16) GetTexel( (u64*)src, tx, 0, 1 );	// GGBB texels -> next 32B block
+						j++;
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(dest[0]) :: "memory");
+				__asm__ volatile("dcbf %y0" : "=Z"(dest[32]) :: "memory");
+				dest += 64;
+			}
+		}
+		_sync();
+		break;
 	}
-#endif // __GX__
+
 }
 
 // Fixes for ZSortBOSS (WDC/Stunt Racer) 2D screens
@@ -1750,13 +1368,8 @@ bool TextureCache_UseMirrorFixes()
 
 void TextureCache_Load( CachedTexture *texInfo )
 {
-	u8 *dest = NULL, *scaledDest;
-#ifndef __GX__
-	GLuint			glInternalFormat;
-	GLenum			glType;
-#else // !__GX__
+	u8 *dest = NULL;
 	u32	GXsize, k, l;
-#endif // __GX__
 
 	u64 *src;
 	u16 x, y, i, j, tx, ty, line;
@@ -1764,50 +1377,6 @@ void TextureCache_Load( CachedTexture *texInfo )
 	u16 mirrorTBit, maskTMask, clampTClamp, postClampT;
 	GetTexelFunc	GetTexel;
 
-#ifndef __GX__
-	if (((imageFormat[texInfo->size][texInfo->format].autoFormat == GL_RGBA8) || 
-		((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16)) || (cache.bitDepth == 2)) && (cache.bitDepth != 0))
-	{
-	 	texInfo->textureBytes = (texInfo->realWidth * texInfo->realHeight) << 2;
-		if ((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16))
-		{
-			if (texInfo->size == G_IM_SIZ_4b)
-				GetTexel = GetCI4IA_RGBA8888;
-			else
-				GetTexel = GetCI8IA_RGBA8888;
-
-			glInternalFormat = GL_RGBA8;
-			glType = GL_UNSIGNED_BYTE;
-		}
-		else
-		{
-			GetTexel = imageFormat[texInfo->size][texInfo->format].Get32;
-			glInternalFormat = imageFormat[texInfo->size][texInfo->format].glInternalFormat32;
-			glType = imageFormat[texInfo->size][texInfo->format].glType32;
-		}
-	}
-	else
-	{
-	 	texInfo->textureBytes = (texInfo->realWidth * texInfo->realHeight) << 1;
-		if ((texInfo->format == G_IM_FMT_CI) && (gDP.otherMode.textureLUT == G_TT_IA16))
-		{
-			if (texInfo->size == G_IM_SIZ_4b)
-				GetTexel = GetCI4IA_RGBA4444;
-			else
-				GetTexel = GetCI8IA_RGBA4444;
-
-			glInternalFormat = GL_RGBA4;
-			glType = GL_UNSIGNED_SHORT_4_4_4_4_EXT;
-		}
-		else
-		{
-			GetTexel = imageFormat[texInfo->size][texInfo->format].Get16;
-			glInternalFormat = imageFormat[texInfo->size][texInfo->format].glInternalFormat16;
-			glType = imageFormat[texInfo->size][texInfo->format].glType16;
-		}
-	}
-	dest = (u32*)malloc( texInfo->textureBytes );
-#else // !__GX__
 	GetTexel = imageFormat[gDP.otherMode.textureLUT][texInfo->size][texInfo->format].GetGX;
 	texInfo->GXtexfmt = imageFormat[gDP.otherMode.textureLUT][texInfo->size][texInfo->format].GXtexfmt;
 	GXsize = imageFormat[gDP.otherMode.textureLUT][texInfo->size][texInfo->format].GXsize;
@@ -1818,16 +1387,12 @@ void TextureCache_Load( CachedTexture *texInfo )
 	if(texInfo->realWidth % blockWidth || texInfo->realWidth == 0)
 	{
 		texInfo->GXrealWidth = texInfo->realWidth + blockWidth - (texInfo->realWidth % blockWidth);
-//		sprintf(txtbuffer,"texture:GXrealWidth = %d, realWidth = %d",texInfo->GXrealWidth,texInfo->realWidth);
-//		DEBUG_print(txtbuffer,DBG_TXINFO1); 
 	}
 	else
 		texInfo->GXrealWidth = texInfo->realWidth;
 	if(texInfo->realHeight % blockHeight || texInfo->realHeight == 0)
 	{
 		texInfo->GXrealHeight = texInfo->realHeight + blockHeight - (texInfo->realHeight % blockHeight);
-//		sprintf(txtbuffer,"texture:GXrealHeight = %d, realHeight = %d",texInfo->GXrealHeight,texInfo->realHeight);
-//		DEBUG_print(txtbuffer,DBG_TXINFO1); 
 	}
 	else
 		texInfo->GXrealHeight = texInfo->realHeight;
@@ -1839,10 +1404,6 @@ void TextureCache_Load( CachedTexture *texInfo )
 		while (!dest && TextureCache_FreeOneTexture())
 			dest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
 	}
-#ifdef SHOW_DEBUG
-	else
-		DEBUG_print((char*)"Textures: Trying to malloc a 0 byte GX texture",DBG_TXINFO);
-#endif
 
 	if (texInfo->textureBytes > 0 && dest == NULL)
 	{
@@ -1850,8 +1411,6 @@ void TextureCache_Load( CachedTexture *texInfo )
 		texInfo->textureBytes = 0;
 		return;
 	}
-
-#endif // __GX__
 
 	line = texInfo->line;
 
@@ -1923,254 +1482,112 @@ void TextureCache_Load( CachedTexture *texInfo )
 		mirrorTBit = 0x0000;
 	}
 
-#ifdef __GX__
 	texInfo->GXtexture = (u16*) dest;
 
-	if (!cache.enable2xSaI)
-	{
 #ifdef AG_GX_ROWS
-		if (GXRow *row = GXChooseRow(GetTexel, GXsize))
-			GXConvertRows<false>(row, dest, texInfo, GXsize, NULL, line, 1, 1,
-				clampSClamp, maskSMask, mirrorSBit, postClampS,
-				clampTClamp, maskTMask, mirrorTBit, postClampT);
-		else
-#endif
-		switch(GXsize)
-		{
-		case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=8)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = min(y+k, clampTClamp) & maskTMask;
-						if ((y+k) & mirrorTBit)
-							ty ^= maskTMask;
-						ty = min(ty, postClampT);
-						src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
-						i = (ty & 1) << 1;
-						for (l = 0; l < 8; l++)
-						{
-							tx = min(x+l, clampSClamp) & maskSMask;
-							if ((x+l) & mirrorSBit)
-								tx ^= maskSMask;
-							tx = min(tx, postClampS);
-							((u8*)dest)[j++] = (u8) GetTexel( src, tx, i, texInfo->palette );
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
-					dest += 32;
-				}
-			}
-			_sync();
-			break;
-		case 2: // 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=4)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = min(y+k, clampTClamp) & maskTMask;
-						if ((y+k) & mirrorTBit)
-							ty ^= maskTMask;
-						ty = min(ty, postClampT);
-						src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
-						i = (ty & 1) << 1;
-						for (l = 0; l < 4; l++)
-						{
-							tx = min(x+l, clampSClamp) & maskSMask;
-							if ((x+l) & mirrorSBit)
-								tx ^= maskSMask;
-							tx = min(tx, postClampS);
-							((u16*)dest)[j++] = (u16) GetTexel( src, tx, i, texInfo->palette );
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
-					dest += 32;
-				}
-			}
-			_sync();
-			break;
-		case 4: // 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
-			for (y = 0; y < texInfo->realHeight; y+=4)
-			{
-				for (x = 0; x < texInfo->realWidth; x+=4)
-				{
-					j = 0;
-					__asm__ volatile("dcbz %y0" : "=Z"(dest[0]) :: "memory");
-					__asm__ volatile("dcbz %y0" : "=Z"(dest[32]) :: "memory");
-					for (k = 0; k < 4; k++)
-					{
-						ty = min(y+k, clampTClamp) & maskTMask;
-						if ((y+k) & mirrorTBit)
-							ty ^= maskTMask;
-						ty = min(ty, postClampT);
-						src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
-						i = (ty & 1) << 1;
-						for (l = 0; l < 4; l++)
-						{
-							tx = min(x+l, clampSClamp) & maskSMask;
-							if ((x+l) & mirrorSBit)
-								tx ^= maskSMask;
-							tx = min(tx, postClampS);
-							((u16*)dest)[j] =		(u16) GetTexel( src, tx, i, 0 );	// AARR texels
-							((u16*)dest)[j+16] =	(u16) GetTexel( src, tx, i, 1 );	// GGBB texels -> next 32B block
-							j++;
-						}
-					}
-					__asm__ volatile("dcbf %y0" : "=Z"(dest[0]) :: "memory");
-					__asm__ volatile("dcbf %y0" : "=Z"(dest[32]) :: "memory");
-					dest += 64;
-				}
-			}
-			_sync();
-			break;
-#ifdef SHOW_DEBUG
-		default:
-			DEBUG_print((char*)"Textures: Converting Invalid Texture Format",DBG_TXINFO);
-#endif
-		}
-	}
-	else if (texInfo->textureBytes > 0) //	!cache.enable2xSaI
-	{
-		j = 0;
-		for (y = 0; y < texInfo->realHeight; y++)
-		{
-			ty = min(y, clampTClamp) & maskTMask;
-	
-			if (y & mirrorTBit)
-				ty ^= maskTMask;
-			ty = min(ty, postClampT);
-	
-			src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
-	
-			i = (ty & 1) << 1;
-			for (x = 0; x < texInfo->realWidth; x++)
-			{
-				tx = min(x, clampSClamp) & maskSMask;
-	
-				if (x & mirrorSBit)
-					tx ^= maskSMask;
-				tx = min(tx, postClampS);
-
-				if (GXsize == 1)		// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
-					((u8*)dest)[j++] = GetTexel( src, tx, i, texInfo->palette );
-				else if (GXsize == 2)	// 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
-					((u16*)dest)[j++] = GetTexel( src, tx, i, texInfo->palette );
-				else if (GXsize == 4)	// 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
-				{
-					((u16*)dest)[j++] =	(u16) GetTexel( src, tx, i, 0 );	// AARR texels
-					((u16*)dest)[j++] =	(u16) GetTexel( src, tx, i, 1 );	// GGBB texels -> next 32B block
-				}
-			}
-		}
-
-		static InterpolatorGXIA4	iGXIA4;
-		static InterpolatorGXIA8	iGXIA8;
-		static InterpolatorGXRGB5A3	iGXRGB5A3;
-		static InterpolatorGXRGBA8	iGXRGBA8;
-		
-		texInfo->textureBytes <<= 2;
-
-		scaledDest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
-		while (!scaledDest && TextureCache_FreeOneTexture())
-			scaledDest = (u8*) __lwp_heap_allocate(GXtexCache,texInfo->textureBytes);
-
-		if (!scaledDest)
-		{
-			__lwp_heap_free(GXtexCache, dest);
-			texInfo->GXtexture = NULL;
-			texInfo->textureBytes = 0;
-			return;
-		}
-
-		Interpolator* interpolator;
-		if (texInfo->GXtexfmt == GX_TF_IA4)
-			interpolator = &iGXIA4;
-		else if (texInfo->GXtexfmt == GX_TF_IA8)
-			interpolator = &iGXIA8;
-		else if (texInfo->GXtexfmt == GX_TF_RGB5A3)
-			interpolator = &iGXRGB5A3;
-		else // (texInfo->GXtexfmt == GX_TF_RGBA8)
-			interpolator = &iGXRGBA8;
-		
-		_2xSaI( dest, scaledDest,
-		        texInfo->realWidth, texInfo->realHeight,
-		        1, 1,
-		        interpolator );
-
-		texInfo->GXtexture = (u16*) scaledDest;
-		__lwp_heap_free(GXtexCache, dest);
-		DCFlushRange(scaledDest, texInfo->textureBytes);
-	} 	//	cache.enable2xSaI
-#else // __GX__
-	j = 0;
-	for (y = 0; y < texInfo->realHeight; y++)
-	{
-		ty = min(y, clampTClamp) & maskTMask;
-
-		if (y & mirrorTBit)
-			ty ^= maskTMask;
-		ty = min(ty, postClampT);
-
-		src = &TMEM[texInfo->tMem] + line * ty;
-
-		i = (ty & 1) << 1;
-		for (x = 0; x < texInfo->realWidth; x++)
-		{
-			tx = min(x, clampSClamp) & maskSMask;
-
-			if (x & mirrorSBit)
-				tx ^= maskSMask;
-			tx = min(tx, postClampS);
-
-			if (glInternalFormat == GL_RGBA8)
-				((u32*)dest)[j++] = GetTexel( src, tx, i, texInfo->palette );
-			else
-				((u16*)dest)[j++] = GetTexel( src, tx, i, texInfo->palette );
-		}
-	}
-	if (cache.enable2xSaI)
-	{
-		static Interpolator8888 i8888;
-		static Interpolator4444 i4444;
-		static Interpolator5551 i5551;
-		
-		texInfo->textureBytes <<= 2;
-
-		scaledDest = (u32*)malloc( texInfo->textureBytes );
-
-		Interpolator* interpolator;
-		if (glInternalFormat == GL_RGBA8)
-			interpolator = &i8888;
-		else if (glInternalFormat == GL_RGBA4)
-			interpolator = &i4444;
-		else
-			interpolator = &i5551;
-		
-		_2xSaI( dest, scaledDest,
-		        texInfo->realWidth, texInfo->realHeight,
-		        1, 1,
-		        interpolator );
-
-		glTexImage2D( GL_TEXTURE_2D, 0, glInternalFormat, texInfo->realWidth << 1, texInfo->realHeight << 1, 0, GL_RGBA, glType, scaledDest );
-
-		free( dest );
-		free( scaledDest );
-	}
+	if (GXRow *row = GXChooseRow(GetTexel, GXsize))
+		GXConvertRows<false>(row, dest, texInfo, GXsize, NULL, line, 1, 1,
+			clampSClamp, maskSMask, mirrorSBit, postClampS,
+			clampTClamp, maskTMask, mirrorTBit, postClampT);
 	else
+#endif
+	switch(GXsize)
 	{
-		glTexImage2D( GL_TEXTURE_2D, 0, glInternalFormat, texInfo->realWidth, texInfo->realHeight, 0, GL_RGBA, glType, dest );
-
-		free( dest );
+	case 1:	// 1 byte per GX texel -> GXGetIA31_IA4, GXGetI4_IA4, GXGetIA44_IA4
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=8)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = min(y+k, clampTClamp) & maskTMask;
+					if ((y+k) & mirrorTBit)
+						ty ^= maskTMask;
+					ty = min(ty, postClampT);
+					src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
+					i = (ty & 1) << 1;
+					for (l = 0; l < 8; l++)
+					{
+						tx = min(x+l, clampSClamp) & maskSMask;
+						if ((x+l) & mirrorSBit)
+							tx ^= maskSMask;
+						tx = min(tx, postClampS);
+						((u8*)dest)[j++] = (u8) GetTexel( src, tx, i, texInfo->palette );
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
+				dest += 32;
+			}
+		}
+		_sync();
+		break;
+	case 2: // 2 bytes per GX texel -> GXGetCI4RGBA_RGB5A3, GXGetCI8RGBA_RGB5A3, GXGetI8_IA8, GXGetRGBA5551_RGB5A3, GXGetIA88_IA8, GXGetCI4IA_IA8, GXGetCI8IA_IA8
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=4)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(*dest) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = min(y+k, clampTClamp) & maskTMask;
+					if ((y+k) & mirrorTBit)
+						ty ^= maskTMask;
+					ty = min(ty, postClampT);
+					src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
+					i = (ty & 1) << 1;
+					for (l = 0; l < 4; l++)
+					{
+						tx = min(x+l, clampSClamp) & maskSMask;
+						if ((x+l) & mirrorSBit)
+							tx ^= maskSMask;
+						tx = min(tx, postClampS);
+						((u16*)dest)[j++] = (u16) GetTexel( src, tx, i, texInfo->palette );
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(*dest) :: "memory");
+				dest += 32;
+			}
+		}
+		_sync();
+		break;
+	case 4: // 4 bytes per GX texel -> GXGetRGBA8888_RGBA8
+		for (y = 0; y < texInfo->realHeight; y+=4)
+		{
+			for (x = 0; x < texInfo->realWidth; x+=4)
+			{
+				j = 0;
+				__asm__ volatile("dcbz %y0" : "=Z"(dest[0]) :: "memory");
+				__asm__ volatile("dcbz %y0" : "=Z"(dest[32]) :: "memory");
+				for (k = 0; k < 4; k++)
+				{
+					ty = min(y+k, clampTClamp) & maskTMask;
+					if ((y+k) & mirrorTBit)
+						ty ^= maskTMask;
+					ty = min(ty, postClampT);
+					src = &TMEM[(texInfo->tMem + line * ty) & 0x1FF];
+					i = (ty & 1) << 1;
+					for (l = 0; l < 4; l++)
+					{
+						tx = min(x+l, clampSClamp) & maskSMask;
+						if ((x+l) & mirrorSBit)
+							tx ^= maskSMask;
+						tx = min(tx, postClampS);
+						((u16*)dest)[j] =		(u16) GetTexel( src, tx, i, 0 );	// AARR texels
+						((u16*)dest)[j+16] =	(u16) GetTexel( src, tx, i, 1 );	// GGBB texels -> next 32B block
+						j++;
+					}
+				}
+				__asm__ volatile("dcbf %y0" : "=Z"(dest[0]) :: "memory");
+				__asm__ volatile("dcbf %y0" : "=Z"(dest[32]) :: "memory");
+				dest += 64;
+			}
+		}
+		_sync();
+		break;
 	}
-#endif // !__GX__
 }
 
 u32 TextureCache_CalculateCRC( u32 t, u32 width, u32 height )
@@ -2198,55 +1615,21 @@ u32 TextureCache_CalculateCRC( u32 t, u32 width, u32 height )
 
 void TextureCache_ActivateTexture( u32 t, CachedTexture *texture )
 {
-#ifndef __GX__
-	// If multitexturing, set the appropriate texture
-	if (OGL.ARB_multitexture)
-		glActiveTextureARB( GL_TEXTURE0_ARB + t );
-
-	// Bind the cached texture
-	glBindTexture( GL_TEXTURE_2D, texture->glName );
-
-	// Set filter mode. Almost always bilinear, but check anyways
-	if ((gDP.otherMode.textureFilter == G_TF_BILERP) || (gDP.otherMode.textureFilter == G_TF_AVERAGE) || (OGL.forceBilinear))
-	{
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-	}
-	else
-	{
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-	}
-
-	// Set clamping modes
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, texture->clampS ? GL_CLAMP_TO_EDGE : GL_REPEAT );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, texture->clampT ? GL_CLAMP_TO_EDGE : GL_REPEAT );
-#else // !__GX__
-	if (!((gDP.otherMode.textureFilter == G_TF_BILERP) || (gDP.otherMode.textureFilter == G_TF_AVERAGE) || (OGL.forceBilinear)))
+	if (!((gDP.otherMode.textureFilter == G_TF_BILERP) || (gDP.otherMode.textureFilter == G_TF_AVERAGE)))
 		OGL.GXuseMinMagNearest = true;
 
 	if (texture->GXtexture != NULL && !OGL.GXrenderTexRect) 
 	{
-		if (cache.enable2xSaI && !texture->frameBufferTexture)
-			GX_InitTexObj(&texture->GXtex, texture->GXtexture, (u16) texture->realWidth << 1, (u16) texture->realHeight << 1, texture->GXtexfmt, 
-				texture->clampS ? GX_CLAMP : GX_REPEAT, 
-				texture->clampT ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
-		else
-			GX_InitTexObj(&texture->GXtex, texture->GXtexture, (u16) texture->realWidth, (u16) texture->realHeight, texture->GXtexfmt, 
-				texture->clampS ? GX_CLAMP : GX_REPEAT, 
-				texture->clampT ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
+		GX_InitTexObj(&texture->GXtex, texture->GXtexture, (u16) texture->realWidth, (u16) texture->realHeight, texture->GXtexfmt, 
+			texture->clampS ? GX_CLAMP : GX_REPEAT, 
+			texture->clampT ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
 		if (texture->frameBufferTexture || OGL.GXuseMinMagNearest)
 			GX_InitTexObjLOD(&texture->GXtex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
 		else
 			GX_InitTexObjLOD(&texture->GXtex, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f, GX_TRUE, GX_TRUE, GX_ANISO_4);
 		GX_LoadTexObj(&texture->GXtex, t); // t = 0 is GX_TEXMAP0 and t = 1 is GX_TEXMAP1
 		OGL.GXuseMinMagNearest = false;
-#ifdef GLN64_SDLOG
-	sprintf(txtbuffer,"Texture_ActivateTex: MAP%d, GXtexfmt %d, wd %d, ht %d, GXwd %d, GXht %d, clampS %d, clampT %d, fmt %d, size %d\n", t, texture->GXtexfmt, texture->realWidth, texture->realHeight, texture->GXrealWidth, texture->GXrealHeight, texture->clampS, texture->clampT, texture->format, texture->size);
-	DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
 	}
-#endif // __GX__
 
 	texture->lastDList = RSP.DList;
 
@@ -2260,27 +1643,12 @@ void TextureCache_ActivateDummy( u32 t )
 	if (cache.dummy == NULL)
 		return;
 
-#ifndef __GX__
-//TextureCache_ActivateTexture( t, cache.dummy );
-	if (OGL.ARB_multitexture)
-		glActiveTextureARB( GL_TEXTURE0_ARB + t );
-
-	glBindTexture( GL_TEXTURE_2D, cache.dummy->glName );
-
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-#else // !__GX__
 	if (cache.dummy->GXtexture != NULL) 
 	{
 		GX_InitTexObj(&cache.dummy->GXtex, cache.dummy->GXtexture, (u16) 4, (u16) 4, cache.dummy->GXtexfmt, 
 			cache.dummy->clampS ? GX_CLAMP : GX_REPEAT, cache.dummy->clampT ? GX_CLAMP : GX_REPEAT, GX_FALSE); 
 		GX_LoadTexObj(&cache.dummy->GXtex, t); // t = 0 is GX_TEXMAP0 and t = 1 is GX_TEXMAP1
 	}
-#ifdef GLN64_SDLOG
-	sprintf(txtbuffer,"Texture_ActivateDummy: %d\n", t);
-	DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
-#endif // __GX__
 }
 
 static inline CachedTexture *TextureCache_FindBackground(u32 crc, u32 width, u32 height, u32 format, u32 size)
@@ -2355,12 +1723,6 @@ void TextureCache_UpdateBackground()
 
 	cache.misses++;
 
-#ifndef __GX__
-	// If multitexturing, set the appropriate texture
-	if (OGL.ARB_multitexture)
-		glActiveTextureARB( GL_TEXTURE0_ARB );
-#endif // !__GX__
-
 	cache.current[0] = TextureCache_AddTop();
 
 	if (cache.current[0] == NULL)
@@ -2368,10 +1730,6 @@ void TextureCache_UpdateBackground()
 		TextureCache_ActivateDummy( 0 );
 		return;
 	}
-
-#ifndef __GX__
-	glBindTexture( GL_TEXTURE_2D, cache.current[0]->glName );
-#endif // !__GX__
 
 	cache.current[0]->address = gSP.bgImage.address;
 	TextureCache_SetCRC(cache.current[0], crc);
@@ -2408,7 +1766,6 @@ void TextureCache_UpdateBackground()
 
 	TextureCache_LoadBackground( cache.current[0] );
 	TextureCache_ActivateTexture( 0, cache.current[0] );
-//	TextureCache_ActivateDummy( 0 );
 
 	cache.cachedBytes += cache.current[0]->textureBytes;
 }
@@ -2548,16 +1905,9 @@ static void TextureCache_LoadMipChain( CachedTexture *texInfo, u32 baseTile )
 void TextureCache_Update( u32 t )
 {
 	CachedTexture *current;
-	//s32 i, j, k;
 	u32 crc, /*bpl, cacheNum,*/ maxTexels;
 	u32 tileWidth, maskWidth, loadWidth, lineWidth, clampWidth, height;
 	u32 tileHeight, maskHeight, loadHeight, lineHeight, clampHeight, width;
-
-	if (cache.enable2xSaI != OGL.enable2xSaI)
-	{
-		TextureCache_Destroy();
-		TextureCache_Init();
-	}
 
 	if (cache.bitDepth != (unsigned int)OGL.textureBitDepth)
 	{
@@ -2646,9 +1996,6 @@ void TextureCache_Update( u32 t )
 		u16 texRectWidth = gDP.texRect.width - gSP.textureTile[t]->uls;
 		u16 texRectHeight = gDP.texRect.height - gSP.textureTile[t]->ult;
 
-//		if ((tileWidth == (maskWidth + 1)) && (gDP.loadType == LOADTYPE_TILE) && (gDP.loadTile->lrs - gDP.loadTile->uls + 1 == tileWidth))
-//			gSP.textureTile[t]->masks = 0;
-
 		if (gSP.textureTile[t]->masks && ((maskWidth * maskHeight) <= maxTexels))
 			width = maskWidth;
 		else if ((tileWidth * tileHeight) <= maxTexels)
@@ -2663,9 +2010,6 @@ void TextureCache_Update( u32 t )
 			width = loadWidth;
 		else
 			width = lineWidth;
-
-//		if ((tileHeight == (maskHeight + 1)) && (gDP.loadType == LOADTYPE_TILE) && (gDP.loadTile->lrt - gDP.loadTile->ult + 1 == tileHeight))
-//			gSP.textureTile[t]->maskt = 0;
 
 		if (gSP.textureTile[t]->maskt && ((maskWidth * maskHeight) <= maxTexels))
 			height = maskHeight;
@@ -2682,8 +2026,6 @@ void TextureCache_Update( u32 t )
 		else
 			height = lineHeight;
 
-//		gSP.textureTile[t]->masks = 0;
-//		gSP.textureTile[t]->maskt = 0;
 	}
 	else
 	{
@@ -2761,12 +2103,6 @@ void TextureCache_Update( u32 t )
 
 	cache.misses++;
 
-#ifndef __GX__
-	// If multitexturing, set the appropriate texture
-	if (OGL.ARB_multitexture)
-		glActiveTextureARB( GL_TEXTURE0_ARB + t );
-#endif // !__GX__
-
 	cache.current[t] = TextureCache_AddTop();
 
 	if (cache.current[t] == NULL)
@@ -2774,10 +2110,6 @@ void TextureCache_Update( u32 t )
 		TextureCache_ActivateDummy( t );
 		return;
 	}
-
-#ifndef __GX__
-	glBindTexture( GL_TEXTURE_2D, cache.current[t]->glName );
-#endif // !__GX__
 
 	cache.current[t]->address = gDP.textureImage.address;
 	TextureCache_SetCRC(cache.current[t], crc);
@@ -2844,8 +2176,8 @@ void TextureCache_Update( u32 t )
 	cache.current[t]->shiftScaleS = 1.0f;
 	cache.current[t]->shiftScaleT = 1.0f;
 
-	cache.current[t]->offsetS = OGL.enable2xSaI ? 0.25f : 0.5f;
-	cache.current[t]->offsetT = OGL.enable2xSaI ? 0.25f : 0.5f;
+	cache.current[t]->offsetS = 0.5f;
+	cache.current[t]->offsetT = 0.5f;
 
 	if (gSP.textureTile[t]->shifts > 10)
 		cache.current[t]->shiftScaleS = (f32)(1 << (16 - gSP.textureTile[t]->shifts));
@@ -2874,23 +2206,8 @@ void TextureCache_Update( u32 t )
 		TextureCache_Load( cache.current[t] );
 
 	TextureCache_ActivateTexture( t, cache.current[t] );
-//	TextureCache_ActivateDummy( t );
 
 	cache.cachedBytes += cache.current[t]->textureBytes;
-}
-
-void TextureCache_ActivateNoise( u32 t )
-{
-#ifndef __GX__
-	if (OGL.ARB_multitexture)
-		glActiveTextureARB( GL_TEXTURE0_ARB + t );
-
-	glBindTexture( GL_TEXTURE_2D, cache.glNoiseNames[RSP.DList & 0x1F] );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT );
-#else // !__GX__
-	//Noise is not being implemented for now.
-#endif // __GX__
 }
 
 #if defined(__GX__) && !defined(AG_MODES_PPC)

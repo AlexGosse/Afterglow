@@ -157,7 +157,6 @@ static DECLFW(BMCFK23CHiWrite)
 static DECLFW(BMCFK23CWrite)
 {
 	if(A&(1<<(dipswitch+4))) {
-		//printf("+ ");
 		EXPREGS[A&3]=V;
 
 //		BUT WHY is there any rom that need it actually?
@@ -189,7 +188,6 @@ static DECLFW(BMCFK23CWrite)
 	}
 
 	//printf("%04X = $%02X\n",A,V);
-	//printf("%02X %02X %02X %02X\n",EXPREGS[0],EXPREGS[1],EXPREGS[2],EXPREGS[3]);
 }
 
 static void BMCFK23CReset(void)
@@ -203,7 +201,6 @@ static void BMCFK23CReset(void)
 
 	EXPREGS[0]=EXPREGS[1]=EXPREGS[2]=EXPREGS[3]=0;
 	EXPREGS[4]=EXPREGS[5]=EXPREGS[6]=EXPREGS[7]=0xFF;
-//	FCEU_printf("K0:(exp0=%02x)\n",EXPREGS[0]);
 	MMC3RegReset();
 	FixMMC3PRG(MMC3_cmd);
 	FixMMC3CHR(MMC3_cmd);
@@ -215,7 +212,6 @@ static void BMCFK23CPower(void)
 	dipswitch = 0;
 	EXPREGS[0]=EXPREGS[1]=EXPREGS[2]=EXPREGS[3]=0;
 	EXPREGS[4]=EXPREGS[5]=EXPREGS[6]=EXPREGS[7]=0xFF;
-//	FCEU_printf("K1:(exp0=%02x)\n",EXPREGS[0]);
 	FixMMC3PRG(MMC3_cmd);
 	FixMMC3CHR(MMC3_cmd);
 	SetWriteHandler(0x5000,0x5fff,BMCFK23CWrite);
@@ -228,7 +224,6 @@ static void BMCFK23CAPower(void)
 	dipswitch = 0;
 	EXPREGS[0]=EXPREGS[1]=EXPREGS[2]=EXPREGS[3]=0;
 	EXPREGS[4]=EXPREGS[5]=EXPREGS[6]=EXPREGS[7]=0xFF;
-//	FCEU_printf("K2:(exp0=%02x)\n",EXPREGS[0]);
 	FixMMC3PRG(MMC3_cmd);
 	FixMMC3CHR(MMC3_cmd);
 	SetWriteHandler(0x5000,0x5fff,BMCFK23CWrite);

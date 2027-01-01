@@ -31,7 +31,6 @@ typedef uint8_t uint8;
 typedef uint32_t uint32;
 #define FCEU_MAYBE_UNUSED
 #define VRAMADR(V) &VPage[(V) >> 10][(V)]
-#define RENDER_LOGP(p) ((void)0)
 static uint32 ppulut1[256], ppulut2[256], ppulut3[128];
 """ + lookup + decl + """
 extern "C" void init() { makeppulut(); }
@@ -43,7 +42,7 @@ extern "C" void background(uint8 *P, uint32 *state, uint8 *data, uint8 *chr,
     for (int i=0; i<8; i++) VPage[i] = chr + (((7-i)-i)*1024);
     uint32 pshift[] = {state[0], state[1]}, atlatch = state[2], RefreshAddr = state[3];
     int X1, lasttile = firsttile + numtiles;
-    const bool debug_loggingCD = false, PEC586Hack = false, ScreenON = true;
+    const bool PEC586Hack = false, ScreenON = true;
 """ + loop.replace('"pputile.inc"', '"fceultra/pputile.inc"') + """
     state[0] = pshift[0]; state[1] = pshift[1]; state[2] = atlatch;
     state[3] = RefreshAddr; state[4] = P-start;
@@ -63,7 +62,6 @@ extern "C" void sprites(uint8 *dst, uint8 *sprites, uint8 *pal, int count, int f
 }
 static uint8 *SPRAM, *VPage[8], *MMC5SPRVPage[8];
 static int scanline, maxsprites, MMC5Hack, geniestage;
-static const bool debug_loggingCD = false;
 void (*PPU_hook)(uint32);
 static uint32 *events, mutations;
 static unsigned pairs;

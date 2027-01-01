@@ -41,27 +41,15 @@ typedef struct _IosPatch {
 	Iospatcher Patch;
 } IosPatch;
 
-extern const IosPatch AhbProtPatcher;
-extern const IosPatch SetUidPatcher;
 extern const IosPatch NandAccessPatcher;
 extern const IosPatch FakeSignOldPatch;
 extern const IosPatch FakeSignPatch;
 extern const IosPatch EsIdentifyPatch;
 
-bool DisableAHBProt(void);
-s8 IsIOSstub(u8 ios_number);
-s32 ReloadIOS(s32 iosToLoad, s8 keepAhbprot);
 s8 PatchIOS(std::vector<IosPatch> patches);
-s8 PatchIOSKernel(std::vector<IosPatch> patches);
 
 //note : these are less "safe" then libogc's but libogc forces uncached MEM1 addresses, even for writes.
 //this can cause some issues sometimes when patching ios in mem2
-static inline u8 ReadRegister8(u32 address)
-{
-	DCFlushRange(reinterpret_cast<void*>(0xC0000000 | address), 2);
-	return read8(address);
-}
-
 static inline u16 ReadRegister16(u32 address)
 {
 	DCFlushRange(reinterpret_cast<void*>(0xC0000000 | address), 4);
@@ -88,14 +76,6 @@ static inline void WriteRegister16(u32 address, u16 value)
 		address |= 0xC0000000;
 
 	asm("sth %0,0(%1) ; eieio" : : "r"(value), "b"(address));
-}
-
-static inline void WriteRegister32(u32 address, u32 value)
-{
-	if (address < 0x80000000)
-		address |= 0xC0000000;
-
-	asm("stw %0,0(%1) ; eieio" : : "r"(value), "b"(address));
 }
 
 #endif

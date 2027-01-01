@@ -144,7 +144,6 @@
      if(gbMemory[0xff4d] & 1) {
 
        gbSpeedSwitch();
-       //clockTicks += 228*144-(gbSpeed ? 62 : 63);
 
        if(gbSpeed == 0)
          gbMemory[0xff4d] = 0x00;
@@ -1643,7 +1642,6 @@ case 0x38:
 #ifdef AG_VBA_PPC
    __asm__("ori %0,%0,8" : "+r"(IFF));
 #else
- //   IFF&=0xFE;
      IFF|=0x08;
 #endif
    break;

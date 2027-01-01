@@ -1246,7 +1246,6 @@ static inline bool thumbBlockPpc(u32 opcode)
 			__asm__("lwbrx %0,0,%1" : "=r"(reg[r].I) : "r"(ram) : "memory"); \
 		} else { \
 			const u32 value = reg[r].I; \
-			JIT_RECORD_MEMORY_WRITE(address, value, 4); \
 			JIT_SMC_GUARD(address, page); \
 			__asm__ volatile("stwbrx %0,0,%1" : : "r"(value), "r"(ram) : "memory"); \
 			if (!stack) reg[rn].I = finalBase; \
@@ -1834,9 +1833,6 @@ static_assert(sizeof(ThumbContext) == 72 && sizeof(memoryMap) == 8 && sizeof(boo
 // HYBRID TRACE-JIT / C++ EXECUTION ENGINE
 // -------------------------------------------------------------------------
 int thumbExecute() {
-    PROFILER_INC(thumbInvocations);
-    PROFILER_START_TIMER(thumbTimeStart);
-    PROFILER_DECLARE_BAILOUT_FLAG();
 
 #if VBA_JIT
     bool useJIT = false;
@@ -1868,30 +1864,19 @@ int thumbExecute() {
 				useJIT = false;
 			}
 			else if (__builtin_expect(block == nullptr, 0)) {
-				PROFILER_START_TIMER(compileStart);
 				block = JITCompileThumbTrace(pc, jitCache);
-				JIT_LOG_BLOCK_COMPILED(pc, block);
-				PROFILER_ADD_TIME(timeSpentCompiling, compileStart);
 			}
-
-			JIT_DIFFERENTIAL_THUMB_HOOK(pc, block);
 
 			// ====================================================================
 			// JIT EXECUTION PATH
 			// ====================================================================
 			if (block != nullptr && block->execute != nullptr) {
-				PROFILER_CHECK_BAILOUT_TRANSITION();
-				PROFILER_START_TIMER(execJitStart);
-				PROFILER_INC(jitInvocations);
 
 				JITResult result = {0, 0, 0, 0, 0, 0};
 
 				// Align reg[15].I to pc + 4 so that PC-relative reads
 				// inside the compiled JIT trace match authentic GBA pipeline values.
 				reg[15].I = pc + 4;
-
-				JIT_LOG_TRACE_ENTRY(pc, gbaFlags);
-				JIT_DEBUG_DUMP_FIRST_JIT_BLOCK(block);
 
 				// Execute Native Trace with flat memory maps
 				// Per-call budget = distance to the next scheduler event. The trampoline seeds R3
@@ -1901,12 +1886,6 @@ int thumbExecute() {
 				if (jitBudget < 1) jitBudget = 1;
 				if (jitBudget > 0x40000000) jitBudget = 0x40000000;
 				ExecuteJITTrace(block->execute, &result, &busPrefetchCount, &reg[0].I, &gbaFlags, &gbaReadTable, -jitBudget);
-
-				JIT_LOG_TRACE_EXIT(pc, result.nextPC, gbaFlags, result.cycles);
-				JIT_LOG_EXEC(result.instructions, block->length, result.bailedOut);
-				JIT_LOG_STATE_JIT(pc, armNextPC, cpuTotalTicks, result.cycles);
-
-				PROFILER_ADD_TIME(timeSpentJIT, execJitStart);
 
 				cpuTotalTicks += result.cycles;
 
@@ -1921,20 +1900,17 @@ int thumbExecute() {
 				if (result.bailedOut) {
 					if (result.smcHit) {
 						jitCache.invalidateSMCTarget(result.smcAddress);
-						PROFILER_INC(smcInvalidateFromJIT);
 					}
 					else if (result.instructions == 0 && result.nextPC == pc) {
 						// Quota-shield signature: the yield stub writes
 						// EmitResultMetadata(0, bailedOut=1) and resumes at
 						// the block's own startPC.
-						PROFILER_INC(quotaYields);
 					}
 
 					// If the JIT'd prefix still ran us past the event, let CPULoop handle it
 					// before the bailing instruction (e.g. an MMIO store) runs, as the
 					// interpreter would. State was re-primed above, so resuming is valid.
 					if (cpuTotalTicks >= cpuNextEvent) {
-						PROFILER_ADD_TIME(timeSpentThumb, thumbTimeStart);
 						return 1;
 					}
 				}
@@ -1948,17 +1924,13 @@ int thumbExecute() {
 
 				// We bailed natively mid-trace. Lock the JIT out so the C++
 				// interpreter can eat the rest of the shattered block natively.
-				PROFILER_SET_BAILOUT_FLAG();
 				useJIT = false;
 			}
 			else {
-				PROFILER_CLEAR_BAILOUT_FLAG();
 			}
 		} else {
-			PROFILER_CLEAR_BAILOUT_FLAG();
 		}
 #else
-		PROFILER_CLEAR_BAILOUT_FLAG();
 #endif
 		// ========================================================================
 		// LEGACY C++ FALLBACK PATH
@@ -1973,14 +1945,11 @@ int thumbExecute() {
 		return ag_thumb_run(&thumbContext, 0);
 #endif
 #else
-		PROFILER_START_TIMER(execFallbackStart);
 
 		if (cheatsEnabled) cpuMasterCodeCheck();
 
 		u16 opcode = cpuPrefetch[0];
 		cpuPrefetch[0] = cpuPrefetch[1];
-
-		JIT_LOG_FALLBACK(opcode);
 
 		busPrefetch = false;
 		if (busPrefetchCount & 0xFFFFFF00)
@@ -1996,7 +1965,6 @@ int thumbExecute() {
 		(*thumbInsnTable[opcode>>6])(opcode);
 
 		if (clockTicks < 0) {
-			PROFILER_ADD_TIME(timeSpentThumb, thumbTimeStart);
 			return 0;
 		}
 
@@ -2011,8 +1979,6 @@ int thumbExecute() {
 		}
 
 		cpuTotalTicks += clockTicks;
-		JIT_LOG_STATE_CPP(pc, armNextPC, cpuTotalTicks, clockTicks);
-		PROFILER_ADD_TIME(timeSpentFallback, execFallbackStart);
 
 #if VBA_JIT
 		if(EmuSettings.dynamicRecompilation) {
@@ -2028,6 +1994,5 @@ int thumbExecute() {
 #endif
     } while (cpuTotalTicks < cpuNextEvent && !armState && !holdState && !SWITicks);
 
-    PROFILER_ADD_TIME(timeSpentThumb, thumbTimeStart);
     return 1;
 }

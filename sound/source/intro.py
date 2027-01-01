@@ -3,7 +3,7 @@ on the tune's first bar; then guitar and strings rest there until the menu music
 Same tempo, chords and players as score.py. An original piece. Build it with: python3 bank.py <work directory> <out.agband> intro
 Three rounds of four bars: the lead-in (it ends with the first round; the player starts at its first note), the landing, and the rest, which repeats."""
 import numpy as np
-from score import H,sw,SR
+from score import H,sw
 BEAT=.5625; LEN=16*18000; LEAD=1.75                               # the landing comes 1.75 s after the opening starts
 STEP=5; REC=dict(piano=(16000,(58,)),vibes=(16000,(60,)),strings=(16000,(66,)),guitar=(16000,(56,)),sax=(20000,(88,)),bass=(12000,(78,)))   # it is part of the program, so it stays small
 rng=np.random.default_rng(11); ev=[]; LAYER='lead'; EASE=dict(lead=.84,land=.80)

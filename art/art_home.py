@@ -1,5 +1,5 @@
 # Draws the home screen, shelf pieces and font atlas for the menu. Usage: art_home.py <art.py> <Outfit.ttf> <image dir> <header>
-import sys,os
+import sys
 src,font,out,hdr=sys.argv[1:5]
 sys.argv=['art.py',font]
 exec(open(src).read().split('E1=(255,190,150)')[0])
@@ -15,11 +15,7 @@ def icon(d,k,cx,cy,c,hole):
     else:
         d.polygon([(cx-21*s,cy+1*s),(cx,cy-19*s),(cx+21*s,cy+1*s)],fill=c); d.rounded_rectangle((cx-14*s,cy-4*s,cx+14*s,cy+18*s),radius=3*s,fill=c); d.rounded_rectangle((cx-4.5*s,cy+5*s,cx+4.5*s,cy+19*s),radius=2*s,fill=hole)
 F0=F
-def tile2(i,on):
-    global RECT
-    im=tile(i,on); return im
 # the small tiles are narrower than before, so their label is a little smaller
-import types
 def F(n,w=600): return F0(16.5 if n==17.5 else n,w)
 home=BG.copy()
 for i in range(5): home.paste(tile(i,0),RECT[i][:2])

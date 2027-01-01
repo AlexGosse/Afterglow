@@ -1,5 +1,5 @@
 """Sets every player's level so that round 1 has the balance of the approved mix; the soloists get their own targets."""
-import sys,json,subprocess,numpy as np,bank,two_movements as t
+import json,subprocess,numpy as np,bank,two_movements as t
 from concurrent.futures import ThreadPoolExecutor
 SR=32000; N=t.LEN; f=np.fft.rfftfreq(N,1/SR); names=list(bank.PLAY); d='bank'; bl=lambda y:(y**2).mean(0)[:N//3200*3200].reshape(-1,3200).mean(1)
 def old(i):

@@ -43,7 +43,6 @@ typedef struct {
                 uint8 Expansion[4];
                 uint8 reserve[8];
         } NSF_HEADER;
-void NSF_init(void);
 void DrawNSF(uint8 *XBuf);
 extern NSF_HEADER NSFHeader; //mbg merge 6/29/06
 extern uint8 *NSFDATA;

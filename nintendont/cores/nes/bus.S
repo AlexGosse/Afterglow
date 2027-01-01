@@ -3,24 +3,18 @@
  */
 #if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
 
-/* Standard controller callback. r3 is the port (0 or 1).
- * Debugger reads never advance the saved byte counter. */
+/* Standard controller callback. r3 is the port (0 or 1). */
 	.section .text.nes_read_pad,"ax",@progbits
 	.balign 4
 	.globl nes_read_pad
 	.type nes_read_pad,@function
 nes_read_pad:
 	lis 4,nes_pad_bits@ha
-	lis 5,fceuindbg@ha
 	add 4,4,3
-	lwz 5,fceuindbg@l(5)
 	lbz 6,nes_pad_bits@l(4)
-	cmpwi 5,0
 	cmplwi 1,6,8
 	addi 7,6,1
-	bne .Lpad_peek
 	stb 7,nes_pad_bits@l(4)
-.Lpad_peek:
 	bge 1,.Lpad_extended
 .Lpad_bit:
 	lis 8,joy@ha
@@ -59,19 +53,14 @@ nes_read_pad:
 	.type nes_vs_read,@function
 nes_vs_read:
 	lis 8,nes_pad_bits@ha
-	lis 9,fceuindbg@ha
-	lwz 9,fceuindbg@l(9)
 	lbz 10,nes_pad_bits@l(8)
 	li 11,1
 	cmplwi 10,8
 	bge .Lvs_status
 	lis 11,joy@ha
-	cmpwi 9,0
 	addi 12,10,1
 	lbz 11,joy@l(11)
-	bne .Lvs_peek
 	stb 12,nes_pad_bits@l(8)
-.Lvs_peek:
 	srw 11,11,10
 	clrlwi 11,11,31
 .Lvs_status:

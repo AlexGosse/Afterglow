@@ -104,27 +104,6 @@ static uint8 Font6x7[792] =
 	6,  0,104,176,  0,  0,  0,  0
 };
 
-void DrawTextLineBG(uint8 *dest)
-{
-	int x,y;
-	static int otable[7]={81,49,30,17,8,3,0};
-	//100,40,15,10,7,5,2};
-	for(y=0;y<14;y++)
-	{
-		int offs;
-
-		if(y>=7) offs=otable[13-y];
-		else offs=otable[y];
-
-		for(x=offs;x<(256-offs);x++)
-		{
-			// Choose the dimmest set of colours and then dim that
-			dest[y*256+x]=(dest[y*256+x]&0x0F)|0xC0;
-		}
-	}
-}
-
-
 void DrawMessage(bool beforeMovie)
 {
 	if(guiMessage.howlong)
@@ -395,10 +374,6 @@ static int FixJoedChar(uint8 ch)
 	int c = ch - 32;
 	return (c < 0 || c > 98) ? 0 : c;
 }
-//static int JoedCharWidth(uint8 ch)
-//{
-//	return Font6x7[FixJoedChar(ch)*8];
-//}
 
 char target[64][256];
 

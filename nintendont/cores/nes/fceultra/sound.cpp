@@ -26,8 +26,6 @@
 #include "../kernels.h"
 #include "filter.h"
 #include "state.h"
-#include "wave.h"
-#include "debug.h"
 
 #include <cstdlib>
 #include <cstdio>
@@ -81,7 +79,6 @@ uint32 soundtsoffs=0;
 /* Variables exclusively for low-quality sound. */
 int32 nesincsize=0;
 uint32 soundtsinc=0;
-uint32 soundtsi=0;
 static int32 sqacc[2];
 /* LQ variables segment ends. */
 
@@ -149,12 +146,6 @@ static uint32 ChannelBC[5];
 //savestate sync hack stuff
 int movieSyncHackOn=0,resetDMCacc=0,movieConvertOffset1,movieConvertOffset2;
 
-#ifdef WIN32
-extern volatile int datacount, undefinedcount;
-extern int debug_loggingCD;
-extern unsigned char *cdloggerdata;
-#endif
-
 static void LoadDMCPeriod(uint8 V)
 {
  if(PAL)
@@ -168,31 +159,7 @@ static void PrepDPCM()
  DMCAddress=0x4000+(DMCAddressLatch<<6);
  DMCSize=(DMCSizeLatch<<4)+1;
 
- #ifdef WIN32
- if(debug_loggingCD)LogDPCM(0x8000+DMCAddress, DMCSize);
- #endif
-
 }
-#ifndef FCEUGX
-void LogDPCM(int romaddress, int dpcmsize){
-	int i = GetPRGAddress(romaddress);
-
-	if(i == -1)return;
-
-	for (int dpcmstart = i; dpcmstart < (i + dpcmsize); dpcmstart++) {
-		if(!(cdloggerdata[dpcmstart] & 0x40)) {
-			cdloggerdata[dpcmstart] |= 0x40;
-			cdloggerdata[dpcmstart] |= (romaddress >> 11) & 0x0c;
-
-			if(!(cdloggerdata[dpcmstart] & 2)){
-				datacount++;
-				cdloggerdata[dpcmstart] |= 2;
-				if(!(cdloggerdata[dpcmstart] & 1))undefinedcount--;
-			}
-		}
-	}
-}
-#endif
 /* Instantaneous?  Maybe the new freq value is being calculated all of the time... */
 
 /*static*/ int CheckFreq(uint32 cf, uint8 sr)
@@ -422,13 +389,8 @@ static DECLFR(StatusRead)
    if(DMCSize) ret|=0x10;
 #endif
 
-   #ifdef FCEUDEF_DEBUGGER
-   if(!fceuindbg)
-   #endif
-   {
-    SIRQStat&=~0x40;
-    X6502_IRQEnd(FCEU_IQFCOUNT);
-   }
+   SIRQStat&=~0x40;
+   X6502_IRQEnd(FCEU_IQFCOUNT);
    return ret;
 }
 
@@ -882,13 +844,6 @@ static void RDoSQLQ(void)
    else
    for(V=start;V<end;V++)
    {
-    //int tmpamp=0;
-    //if(RectDutyCount[0]<rthresh[0])
-    // tmpamp=amp[0];
-    //if(RectDutyCount[1]<rthresh[1])
-    // tmpamp+=amp[1];
-    //tmpamp=wlookup1[tmpamp];
-    //tmpamp = wlookup1[ ttable[0][RectDutyCount[0]] + ttable[1][RectDutyCount[1]] ];
 
     Wave[V>>4]+=totalout; //tmpamp;
 
@@ -1336,8 +1291,6 @@ int FlushEmulateSound(void)
   }
   inbuf=end;
 
-  FCEU_WriteWaveData(WaveFinal, end); /* This function will just return
-				    if sound recording is off. */
   return(end);
 }
 
@@ -1401,15 +1354,9 @@ void FCEUSND_Reset(void)
 		if(resetDMCacc)
 		{
 			// no value in movie save state
-		#ifdef WIN32
-			// use editbox fields
-			DMCacc=movieConvertOffset1;
-			DMCBitCount=movieConvertOffset2;
-		#else
 			// no editbox fields, so leave the values alone
 			// and print out a warning that says what they are
 			FCEU_PrintError("Warning: These variables were not found in the save state and will keep their current value: DMCacc=%d, DMCBitCount=%d\n", DMCacc, DMCBitCount);
-		#endif
 		}
 		else
 		{
@@ -1423,7 +1370,6 @@ void FCEUSND_Reset(void)
 		DMCBitCount=0;
 	}
 
-//	FCEU_PrintError("DMCacc=%d, DMCBitCount=%d",DMCacc,DMCBitCount);
 }
 
 void FCEUSND_Power(void)
@@ -1531,31 +1477,6 @@ void FCEUI_SetSoundQuality(int quality)
 void FCEUI_SetSoundVolume(uint32 volume)
 {
 	FSettings.SoundVolume=volume;
-}
-
-void FCEUI_SetTriangleVolume(uint32 volume)
-{
-	FSettings.TriangleVolume=volume;
-}
-
-void FCEUI_SetSquare1Volume(uint32 volume)
-{
-	FSettings.Square1Volume=volume;
-}
-
-void FCEUI_SetSquare2Volume(uint32 volume)
-{
-	FSettings.Square2Volume=volume;
-}
-
-void FCEUI_SetNoiseVolume(uint32 volume)
-{
-	FSettings.NoiseVolume=volume;
-}
-
-void FCEUI_SetPCMVolume(uint32 volume)
-{
-	FSettings.PCMVolume=volume;
 }
 
 SFORMAT FCEUSND_STATEINFO[]={

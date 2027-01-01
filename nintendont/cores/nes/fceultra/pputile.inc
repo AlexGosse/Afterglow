@@ -114,13 +114,9 @@ pshift[1] <<= 8;
 
 #ifdef PPU_BGFETCH
 	if (RefreshAddr & 1) {
-		if(ScreenON)
-			RENDER_LOGP(C + 8);
 		pshift[0] |= C[8];
 		pshift[1] |= C[8];
 	} else {
-		if(ScreenON)
-			RENDER_LOGP(C);
 		pshift[0] |= C[0];
 		pshift[1] |= C[0];
 	}
@@ -132,11 +128,7 @@ pshift[1] <<= 8;
 	else
 		pshift[1] |= C[8];
 	#else
-	if(ScreenON)
-		RENDER_LOGP(C);
 	pshift[0] |= C[0];
-	if(ScreenON)
-		RENDER_LOGP(C + 8);
 	pshift[1] |= C[8];
 	#endif
 #endif

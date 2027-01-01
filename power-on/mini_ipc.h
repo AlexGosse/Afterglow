@@ -32,9 +32,7 @@ Copyright (C) 2008, 2009	Sven Peter <svenpeter@gmail.com>
 #define NAND_ECC_UNCORRECTABLE -1
 
 int sd_get_state(void);
-int sd_protected(void);
 int sd_mount(void);
-int sd_select(void);
 int sd_read(u32 start_block, u32 blk_cnt, void *buffer);
 int sd_write(u32 start_block, u32 blk_cnt, const void *buffer);
 u32 sd_getsize(void);
@@ -83,7 +81,6 @@ typedef struct {
 } __attribute__((packed)) tmd;
 
 u32 boot2_run(u32 hi, u32 lo);
-tmd *boot2_tmd(void);
 
 typedef struct
 {
@@ -132,20 +129,7 @@ typedef struct
 	};
 } __attribute__((packed)) seeprom_t;
 
-void getotp(otp_t *otp);
-void getseeprom(seeprom_t *seeprom);
-void getMiniGitVer(char *buf, u16 len);
 	
-void aes_reset(void);
-void aes_set_key(u8 *key);
-void aes_set_iv(u8 *iv);
-void aes_decrypt(u8 *src, u8 *dst, u32 blocks, u8 keep_iv);
 
-void nand_reset(void);
-u32 nand_getid(void);
-u8 nand_status(void);
-int nand_read(u32 pageno, void *data, void *ecc);
-void nand_write(u32 pageno, void *data, void *ecc);
-void nand_erase(u32 pageno);
 
 #endif

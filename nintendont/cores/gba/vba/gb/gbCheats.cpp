@@ -135,79 +135,6 @@ void gbCheatsReadGameSkip(gzFile gzFile, int version)
   }
 }
 
-
-void gbCheatsSaveCheatList(const char *file)
-{
-  if(gbCheatNumber == 0)
-    return;
-  FILE *f = fopen(file, "wb");
-  if(f == NULL)
-    return;
-  int version = 1;
-  fwrite(&version, 1, sizeof(version), f);
-  int type = 1;
-  fwrite(&type, 1, sizeof(type), f);
-  fwrite(&gbCheatNumber, 1, sizeof(gbCheatNumber), f);
-  fwrite(gbCheatList, 1, sizeof(gbCheatList), f);
-  fclose(f);
-}
-
-bool gbCheatsLoadCheatList(const char *file)
-{
-  gbCheatNumber = 0;
-
-  gbCheatUpdateMap();
-
-  int count = 0;
-
-  FILE *f = fopen(file, "rb");
-
-  if(f == NULL)
-    return false;
-
-  int version = 0;
-
-  if(fread(&version, 1, sizeof(version), f) != sizeof(version)) {
-    fclose(f);
-    return false;
-  }
-
-  if(version != 1) {
-    systemMessage(MSG_UNSUPPORTED_CHEAT_LIST_VERSION,
-                  N_("Unsupported cheat list version %d"), version);
-    fclose(f);
-    return false;
-  }
-
-  int type = 0;
-  if(fread(&type, 1, sizeof(type), f) != sizeof(type)) {
-    fclose(f);
-    return false;
-  }
-
-  if(type != 1) {
-    systemMessage(MSG_UNSUPPORTED_CHEAT_LIST_TYPE,
-                  N_("Unsupported cheat list type %d"), type);
-    fclose(f);
-    return false;
-  }
-
-  if(fread(&count, 1, sizeof(count), f) != sizeof(count)) {
-    fclose(f);
-    return false;
-  }
-
-  if(fread(gbCheatList, 1, sizeof(gbCheatList), f) != sizeof(gbCheatList)) {
-    fclose(f);
-    return false;
-  }
-
-  gbCheatNumber = count;
-  gbCheatUpdateMap();
-
-  return true;
-}
-
 bool gbVerifyGsCode(const char *code)
 {
   size_t len = strlen(code);
@@ -391,7 +318,6 @@ bool gbAddGgCheat(const char *code, const char *desc)
     compare ^= 0x45;
 
     gbCheatList[i].compare = compare;
-    //gbCheatList[i].code = 0;
     gbCheatList[i].code = 0x100; // fix for compare value
 
   }
@@ -403,83 +329,6 @@ bool gbAddGgCheat(const char *code, const char *desc)
 
   gbCheatNumber++;
 
-  return true;
-}
-
-void gbCheatRemove(int i)
-{
-  if(i < 0 || i >= gbCheatNumber) {
-    systemMessage(MSG_INVALID_CHEAT_TO_REMOVE,
-                  N_("Invalid cheat to remove %d"), i);
-    return;
-  }
-
-  if((i+1) <  gbCheatNumber) {
-    memcpy(&gbCheatList[i], &gbCheatList[i+1], sizeof(gbCheat)*
-           (gbCheatNumber-i-1));
-  }
-
-  gbCheatNumber--;
-
-  gbCheatUpdateMap();
-}
-
-void gbCheatRemoveAll()
-{
-  gbCheatNumber = 0;
-  gbCheatUpdateMap();
-}
-
-void gbCheatEnable(int i)
-{
-  if(i >=0 && i < gbCheatNumber) {
-    if(!gbCheatList[i].enabled) {
-      gbCheatList[i].enabled = true;
-      gbCheatUpdateMap();
-    }
-  }
-}
-
-void gbCheatDisable(int i)
-{
-  if(i >=0 && i < gbCheatNumber) {
-    if(gbCheatList[i].enabled) {
-      gbCheatList[i].enabled = false;
-      gbCheatUpdateMap();
-    }
-  }
-}
-
-bool gbCheatReadGSCodeFile(const char *fileName)
-{
-  FILE *file = fopen(fileName, "rb");
-
-  if(!file) {
-    systemMessage(MSG_CANNOT_OPEN_FILE, N_("Cannot open file %s"), fileName);
-    return false;
-  }
-
-  fseek(file, 0x18, SEEK_SET);
-  int count = 0;
-  fread(&count, 1, 2, file);
-  int dummy = 0;
-  gbCheatRemoveAll();
-  char desc[13];
-  char code[9];
-  int i;
-  for(i = 0; i < count; i++) {
-    fread(&dummy, 1, 2, file);
-    fread(desc, 1, 12, file);
-    desc[12] = 0;
-    fread(code, 1, 8, file);
-    code[8] = 0;
-    gbAddGsCheat(code, desc);
-  }
-
-  for(i = 0; i < gbCheatNumber; i++)
-    gbCheatDisable(i);
-
-  fclose(file);
   return true;
 }
 

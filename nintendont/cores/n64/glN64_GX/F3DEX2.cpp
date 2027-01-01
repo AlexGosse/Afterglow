@@ -7,9 +7,7 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
-#endif // __GX__
 
 #include "glN64.h"
 #include "Debug.h"
@@ -323,6 +321,5 @@ void F3DEX2_Init()
 	GBI_SetGBI( G_TRI1,					F3DEX2_TRI1,				F3DEX2_Tri1 );
 	GBI_SetGBI( G_TRI2,					F3DEX2_TRI2,				F3DEX_Tri2 );
 	GBI_SetGBI( G_QUAD,					F3DEX2_QUAD,				F3DEX2_Quad );
-//	GBI_SetGBI( G_LINE3D,				F3DEX2_LINE3D,				F3DEX2_Line3D );
 }
 

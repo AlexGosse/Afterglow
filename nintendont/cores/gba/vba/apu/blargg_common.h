@@ -16,22 +16,13 @@
 #define BLARGG_COMMON_H
 
 // BLARGG_RESTRICT: equivalent to restrict, where supported
-#if __GNUC__ >= 3 || _MSC_VER >= 1100
 	#define BLARGG_RESTRICT __restrict
-#else
-	#define BLARGG_RESTRICT
-#endif
 
 // STATIC_CAST(T,expr): Used in place of static_cast<T> (expr)
 // CONST_CAST( T,expr): Used in place of const_cast<T> (expr)
 #ifndef STATIC_CAST
-	#if __GNUC__ >= 4
 		#define STATIC_CAST(T,expr) static_cast<T> (expr)
 		#define CONST_CAST( T,expr) const_cast<T> (expr)
-	#else
-		#define STATIC_CAST(T,expr) ((T) (expr))
-		#define CONST_CAST( T,expr) ((T) (expr))
-	#endif
 #endif
 
 // blargg_err_t (0 on success, otherwise error string)
@@ -70,11 +61,7 @@ public:
 
 #ifndef BLARGG_DISABLE_NOTHROW
 	// throw spec mandatory in ISO C++ if operator new can return NULL
-	#if __cplusplus >= 199711 || __GNUC__ >= 3
 		#define BLARGG_THROWS( spec ) throw spec
-	#else
-		#define BLARGG_THROWS( spec )
-	#endif
 	#define BLARGG_DISABLE_NOTHROW \
 		void* operator new ( size_t s ) BLARGG_THROWS(()) { return malloc( s ); }\
 		void operator delete ( void* p ) { free( p ); }
@@ -90,41 +77,15 @@ public:
 
 // BOOST_STATIC_ASSERT( expr ): Generates compile error if expr is 0.
 #ifndef BOOST_STATIC_ASSERT
-	#ifdef _MSC_VER
-		// MSVC6 (_MSC_VER < 1300) fails for use of __LINE__ when /Zl is specified
-		#define BOOST_STATIC_ASSERT( expr ) \
-			void blargg_failed_( int (*arg) [2 / (int) !!(expr) - 1] )
-	#else
 		// Some other compilers fail when declaring same function multiple times in class,
 		// so differentiate them by line
 		#define BOOST_STATIC_ASSERT( expr ) \
 			void blargg_failed_( int (*arg) [2 / !!(expr) - 1] [__LINE__] )
-	#endif
 #endif
 
 // BLARGG_COMPILER_HAS_BOOL: If 0, provides bool support for old compiler. If 1,
 // compiler is assumed to support bool. If undefined, availability is determined.
-#ifndef BLARGG_COMPILER_HAS_BOOL
-	#if defined (__MWERKS__)
-		#if !__option(bool)
-			#define BLARGG_COMPILER_HAS_BOOL 0
-		#endif
-	#elif defined (_MSC_VER)
-		#if _MSC_VER < 1100
-			#define BLARGG_COMPILER_HAS_BOOL 0
-		#endif
-	#elif defined (__GNUC__)
 		// supports bool
-	#elif __cplusplus < 199711
-		#define BLARGG_COMPILER_HAS_BOOL 0
-	#endif
-#endif
-#if defined (BLARGG_COMPILER_HAS_BOOL) && !BLARGG_COMPILER_HAS_BOOL
-	// If you get errors here, modify your blargg_config.h file
-	typedef int bool;
-	const bool true  = 1;
-	const bool false = 0;
-#endif
 
 // blargg_long/blargg_ulong = at least 32 bits, int if it's big enough
 
@@ -187,11 +148,7 @@ public:
 	};
 #endif
 
-#if __GNUC__ >= 3
 	#define BLARGG_DEPRECATED __attribute__ ((deprecated))
-#else
-	#define BLARGG_DEPRECATED
-#endif
 
 // Use in place of "= 0;" for a pure virtual, since these cause calls to std C++ lib.
 // During development, BLARGG_PURE( x ) expands to = 0;

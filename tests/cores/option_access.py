@@ -12,6 +12,10 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         c = build(tmp, access=True) + """
+#ifdef AG_OPTION_PPC
+extern int ag_option_find(const char *, int, const OptionAccess *);
+#define find(id, o) ag_option_find(id, o, &accessors)
+#endif
 void entry(char *data, int count, unsigned char *out) {
     text[ALL] = data;
     text[ONE] = data + strlen(data)+1;

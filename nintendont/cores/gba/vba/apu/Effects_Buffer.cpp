@@ -229,16 +229,6 @@ void Simple_Effects_Buffer::apply_config()
 	Effects_Buffer::apply_config();
 }
 
-int Effects_Buffer::min_delay() const
-{
-	return max_read * 1000L / sample_rate();
-}
-
-int Effects_Buffer::max_delay() const
-{
-	return (echo_size / stereo - max_read) * 1000L / sample_rate();
-}
-
 void Effects_Buffer::apply_config()
 {
 	int i;
@@ -414,7 +404,6 @@ void Effects_Buffer::assign_buffers()
 			}
 		}
 
-		//dprintf( "ch %d->buf %d\n", x, b );
 		ch.channel.center = &bufs [b];
 	}
 }

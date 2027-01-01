@@ -280,7 +280,6 @@ enum EMUCMDTYPE
 	EMUCMDTYPE_MAX
 };
 
-extern const char* FCEUI_CommandTypeNames[];
 
 typedef void EMUCMDFN(void);
 
@@ -304,7 +303,6 @@ struct EMUCMDTABLE
 extern struct EMUCMDTABLE FCEUI_CommandTable[];
 
 extern unsigned int lagCounter;
-extern bool lagCounterDisplay;
 extern char lagFlag;
 extern bool turbo;
 void LagCounterReset();

@@ -229,7 +229,6 @@ typedef void(*store_pixel_t)(struct hle_t* hle, struct RGBA color, uint32_t * ad
 
 static void hvqm2_decode(struct hle_t* hle, int is32)
 {
-    //uint32_t uc_data_ptr = *dmem_u32(hle, TASK_UCODE_DATA);
     uint32_t data_ptr = *dmem_u32(hle, TASK_DATA_PTR);
 
     assert((*dmem_u32(hle, TASK_FLAGS) & 0x1) == 0);

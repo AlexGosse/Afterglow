@@ -9,10 +9,8 @@
  *
 **/
 
-#ifdef __GX__
 #include <gccore.h>
 #include "../gui/DEBUG.h"
-#endif // __GX__
 
 #include <stdio.h>
 #include <math.h>
@@ -36,9 +34,6 @@
 extern "C" {
 #include "../main/gamehacks.h"
 }
-#ifndef __LINUX__
-# include "Resource.h"
-#else
 #include <stdlib.h>
 # ifndef min
 #  define min(a,b) ((a) < (b) ? (a) : (b))
@@ -46,12 +41,6 @@ extern "C" {
 # ifndef max
 #  define max(a,b) ((a) > (b) ? (a) : (b))
 # endif
-#endif // !__LINUX__
-
-#ifdef DEBUG
-extern u32 uc_crc, uc_dcrc;
-extern char uc_str[256];
-#endif
 
 #define gSPFlushTriangles() \
 	if ((OGL.numTriangles > 0) && \
@@ -82,10 +71,6 @@ void gSPLoadUcodeEx( u32 uc_start, u32 uc_dstart, u16 uc_dsize )
 
 	if ((((uc_start & 0x1FFFFFFF) + 4096) > RDRAMSize) || (((uc_dstart & 0x1FFFFFFF) + uc_dsize) > RDRAMSize))
 	{
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load ucode out of invalid address\n" );
-			DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLoadUcodeEx( 0x%08X, 0x%08X, %i );\n", uc_start, uc_dstart, uc_dsize );
-#endif
 			return;
 	}
 
@@ -93,32 +78,9 @@ void gSPLoadUcodeEx( u32 uc_start, u32 uc_dstart, u16 uc_dsize )
 
 	if (ucode->type != NONE) {
 		GBI_MakeCurrent( ucode );
-# ifdef __GX__
-#ifdef SHOW_DEBUG
-		sprintf(txtbuffer,"UCODE Detected: %s", MicrocodeTypes[ucode->type]);
-		DEBUG_print(txtbuffer,DBG_RSPINFO); 
-#endif
-# endif // __GX__
 	}
-#ifdef SHOW_DEBUG	
-	else
-#ifdef RSPTHREAD
-		SetEvent( RSP.threadMsg[RSPMSG_CLOSE] );
-#else
-# ifndef __GX__
-		puts( "Warning: Unknown UCODE!!!" );
-# else // !__GX__
-		DEBUG_print((char*)"Warning: Unknown UCODE!!!",DBG_RSPINFO);
-# endif // __GX__
-#endif
-#endif
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Unknown microcode: 0x%08X, 0x%08X, %s\n", uc_crc, uc_dcrc, uc_str );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLoadUcodeEx( 0x%08X, 0x%08X, %i );\n", uc_start, uc_dstart, uc_dsize );
-#endif
 }
 
-#ifdef __GX__
 // The third row of the projection that gives GX the N64's depth from a vertex
 // that has gone through m. It comes from the last column of the inverse of m,
 // and needs its first two entries to be next to nothing. The entries are the
@@ -154,7 +116,6 @@ static void _gSPUpdateCombW()
 
 	OGL.GXupdateMtx = true;
 }
-#endif // __GX__
 
 #if defined(__powerpc__) && defined(__GX__) && defined(GEKKO) && defined(_BIG_ENDIAN) && !defined(AFTERGLOW_PORTABLE) && !defined(DEBUG)
 #define AG_GX_MATRICES
@@ -173,9 +134,7 @@ static void _gSPCombineMatrices()
 
 	gSP.changed &= ~CHANGED_MATRIX;
 
-#ifdef __GX__
 	_gSPUpdateCombW();
-#endif //__GX__
 }
 
 void gSPCombineMatrices( u32 mode )
@@ -223,11 +182,7 @@ static inline f32 ag_distance(f32 square)
 static inline void ag_shade_vertex(u32 v, bool bPointLighting, const f32 *objPos)
 {
 	f32 intensity, r, g, b;
-#ifndef __GX__
-	Normalize( &gSP.vertices[v].nx );
-#else //!__GX__
 	guVecNormalize((guVector*) &gSP.vertices[v].nx);
-#endif //__GX__
 
 	r = gSP.lights[gSP.numLights].r;
 	g = gSP.lights[gSP.numLights].g;
@@ -271,11 +226,7 @@ static inline void ag_shade_vertex(u32 v, bool bPointLighting, const f32 *objPos
 			}
 			else
 			{
-#ifndef __GX__
-				intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
-#else //!__GX__
 				intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
-#endif //__GX__
 			}
 
 			if (intensity > 0.0f)
@@ -290,11 +241,7 @@ static inline void ag_shade_vertex(u32 v, bool bPointLighting, const f32 *objPos
 	{
 		for (int i = 0; i < gSP.numLights; i++)
 		{
-#ifndef __GX__
-			intensity = DotProduct( &gSP.vertices[v].nx, &gSP.lights[i].x );
-#else //!__GX__
 			intensity = guVecDotProduct((guVector*) &gSP.vertices[v].nx,(guVector*) &gSP.lights[i].x );
-#endif //__GX__
 
 			if (intensity < 0.0f) intensity = 0.0f;
 
@@ -303,11 +250,6 @@ static inline void ag_shade_vertex(u32 v, bool bPointLighting, const f32 *objPos
 			b += gSP.lights[i].b * intensity;
 		}
 	}
-
-#ifdef GLN64_SDLOG
-	sprintf(txtbuffer,"gSPProcVert%d: Vert RGBA = %.2f, %.2f, %.2f, %.2f, Vert N_XYZ = %.2f, %.2f, %.2f, lighting RGB = %.2f, %.2f, %.2f, numLghts = %d\n", v, gSP.vertices[v].r, gSP.vertices[v].g, gSP.vertices[v].b, gSP.vertices[v].a, r, g, b, gSP.numLights);
-	DEBUG_print(txtbuffer,DBG_SDGECKOPRINT);
-#endif // GLN64_SDLOG
 
 	gSP.vertices[v].r = min(1.0f, r);
 	gSP.vertices[v].g = min(1.0f, g);
@@ -325,11 +267,7 @@ static void ag_texgen_vertex(u32 v)
 						  gSP.vertices[v].ny * gSP.lookat.xyz[0][1] +
 						  gSP.vertices[v].nz * gSP.lookat.xyz[0][2]) * 128.0f;
 		s16 index = (s16)intensity;
-#ifndef _BIG_ENDIAN
-		gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 3] * 0.0039215689f;
-#else // !_BIG_ENDIAN
 		gSP.vertices[v].a = RDRAM[(gSP.DMAIO_address + 128 + index) ^ 0] * 0.0039215689f;
-#endif // _BIG_ENDIAN
 	}
 	else
 	{
@@ -387,9 +325,7 @@ void gSPProcessVertex( u32 v )
 
 	TransformVertex( &gSP.vertices[v].x, gSP.matrix.combined );
 
-#ifdef __GX__
 	OGL.GXnumVtxMP++;
-#endif //__GX__
 
 	//TODO: Properly implement this.
 	if (gSP.matrix.billboard)
@@ -398,12 +334,6 @@ void gSPProcessVertex( u32 v )
 		gSP.vertices[v].y += gSP.vertices[0].y;
 		gSP.vertices[v].z += gSP.vertices[0].z;
 		gSP.vertices[v].w += gSP.vertices[0].w;
-#ifdef __GX__
-# ifdef SHOW_DEBUG
-		sprintf(txtbuffer,"gSP: Using billboard");
-		DEBUG_print(txtbuffer,6); 
-# endif
-#endif // __GX__
 	}
 
 	//TODO: Investigate this
@@ -430,9 +360,6 @@ void gSPProcessVertex( u32 v )
 
 void gSPNoOp()
 {
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_IGNORED, "gSPNoOp();\n" );
-#endif
 }
 
 void gSPMatrix( u32 matrix, u8 param )
@@ -441,14 +368,6 @@ void gSPMatrix( u32 matrix, u8 param )
 
 	if (address + 64 > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Attempting to load matrix from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPMatrix( 0x%08X, %s | %s | %s );\n",
-			matrix,
-			(param & G_MTX_PROJECTION) ? "G_MTX_PROJECTION" : "G_MTX_MODELVIEW",
-			(param & G_MTX_LOAD) ? "G_MTX_LOAD" : "G_MTX_MUL",
-			(param & G_MTX_PUSH) ? "G_MTX_PUSH" : "G_MTX_NOPUSH" );
-#endif
 		return;
 	}
 
@@ -486,10 +405,6 @@ void gSPMatrix( u32 matrix, u8 param )
 			CopyMatrix( gSP.matrix.modelView[gSP.matrix.modelViewi + 1], gSP.matrix.modelView[gSP.matrix.modelViewi] );
 			gSP.matrix.modelViewi++;
 		}
-#ifdef DEBUG
-		else
-			DebugMsg( DEBUG_ERROR | DEBUG_MATRIX, "// Modelview stack overflow\n" );
-#endif
 
 		if (param & G_MTX_LOAD)
 			CopyMatrix( gSP.matrix.modelView[gSP.matrix.modelViewi], mtx );
@@ -500,21 +415,6 @@ void gSPMatrix( u32 matrix, u8 param )
 
 	gSP.changed |= CHANGED_MATRIX;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[0][0], mtx[0][1], mtx[0][2], mtx[0][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[1][0], mtx[1][1], mtx[1][2], mtx[1][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[2][0], mtx[2][1], mtx[2][2], mtx[2][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[3][0], mtx[3][1], mtx[3][2], mtx[3][3] );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPMatrix( 0x%08X, %s | %s | %s );\n",
-		matrix,
-		(param & G_MTX_PROJECTION) ? "G_MTX_PROJECTION" : "G_MTX_MODELVIEW",
-		(param & G_MTX_LOAD) ? "G_MTX_LOAD" : "G_MTX_MUL",
-		(param & G_MTX_PUSH) ? "G_MTX_PUSH" : "G_MTX_NOPUSH" );
-#endif
 }
 
 void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
@@ -523,11 +423,6 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 
 	if (address + 64 > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Attempting to load matrix from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPDMAMatrix( 0x%08X, %i, %s );\n",
-			matrix, index, multiply ? "TRUE" : "FALSE" );
-#endif
 		return;
 	}
 
@@ -554,26 +449,7 @@ void gSPDMAMatrix( u32 matrix, u8 index, u8 multiply )
 
 	CopyMatrix( gSP.matrix.projection, identityMatrix );
 
-#ifdef __GX__
-# ifdef SHOW_DEBUG
-	sprintf(txtbuffer,"gSP: gSPDMAMatrix");
-	DEBUG_print(txtbuffer,6);
-# endif
-#endif // __GX__
-
 	gSP.changed |= CHANGED_MATRIX;
-#ifdef DEBUG
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[0][0], mtx[0][1], mtx[0][2], mtx[0][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[1][0], mtx[1][1], mtx[1][2], mtx[1][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[2][0], mtx[2][1], mtx[2][2], mtx[2][3] );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_MATRIX, "// %12.6f %12.6f %12.6f %12.6f\n",
-		mtx[3][0], mtx[3][1], mtx[3][2], mtx[3][3] );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPDMAMatrix( 0x%08X, %i, %s );\n",
-		matrix, index, multiply ? "TRUE" : "FALSE" );
-#endif
 }
 
 #if !defined(AG_MODES_PPC)
@@ -583,23 +459,9 @@ void gSPViewport( u32 v )
 
 	if ((address + 16) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load viewport from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPViewport( 0x%08X );\n", v );
-#endif
 		return;
 	}
 
-#ifndef _BIG_ENDIAN
-	gSP.viewport.vscale[0] = _FIXED2FLOAT( *(s16*)&RDRAM[address +  2], 2 );
-	gSP.viewport.vscale[1] = _FIXED2FLOAT( *(s16*)&RDRAM[address     ], 2 );
-	gSP.viewport.vscale[2] = _FIXED2FLOAT( *(s16*)&RDRAM[address +  6], 10 ) + FIXED2FLOATRECIP10;
-	gSP.viewport.vscale[3] = *(s16*)&RDRAM[address +  4];
-	gSP.viewport.vtrans[0] = _FIXED2FLOAT( *(s16*)&RDRAM[address + 10], 2 );
-	gSP.viewport.vtrans[1] = _FIXED2FLOAT( *(s16*)&RDRAM[address +  8], 2 );
-	gSP.viewport.vtrans[2] = _FIXED2FLOAT( *(s16*)&RDRAM[address + 14], 10 ) + FIXED2FLOATRECIP10;
-	gSP.viewport.vtrans[3] = *(s16*)&RDRAM[address + 12];
-#else // !_BIG_ENDIAN -> This is to correct for big endian
 	gSP.viewport.vscale[0] = _FIXED2FLOAT( *(s16*)&RDRAM[address     ], 2 );
 	gSP.viewport.vscale[1] = _FIXED2FLOAT( *(s16*)&RDRAM[address +  2], 2 );
 	gSP.viewport.vscale[2] = _FIXED2FLOAT( *(s16*)&RDRAM[address +  4], 10 ) + FIXED2FLOATRECIP10;
@@ -608,8 +470,6 @@ void gSPViewport( u32 v )
 	gSP.viewport.vtrans[1] = _FIXED2FLOAT( *(s16*)&RDRAM[address + 10], 2 );
 	gSP.viewport.vtrans[2] = _FIXED2FLOAT( *(s16*)&RDRAM[address + 12], 10 ) + FIXED2FLOATRECIP10;
 	gSP.viewport.vtrans[3] = *(s16*)&RDRAM[address + 14];
-#endif // _BIG_ENDIAN
-
 
 	if (gSP.viewport.vscale[1] < 0.0f && GBI.current != NULL && !GBI.current->negativeY)
 		gSP.viewport.vscale[1] = -gSP.viewport.vscale[1];
@@ -623,9 +483,6 @@ void gSPViewport( u32 v )
 
 	gSP.changed |= CHANGED_VIEWPORT;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPViewport( 0x%08X );\n", v );
-#endif
 }
 #endif
 
@@ -635,29 +492,15 @@ void gSPForceMatrix( u32 mptr )
 
 	if (address + 64 > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Attempting to load from invalid address" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPForceMatrix( 0x%08X );\n", mptr );
-#endif
 		return;
 	}
 
 	RSP_LoadMatrix( gSP.matrix.combined, RSP_SegmentToPhysical( mptr ) );
 
-#ifdef __GX__
-#ifdef SHOW_DEBUG
-	sprintf(txtbuffer,"gSP: gSPForceMatrix");
-	DEBUG_print(txtbuffer,7);
-#endif
-
 	_gSPUpdateCombW();
-#endif //__GX__
 
 	gSP.changed &= ~CHANGED_MATRIX;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPForceMatrix( 0x%08X );\n", mptr );
-#endif
 }
 
 #if defined(AG_MODES_PPC)
@@ -690,11 +533,6 @@ void gSPLight( u32 l, s32 n )
 
 	if ((address + 16) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load light from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLight( 0x%08X, LIGHT_%i );\n",
-			l, n );
-#endif
 		return;
 	}
 
@@ -713,37 +551,16 @@ void gSPLight( u32 l, s32 n )
 		// Zelda OOT/MM point light fields (ca/la/qa attenuation + position).
 		// ca overlays the same byte as ordinary lights' unused "type" byte:
 		// a nonzero value here is what marks this record as a point light.
-#ifndef _BIG_ENDIAN
-		gSP.lights[n].ca = (f32)RDRAM[(address +  3) ^ 3];
-		gSP.lights[n].la = (f32)RDRAM[(address +  7) ^ 3];
-		gSP.lights[n].qa = (f32)RDRAM[(address + 14) ^ 3];
-		gSP.lights[n].posx = (f32)(((s16*)RDRAM)[((address >> 1) + 4) ^ 1]);
-		gSP.lights[n].posy = (f32)(((s16*)RDRAM)[((address >> 1) + 5) ^ 1]);
-		gSP.lights[n].posz = (f32)(((s16*)RDRAM)[((address >> 1) + 6) ^ 1]);
-#else //!_BIG_ENDIAN
 		gSP.lights[n].ca = (f32)RDRAM[(address +  3) ^ 0];
 		gSP.lights[n].la = (f32)RDRAM[(address +  7) ^ 0];
 		gSP.lights[n].qa = (f32)RDRAM[(address + 14) ^ 0];
 		gSP.lights[n].posx = (f32)(((s16*)RDRAM)[((address >> 1) + 4) ^ 0]);
 		gSP.lights[n].posy = (f32)(((s16*)RDRAM)[((address >> 1) + 5) ^ 0]);
 		gSP.lights[n].posz = (f32)(((s16*)RDRAM)[((address >> 1) + 6) ^ 0]);
-#endif //_BIG_ENDIAN
 
-#ifndef __GX__
-		Normalize( &gSP.lights[n].x );
-#else //!__GX__
 		guVecNormalize((guVector*) &gSP.lights[n].x);
-#endif //__GX__
 	}
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED, "// x = %2.6f    y = %2.6f    z = %2.6f\n",
-		_FIXED2FLOAT( light->x, 7 ), _FIXED2FLOAT( light->y, 7 ), _FIXED2FLOAT( light->z, 7 ) );
-	DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED, "// r = %3i    g = %3i   b = %3i\n",
-		light->r, light->g, light->b );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLight( 0x%08X, LIGHT_%i );\n",
-		l, n );
-#endif
 }
 
 void gSPLightAcclaim( u32 l, s32 n )
@@ -752,10 +569,6 @@ void gSPLightAcclaim( u32 l, s32 n )
 
 	if ((addrByte + 16) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load light from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLightAcclaim( 0x%08X, LIGHT_%i );\n", l, n );
-#endif
 		return;
 	}
 
@@ -781,10 +594,6 @@ void gSPLookAt( u32 l, u32 n )
 
 	if ((address + sizeof( Light )) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load lookat from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLookAt( 0x%08X, LOOKAT_%i );\n", l, n );
-#endif
 		return;
 	}
 
@@ -796,15 +605,8 @@ void gSPLookAt( u32 l, u32 n )
 
 	gSP.lookat.enable = (n == 0) || (light->x != 0 || light->y != 0);
 
-#ifndef __GX__
-	Normalize( gSP.lookat.xyz[n] );
-#else //!__GX__
 	guVecNormalize((guVector*) gSP.lookat.xyz[n]);
-#endif //__GX__
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLookAt( 0x%08X, LOOKAT_%i );\n", l, n );
-#endif
 }
 #endif
 
@@ -910,11 +712,6 @@ void gSPVertex( u32 v, u32 n, u32 v0 )
 
 	if ((address + sizeof( Vertex ) * n) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPVertex( 0x%08X, %i, %i );\n",
-			v, n, v0 );
-#endif
 		return;
 	}
 
@@ -950,39 +747,13 @@ void gSPVertex( u32 v, u32 n, u32 v0 )
 				gSP.vertices[i].a = GXcastu8f32( vertex->color.a );
 			}
 
-#ifdef DEBUG
-			DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_VERTEX, "// x = %6i    y = %6i    z = %6i \n",
-				vertex->x, vertex->y, vertex->z );
-			DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_VERTEX, "// s = %5.5f    t = %5.5f    flag = %i \n",
-				vertex->s, vertex->t, vertex->flag );
-
-			if (gSP.geometryMode & G_LIGHTING)
-			{
-				DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_VERTEX, "// nx = %2.6f    ny = %2.6f    nz = %2.6f\n",
-					_FIXED2FLOAT( vertex->normal.x, 7 ), _FIXED2FLOAT( vertex->normal.y, 7 ), _FIXED2FLOAT( vertex->normal.z, 7 ) );
-			}
-			else
-			{
-				DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED | DEBUG_VERTEX, "// r = %3u    g = %3u    b = %3u    a = %3u\n",
-					vertex->color.r, vertex->color.g, vertex->color.b, vertex->color.a );
-			}
-#endif
-
 			gSPProcessVertex( i );
 
 			vertex++;
 		}
 #endif
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices past vertex buffer size\n" );
-#endif
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPVertex( 0x%08X, %i, %i );\n",
-		v, n, v0 );
-#endif
 }
 
 static void calcF3DAMTexCoords( const Vertex *_vertex, SPVertex &_vtx )
@@ -1006,9 +777,6 @@ void gSPF3DAMVertex( u32 v, u32 n, u32 v0 )
 
 	if ((address + sizeof( Vertex ) * n) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices from invalid address\n" );
-#endif
 		return;
 	}
 
@@ -1049,10 +817,6 @@ void gSPF3DAMVertex( u32 v, u32 n, u32 v0 )
 		}
 #endif
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices past vertex buffer size\n" );
-#endif
 }
 
 void gSPNIVertex( u32 v, u32 n, u32 v0 )
@@ -1119,11 +883,6 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 
 	if ((address + sizeof( PDVertex ) * n) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPCIVertex( 0x%08X, %i, %i );\n",
-			v, n, v0 );
-#endif
 		return;
 	}
 
@@ -1146,22 +905,6 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 
 			u8 *color = &RDRAM[gSP.vertexColorBase + (vertex->ci & 0xff)];
 
-#ifndef _BIG_ENDIAN
-			if (gSP.geometryMode & G_LIGHTING)
-			{
-				gSP.vertices[i].nx = (s8)color[3];
-				gSP.vertices[i].ny = (s8)color[2];
-				gSP.vertices[i].nz = (s8)color[1];
-				gSP.vertices[i].a = color[0] * 0.0039215689f;
-			}
-			else
-			{
-				gSP.vertices[i].r = color[3] * 0.0039215689f;
-				gSP.vertices[i].g = color[2] * 0.0039215689f;
-				gSP.vertices[i].b = color[1] * 0.0039215689f;
-				gSP.vertices[i].a = color[0] * 0.0039215689f;
-			}
-#else // !_BIG_ENDIAN
 			if (gSP.geometryMode & G_LIGHTING)
 			{
 				gSP.vertices[i].nx = (s8)color[0];
@@ -1176,7 +919,6 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 				gSP.vertices[i].b = GXcastu8f32( color[2] );
 				gSP.vertices[i].a = GXcastu8f32( color[3] );
 			}
-#endif // _BIG_ENDIAN
 
 			gSPProcessVertex( i );
 
@@ -1184,15 +926,7 @@ void gSPCIVertex( u32 v, u32 n, u32 v0 )
 		}
 #endif
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices past vertex buffer size\n" );
-#endif
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPCIVertex( 0x%08X, %i, %i );\n",
-		v, n, v0 );
-#endif
 }
 
 void gSPDMAVertex( u32 v, u32 n, u32 v0 )
@@ -1201,11 +935,6 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 
 	if ((address + 10 * n) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPDMAVertex( 0x%08X, %i, %i );\n",
-			v, n, v0 );
-#endif
 		return;
 	}
 
@@ -1217,26 +946,6 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 #else
 		for (unsigned int i = v0; i < n + v0; i++)
 		{
-#ifndef _BIG_ENDIAN
-			gSP.vertices[i].x = *(s16*)&RDRAM[address ^ 2];
-			gSP.vertices[i].y = *(s16*)&RDRAM[(address + 2) ^ 2];
-			gSP.vertices[i].z = *(s16*)&RDRAM[(address + 4) ^ 2];
-
-			if (gSP.geometryMode & G_LIGHTING)
-			{
-				gSP.vertices[i].nx = *(s8*)&RDRAM[(address + 6) ^ 3];
-				gSP.vertices[i].ny = *(s8*)&RDRAM[(address + 7) ^ 3];
-				gSP.vertices[i].nz = *(s8*)&RDRAM[(address + 8) ^ 3];
-				gSP.vertices[i].a = *(u8*)&RDRAM[(address + 9) ^ 3] * 0.0039215689f;
-			}
-			else
-			{
-				gSP.vertices[i].r = *(u8*)&RDRAM[(address + 6) ^ 3] * 0.0039215689f;
-				gSP.vertices[i].g = *(u8*)&RDRAM[(address + 7) ^ 3] * 0.0039215689f;
-				gSP.vertices[i].b = *(u8*)&RDRAM[(address + 8) ^ 3] * 0.0039215689f;
-				gSP.vertices[i].a = *(u8*)&RDRAM[(address + 9) ^ 3] * 0.0039215689f;
-			}
-#else // !_BIG_ENDIAN -> This fixes an endian issue.
 			gSP.vertices[i].x = *(s16*)&RDRAM[address ^ 0];
 			gSP.vertices[i].y = *(s16*)&RDRAM[(address + 2) ^ 0];
 			gSP.vertices[i].z = *(s16*)&RDRAM[(address + 4) ^ 0];
@@ -1255,7 +964,6 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 				gSP.vertices[i].b = GXcastu8f32( *(u8*)&RDRAM[(address + 8) ^ 0] );
 				gSP.vertices[i].a = GXcastu8f32( *(u8*)&RDRAM[(address + 9) ^ 0] );
 			}
-#endif // _BIG_ENDIAN
 
 			gSPProcessVertex( i );
 
@@ -1263,15 +971,7 @@ void gSPDMAVertex( u32 v, u32 n, u32 v0 )
 		}
 #endif
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_VERTEX, "// Attempting to load vertices past vertex buffer size\n" );
-#endif
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_VERTEX, "gSPDMAVertex( 0x%08X, %i, %i );\n",
-		v, n, v0 );
-#endif
 }
 
 #ifdef AG_FLOW_PPC
@@ -1303,44 +1003,21 @@ void gSPDisplayList( u32 dl )
 
 	if ((address + 8) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load display list from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDisplayList( 0x%08X );\n",
-			dl );
-#endif
 		return;
 	}
 
 	if (RSP.PCi < (GBI.PCStackSize - 1))
 	{
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "\n" );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDisplayList( 0x%08X );\n",
-		dl );
-#endif
 		RSP.PCi++;
 		RSP.PC[RSP.PCi] = address;
 		RSP.nextCmd = _SHIFTR( *(u32*)&RDRAM[address], 24, 8 );
 	}
-#ifdef DEBUG
-	else
-	{
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// PC stack overflow\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDisplayList( 0x%08X );\n",
-			dl );
-	}
-#endif
 }
 
 void gSPDMADisplayList( u32 dl, u32 n )
 {
 	if ((dl + (n << 3)) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load display list from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDMADisplayList( 0x%08X, %i );\n",
-			dl, n );
-#endif
 		return;
 	}
 
@@ -1352,30 +1029,11 @@ void gSPDMADisplayList( u32 dl, u32 n )
 	{
 		if ((RSP.PC[RSP.PCi] + 8) > RDRAMSize)
 		{
-#ifdef DEBUG
-			switch (Debug.level)
-			{
-				case DEBUG_LOW:
-                    DebugMsg( DEBUG_LOW | DEBUG_ERROR, "ATTEMPTING TO EXECUTE RSP COMMAND AT INVALID RDRAM LOCATION\n" );
-					break;
-				case DEBUG_MEDIUM:
-                    DebugMsg( DEBUG_MEDIUM | DEBUG_ERROR, "Attempting to execute RSP command at invalid RDRAM location\n" );
-					break;
-				case DEBUG_HIGH:
-                    DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to execute RSP command at invalid RDRAM location\n" );
-					break;
-			}
-#endif
 			break;
 		}
 
 		u32 w0 = *(u32*)&RDRAM[RSP.PC[RSP.PCi]];
 		u32 w1 = *(u32*)&RDRAM[RSP.PC[RSP.PCi] + 4];
-
-#ifdef DEBUG
-		DebugRSPState( RSP.PCi, RSP.PC[RSP.PCi], _SHIFTR( w0, 24, 8 ), w0, w1 );
-		DebugMsg( DEBUG_LOW | DEBUG_HANDLED, "0x%08lX: CMD=0x%02lX W0=0x%08lX W1=0x%08lX\n", RSP.PC[RSP.PCi], _SHIFTR( w0, 24, 8 ), w0, w1 );
-#endif
 
 		RSP.PC[RSP.PCi] += 8;
 		RSP.nextCmd = _SHIFTR( *(u32*)&RDRAM[RSP.PC[RSP.PCi]], 24, 8 );
@@ -1385,10 +1043,6 @@ void gSPDMADisplayList( u32 dl, u32 n )
 
 	RSP.PC[RSP.PCi] = curDL;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDMADisplayList( 0x%08X, %i );\n",
-		dl, n );
-#endif
 }
 
 void gSPBranchList( u32 dl )
@@ -1397,18 +1051,9 @@ void gSPBranchList( u32 dl )
 
 	if ((address + 8) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to branch to display list at invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchList( 0x%08X );\n",
-			dl );
-#endif
 		return;
 	}
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchList( 0x%08X );\n",
-		dl );
-#endif
 	if(address == RSP.PC[RSP.PCi]-8) {	// Gauntlet Legends fix, display list branches to itself to idle the RSP
 		RSP.infloop = TRUE;
 		RSP.PC[RSP.PCi] -= 8;
@@ -1427,21 +1072,12 @@ void gSPBranchLessZ( u32 branchdl, u32 vtx, f32 zval )
 
 	if ((address + 8) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Specified display list at invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchLessZ( 0x%08X, %i, %i );\n",
-			branchdl, vtx, zval );
-#endif
 		return;
 	}
 
 	if (gSP.vertices[vtx].z <= zval)
 		RSP.PC[RSP.PCi] = address;
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchLessZ( 0x%08X, %i, %i );\n",
-			branchdl, vtx, zval );
-#endif
 }
 
 void gSPBranchLessW( u32 branchdl, u32 vtx, f32 wval )
@@ -1450,21 +1086,12 @@ void gSPBranchLessW( u32 branchdl, u32 vtx, f32 wval )
 
 	if ((address + 8) > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Specified display list at invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchLessW( 0x%08X, %i, %i );\n",
-			branchdl, vtx, wval );
-#endif
 		return;
 	}
 
 	if (gSP.vertices[vtx].w < wval)
 		RSP.PC[RSP.PCi] = address;
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPBranchLessW( 0x%08X, %i, %i );\n",
-			branchdl, vtx, wval );
-#endif
 }
 
 void gSPDlistCount( u32 count, u32 v )
@@ -1473,28 +1100,13 @@ void gSPDlistCount( u32 count, u32 v )
 
 	if ((address == 0) || ((address + 8) > RDRAMSize))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to branch to display list at invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDlistCount( %i, 0x%08X );\n",
-			count, v );
-#endif
 		return;
 	}
 
 	if (RSP.PCi >= (GBI.PCStackSize - 1))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// ** DL stack overflow **\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDlistCount( %i, 0x%08X );\n",
-			count, v );
-#endif
 		return;
 	}
-
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPDlistCount( %i, 0x%08X );\n",
-		count, v );
-#endif
 
 	RSP.PCi++;								// go to the next PC in the stack
 	RSP.PC[RSP.PCi] = address;				// jump to the address
@@ -1507,20 +1119,12 @@ void gSPSetDMAOffsets( u32 mtxoffset, u32 vtxoffset )
 	gSP.DMAOffsets.mtx = mtxoffset;
 	gSP.DMAOffsets.vtx = vtxoffset;
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPSetDMAOffsets( 0x%08X, 0x%08X );\n",
-			mtxoffset, vtxoffset );
-#endif
 }
 
 void gSPSetVertexColorBase( u32 base )
 {
  	gSP.vertexColorBase = RSP_SegmentToPhysical( base );
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPSetVertexColorBase( 0x%08X );\n",
-			base );
-#endif
 }
 
 void gSPSprite2DBase( u32 base )
@@ -1543,30 +1147,12 @@ void gSPCopyVertex( SPVertex *dest, SPVertex *src )
 	dest->t = src->t;
 }
 
-void gSPInterpolateVertex( SPVertex *dest, f32 percent, SPVertex *first, SPVertex *second )
-{
-	dest->x = first->x + percent * (second->x - first->x);
-	dest->y = first->y + percent * (second->y - first->y);
-	dest->z = first->z + percent * (second->z - first->z);
-	dest->w = first->w + percent * (second->w - first->w);
-	dest->r = first->r + percent * (second->r - first->r);
-	dest->g = first->g + percent * (second->g - first->g);
-	dest->b = first->b + percent * (second->b - first->b);
-	dest->a = first->a + percent * (second->a - first->a);
-	dest->s = first->s + percent * (second->s - first->s);
-	dest->t = first->t + percent * (second->t - first->t);
-}
-
 static inline void addTriangle( s32 v0, s32 v1, s32 v2 )
 {
 	if ((v0 < SP_VERTEX_COUNT) && (v1 < SP_VERTEX_COUNT) && (v2 < SP_VERTEX_COUNT))
 	{
 		ag_add_triangle( gSP.vertices, v0, v1, v2 );
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_TRIANGLE, "// Vertex index out of range\n" );
-#endif
 }
 
 // Once after all triangles of a command
@@ -1589,10 +1175,6 @@ void gSP1Triangle( s32 v0, s32 v1, s32 v2 )
 
 	gSPFlushTriangles();
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSP1Triangle( %i, %i, %i, %i );\n",
-		v0, v1, v2, flag );
-#endif
 }
 
 void gSP2Triangles( s32 v00, s32 v01, s32 v02,
@@ -1604,12 +1186,6 @@ void gSP2Triangles( s32 v00, s32 v01, s32 v02,
 	trianglesAdded();
 	gSPFlushTriangles();
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSP2Triangles( %i, %i, %i, %i,\n",
-		v00, v01, v02, flag0 );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "               %i, %i, %i, %i );\n",
-		v10, v11, v12, flag1 );
-#endif
 }
 
 void gSP4Triangles( s32 v00, s32 v01, s32 v02,
@@ -1625,16 +1201,6 @@ void gSP4Triangles( s32 v00, s32 v01, s32 v02,
 	trianglesAdded();
 	gSPFlushTriangles();
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSP4Triangles( %i, %i, %i,\n",
-		v00, v01, v02 );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "               %i, %i, %i,\n",
-		v10, v11, v12 );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "               %i, %i, %i,\n",
-		v20, v21, v22 );
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "               %i, %i, %i );\n",
-		v30, v31, v32 );
-#endif
 }
 
 #if defined(AG_MODES_PPC)
@@ -1656,10 +1222,6 @@ void gSPDMATriangles( u32 tris, u32 n )
 
 	if (address + sizeof( DKRTriangle ) * n > RDRAMSize)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_TRIANGLE, "// Attempting to load triangles from invalid address\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSPDMATriangles( 0x%08X, %i );\n" );
-#endif
 		return;
 	}
 
@@ -1701,10 +1263,6 @@ void gSPDMATriangles( u32 tris, u32 n )
 
 	gSPFlushTriangles();
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSPDMATriangles( 0x%08X, %i );\n",
-			tris, n );
-#endif
 }
 
 void gSP1Quadrangle( s32 v0, s32 v1, s32 v2, s32 v3 )
@@ -1714,10 +1272,6 @@ void gSP1Quadrangle( s32 v0, s32 v1, s32 v2, s32 v3 )
 
 	gSPFlushTriangles();
 
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TRIANGLE, "gSP1Quadrangle( %i, %i, %i, %i );\n",
-			v0, v1, v2, v3 );
-#endif
 }
 
 #if !defined(AG_MODES_PPC)
@@ -1729,15 +1283,6 @@ void gSPPopMatrixN( u32 param, u32 num )
 
 		gSP.changed |= CHANGED_MATRIX;
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Attempting to pop matrix stack below 0\n" );
-
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPPopMatrixN( %s, %i );\n",
-		(param == G_MTX_MODELVIEW) ? "G_MTX_MODELVIEW" : 
-	    (param == G_MTX_PROJECTION) ? "G_MTX_PROJECTION" : "G_MTX_INVALID",
-		num );
-#endif
 }
 
 void gSPPopMatrix( u32 param )
@@ -1748,14 +1293,6 @@ void gSPPopMatrix( u32 param )
 
 		gSP.changed |= CHANGED_MATRIX;
 	}
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Attempting to pop matrix stack below 0\n" );
-
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPPopMatrix( %s );\n",
-		(param == G_MTX_MODELVIEW) ? "G_MTX_MODELVIEW" : 
-	    (param == G_MTX_PROJECTION) ? "G_MTX_PROJECTION" : "G_MTX_INVALID" );
-#endif
 }
 #endif
 
@@ -1764,20 +1301,10 @@ void gSPSegment( s32 seg, s32 base )
 {
 	if (seg > 0xF)
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Attempting to load address into invalid segment\n",
-			SegmentText[seg], base );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPSegment( %s, 0x%08X );\n",
-			SegmentText[seg], base );
-#endif
 		return;
 	}
 	gSP.segment[seg] = base;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPSegment( %s, 0x%08X );\n",
-		SegmentText[seg], base );
-#endif
 }
 
 void gSPClipRatio( u32 r )
@@ -1795,11 +1322,6 @@ void gSPInsertMatrix( u32 where, u32 num )
 
 	if ((where & 0x3) || (where > 0x3C))
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR | DEBUG_MATRIX, "// Invalid matrix elements\n" );
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPInsertMatrix( 0x%02X, %i );\n",
-			where, num );
-#endif
 		return;
 	}
 
@@ -1834,19 +1356,8 @@ void gSPInsertMatrix( u32 where, u32 num )
 		gSP.matrix.combined[0][((where - 0x20) >> 1) + 1] = newValue;
 	}
 
-#ifdef __GX__
-#ifdef SHOW_DEBUG
-	sprintf(txtbuffer,"gSP: gSPInsertMatrix");
-	DEBUG_print(txtbuffer,6);
-#endif
-
 	_gSPUpdateCombW();
-#endif //__GX__
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_MATRIX, "gSPInsertMatrix( %s, %i );\n",
-		MWOMatrixText[where >> 2], num );
-#endif
 }
 
 #if !defined(AG_MODES_PPC)
@@ -1859,30 +1370,14 @@ void gSPModifyVertex( u32 vtx, u32 where, u32 val )
 			gSP.vertices[vtx].g = GXcastu8f32( _SHIFTR( val, 16, 8 ) );
 			gSP.vertices[vtx].b = GXcastu8f32( _SHIFTR( val, 8, 8 ) );
 			gSP.vertices[vtx].a = GXcastu8f32( _SHIFTR( val, 0, 8 ) );
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPModifyVertex( %i, %s, 0x%08X );\n",
-				vtx, MWOPointText[(where - 0x10) >> 2], val );
-#endif
 			break;
 		case G_MWO_POINT_ST:
 			gSP.vertices[vtx].s = _FIXED2FLOAT( (s16)_SHIFTR( val, 16, 16 ), 5 ) / gSP.texture.scales;
 			gSP.vertices[vtx].t = _FIXED2FLOAT( (s16)_SHIFTR( val, 0, 16 ), 5 ) / gSP.texture.scalet;
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPModifyVertex( %i, %s, 0x%08X );\n",
-				vtx, MWOPointText[(where - 0x10) >> 2], val );
-#endif
 			break;
 		case G_MWO_POINT_XYSCREEN:
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_UNHANDLED, "gSPModifyVertex( %i, %s, 0x%08X );\n",
-				vtx, MWOPointText[(where - 0x10) >> 2], val );
-#endif
 			break;
 		case G_MWO_POINT_ZSCREEN:
-#ifdef DEBUG
-			DebugMsg( DEBUG_HIGH | DEBUG_UNHANDLED, "gSPModifyVertex( %i, %s, 0x%08X );\n",
-				vtx, MWOPointText[(where - 0x10) >> 2], val );
-#endif
 			break;
 	}
 }
@@ -1891,15 +1386,7 @@ void gSPNumLights( s32 n )
 {
 	if (n <= 8)
 		gSP.numLights = n;
-#ifdef DEBUG
-	else
-		DebugMsg( DEBUG_HIGH | DEBUG_ERROR, "// Setting an invalid number of lights\n" );
-#endif
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPNumLights( %i );\n",
-		n );
-#endif
 }
 
 void gSPLightColor( u32 lightNum, u32 packedColor )
@@ -1912,10 +1399,6 @@ void gSPLightColor( u32 lightNum, u32 packedColor )
 		gSP.lights[lightNum].g = GXcastu8f32( _SHIFTR( packedColor, 16, 8 ) );
 		gSP.lights[lightNum].b = GXcastu8f32( _SHIFTR( packedColor, 8, 8 ) );
 	}
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPLightColor( %i, 0x%08X );\n",
-		lightNum, packedColor );
-#endif
 }
 #endif
 
@@ -1924,7 +1407,6 @@ void gSPFogFactor( s16 fm, s16 fo )
     gSP.fog.multiplier = fm;
 	gSP.fog.offset = fo;
 
-#ifdef __GX__
 	if (gSP.fog.multiplier == 0)
 	{
 		OGL.GXfogStartZ = 0.0f;
@@ -1935,19 +1417,12 @@ void gSPFogFactor( s16 fm, s16 fo )
 		OGL.GXfogStartZ = -((float)gSP.fog.offset / (float)gSP.fog.multiplier);
 		OGL.GXfogEndZ = (256.0f - (float)gSP.fog.offset) / (float)gSP.fog.multiplier;
 	}
-#endif // __GX__
 
 	gSP.changed |= CHANGED_FOGPOSITION;
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPFogFactor( %i, %i );\n", fm, fo );
-#endif
 }
 
 void gSPPerspNormalize( u16 scale )
 {
-#ifdef DEBUG
-		DebugMsg( DEBUG_HIGH | DEBUG_UNHANDLED, "gSPPerspNormalize( %i );\n", scale );
-#endif
 }
 
 
@@ -2000,10 +1475,6 @@ void gSPTexture( f32 sc, f32 tc, s32 level, s32 tile, s32 on )
 
 	gSP.changed |= CHANGED_TEXTURE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED | DEBUG_TEXTURE, "gSPTexture( %f, %f, %i, %i, %i );\n",
-		sc, tc, level, tile, on );
-#endif
 }
 
 #endif
@@ -2015,15 +1486,9 @@ void gSPEndDisplayList()
 		RSP.PCi--;
 	else
 	{
-#ifdef DEBUG
-		DebugMsg( DEBUG_DETAIL | DEBUG_HANDLED, "// End of display list, halting execution\n" );
-#endif
 		RSP.halt = TRUE;
 	}
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPEndDisplayList();\n\n" );
-#endif
 }
 
 void gSPGeometryMode( u32 clear, u32 set )
@@ -2032,29 +1497,6 @@ void gSPGeometryMode( u32 clear, u32 set )
 
 	gSP.changed |= CHANGED_GEOMETRYMODE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPGeometryMode( %s%s%s%s%s%s%s%s%s%s, %s%s%s%s%s%s%s%s%s%s );\n",
-		clear & G_SHADE ? "G_SHADE | " : "",
-		clear & G_LIGHTING ? "G_LIGHTING | " : "",
-		clear & G_SHADING_SMOOTH ? "G_SHADING_SMOOTH | " : "",
-		clear & G_ZBUFFER ? "G_ZBUFFER | " : "",
-		clear & G_TEXTURE_GEN ? "G_TEXTURE_GEN | " : "",
-		clear & G_TEXTURE_GEN_LINEAR ? "G_TEXTURE_GEN_LINEAR | " : "",
-		clear & G_CULL_FRONT ? "G_CULL_FRONT | " : "",
-		clear & G_CULL_BACK ? "G_CULL_BACK | " : "",
-		clear & G_FOG ? "G_FOG | " : "",
-		clear & G_CLIPPING ? "G_CLIPPING" : "",
-		set & G_SHADE ? "G_SHADE | " : "",
-		set & G_LIGHTING ? "G_LIGHTING | " : "",
-		set & G_SHADING_SMOOTH ? "G_SHADING_SMOOTH | " : "",
-		set & G_ZBUFFER ? "G_ZBUFFER | " : "",
-		set & G_TEXTURE_GEN ? "G_TEXTURE_GEN | " : "",
-		set & G_TEXTURE_GEN_LINEAR ? "G_TEXTURE_GEN_LINEAR | " : "",
-		set & G_CULL_FRONT ? "G_CULL_FRONT | " : "",
-		set & G_CULL_BACK ? "G_CULL_BACK | " : "",
-		set & G_FOG ? "G_FOG | " : "",
-		set & G_CLIPPING ? "G_CLIPPING" : "" );
-#endif
 }
 
 void gSPSetGeometryMode( u32 mode )
@@ -2062,19 +1504,6 @@ void gSPSetGeometryMode( u32 mode )
 	gSP.geometryMode |= mode;
 
 	gSP.changed |= CHANGED_GEOMETRYMODE;
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPSetGeometryMode( %s%s%s%s%s%s%s%s%s%s );\n",
-		mode & G_SHADE ? "G_SHADE | " : "",
-		mode & G_LIGHTING ? "G_LIGHTING | " : "",
-		mode & G_SHADING_SMOOTH ? "G_SHADING_SMOOTH | " : "",
-		mode & G_ZBUFFER ? "G_ZBUFFER | " : "",
-		mode & G_TEXTURE_GEN ? "G_TEXTURE_GEN | " : "",
-		mode & G_TEXTURE_GEN_LINEAR ? "G_TEXTURE_GEN_LINEAR | " : "",
-		mode & G_CULL_FRONT ? "G_CULL_FRONT | " : "",
-		mode & G_CULL_BACK ? "G_CULL_BACK | " : "",
-		mode & G_FOG ? "G_FOG | " : "",
-		mode & G_CLIPPING ? "G_CLIPPING" : "" );
-#endif
 }
 
 void gSPClearGeometryMode( u32 mode )
@@ -2083,19 +1512,6 @@ void gSPClearGeometryMode( u32 mode )
 
 	gSP.changed |= CHANGED_GEOMETRYMODE;
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_HANDLED, "gSPClearGeometryMode( %s%s%s%s%s%s%s%s%s%s );\n",
-		mode & G_SHADE ? "G_SHADE | " : "",
-		mode & G_LIGHTING ? "G_LIGHTING | " : "",
-		mode & G_SHADING_SMOOTH ? "G_SHADING_SMOOTH | " : "",
-		mode & G_ZBUFFER ? "G_ZBUFFER | " : "",
-		mode & G_TEXTURE_GEN ? "G_TEXTURE_GEN | " : "",
-		mode & G_TEXTURE_GEN_LINEAR ? "G_TEXTURE_GEN_LINEAR | " : "",
-		mode & G_CULL_FRONT ? "G_CULL_FRONT | " : "",
-		mode & G_CULL_BACK ? "G_CULL_BACK | " : "",
-		mode & G_FOG ? "G_FOG | " : "",
-		mode & G_CLIPPING ? "G_CLIPPING" : "" );
-#endif
 }
 
 #endif
@@ -2104,17 +1520,11 @@ void gSPLine3D( s32 v0, s32 v1, s32 flag )
 {
 	OGL_DrawLine( gSP.vertices, v0, v1, 1.5f );
 
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_UNHANDLED, "gSPLine3D( %i, %i, %i );\n", v0, v1, flag );
-#endif
 }
 
 void gSPLineW3D( s32 v0, s32 v1, s32 wd, s32 flag )
 {
 	OGL_DrawLine( gSP.vertices, v0, v1, 1.5f + wd * 0.5f );
-#ifdef DEBUG
-	DebugMsg( DEBUG_HIGH | DEBUG_UNHANDLED, "gSPLineW3D( %i, %i, %i, %i );\n", v0, v1, wd, flag );
-#endif
 }
 
 // Stripped background rendering, ported from GLideN64 (S2DEX.cpp).
@@ -2709,9 +2119,6 @@ static BOOL _bgSourceIsFrameBuffer( u32 address, FrameBuffer **found )
 
 static BOOL _useOnePieceBgCode( u32 address )
 {
-#ifdef S2DEX_FORCE_ONE_PIECE_BG
-	return TRUE;
-#else
 	if (!OGL.frameBufferTextures)
 		return FALSE;
 
@@ -2719,7 +2126,6 @@ static BOOL _useOnePieceBgCode( u32 address )
 	const FrameBuffer *buffer = FrameBuffer_FindBuffer( RSP_SegmentToPhysical( objBg->imagePtr ) );
 
 	return (buffer != NULL && buffer->size == objBg->imageSiz) ? TRUE : FALSE;
-#endif
 }
 
 void gSPBgRect1Cyc( u32 bg )
@@ -3309,11 +2715,6 @@ void gSPObjSprite( u32 sp )
 	gDPSetTileSize( 0, 0, 0, (imageW - 1) << 2, (imageH - 1) << 2 );
 	gSPTexture( 1.0f, 1.0f, 0, 0, TRUE );
 
-#ifndef __GX__
-	glMatrixMode( GL_PROJECTION );
-    glLoadIdentity();
-	glOrtho( 0, VI.width, VI.height, 0, 0.0f, 32767.0f );
-#else // !__GX__
 	if (OGL.numTriangles)
 		OGL_DrawTriangles();
 	OGL_LeaveRects();
@@ -3321,12 +2722,10 @@ void gSPObjSprite( u32 sp )
 	const BOOL objSpriteCombW = OGL.GXuseCombW;
 
 	OGL.GXuseCombW = FALSE;
-#endif // __GX__
 
 	ag_add_triangle( gSP.vertices, 0, 1, 2 );
 	ag_add_triangle( gSP.vertices, 0, 2, 3 );
 
-#ifdef __GX__
 	Mtx44 GXprojection;
 	guOrtho( GXprojection, 0, VI.height, 0, VI.width, 1.0f, -1.0f );
 	GX_LoadProjectionMtx( GXprojection, GX_ORTHOGRAPHIC );
@@ -3336,19 +2735,14 @@ void gSPObjSprite( u32 sp )
 
 	OGL.GXuseCombW = FALSE;
 	OGL.GXupdateMtx = FALSE;
-#endif // __GX__
 
 	OGL_DrawTriangles();
 
-#ifndef __GX__
-	glLoadIdentity();
-#else // !__GX__
 	OGL.GXuseCombW  = objSpriteCombW;
 	OGL.GXupdateMtx = TRUE;
 	gDP.changed |= CHANGED_SCISSOR;
 
 	OGL_UpdateViewport();
-#endif // __GX__
 
 	if (depthBuffer.current) depthBuffer.current->cleared = FALSE;
 

@@ -29,7 +29,6 @@ def setup(tmp):
     recompile = (PPC/"Recompile.c").read_text()
     converter = (PPC/"MIPS-to-PPC.c").read_text()
     wrappers = (PPC/"Wrappers.h").read_text()
-    head = (PPC/"Recompile.h").read_text()
     cache = (PPC/"Register-Cache.c").read_text()
     (tmp/"env.h").write_text("""
 #include <stddef.h>

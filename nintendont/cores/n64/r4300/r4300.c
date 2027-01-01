@@ -40,27 +40,17 @@
 #include "ppc/Wrappers.h"
 #include <malloc.h>
 
-#ifdef DBG
-extern int debugger_mode;
-extern void update_debugger();
-#endif
-
 R4300 r4300;
 
 unsigned long i, dynacore = 0, interpcore = 0;
 int no_audio_delay = 0;
 int randomize_interrupt = 1;
-int no_compiled_jump = 0;
 unsigned long count_per_op = 2;
-unsigned long dyna_interp = 0;
 
 precomp_instr PC;
-//char invalid_code[0x100000];
 
-#ifdef PPC_DYNAREC
 #include "ppc/Recompile.h"
 #include "ppc/Register-Cache.h"
-#endif
 int rounding_mode = 0x33F, trunc_mode = 0xF3F, round_mode = 0x33F,
     ceil_mode = 0xB3F, floor_mode = 0x73F;
 
@@ -95,25 +85,16 @@ inline unsigned long update_invalid_addr(unsigned long addr)
 }
 #endif
 
-
-#ifdef PPC_DYNAREC
 unsigned int fpr_odd_base;
-#endif
 
 void set_fpr_pointers(int newStatus)
 {
     int i;
-#if defined(_BIG_ENDIAN)
     const int isBigEndian = 1;
-#else
-    const int isBigEndian = 0;
-#endif
 
-#ifdef PPC_DYNAREC
     // Recompiled code addresses odd single FPRs off this (see fprOffset), it's loaded into
     // DYNAREG_FPRODD on every entry from the trampoline and after anything that can MTC0
     fpr_odd_base = (unsigned int)&r4300.fpr_data[0] - ((newStatus & 0x04000000) ? 0 : 12);
-#endif
 
     // update the FPR register pointers
     if (newStatus & 0x04000000)
@@ -149,23 +130,9 @@ int check_cop1_unusable()
 
 void update_count()
 {
-	//sprintf(txtbuffer, "trace: addr = 0x%08x\n", r4300.pc);
-#ifdef SHOW_DEBUG
-	if(r4300.pc < r4300.last_pc) {
-		sprintf(txtbuffer, "r4300.pc (%08lx) < r4300.last_pc (%08lx)\n", r4300.pc, r4300.last_pc);
-		DEBUG_print(txtbuffer, DBG_USBGECKO);
-	}
-#endif
 	Count += ((r4300.pc - r4300.last_pc) >> 2) * count_per_op;
 	r4300.last_pc = r4300.pc;
 	
-#ifdef COMPARE_CORE
-	if (r4300.delay_slot)
-		compare_core();
-#endif
-#ifdef DBG
-	if (debugger_mode) update_debugger();
-#endif
 }
 
 void init_blocks()
@@ -179,20 +146,10 @@ void init_blocks()
 #if defined(__powerpc__) && !defined(AFTERGLOW_PORTABLE)
 	ag_forget_entries();	// The dispatcher keeps them from one picture to the next
 #endif
-#ifndef PPC_DYNAREC
-   block_set(0xa4000000>>12, calloc(1, sizeof(precomp_block)));
-   block_at(0xa4000000>>12)->start = 0xa4000000;
-   block_at(0xa4000000>>12)->end = 0xa4001000;
-#else
    block_set(0xa4000000>>12, calloc(1, sizeof(PowerPC_block)));
    block_at(0xa4000000>>12)->start_address = 0xa4000000;
-#endif
    init_block(block_at(0xa4000000>>12));
 
-#ifdef DBG
-   if (debugger_mode) // debugger shows initial state (before 1st instruction).
-     update_debugger();
-#endif
 }
 
 static int cpu_inited;
@@ -243,7 +200,6 @@ void cpu_init(void){
 	r4300.tlb_e[i].d_odd=0;
 	r4300.tlb_e[i].v_odd=0;
 	r4300.tlb_e[i].r=0;
-	//r4300.tlb_e[i].check_parity_mask=0x1000;
 
 	r4300.tlb_e[i].start_even=0;
 	r4300.tlb_e[i].end_even=0;
@@ -450,37 +406,6 @@ void cpu_init(void){
    
    // Hack for the interpreter
    cpu_inited = 1;
-}
-
-void cpu_deinit(void){
-	// No need to check these if we were in the pure interp
-	if(dynacore != 2 && !cpu_inited){
-		for (i=0; i<0x100000; i++) {
-		if (block_at(i)) {
-#ifdef PPC_DYNAREC
-			deinit_block(block_at(i));
-#else
-			if (block_at(i)->block) {
-#ifdef USE_RECOMP_CACHE
-				invalidate_block(block_at(i));
-#else
-				free(block_at(i)->block);
-#endif
-				block_at(i)->block = NULL;
-			}
-			if (block_at(i)->code) {
-				free(block_at(i)->code);
-				block_at(i)->code = NULL;
-			}
-			if (block_at(i)->jumps_table) {
-				free(block_at(i)->jumps_table);
-				block_at(i)->jumps_table = NULL;
-			}
-#endif
-			free(block_at(i));
-				}
-		}
-	}
 }
 
 /* The memory is another one now (a state was loaded): all recompiled code is out of date. */

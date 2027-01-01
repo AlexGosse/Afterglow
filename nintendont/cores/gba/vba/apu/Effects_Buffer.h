@@ -35,8 +35,6 @@ public:
 	config_t& config() { return config_; }
 
 	// Limits of delay (msec)
-	int min_delay() const;
-	int max_delay() const;
 
 	// Per-channel configuration. Two or more channels with matching parameters are
 	// optimized to internally use the same buffer.

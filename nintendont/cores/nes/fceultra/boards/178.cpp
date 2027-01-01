@@ -37,8 +37,6 @@ static int32 SensorDelay;
 // highly experimental, not actually working, just curious if it hapen to work with some other decoder
 // SND Registers
 static uint8 pcm_enable = 0;
-//static int16 pcm_latch = 0x3F6, pcm_clock = 0x3F6;
-//static writefunc pcmwrite;
 
 static SFORMAT StateRegs[] =
 {
@@ -59,17 +57,6 @@ static SFORMAT StateRegs[] =
 //static int32 jedi_table[16 * 49];
 //static int32 acc = 0;	//ADPCM accumulator, initial condition must be 0
 //static int32 decstep = 0;	//ADPCM decoding step, initial condition must be 0
-
-//static void jedi_table_init() {
-//	int step, nib;
-//
-//	for (step = 0; step < 49; step++) {
-//		for (nib = 0; nib < 16; nib++) {
-//			int value = (2 * (nib & 0x07) + 1) * step_size[step] / 8;
-//			jedi_table[step * 16 + nib] = ((nib & 0x08) != 0) ? -value : value;
-//		}
-//	}
-//}
 
 //static uint8 decode(uint8 code) {
 //	acc += jedi_table[decstep + code];
@@ -114,8 +101,6 @@ static DECLFW(M178WriteSnd) {
 	if (A == 0x5800) {
 		if (V & 0xF0) {
 			pcm_enable = 1;
-//			pcmwrite(0x4011, (V & 0xF) << 3);
-//			pcmwrite(0x4011, decode(V & 0xf));
 		} else
 			pcm_enable = 0;
 	}// else
@@ -137,7 +122,6 @@ static DECLFR(M178ReadSensor) {
 static void M178Power(void) {
 	reg[0] = reg[1] = reg[2] = reg[3] = SensorDelay = 0;
 	Sync();
-//	pcmwrite = GetWriteHandler(0x4011);
 	SetWriteHandler(0x4800, 0x4fff, M178Write);
 	SetWriteHandler(0x5800, 0x5fff, M178WriteSnd);
 	SetReadHandler(0x5800, 0x5fff, M178ReadSnd);
@@ -185,8 +169,6 @@ void Mapper178_Init(CartInfo *info) {
 	info->Close = M178Close;
 	GameStateRestore = StateRestore;
 	MapIRQHook = M178SndClk;
-
-//	jedi_table_init();
 
 	WRAMSIZE = 32768;
 	WRAM = (uint8*)FCEU_gmalloc(WRAMSIZE);

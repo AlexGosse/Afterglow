@@ -37,7 +37,6 @@ static void FT_Write(uint8 V)
 {
  FTValR=0;
 
- //printf("%08x\n",FTVal);
  if(!(V&0x1))
   FTValR=(FTVal>>8);
  else if(!(V&0x2))

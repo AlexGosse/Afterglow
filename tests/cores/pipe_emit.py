@@ -15,8 +15,6 @@ def build(tmp, games):
     patch = "\n".join(line[1:] for line in (ROOT/"nintendont/start-menu.patch").read_text().splitlines())
     header = (ROOT/"pages/pipes.h").read_text()
     defs = header[header.index("#define PIPES_SIDES"):header.index("typedef struct\n")]
-    start = patch.index("static float narrowed(")
-    narrow = patch[start:patch.index("static float screenX(",start)]
     start = patch.index("static void drawPipes(")
     local = patch[patch.index("const PipeCorner *c;",start):patch.index("Mtx m;",start)]
     loop = patch[patch.index("for (i = 0; i < pipes.keptCount",start):patch.index("GX_SetZMode(GX_FALSE",start)]
@@ -26,7 +24,6 @@ def build(tmp, games):
 #define AG_SKY_PPC
 #endif
 static bool wideTV;
-""" + narrow + """
 typedef struct {
     const PipeCorner (*kept)[PIPES_CORNERS], (*growing)[PIPES_CORNERS];
     int keptCount, growingCount;

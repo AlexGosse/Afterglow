@@ -5,7 +5,6 @@ twice on the host: once as they are, and once with OGL_LeaveRects() after
 every rectangle. Each draw has to see the same state of the graphics chip.
 """
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -21,10 +20,10 @@ def types():
 
 def parts():
     code = (GFX/"OpenGL.cpp").read_text()
-    own = code[code.index("int OGL_rects;"):code.index("static void updateStates()\n#else")]
+    own = code[code.index("int OGL_rects;"):code.index("static void updateStates()\n{")]
     rects = code[code.index("void OGL_DrawRect("):code.index("void OGL_ClearDepthBuffer()")]
     h = (GFX/"OpenGL.h").read_text()
-    clear = h[h.index("extern bool OGL_triangleLayout;"):h.index("#endif // __GX__", h.index("extern bool OGL_triangleLayout;"))]
+    clear = h[h.index("extern bool OGL_triangleLayout;"):h.rindex("#endif")]
     return own, rects, clear
 
 

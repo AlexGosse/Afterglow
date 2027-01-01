@@ -203,10 +203,7 @@ static DECLFR(FNC_kanji_read) {
 	int32 ofs = ((A & 0xFFF) << 5) + kanji_pos;
 	kanji_pos++;
 	kanji_pos &= 0x1F;
-//	if (PRGptr[1] != NULL)		// iNES debug
 		return PRGptr[1][ofs];
-//	else
-//		return CHRptr[0][ofs];
 }
 
 void  NFC_IRQ(int a) {

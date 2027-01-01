@@ -20,7 +20,7 @@ GUARD = b"\xcc" * 32
 def build(tmp):
     patch = (ROOT / "nintendont/start-menu.patch").read_text()
     start = patch.index("+unsigned char (*page_fb)[PAGE_W][4] = NULL;")
-    body = patch[start:patch.index("+void Page_Show(void)", start)]
+    body = patch[start:patch.index("+static bool hasPicture(", start)]
     body = "\n".join(line[1:] for line in body.splitlines())
     c = """
 typedef unsigned int u32;

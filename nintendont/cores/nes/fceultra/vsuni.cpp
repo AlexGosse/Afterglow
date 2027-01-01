@@ -45,15 +45,6 @@ void FCEU_VSUniToggleDIP(int w) {
 	FCEU_DispMessage("DIP switch %d is %s.", 0, w, vsdip & (1 << w) ? "on" : "off");
 }
 
-void FCEUI_VSUniSetDIP(int w, int state) {
-	if (((vsdip >> w) & 1) != state)
-		FCEUI_VSUniToggleDIP(w);
-}
-
-uint8 FCEUI_VSUniGetDIPs(void) {
-	return(vsdip);
-}
-
 static uint8 secdata_tko[32] =
 {
 	0xff, 0xbf, 0xb7, 0x97, 0x97, 0x17, 0x57, 0x4f,

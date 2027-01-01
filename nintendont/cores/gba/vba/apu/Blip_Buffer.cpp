@@ -20,10 +20,6 @@ Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA */
 
 // TODO: use scoped for variables in treble_eq()
 
-#ifdef BLARGG_ENABLE_OPTIMIZER
-	#include BLARGG_ENABLE_OPTIMIZER
-#endif
-
 int const silent_buf_size = 1; // size used for Silent_Blip_Buffer
 
 Blip_Buffer::Blip_Buffer()
@@ -137,26 +133,6 @@ void Blip_Buffer::end_frame( blip_time_t t )
 	offset_ += t * factor_;
 }
 
-long Blip_Buffer::count_samples( blip_time_t t ) const
-{
-	blip_resampled_time_t last_sample  = resampled_time( t ) >> BLIP_BUFFER_ACCURACY;
-	blip_resampled_time_t first_sample = offset_ >> BLIP_BUFFER_ACCURACY;
-	return long (last_sample - first_sample);
-}
-
-blip_time_t Blip_Buffer::count_clocks( long count ) const
-{
-	if ( !factor_ )
-	{
-		return 0;
-	}
-
-	if ( count > buffer_size_ )
-		count = buffer_size_;
-	blip_resampled_time_t time = (blip_resampled_time_t) count << BLIP_BUFFER_ACCURACY;
-	return (blip_time_t) ((time - offset_ + factor_ - 1) / factor_);
-}
-
 void Blip_Buffer::remove_samples( long count )
 {
 	if ( count )
@@ -183,8 +159,6 @@ void Blip_Synth_Fast_::volume_unit( double new_unit )
 {
 	delta_factor = int (new_unit * (1L << blip_sample_bits) + 0.5);
 }
-
-#if !BLIP_BUFFER_FAST
 
 Blip_Synth_::Blip_Synth_( short* p, int w ) :
 	impulses( p ),
@@ -269,12 +243,8 @@ void Blip_Synth_::adjust_impulse()
 		if ( p == p2 )
 			error /= 2; // phase = 0.5 impulse uses same half for both sides
 		impulses [size - blip_res + p] += (short) error;
-		//printf( "error: %ld\n", error );
 	}
 
-	//for ( int i = blip_res; i--; printf( "\n" ) )
-	//  for ( int j = 0; j < width / 2; j++ )
-	//      printf( "%5ld,", impulses [j * blip_res + i + 1] );
 }
 
 void Blip_Synth_::treble_eq( blip_eq_t const& eq )
@@ -364,10 +334,8 @@ void Blip_Synth_::volume_unit( double new_unit )
 			}
 		}
 		delta_factor = (int) floor( factor + 0.5 );
-		//printf( "delta_factor: %d, kernel_unit: %d\n", delta_factor, kernel_unit );
 	}
 }
-#endif
 
 long Blip_Buffer::read_samples( blip_sample_t* out_, long max_samples, int stereo )
 {

@@ -151,7 +151,6 @@ dynarec:
 	stw 21,8(3)
 	stw 25,12(3)
 .Lfound:
-#ifdef USE_RECOMP_CACHE
 	/* The common LRU update is just a timestamp. Use the existing heap
 	 * rebuild for both unsigned wrap and the 0x80000000 threshold. */
 	lwz 5,2768(28)
@@ -160,7 +159,6 @@ dynarec:
 	addi 6,5,1
 	stw 5,12(21)
 	stw 6,2768(28)
-#endif
 .Lready:
 	cmpwi 26,0
 	beq .Lrun
@@ -328,14 +326,12 @@ dynarec:
 	mr 21,3
 	entry
 	b .Lready
-#ifdef USE_RECOMP_CACHE
 .Loverflow:
 	mr 3,21
 	bl RecompCache_Update
 	entry
 	clrrwi 25,25,1
 	b .Lready
-#endif
 	.size dynarec,.-dynarec
 
 	/* JR and JALR come here with the address in r3, and with Count minus
@@ -361,9 +357,7 @@ ag_return:
 	mtctr 0
 	bne 1,.Lleft
 	bne 6,.Lleft
-#ifdef USE_RECOMP_CACHE
 	stw 15,12(11)
-#endif
 	bctr
 .Lleft:
 	bl ag_pins_out

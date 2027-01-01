@@ -11,8 +11,6 @@
 #include "../../vbagx.h"
 #include "../../menu/menu.h"
 
-//#define CARLLOG
-
 bool ColorizeGameboy = true;
 
 // The 14-colour palette for a monochrome gameboy game
@@ -475,101 +473,9 @@ bool StartColorizing() {
   return true;
 }
 
-void StopColorizing() {
-  if(!ColorizeGameboy || gbSgbMode || gbCgbMode) return;
-  for(int i = 0; i < 12; i++)
-    gbPalette[i] = systemGbPalette[gbPaletteOption*12+i];
-  ColorizeGameboy = false;
-}
-
-// convert 0xRRGGBB to our 15 bit format
-u16 Make15Bit(u32 rgb) {
-	return ((rgb >> 19) & 0x1F) | (((rgb >> 11) & 0x1F) << 5) | (((rgb >> 3) & 0x1F) << 10);
-}
-
 u32 OldObpBright[2]={0}, OldObpMedium[2]={0}, OldObpDark[2]={0};
 
-void gbSetSpritePal(u8 WhichPal, u32 bright, u32 medium, u32 dark) {
-  if (!StartColorizing()) return;
-  // cancel if we already set to these colours
-  if (WhichPal>0) {
-	int p = WhichPal-1;
-	if (OldObpBright[p]==bright && OldObpMedium[p]==medium && OldObpDark[p]==dark) return;
-  }
-  int index = 0;
-  // check if we are setting both sprite palettes at once
-  if (WhichPal==0) {
-    gbSetSpritePal(1, bright, medium, dark);
-    gbSetSpritePal(2, bright, medium, dark);
-    return;
-  } else if (WhichPal==1) index = 8; // Obj0
-  else if (WhichPal==2) index=11; // Obj1
-  // save colours as 15 bit
-  systemMonoPalette[index]=Make15Bit(dark);
-  systemMonoPalette[index+1]=Make15Bit(medium);
-  systemMonoPalette[index+2]=Make15Bit(bright);
-  // change the brightness palette
-  if (WhichPal==1) {
-	u8 old = oldObp0;
-	oldObp0 +=1;
-	gbSetObj0Palette(old);
-  } else if (WhichPal==2) {
-	u8 old = oldObp1;
-	oldObp1 +=1;
-	gbSetObj1Palette(old);
-  }
-}
-
-void gbSetSpritePal(u8 WhichPal, u32 bright) {
-	u8 r = (bright >> 16) & 0xFF;
-	u8 g = (bright >> 8) & 0xFF;
-	u8 b = (bright >> 0) & 0xFF;
-	u32 medium = (((u32)(r*0.7f)) << 16) | (((u32)(g*0.7f)) << 8) | (((u32)(b*0.7f)) << 0);
-	u32 dark = (((u32)(r*0.4f)) << 16) | (((u32)(g*0.4f)) << 8) | (((u32)(b*0.4f)) << 0);
-	gbSetSpritePal(WhichPal, bright, medium, dark);
-}
-
 u32 OldBgBright=0, OldBgMedium=0, OldBgDark=0, OldBgBlack=0;
-
-void gbSetBgPal(u8 WhichPal, u32 bright, u32 medium, u32 dark, u32 black=0x000000) {
-  if (!StartColorizing()) return;
-  if (OldBgBright==bright && OldBgMedium==medium && OldBgDark==dark && OldBgBlack==black) 
-	return;
-  int index = 0;
-  if (WhichPal==0) {
-    gbSetBgPal(1, bright, medium, dark, black);
-    gbSetBgPal(2, bright, medium, dark, black);
-    return;
-  } else if (WhichPal==1) index = 0; // background
-  else if (WhichPal==2) index=4; // window
-  systemMonoPalette[index]=Make15Bit(black);
-  systemMonoPalette[index+1]=Make15Bit(dark);
-  systemMonoPalette[index+2]=Make15Bit(medium);
-  systemMonoPalette[index+3]=Make15Bit(bright);
-  gbSetBGPalette(oldBgp, true);
-  OldBgBright = bright;
-  OldBgMedium = medium;
-  OldBgDark = dark;
-  OldBgBlack = black;
-}
-
-void gbSetBgPal(u8 WhichPal, u32 bright) {
-	u8 r = (bright >> 16) & 0xFF;
-	u8 g = (bright >> 8) & 0xFF;
-	u8 b = (bright >> 0) & 0xFF;
-	u32 medium = (((u32)(r*0.7f)) << 16) | (((u32)(g*0.7f)) << 8) | (((u32)(b*0.7f)) << 0);
-	u32 dark = (((u32)(r*0.4f)) << 16) | (((u32)(g*0.4f)) << 8) | (((u32)(b*0.4f)) << 0);
-	u32 black = (((u32)(r*0.1f)) << 16) | (((u32)(g*0.1f)) << 8) | (((u32)(b*0.1f)) << 0);
-	gbSetBgPal(WhichPal, bright, medium, dark, black);
-}
-
-// Set the whole 14-colour palette
-void gbSetPalette(u32 RRGGBB[]) {
-	gbSetBgPal(1, RRGGBB[0], RRGGBB[1], RRGGBB[2], RRGGBB[3]);
-	gbSetBgPal(2, RRGGBB[4], RRGGBB[5], RRGGBB[6], RRGGBB[7]);
-	gbSetSpritePal(1, RRGGBB[8], RRGGBB[9], RRGGBB[10]);
-	gbSetSpritePal(2, RRGGBB[11], RRGGBB[12], RRGGBB[13]);
-}
 
 void gbPaletteReset() {
 	HadBgPal = HadObj0Pal = HadObj1Pal = false;

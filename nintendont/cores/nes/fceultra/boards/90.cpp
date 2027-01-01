@@ -20,7 +20,6 @@
  */
 
 #include "mapinc.h"
-//#define DEBUG90
 
 // Mapper 090 is simpliest mapper hardware and have not extended nametable control and latched chr banks in 4k mode
 // Mapper 209 much compicated hardware with decribed above features disabled by default and switchable by command
@@ -166,8 +165,6 @@ static void tekvrom(void)
          setchr8(((chrlow[0]|(chrhigh[0]<<8))&mask)|bank);
          break;
     case 0x08:      // 4KB
-//         for(x=0;x<8;x+=4)
-//            setchr4(x<<10,((chrlow[x]|(chrhigh[x]<<8))&mask)|bank);
          setchr4(0x0000,((chrlow[chr[0]]|(chrhigh[chr[0]]<<8))&mask)|bank);
          setchr4(0x1000,((chrlow[chr[1]]|(chrhigh[chr[1]]<<8))&mask)|bank);
          break;
@@ -288,37 +285,6 @@ static DECLFW(M90ModeWrite)
     tekvrom();
     mira();
 
-#ifdef DEBUG90
-  switch (A&3)
-  {
-   case 00: FCEU_printf("Main Control Register:\n");
-            FCEU_printf("  PGR Banking mode: %d\n",V&7);
-            FCEU_printf("  CHR Banking mode: %d\n",(V>>3)&3);
-            FCEU_printf("  6000-7FFF addresses mapping: %s\n",(V&0x80)?"Yes":"No");
-            FCEU_printf("  Nametable control: %s\n",(V&0x20)?"Enabled":"Disabled");
-            if(V&0x20)
-               FCEU_printf("  Nametable can be: %s\n",(V&0x40)?"ROM Only":"RAM or ROM");
-            break;
-   case 01: FCEU_printf("Mirroring mode: ");
-            switch (V&3)
-            {
-             case 0: FCEU_printf("Vertical\n");break;
-             case 1: FCEU_printf("Horizontal\n");break;
-             case 2: FCEU_printf("Nametable 0 only\n");break;
-             case 3: FCEU_printf("Nametable 1 only\n");break;
-            }
-            FCEU_printf("Mirroring flag: %s\n",(V&0x80)?"On":"Off");
-            break;
-   case 02: if((((tkcom[0])>>5)&3)==1)
-              FCEU_printf("Nametable ROM/RAM select mode: %d\n",V>>7);
-            break;
-   case 03:
-            FCEU_printf("CHR Banking mode: %s\n",(V&0x20)?"Entire CHR ROM":"256Kb Switching mode");
-            if(!(V&0x20)) FCEU_printf("256K CHR bank number: %02x\n",(V&1)|((V&0x18)>>2));
-            FCEU_printf("512K PRG bank number: %d\n",(V&6)>>1);
-            FCEU_printf("CHR Bank mirroring: %s\n",(V&0x80)?"Swapped":"Normal operate");
-  }
-#endif
 }
 
 static DECLFW(M90DummyWrite)

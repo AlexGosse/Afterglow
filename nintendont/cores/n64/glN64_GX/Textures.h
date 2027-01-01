@@ -12,23 +12,12 @@
 #ifndef TEXTURES_H
 #define TEXTURES_H
 
-#ifndef __GX__
-#include <GL/gl.h>
-#else // !__GX__
-#define __WIN32__
-#include "gl.h" 
-#include "glext.h"
-#undef __WIN32__
-#ifdef HW_RVL
 #include "../gc_memory/MEM2.h"
-#endif //HW_RVL
-#endif // __GX__
 #include "gbi_abi.h"
 #include "convert.h"
 
 struct CachedTexture
 {
-#ifdef __GX__
 	GXTexObj	GXtex;
 	u16			*GXtexture;
 	u8			GXtexfmt;
@@ -39,15 +28,9 @@ struct CachedTexture
 	u8			addressT;
 	u16			bucketPrev;
 	u32			VIcount;
-#endif // __GX__
 
-#ifndef __GX__
-	GLuint	glName;
-#endif
 	u32		address;
 	u32		crc;
-//	float	fulS, fulT;
-//	WORD	ulS, ulT, lrS, lrT;
 	float	offsetS, offsetT;
 	u32		maskS, maskT;
 	u32		clampS, clampT;
@@ -80,30 +63,17 @@ struct TextureCache
 	u32				cachedBytes;
 	u32				numCached;
 	u32				hits, misses;
-	GLuint			glNoiseNames[32];
-	//GLuint			glDummyName;
+	u32				glNoiseNames[32];
 	CachedTexture	*dummy;
-	u32				enable2xSaI, bitDepth;
-#ifdef __GX__
+	u32				spare, bitDepth;	// spare keeps current where the assembly looks for it
 	int				VIcount;
 	u32				GXprimDepthCnt,GXZTexPrimCnt,GXnoZTexPrimCnt;
-#endif // __GX__
 };
 
 extern TextureCache cache;
 
-#ifdef __GX__
-# ifdef HW_RVL
 # define GX_TEXTURE_CACHE_SIZE TEXCACHE_SIZE //8MB for Wii
-# else //HW_RVL
-#  ifdef USE_EXPANSION
-#   define GX_TEXTURE_CACHE_SIZE (1*1024*1024) //1 MB for GC with expansion pak
-#  else
-#	define GX_TEXTURE_CACHE_SIZE (0x264000) //2.4 MB for GC
-#  endif
-# endif //!HW_RVL
 # define GX_MAX_TEXTURES ((400*1024)/sizeof( CachedTexture )) //Allow 400kB of Texture Meta
-#endif //__GX__
 
 inline u32 pow2( u32 dim )
 {
@@ -136,15 +106,11 @@ void TextureCache_Init();
 void TextureCache_Destroy();
 void TextureCache_Update( u32 t );
 void TextureCache_ActivateTexture( u32 t, CachedTexture *texture );
-void TextureCache_ActivateNoise( u32 t );
 void TextureCache_ActivateDummy( u32 t );
-BOOL TextureCache_Verify();
-#ifdef __GX__
 void TextureCache_FreeNextTexture();
 BOOL TextureCache_FreeOneTexture();
 void TextureCache_PinTexture( const CachedTexture *tex );
 void TextureCache_ReleaseRetired();
 void TextureCache_NextPicture();
-#endif // __GX__
 
 #endif

@@ -41,19 +41,7 @@ enum audioEnabled
 	AUDIO_ENABLE
 };
 
-extern char showFPSonScreen;
-enum showFPSonScreen
-{
-	FPS_HIDE=0,
-	FPS_SHOW
-};
 
-extern char printToScreen;
-enum printToScreen
-{
-	DEBUG_HIDE=0,
-	DEBUG_SHOW
-};
 
 extern char printToSD;
 enum printToSD
@@ -174,19 +162,11 @@ enum loadButtonSlot
 };
 
 
-//#ifdef GLN64_GX
 extern char glN64_useFrameBufferTextures;
 enum glN64_useFrameBufferTextures
 {
 	GLN64_FBTEX_DISABLE=0,
 	GLN64_FBTEX_ENABLE
-};
-
-extern char glN64_use2xSaiTextures;
-enum glN64_use2xSaiTextures
-{
-	GLN64_2XSAI_DISABLE=0,
-	GLN64_2XSAI_ENABLE
 };
 
 extern char renderCpuFramebuffer;
@@ -195,7 +175,6 @@ enum renderCpuFramebuffer
 	CPUFRAMEBUFFER_DISABLE=0,
 	CPUFRAMEBUFFER_ENABLE
 };
-//#endif //GLN64_GX
 
 extern char nativeOutput;
 enum ConfigNativeOutput

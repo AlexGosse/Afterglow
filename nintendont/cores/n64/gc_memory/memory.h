@@ -269,28 +269,10 @@ extern int ai_delayed_carry;
 extern DPC_register dpc_register;
 extern DPS_register dps_register;
 
-#ifndef _BIG_ENDIAN
-#define sl(mot) \
-( \
-((mot & 0x000000FF) << 24) | \
-((mot & 0x0000FF00) <<  8) | \
-((mot & 0x00FF0000) >>  8) | \
-((mot & 0xFF000000) >> 24) \
-)
-
-#define S8 3
-#define S16 2
-#define Sh16 1
-
-#else
-
 #define sl(mot) mot
 #define S8 0
 #define S16 0
 #define Sh16 0
-
-#endif
-
 
 void read_nothing();
 void read_nothingh();

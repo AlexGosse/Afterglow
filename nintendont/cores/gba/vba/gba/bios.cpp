@@ -101,7 +101,6 @@ void BIOS_BitUnPack()
 
   int bits = CPUReadByte(header+2);
   int revbits = 8 - bits;
-  // u32 value = 0;
   u32 base = CPUReadMemory(header+4);
   bool addBase = (base & 0x80000000) ? true : false;
   base &= 0x7fffffff;
@@ -391,14 +390,6 @@ void BIOS_Div()
     s32 temp = (s32)reg[0].I;
     reg[3].I = temp < 0 ? (u32)-temp : (u32)temp;
   }
-}
-
-void BIOS_DivARM()
-{
-  u32 temp = reg[0].I;
-  reg[0].I = reg[1].I;
-  reg[1].I = temp;
-  BIOS_Div();
 }
 
 void BIOS_HuffUnComp()

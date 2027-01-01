@@ -13,20 +13,11 @@
 
 #include "Types.h"
 
-#ifndef _BIG_ENDIAN
-struct SWVertex
-{
-	s16 y, x;
-	u16 flag;
-	s16 z;
-};
-#else // !_BIG_ENDIAN
 struct SWVertex
 {
 	s16 x, y, z;
 	u16 flag;
 };
-#endif // _BIG_ENDIAN
 
 void F5Rogue_Init();
 

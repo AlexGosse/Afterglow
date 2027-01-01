@@ -47,9 +47,6 @@ constexpr variable_desc utilVar(V &var)
 #define UTIL_SKIP(buffer, type) variable_desc((buffer), (int)sizeof(type), utilElementWidth<type>())
 #define UTIL_END variable_desc(NULL, 0, 0)
 
-bool utilIsGBAImage(const char *);
-bool utilIsGBImage(const char *);
-
 void utilWriteData(gzFile, variable_desc *);
 void utilReadData(gzFile, variable_desc *);
 void utilReadDataSkip(gzFile, variable_desc *);

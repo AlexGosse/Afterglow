@@ -29,8 +29,7 @@ static uint8 ReadVB(int w)
 		ret|=0x1;
 		vbrsb[w] = 16;
 	}
-	if(!fceuindbg)
-		vbrsb[w]++;
+	vbrsb[w]++;
 	return ret;
 }
 

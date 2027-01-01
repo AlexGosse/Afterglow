@@ -51,7 +51,7 @@ def build(d,out,gains):
     pcm=[np.round(x/top[z[0]]*26000).astype(int) for x,z in zip(rec,zones)]
     with ProcessPoolExecutor(4) as ex: coded=list(ex.map(pack_zone,[(x,0) for x in pcm]))
     # a softer layer also covers the keys of the loud one and the other way round, wherever a key has only one
-    layers=sorted({e[0] for e in score.ev}); LEN=score.LEN; notes={l:[] for l in layers}; names=list(PLAY); late=0
+    layers=sorted({e[0] for e in score.ev}); LEN=score.LEN; notes={l:[] for l in layers}; names=list(PLAY)
     for lay,p,a,e,m,v,s,sc in score.ev:
         t=round(a*SR); t+=LEN if t<0 else 0; t%=LEN; notes[lay].append((t,max(1,min(65535,round((e-a)*1000))),names.index(p),m,v,s|(2 if sc else 0)))
     ni,nz=len(names),len(zones); at=24+4*len(score.ROUNDS)+16*ni+32*nz+8*len(layers); data=b''; Z=b''; I=b''; Lx=b''; N=b''

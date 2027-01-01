@@ -48,11 +48,7 @@ extern uint32 ROM_size;
 extern uint32 MiscROM_size;
 extern uint8 *ExtraNTARAM;
 extern uint8 **VPageR;
-extern int iNesSave(void); //bbit Edited: line added
-extern int iNesSaveAs(const char* name);
 extern char LoadedRomFName[4096]; //bbit Edited: line added
-extern char LoadedRomFNamePatchToUse[4096];
-extern char *iNesShortFName(void);
 extern const TMasterRomInfo* MasterRomInfo;
 extern TMasterRomInfoParams MasterRomInfoParams;
 
@@ -88,12 +84,6 @@ struct iNES_HEADER {
 };
 
 extern struct iNES_HEADER head; //for mappers usage
-
-void NSFVRC6_Init(void);
-void NSFMMC5_Init(void);
-void NSFAY_Init(void);
-void NSFN106_Init(void);
-void NSFVRC7_Init(void);
 
 void Mapper1_Init(CartInfo *);
 void Mapper4_Init(CartInfo *);
@@ -189,7 +179,6 @@ void Mapper119_Init(CartInfo *);
 void Mapper120_Init(CartInfo *);
 void Mapper121_Init(CartInfo *);
 void Mapper125_Init(CartInfo *);
-void Mapper126_Init(CartInfo *);
 void Mapper134_Init(CartInfo *);
 void Mapper140_Init(CartInfo *);
 void Mapper144_Init(CartInfo *);

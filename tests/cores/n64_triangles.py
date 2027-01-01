@@ -93,7 +93,7 @@ __attribute__((noinline)) void OGL_UpdateStates(){
     combiner.usesT1=pipe->flags&2;
 }
 """
-    triangle = ogl[ogl.index("#if defined(AG_MODES_PPC)"):ogl.index("\n#ifdef SHOW_DEBUG\n\tint CntTriProj")]
+    triangle = ogl[ogl.index("#if defined(AG_MODES_PPC)"):ogl.index('\n#ifdef AG_MODES_PPC\nextern "C" void ag_send_vertices')]
     for prefix in ("ref_",""):
         code += "\n#undef AG_MODES_PPC\n" if prefix else "\n#define AG_MODES_PPC 1\n"
         code += triangle.replace("void OGL_AddTriangle(",f"void {prefix}OGL_AddTriangle(")

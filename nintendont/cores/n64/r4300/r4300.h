@@ -36,11 +36,7 @@
 #include "../gc_memory/tlb.h"
 #include "recomp.h"
 
-#ifndef _BIG_ENDIAN
-#define LOW_WORD(reg) (*(long*)&(reg))
-#else
 #define LOW_WORD(reg) (*((long*)&(reg)+1))
-#endif
 
 typedef struct {
 	unsigned long pc, last_pc;		//0 -> 8
@@ -71,28 +67,19 @@ extern R4300 r4300 __attribute__((section(".sbss")));
 #define local_rt32 LOW_WORD(local_rt)
 
 extern precomp_instr PC __attribute__((section(".sbss")));
-#ifdef PPC_DYNAREC
 #include "ppc/Recompile.h"
 #include "tables.h"
-#else
-extern precomp_block *blocks[0x100000], *actual;
-#endif
 
-extern unsigned long jump_target;
-extern unsigned long dyna_interp;
 extern unsigned long long int debug_count;
 extern unsigned long dynacore;
 extern unsigned long interpcore;
 extern int rounding_mode, trunc_mode, round_mode, ceil_mode, floor_mode;
-//extern char invalid_code[0x100000];
 extern unsigned long jump_to_address;
 extern int no_audio_delay;
 extern int randomize_interrupt;
-extern int no_compiled_jump;
 extern unsigned long count_per_op;
 
 void cpu_init(void);
-void cpu_deinit(void);
 void go();
 void pure_interpreter();
 void compare_core();
@@ -100,12 +87,6 @@ inline void jump_to_func();
 void update_count();
 int check_cop1_unusable();
 void set_fpr_pointers(int newStatus);
-
-#ifndef PPC_DYNAREC
-#define jump_to(a) { jump_to_address = a; jump_to_func(); }
-#else
-void jump_to(unsigned int);
-#endif
 
 // profiling
 
@@ -125,21 +106,9 @@ void jump_to(unsigned int);
 #define BLOCKS_SECTION 14
 #define NUM_SECTIONS 14
 
-//#define PROFILE
-
-#ifdef PROFILE
-
-void start_section(int section_type);
-void end_section(int section_type);
-void refresh_stat();
-
-#else
-
 #define start_section(a)
 #define end_section(a)
 #define refresh_stat()
-
-#endif
 
 #endif
 

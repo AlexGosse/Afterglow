@@ -56,50 +56,25 @@
 #ifndef JIT_H
 #define JIT_H
 
-#if defined(__WIIU__)
-#include <coreinit/cache.h>
-#elif defined(HW_RVL) || defined(HW_DOL)
 #include <ogc/cache.h>
-#endif
 
-#include "Debug.h"
 #include "GBA.h"
 #include "JITCache.h"
 
 #define JIT_TRACE_MAX_INSTRUCTIONS 42
 
-#ifdef __WIIU__
-#include "../../drivers/wut/WutCodegen.h"
-#define JIT_CODE_BEGIN_WRITE()     WutCodegenBeginWrite()
-#define JIT_CODE_MARK_DIRTY(p, n)  WutCodegenMarkDirty((p), (n))
-#define JIT_CODE_END_WRITE()       WutCodegenEndWrite()
-#elif defined(HW_RVL) || defined(HW_DOL)
 #define JIT_CODE_BEGIN_WRITE()     ((void)0)
 #define JIT_CODE_MARK_DIRTY(p, n)  do { DCStoreRange((void*)(p), (n)); \
                                         ICInvalidateRange((void*)(p), (n)); } while (0)
 #define JIT_CODE_END_WRITE()       ((void)0)
-#else
-// no JIT on this target (VBA_JIT is 0)
-#define JIT_CODE_BEGIN_WRITE()     ((void)0)
-#define JIT_CODE_MARK_DIRTY(p, n)  ((void)0)
-#define JIT_CODE_END_WRITE()       ((void)0)
-#endif
 
 // Under PROFILING, times every outermost RW-/R-X toggle regardless of which
 // of the three call sites (JITCompileThumbTrace, JITCache::flushCache,
 // JITCache::invalidateSMCTarget) opened it
-#if PROFILING
-struct JITWriteScope {
-    Ticks scopeStart;
-    JITWriteScope()  { scopeStart = SystemTime::now(); JIT_CODE_BEGIN_WRITE(); PROFILER_INC(codegenToggleCount); }
-    ~JITWriteScope() { JIT_CODE_END_WRITE(); PROFILER_ADD(timeSpentCodegenToggle, (u64)(SystemTime::now() - scopeStart)); }
-};
-#else
 struct JITWriteScope {
     JITWriteScope()  { JIT_CODE_BEGIN_WRITE(); }
     ~JITWriteScope() { JIT_CODE_END_WRITE(); }
 };
-#endif
 
 struct JITResult {
     u32 cycles;

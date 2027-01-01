@@ -30,7 +30,6 @@
 #include "wii64config.h"
 
 static void *game_specific_hack = 0;
-static u32 zelda_subscreen_address = 0;
 
 void compare_hword_write_hword(u32 compAddr, u32 destAddr, u16 compVal, u16 destVal) {
 	address = compAddr;
@@ -144,11 +143,6 @@ void hack_topgear_od_u() {
 	compare_hword_write_hword(0x80001B4E, 0x80001B4E, 0x0001, 0);
 }
 
-
-void hack_paperboy() {
-	// NOP
-}
-
 void hack_winback() {
 	//NOP
 }
@@ -169,7 +163,6 @@ void hack_yoshistory() {
 	// NOP
 }
 
-#ifndef RICE_GFX
 // Pilot Wings 64 (U)
 void hack_pilotwings_u() {
 	//Removes annoying shadow that appears below planes
@@ -272,14 +265,6 @@ void hack_pilotwings_j() {
 	compare_byte_write_byte(0x80263D31, 0x3D, 0xFF);
 	compare_byte_write_byte(0x80263D71, 0x3D, 0xFF);
 }
-#endif
-
-void hack_zelda_oot() {
-	if(zelda_subscreen_address) {
-		rdramb[zelda_subscreen_address] = 2;
-	}
-}
-
 
 // Return a pointer to the game specific hack or 0 if there isn't any
 void *GetGameSpecificHack() {
@@ -305,7 +290,6 @@ void GameSpecificHackSetup() {
 	dynarec_tlb_tier = strncmp((char *)ROM_HEADER.Name, "GOLDENEYE", 9) == 0 ||
 	                   strncmp((char *)ROM_HEADER.Name, "Perfect Dark", 12) == 0 ||
 	                   	strncmp((char *)ROM_HEADER.Name, "CONKER BFD", 10) == 0;
-	//print_gecko("CRC values %08X %08X\r\n", curCRC[0], curCRC[1]);
 	if(curCRC[0] == 0xCA12B547 && curCRC[1] == 0x71FA4EE4) {
 		game_specific_hack = &hack_pkm_snap_u;
 		restore_count_per_op();
@@ -370,7 +354,6 @@ void GameSpecificHackSetup() {
 				old_count_per_op = count_per_op;
 				count_per_op = COUNT_PER_OP_3;
 	}
-#ifndef RICE_GFX
 	else if((curCRC[0] == 0xED98957E && curCRC[1] == 0x8242DCAC) ||
 			(curCRC[0] == 0xD5898CAF && curCRC[1] == 0x6007B65B) ||
 			(curCRC[0] == 0x1FA056E0 && curCRC[1] == 0xA4B9946A)) {
@@ -406,59 +389,11 @@ void GameSpecificHackSetup() {
 		game_specific_hack = &hack_pilotwings_e;
 		restore_count_per_op();
 	}
-#endif
 	else if((curCRC[0] == 0x918E2D60 && curCRC[1] == 0xF865683E) ||
 			(curCRC[0] == 0x769147F3 && curCRC[1] == 0x2033C10E)) {
 		game_specific_hack = &hack_scars;
 		restore_count_per_op();
 	}
-#ifdef RICE_GFX
-	else if(strncmp((char *)ROM_HEADER.Name, "THE LEGEND OF ZELDA", 19) == 0) {
-		zelda_subscreen_address = 0;
-		game_specific_hack = 0;
-        if (curCRC[0] == 0xEC7011B7 && curCRC[1] == 0x7616D72B) {
-            // Legend of Zelda, The - Ocarina of Time (U) + (J) (V1.0)
-            zelda_subscreen_address = 0x1DA5CB;
-        } else if (curCRC[0] == 0xD43DA81F && curCRC[1] == 0x021E1E19) {
-            // Legend of Zelda, The - Ocarina of Time (U) + (J) (V1.1)
-            zelda_subscreen_address = 0x1DA78B;
-        } else if (curCRC[0] == 0x693BA2AE && curCRC[1] == 0xB7F14E9F) {
-            // Legend of Zelda, The - Ocarina of Time (U) + (J) (V1.2)
-            zelda_subscreen_address = 0x1DAE8B;
-        } else if (curCRC[0] == 0xB044B569 && curCRC[1] == 0x373C1985) {
-            // Legend of Zelda, The - Ocarina of Time (E) (V1.0)
-            zelda_subscreen_address = 0x1D860B;
-         } else if (curCRC[0] == 0xB2055FBD && curCRC[1] == 0x0BAB4E0C) {
-            // Legend of Zelda, The - Ocarina of Time (E) (V1.1)
-            zelda_subscreen_address = 0x1D864B;
-        // GC Versions
-        } else if (curCRC[0] == 0x1D4136F3 && curCRC[1] == 0xAF63EEA9) {
-            // Legend of Zelda, The - Ocarina of Time - Master Quest (E) (GC Version)
-            zelda_subscreen_address = 0x1D8F4B;
-        } else if (curCRC[0] == 0x09465AC3 && curCRC[1] == 0xF8CB501B) {
-            // Legend of Zelda, The - Ocarina of Time (E) (GC Version)
-            zelda_subscreen_address = 0x1D8F8B;
-        } else if (curCRC[0] == 0xF3DD35BA && curCRC[1] == 0x4152E075) {
-            // Legend of Zelda, The - Ocarina of Time (U) (GC Version)
-            zelda_subscreen_address = 0x1DB78B;
-        } else if (curCRC[0] == 0xF034001A && curCRC[1] == 0xAE47ED06) {
-            // Legend of Zelda, The - Ocarina of Time - Master Quest (U) (GC Version)
-            zelda_subscreen_address = 0x1DB74B;
-        } else if (curCRC[0] == 0xF7F52DB8 && curCRC[1] == 0x2195E636) {
-            // Zelda no Densetsu - Toki no Ocarina - Zelda Collection Version (J) (GC Version)
-            zelda_subscreen_address = 0x1DB78B;
-        } else if (curCRC[0] == 0xF611F4BA && curCRC[1] == 0xC584135C) {
-            // Zelda no Densetsu - Toki no Ocarina GC (J) (GC Version)
-            zelda_subscreen_address = 0x1DB78B;
-        } else if (curCRC[0] == 0xF43B45BA && curCRC[1] == 0x2F0E9B6F) {
-            // Zelda no Densetsu - Toki no Ocarina GC Ura (J) (GC Version)
-            zelda_subscreen_address = 0x1DB78B;
-		}
-		if(zelda_subscreen_address != 0) {
-			game_specific_hack = &hack_zelda_oot;
-		}
-	}
-#endif
 	else {
 		game_specific_hack = 0;
 	}

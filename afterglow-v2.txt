@@ -1,13 +1,14 @@
 AFTERGLOW 1
-update 48
+update 49
 needs 29
-news Afterglow menu update 48
-file 1098656 d491b42d45810f3d06a0c1deb361e1d09fa77ad6c2669de1f1ce7ecd3dc1c1d5 nes.core /apps/wiiflow/cores/nes.core
-file 557664 c5a4072e841d32d5ed2b58995d4e201cfaef762cd2c11e0c5432c8ec655f6980 snes.core /apps/wiiflow/cores/snes.core
-file 940256 434675d99c85e33bcb1e3762b1ae49e8f323c696f2d01b88fcace7864d5514e1 gba.core /apps/wiiflow/cores/gba.core
-file 487744 1c1656a6911ab047ff9eea632cfe36f103c5ddf9fd11adb263f752a5296cc87d n64.core /apps/wiiflow/cores/n64.core
+news Afterglow menu update 49
+file 1098656 1a4170e4f4ede5460101e050beb36d3ac8405695f2a5c84d0d3a96b64363c6b1 nes.core /apps/wiiflow/cores/nes.core
+file 557664 316699714fff03599ab9c3ac125d99029acf0255eb0e06b2942f82f068bd0d99 snes.core /apps/wiiflow/cores/snes.core
+file 940256 bdbb6ba4d00dc1fac4135564788bfafffe3d0f3c67b08f90c03d4cc619aecdf3 gba.core /apps/wiiflow/cores/gba.core
+file 487744 6b472527a5306400498827c698bb2662647ea6215c113c0f0e0d609c03c10ba4 n64.core /apps/wiiflow/cores/n64.core
 file 286752 8339c4f12cacc018d033ba857f9347102454ea5fb811852d921a7b8756e13164 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
-file 1722816 19a6f5b1e1fe38bfe7e8e204531477c8594a3eb604c695101365205c723c64d4 nintendont.dol /apps/nintendont/boot.dol
+file 1722816 57caa7a26ee13efb8c065bc6bf65b94338d0181a14d59f7c5b3e29de78eed595 nintendont.dol /apps/nintendont/boot.dol
+file 2120544 bf5a4219daf87935856b7976b0a151c5e6b3d3a49e9f7133eca7f357897a2ff8 slippi-online.dol /apps/wiiflow/bins/slippi-online.dol
 file 5194816 629682ceef3a20d043fd7188ca4df42ca6964b472cb08b411c11c371cd4f67e3 games.dol /apps/wiiflow/games.dol
-file 3516448 85c4128743d82d0a49c6b4af3f653479f6262e25aab653137bb80c6efa2a57c5 start-menu.dol /apps/wiiflow/boot.dol
-sign MEUCIQDM13futzJB9Uhu0eppmxz3kKgXBvKQ0f2+J++UZ4ZO2QIgbh9YQxeQ9bAJbiHEwDqwyf51+9JQ/GDUKvsbpxtZFgk=
+file 3556640 7c681d0ec6afb4e76a7f426bb57e1410eb6e9f15dc056f433eda62e0f7088a4a start-menu.dol /apps/wiiflow/boot.dol
+sign MEQCIBo8ovenNBChYNsOy/4CHfrYirPGPsJKvjCm1zfo9EqKAiBQLISQ3LVXTpikbTI94vCF/QBd3WsOTyRjq9KO8aQJTA==

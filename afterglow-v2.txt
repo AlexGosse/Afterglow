@@ -1,14 +1,14 @@
 AFTERGLOW 1
-update 51
+update 52
 needs 29
-news Afterglow menu update 51
-file 1098656 456a46165b6946771b04dade9c34b5a3bcca56826baac64ae9c55fc62f80ca67 nes.core /apps/wiiflow/cores/nes.core
-file 557664 b82f9195cbad4324e6afc13cec159a92a81d7399d12ccaefee67c65d9b800ef8 snes.core /apps/wiiflow/cores/snes.core
-file 940256 b2a923a3f3dc69f2f84f46966621951f1093f039a56e30206a552b720cc6ec9f gba.core /apps/wiiflow/cores/gba.core
-file 487744 3054ede96abd7846a4df3f172fd85a8bfda0bdd8274c090654765058efb75aed n64.core /apps/wiiflow/cores/n64.core
-file 286752 65db06ca97b6d54c418a697308cec3575a111ba23214d132d05f7918a87a1fd6 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
-file 1722816 a59aea2fe8a769515b976a3828a84c846ca37d5c6e729fb3cf8a81a1b396c0e4 nintendont.dol /apps/nintendont/boot.dol
-file 2120704 49c29316af371e73ab41275a8d8af57706ea66f1f986b9b0750ac5c903c9178a slippi-online.dol /apps/wiiflow/bins/slippi-online.dol
-file 5210048 637f4b9365380db0b94ff73ef92ff6d5950b2a6479875bb902018e5471cc9d92 games.dol /apps/wiiflow/games.dol
-file 3569056 eb62045278c342b47aeb8d90e37339f9123d0d181fe17441b82065f40ac09a8f start-menu.dol /apps/wiiflow/boot.dol
-sign MEYCIQDZG6jMciCB53m2/zme/ST+i6L89MxHRTjPn3UlzfDi3QIhAJ/97XJCa9q/09BEejY6U5qXC1Nc9k1+2pCC3m2n9+w/
+news Afterglow menu update 52
+file 1098656 2c0a13779c814b127d5a4deb935ea5d0c10c8a2408ced136184f2bea042750da nes.core /apps/wiiflow/cores/nes.core
+file 557664 08bb0f952dd4b74c6e7700b74ff72b293837958b57e9e5c366515349b671526b snes.core /apps/wiiflow/cores/snes.core
+file 940256 d962bb884c796b1c1a5abd28762c38a97aafa20188515946048396c7226199fd gba.core /apps/wiiflow/cores/gba.core
+file 487744 e25636f17338673fdb300f668d84f397466bbd9bd9e2e42bc322ff5705b3c0aa n64.core /apps/wiiflow/cores/n64.core
+file 351488 1dd20a4befe5bf6e863ce5a02d4b24075fd630d9f7cf3fec1256e5f684251d66 wii-game-starter.bin /apps/wiiflow/bins/ext_booter.bin
+file 1722816 d993dbf6edb7689473301d1d34b8a771e010b1670d1b515faadfc74932acc764 nintendont.dol /apps/nintendont/boot.dol
+file 2120704 cf00d9d8c1fbd57daf77dfd0121eb6bd4c6dee306a77573ed9eea8e308d46cbd slippi-online.dol /apps/wiiflow/bins/slippi-online.dol
+file 5229248 30980e021de0eef4f93cb9358ccb0aab8c9b92ebada8d7eac2a4a0d7a9015c2e games.dol /apps/wiiflow/games.dol
+file 3600768 3c5f4e3784b1f52e855a73fe133ec3f2ec663b996ecc6a22f0d3fa7f72788512 start-menu.dol /apps/wiiflow/boot.dol
+sign MEUCIA6HWjsUyOUPE0EYH8EPHaEmHs64fwtiQrBhrPzkQXWLAiEAiovtN/2NdhWKiIHI6kQeu+1ho/oDdVUmjewnVzHxYBI=

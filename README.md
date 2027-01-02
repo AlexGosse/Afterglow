@@ -4,6 +4,8 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
+**Update 52** keeps the background and the dots moving behind a Wii game's cover until the game has the screen, as with the other types. The picture stands still for about half a second in between. It was tried in an emulator with a stand-in game. It still needs physical Wii testing.
+
 **Update 51** makes the start shorter: one opening from power-on to the menu, which no longer waits for the favorite, and no second loading screen before it. It changes the picture and the waiting time in an installed Afterglow power-on screen, see the [startup guide](power-on/README.md). It also fixes Restart in the HOME menu of Wii games. It still needs physical Wii testing.
 
 **Update 50** signs in to Slippi Online from a PC in the same network, without touching the SD card.
@@ -12,7 +14,7 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 **Update 48** finds games in any folder of the SD card and the USB drive, adds them to the list and starts them from where they are. It also brings a large cleanup of unused code, which changes nothing on screen. It was tried in an emulator, with the USB drive only simulated. It still needs physical Wii testing.
 
-## Using Update 51
+## Using Update 52
 
 - The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
 - Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.

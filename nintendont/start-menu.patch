@@ -32415,7 +32415,7 @@ index 0000000..2191067
 +#endif
 diff --git a/loader/include/online.h b/loader/include/online.h
 new file mode 100644
-index 0000000..c116861
+index 0000000..c618b30
 --- /dev/null
 +++ b/loader/include/online.h
 @@ -0,0 +1,11 @@
@@ -32427,7 +32427,7 @@ index 0000000..c116861
 +#define ONLINE_FOLDER	"sd:/apps/wiiflow/bins"
 +#define ONLINE_APP	ONLINE_FOLDER "/slippi-online.dol"
 +#define ONLINE_GAME	"afterglow="	// its argument: then Melee's place
-+#define ONLINE_MENU	"menu"		// or this: its own menu, with the accounts
++#define ONLINE_MENU	"accounts"	// or this: its page for the accounts (sign in, sign out, forget), then its own menu
 +#define ONLINE_COVER	"@online"	// the picture that is inside this program (see Draw_ReadCover())
 +#endif
 diff --git a/loader/include/page.h b/loader/include/page.h
@@ -37898,7 +37898,7 @@ index 0000000..e73491e
 +#endif
 diff --git a/loader/pages/up_screen.c b/loader/pages/up_screen.c
 new file mode 100644
-index 0000000..7c66060
+index 0000000..2f566ef
 --- /dev/null
 +++ b/loader/pages/up_screen.c
 @@ -0,0 +1,461 @@
@@ -38037,11 +38037,11 @@ index 0000000..7c66060
 +			break;
 +		}
 +		dotted(t, sizeof t, "Waiting for your PC", s->tick);
-+		status(WAIT, t, "On the PC that has the Slippi Launcher:");
-+		text(44, 192, "1   Sign in to the Slippi Launcher there, if you aren't yet.", 18, CREAM, 1);
-+		text(44, 222, "2   Open the Afterglow installer.", 18, CREAM, 1);
++		status(WAIT, t, "On a PC in the same network:");
++		text(44, 192, "1   Open the Afterglow installer.", 18, CREAM, 1);
++		text(44, 222, "2   Under \"What you need\", open \"Slippi Online\".", 18, CREAM, 1);
 +		text(44, 252, "3   Choose \"Sign in on my Wii\".", 18, CREAM, 1);
-+		snprintf(d, sizeof d, "The PC has to be on the same network. This Wii is at %s", r->ip);
++		snprintf(d, sizeof d, "If the PC asks where the Wii is: %s", r->ip);
 +		paragraph(44, 300, d, 18, 552, 24, 2, SOFT);
 +		break;
 +	case PC_LOCKED: status(BAD, "Too many tries", "Go back and open this again."); break;
@@ -47549,10 +47549,10 @@ index 0000000..c6e7baa
 +}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 0000000..e55c188
+index 0000000..1746ae4
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1777 @@
+@@ -0,0 +1,1796 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -47885,7 +47885,11 @@ index 0000000..e55c188
 +static const char *const shakeHelp[] = { "The picture stays still at hard hits", "The picture shakes at hard hits, as in the original game" };
 +static const char *const hudHelp[] = { "The percents are where they always are", "With two players, the percents are in the middle" };
 +static const char *const freezeHelp[] = { "Final Destination's background moves", "Final Destination's background stands still" };
-+static const Row onlineRows[ONLINE_OPTIONS] = {
++static const char *const accounts[] = { "Sign in", "Switch or sign out" };
++static const char *const accountHelp[] = { "Takes your login from a PC in the same network", "Choose who plays, sign out, or delete a login from the card" };
++static int account = 0;		// which of the two is marked; A does it
++static const Row onlineRows[ONLINE_OPTIONS + 1] = {
++	{ "Account", 2, accounts, accountHelp },	// not an option: onlineFirst() rows further down the options begin
 +	{ "Quick chat", 3, chats, chatHelp }, { "Music", 2, onOff, onlineMusicHelp }, { "Name tags for teams", 2, onOff, tagHelp },
 +	{ "Red flash on a missed L-cancel", 2, onOff, missHelp }, { "Screen shake", 2, onOff, shakeHelp }, { "Percents in the middle", 2, onOff, hudHelp },
 +	{ "Frozen Final Destination", 2, onOff, freezeHelp }, { "Save replays", 2, onOff, replayHelp }, { "Resolution", 2, scans, scanHelp } };
@@ -47953,6 +47957,16 @@ index 0000000..e55c188
 +#define WII_ROWS	(OPTIONS - OPT_WII)
 +#define PICKER(of)	((of)->n > 5)	// too many for a button each: one with arrows
 +
++static int onlineFirst(void)	// the separate SlippWii has its accounts in its own menu
++{
++	return Shelf_Online() ? 1 : 0;
++}
++
++static bool onAccount(int r)
++{
++	return panel == S_ONLINE && r < onlineFirst();
++}
++
 +static bool onRules(void)	// Melee's first page: its codes, and little room
 +{
 +	return panel == S_MELEE && leaf == LEAF_RULES;
@@ -48006,7 +48020,7 @@ index 0000000..e55c188
 +		case S_MELEE:
 +			*count = !Settings_MeleeKnown() ? 0 : leaf == LEAF_RULES ? STANDARD + 1 : leaf == LEAF_PICTURE ? ROWS(pictureRows) : ROWS(slippiRows);
 +			return leaf == LEAF_RULES ? meleeRows : leaf == LEAF_PICTURE ? pictureRows : slippiRows;
-+		case S_ONLINE: *count = ONLINE_OPTIONS; return onlineRows;
++		case S_ONLINE: *count = ONLINE_OPTIONS + onlineFirst(); return onlineRows + 1 - onlineFirst();
 +		case S_GAMECUBE: *count = Options_Known() ? GC_ROWS : 0; return gameRows + OPT_GC;
 +		case S_WII: *count = Options_Known() ? WII_ROWS : 0; return gameRows + OPT_WII;
 +		case S_ONEGAME:
@@ -48055,7 +48069,7 @@ index 0000000..e55c188
 +				return 0;
 +			i = Settings_Melee(r) - 1;
 +			return i < 0 || i >= meleeRows[r].n ? 0 : i;
-+		case S_ONLINE: return Settings_Online(r);
++		case S_ONLINE: return onAccount(r) ? account : Settings_Online(r - onlineFirst());
 +		case S_GAMECUBE: case S_WII: return Options_Get(NULL, optionOf(r));
 +		case S_ONEGAME:
 +			i = optionOf(r);
@@ -48072,7 +48086,7 @@ index 0000000..e55c188
 +	if (panel == S_MELEE)
 +		return leaf != LEAF_RULES && meleeOption(r) == MELEE_480P && v == 1;
 +	if (panel == S_ONLINE)
-+		return r == ONLINE_480P && v == 1;
++		return r - onlineFirst() == ONLINE_480P && v == 1;
 +	return (o == OPT_GC_PROG || o == OPT_WII_PROG) && v == (panel == S_ONEGAME ? 2 : 1);
 +}
 +
@@ -48125,7 +48139,7 @@ index 0000000..e55c188
 +			else
 +				Settings_SetMeleeOption(meleeOption(r), v);
 +			break;
-+		case S_ONLINE: Settings_SetOnline(r, v); break;
++		case S_ONLINE: if (onAccount(r)) account = v; else Settings_SetOnline(r - onlineFirst(), v); break;
 +		case S_GAMECUBE: case S_WII: Options_Set(NULL, optionOf(r), v); break;
 +		case S_ONEGAME:
 +			if (optionOf(r) == ROW_START)
@@ -48159,7 +48173,7 @@ index 0000000..e55c188
 +	if (panel == S_MELEE && leaf != LEAF_RULES)
 +		return 78 + r * 48.5f + turned * turned * (8 + 2 * r);	// they come up one after the other
 +	if (nineRows())
-+		return 72 + r * 33.5f + turned * turned * (4 + r);
++		return 72 + r * (panel == S_ONLINE ? 30.2f : 33.5f) + turned * turned * (4 + r);
 +	if (panel == S_LOOK) return 226 + r * 50;
 +	if (panel == S_COVERS) return 262 + r * 40;
 +	if (!ofGames())
@@ -48174,7 +48188,7 @@ index 0000000..e55c188
 +
 +static float rowHeight(void)
 +{
-+	return nineRows() ? 31.5f : panel == S_ONEGAME ? 38 : panel == S_COVERS ? 36 : 44;
++	return panel == S_ONLINE ? 28.2f : nineRows() ? 31.5f : panel == S_ONEGAME ? 38 : panel == S_COVERS ? 36 : 44;
 +}
 +
 +static float rowLeft(void)
@@ -48906,8 +48920,8 @@ index 0000000..e55c188
 +			in->remote ? "- +" : "L R", moreAt < 0 ? "" : in->remote ? "     1 All settings" : "     X All settings");
 +		keys = s;
 +	}
-+	else if (panel == S_ONLINE && Shelf_Online())
-+		keys = in->remote ? "Left, right Change     2 Sign in from a PC     1 Accounts     B Back" : "Left, right Change     Y Sign in from a PC     X Accounts     B Back";
++	else if (onAccount(row))
++		keys = "Left, right Choose     A Open     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
 +		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
@@ -49150,6 +49164,19 @@ index 0000000..e55c188
 +				pointed = true;
 +			}
 +		}
++		if (onAccount(row))
++		{
++			Page_Sound(PAGE_SND_PICK);
++			account = v;
++			if (v == 1)
++				Page_RunProgram(ONLINE_APP, ONLINE_MENU, sizeof(ONLINE_MENU));
++			else
++			{
++				Updates_SignIn();
++				Quick_GoTo(HOST_UPDATES, panelBox.x, panelBox.y, panelBox.w, panelBox.h);
++			}
++			return;
++		}
 +		if (!pointed && of[row].names != NULL)
 +			for (v = (v + 1) % of[row].n; of[row].names[v] == NULL; v++);
 +	}
@@ -49198,7 +49225,7 @@ index 0000000..e55c188
 +		Page_Sound(PAGE_SND_BACK);
 +		return PAGE_HOME;
 +	}
-+	if ((in->down & IN_Y) && !(panel == S_ONLINE && !closing))
++	if (in->down & IN_Y)
 +		Page_ToggleMusic();
 +	if (panel < 0 || closing)
 +	{
@@ -49224,14 +49251,6 @@ index 0000000..e55c188
 +			rowButtons(in);
 +		if ((in->down & IN_X) && moreAt >= 0)
 +			Quick_PlayListed(moreAt);
-+		else if ((in->down & IN_X) && panel == S_ONLINE && Shelf_Online())
-+			Page_RunProgram(ONLINE_APP, ONLINE_MENU, sizeof(ONLINE_MENU));
-+		else if ((in->down & IN_Y) && panel == S_ONLINE && Shelf_Online())
-+		{
-+			Page_Sound(PAGE_SND_PICK);
-+			Updates_SignIn();
-+			Quick_GoTo(HOST_UPDATES, panelBox.x, panelBox.y, panelBox.w, panelBox.h);
-+		}
 +	}
 +	draw(in);
 +	return result;

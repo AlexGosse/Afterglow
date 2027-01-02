@@ -16,13 +16,15 @@ The first start loads about 2 MB of Slippi's own files from SlippWii's release o
 
 ## Signing in
 
-On the Wii, press X on Slippi Online (1 on a Wii Remote), then Y (2): **Sign in from a PC**. On a PC in the same network, the Afterglow installer's "Sign in on my Wii" takes the login that the Slippi Launcher already has there. The TV shows six digits, which you type on the PC. The login comes encrypted, and the PC sends it only if the digits are right. Another account that was signed in before stays in the list of accounts.
+On the Wii, press X on Slippi Online (1 on a Wii Remote). The first line is **Account**: choose **Sign in** and press A. On a PC in the same network, the Afterglow installer's "Sign in on my Wii" (under "What you need", "Slippi Online") takes the login that the Slippi Launcher has there, or opens Slippi's own sign-in page. The TV shows six digits, which you type on the PC. The login comes encrypted, and the PC sends it only if the digits are right. Another account that was signed in before stays in the list of accounts.
 
 By hand: copy the Slippi Launcher's `user.json` to `/slippwii/user.json` on the SD card. **That file works like a password.** Don't send it to anyone.
 
+To sign out: **Account**, **Switch or sign out**, then X. The login stays saved on the card, so that several people can switch. Y there deletes an account's login from the card. Do that before the card or the Wii goes to somebody else.
+
 ## Using it
 
-- A starts Melee straight away. X on it (1 on a Wii Remote) opens its settings. **Accounts** there opens SlippWii's own menu, with the accounts.
+- A starts Melee straight away. X on it (1 on a Wii Remote) opens its settings. **Switch or sign out** there opens SlippWii's own page for the accounts, and B goes on to its menu.
 - To leave, tap the console's power button. That ends the match, and the console restarts into Afterglow.
 - A Wii with the separate SlippWii app keeps its entry, its picture and its settings. The entry then starts the program above. The app itself isn't changed and can stay.
 - Accounts, codes and logs stay in `/slippwii`, the settings in `/slippwii_nincfg.bin`, as in SlippWii. Replays are off at first. When on, they go in the folder `Slippi` on the drive that the game is not on.
@@ -31,7 +33,7 @@ New versions come with Afterglow's updates, not from SlippWii's updater. When Sl
 
 ## For developers
 
-`nintendont/slippi-online/slippi-online.patch` holds the changes, and the last part of `nintendont/build-menu.sh` builds them. The menu's side is `addOnline()` in `loader/source/shelf.c` of `start-menu.patch`. The menu starts the program with `afterglow=<Melee's path>`, or with `menu` for its own menu.
+`nintendont/slippi-online/slippi-online.patch` holds the changes, and the last part of `nintendont/build-menu.sh` builds them. The menu's side is `addOnline()` in `loader/source/shelf.c` of `start-menu.patch`. The menu starts the program with `afterglow=<Melee's path>`, with `accounts` for the page with the accounts, or with `menu` for its own menu.
 
 Signing in is `pages/up_signin.c`, and `up_signin.h` describes what a PC has to send to port 4500 while that page is open. `tests/signin/run.py` runs it against a PC's side in Python, with made-up logins.
 

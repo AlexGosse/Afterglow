@@ -507,10 +507,10 @@ index 135a6f5..16f71d6 100644
  	GRRLIB_DrawImg(bg_xPos, 0, background, 0, bg_xScale, 1, RGBA(255, 255, 255, 255));
  }
 diff --git a/Nintendont/loader/source/main.c b/Nintendont/loader/source/main.c
-index a87355c..7f1f02a 100644
+index a87355c..92c2e53 100644
 --- a/Nintendont/loader/source/main.c
 +++ b/Nintendont/loader/source/main.c
-@@ -548,6 +548,42 @@ static bool AutoBootGameThere(void)
+@@ -548,6 +548,44 @@ static bool AutoBootGameThere(void)
  
  static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
  
@@ -529,6 +529,8 @@ index a87355c..7f1f02a 100644
 +		shown = true;
 +	}
 +}
++
++static bool OpenAccounts = false;	// the argument was "accounts"
 +
 +/* Melee's place from the argument, into the settings. True: they have another one. */
 +static bool TakeAfterglowGame(void)
@@ -553,7 +555,7 @@ index a87355c..7f1f02a 100644
  extern vu32 FoundVersion;
  extern void _jmp813();
  int main(int argc, char **argv)
-@@ -599,6 +635,13 @@ int main(int argc, char **argv)
+@@ -599,6 +637,16 @@ int main(int argc, char **argv)
  		argv++;
  		argc--;
  	}
@@ -562,12 +564,15 @@ index a87355c..7f1f02a 100644
 +		AfterglowGame = strdup(argv[1] + 10);
 +		argc = 1;
 +	}
-+	else if(argc > 1 && strncmp(argv[1], "menu", 5) == 0)
++	else if(argc > 1 && (strncmp(argv[1], "menu", 5) == 0 || strncmp(argv[1], "accounts", 9) == 0))
++	{
++		OpenAccounts = argv[1][0] == 'a';
 +		argc = 1;
++	}
  	if(argc > 1) //every 0x00 gets counted as one arg so just make sure its more than the path and copy
  	{
  		memcpy(ncfg, argv[1], sizeof(NIN_CFG));
-@@ -627,7 +670,7 @@ int main(int argc, char **argv)
+@@ -627,7 +675,7 @@ int main(int argc, char **argv)
  
  	// Preparing IOS58 Kernel...
  	if(argsboot == false)
@@ -576,7 +581,7 @@ index a87355c..7f1f02a 100644
  
  	//Disables MEMPROT for patches
  	write16(MEM_PROT, 0);
-@@ -672,7 +715,7 @@ int main(int argc, char **argv)
+@@ -672,7 +720,7 @@ int main(int argc, char **argv)
  
  	// Loading IOS58 Kernel...
  	if(argsboot == false)
@@ -585,7 +590,7 @@ index a87355c..7f1f02a 100644
  
  	//libogc still has that, lets close it
  	__ES_Close();
-@@ -688,7 +731,7 @@ int main(int argc, char **argv)
+@@ -688,7 +736,7 @@ int main(int argc, char **argv)
  
  	// Preparing Nintendont Kernel...
  	if(argsboot == false)
@@ -594,7 +599,7 @@ index a87355c..7f1f02a 100644
  
  	//inject nintendont thread
  	void *kernel_bin = NULL;
-@@ -705,7 +748,7 @@ int main(int argc, char **argv)
+@@ -705,7 +753,7 @@ int main(int argc, char **argv)
  
  	//Loading Nintendont Kernel...
  	if(argsboot == false)
@@ -603,7 +608,7 @@ index a87355c..7f1f02a 100644
  
  	//close in case this is wii vc
  	__ES_Close();
-@@ -726,7 +769,7 @@ int main(int argc, char **argv)
+@@ -726,7 +774,7 @@ int main(int argc, char **argv)
  	IOS_IoctlvAsync(fd, 0x1F, 0, 0, &IOCTL_Buf, NULL, NULL);
  	//Waiting for Nintendont...
  	if(argsboot == false)
@@ -612,7 +617,7 @@ index a87355c..7f1f02a 100644
  	while(1)
  	{
  		DCInvalidateRange( STATUS, 0x20 );
-@@ -744,7 +787,7 @@ int main(int argc, char **argv)
+@@ -744,7 +792,7 @@ int main(int argc, char **argv)
  
  	// Checking for storage devices...
  	if(argsboot == false)
@@ -621,7 +626,7 @@ index a87355c..7f1f02a 100644
  
  	// Initialize devices.
  	// TODO: Only mount the device Nintendont was launched from
-@@ -805,8 +848,10 @@ int main(int argc, char **argv)
+@@ -805,8 +853,10 @@ int main(int argc, char **argv)
  		Storage_Update();
  
  		// Load Nintendont configuration file
@@ -632,7 +637,7 @@ index a87355c..7f1f02a 100644
  			memset(ncfg, 0, sizeof(NIN_CFG));
  
  			ncfg->Magicbytes = 0x01070CF6;
-@@ -828,7 +873,15 @@ int main(int argc, char **argv)
+@@ -828,7 +878,15 @@ int main(int argc, char **argv)
  			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
  
  		// Auto Boot (Settings): the last game chosen, unless B (below: AutoBootWanted)
@@ -649,7 +654,7 @@ index a87355c..7f1f02a 100644
  	}
  
  	ReconfigVideo(rmode);
-@@ -856,18 +909,23 @@ int main(int argc, char **argv)
+@@ -856,33 +914,43 @@ int main(int argc, char **argv)
  		toMenu = SlippWii_AutoUpdate(PrepareSlippiRTC());
  
  	if (toMenu && !argsboot)
@@ -675,7 +680,14 @@ index a87355c..7f1f02a 100644
  		autoBoot = AutoBootWanted();
  
  	// Not autobooting - loop in game selection GUI
-@@ -880,9 +938,12 @@ int main(int argc, char **argv)
+ 	bool SaveSettings = false;
+ 	if(!autoBoot)
+ 	{
++		if (OpenAccounts)	// who is signed in, signing out; B goes on to the menu
++			Accounts_Menu();
+ 		SaveSettings = Menu_DeviceSelection();
+ 	}
+ 	// Otherwise, autoboot
  	else
  	{
  		gprintf("Autobooting:\"%s\"\r\n", ncfg->GamePath );
@@ -691,7 +703,7 @@ index a87355c..7f1f02a 100644
  		SlippWii_UpdateTest();	// tests, a test build only (update.h): the updater first, then this game
  	}
  
-@@ -1090,6 +1151,8 @@ int main(int argc, char **argv)
+@@ -1090,6 +1158,8 @@ int main(int argc, char **argv)
  
  	// A network start skipped with B (Lucky Stats, Auto Update) done before the game (update.h)
  	SlippWii_NetworkSettle(argsboot == false);
@@ -700,7 +712,7 @@ index a87355c..7f1f02a 100644
  
  	//sync changes
  	CloseDevices();
-@@ -1129,7 +1192,8 @@ int main(int argc, char **argv)
+@@ -1129,7 +1199,8 @@ int main(int argc, char **argv)
  		if (STATUS_LOADING == KERNEL_RUNNING)
  			break;
  
@@ -710,7 +722,7 @@ index a87355c..7f1f02a 100644
  		{
  			PrintBuildInfo();
  
-@@ -1217,7 +1281,7 @@ int main(int argc, char **argv)
+@@ -1217,7 +1288,7 @@ int main(int argc, char **argv)
  		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
  				; //do nothing wait for shutdown
  	}
@@ -839,7 +851,7 @@ index 427300f..d3dd7c0 100644
  	// Who is signed in to Slippi (accounts.c), on every screen from the start
  	u32 accountColor;
 diff --git a/Nintendont/loader/source/slippwii.c b/Nintendont/loader/source/slippwii.c
-index b1fa951..4adf829 100644
+index b1fa951..4d7e161 100644
 --- a/Nintendont/loader/source/slippwii.c
 +++ b/Nintendont/loader/source/slippwii.c
 @@ -41,6 +41,7 @@
@@ -872,26 +884,27 @@ index b1fa951..4adf829 100644
  
  static void files_path(char *out, size_t size, const char *dev, const char *rel)
  {
-@@ -426,9 +428,10 @@ static int read_account(const char *dev, char *name, char *code)
+@@ -426,9 +428,11 @@ static int read_account(const char *dev, char *name, char *code)
  static void account_help(void)
  {
  	say(BLACK, "Online Play needs your Slippi login: the file user.json.");
 -	say(BLACK, "To add it: put this SD card in your computer, open it,");
 -	say(BLACK, "and double-click  Copy my Slippi account to SD.bat");
 -	say(BLACK, "(that computer must be logged in to Slippi Launcher).");
-+	say(BLACK, "On a computer with Slippi Launcher, logged in, it is in");
++	say(BLACK, "Easiest: X on Slippi Online in Afterglow.");
++	say(BLACK, "By hand: where Slippi Launcher is logged in, it is in");
 +	say(BLACK, "%%APPDATA%%\\Slippi Launcher\\netplay\\User\\Slippi.");
 +	say(BLACK, "Copy it to the SD card, into the folder slippwii.");
 +	say(BLACK, "It works like a password: don't give it to anyone.");
  }
  
  static void check_account(void)
-@@ -458,16 +461,16 @@ static void check_account(void)
+@@ -458,16 +462,16 @@ static void check_account(void)
  			screen_clear();
  			say(BLACK, "No Slippi account is signed in.");
  			if (picked == -2)
 -				say(BLACK, "To sign in: Slippi Settings > Slippi Account.");
-+				say(BLACK, "To sign in: X on Slippi Online, then X, Slippi Account.");
++				say(BLACK, "To sign in: X on Slippi Online in Afterglow.");
  			ask_offline_or_exit();
  			return;
  		}
@@ -906,7 +919,7 @@ index b1fa951..4adf829 100644
  		say(BLACK, "(it may be damaged: copy it again).");
  	}
  	say(BLACK, "");
-@@ -535,12 +538,12 @@ static int ready(const Entry *e, int n, u32 stamp)
+@@ -535,12 +539,12 @@ static int ready(const Entry *e, int n, u32 stamp)
  static void files_failed(const char *file, const char *why)
  {
  	screen_clear();
@@ -923,7 +936,7 @@ index b1fa951..4adf829 100644
  	ask_offline_or_exit();
  }
  
-@@ -556,6 +559,32 @@ static void link_unload(void *ctx, u8 *data)
+@@ -556,6 +560,32 @@ static void link_unload(void *ctx, u8 *data)
  	free(data);
  }
  
@@ -956,7 +969,7 @@ index b1fa951..4adf829 100644
  /* 1 when every file is ready for this release's manifest (made now, or found at its size). */
  static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
  {
-@@ -591,7 +620,7 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
+@@ -591,7 +621,7 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
  		const char *error = NULL;
  
  		screen_clear();
@@ -965,7 +978,7 @@ index b1fa951..4adf829 100644
  		say(BLACK, "from your disc (only the first time)...");
  		say(BLACK, "");
  		say(BLACK, "%2u/%d  %s", i + 1, n, name);
-@@ -649,11 +678,11 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
+@@ -649,11 +679,11 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
  			files_path(path, sizeof(path), src_dev, e[i].path);
  			out = load(path, &out_size);
  			if (!out)
@@ -979,7 +992,7 @@ index b1fa951..4adf829 100644
  		if (!error) {
  			files_path(path, sizeof(path), dst_dev, e[i].path);
  			if (e[i].kind == KIND_COPY && strcmp(src_dev, dst_dev) == 0)
-@@ -1018,7 +1047,7 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
+@@ -1018,7 +1048,7 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
  		return;	/* not NTSC Melee */
  	if (id[7] != 2) {
  		screen_clear();
@@ -988,7 +1001,7 @@ index b1fa951..4adf829 100644
  		say(BLACK, "");
  		say(BLACK, "Slippi Online needs NTSC 1.02 Melee (GALE01, revision 2),");
  		say(BLACK, "the same disc image Slippi uses on a PC.");
-@@ -1028,18 +1057,23 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
+@@ -1028,18 +1058,23 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
  	if (!(ncfg->Config & NIN_CFG_NETWORK))
  		return;
  

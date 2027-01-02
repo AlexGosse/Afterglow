@@ -4,11 +4,13 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
+**Update 50** signs in to Slippi Online from a PC in the same network, without touching the SD card.
+
 **Update 49** adds Slippi Online to the games list: Melee against other people, without a separate app. It has not been on a real Wii yet. See [Slippi Online](docs/slippi-online.md) for what it needs.
 
 **Update 48** finds games in any folder of the SD card and the USB drive, adds them to the list and starts them from where they are. It also brings a large cleanup of unused code, which changes nothing on screen. It was tried in an emulator, with the USB drive only simulated. It still needs physical Wii testing.
 
-## Using Update 49
+## Using Update 50
 
 - The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
 - Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.

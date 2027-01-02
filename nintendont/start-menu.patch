@@ -31643,7 +31643,7 @@ index 9fdffa4..f556ab5 100644
  #endif
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..9fe962a
+index 0000000..f3a7e8f
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31653,7 +31653,7 @@ index 0000000..9fe962a
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"49"
++#define UPDATE_NUMBER	"50"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -34187,10 +34187,10 @@ index 0000000..a484d3d
 +#define ASC44 44
 diff --git a/loader/pages/page_updates.c b/loader/pages/page_updates.c
 new file mode 100644
-index 0000000..38d5ee4
+index 0000000..10199ad
 --- /dev/null
 +++ b/loader/pages/page_updates.c
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,342 @@
 +/* Updates, inside the menu: ask the AI for a change, get an update from a PC, undo the last change.
 + *
 + * Three threads meet here. The drawing thread runs enter() and frame(): it only looks at copies and leaves wishes, so B is
@@ -34224,6 +34224,20 @@ index 0000000..38d5ee4
 +static void restart(void) { Page_RunProgram(MENU, NULL, 0); }
 +static bool busy(void) { return up_link_busy() || l.installing; }
 +
++/* the page for a PC, for an update or for Slippi Online's login */
++static void wait_for_pc(int signin)
++{
++	up_link_lock(); memset(&up_pc, 0, sizeof up_pc); up_pc.signin = signin; up_link_unlock();
++	memset(&s.pc, 0, sizeof s.pc);
++	s.pc.signin = signin;
++	up_signin_wanted = signin;
++	up_pc_visit++;
++	up_role = ROLE_PC;
++	go(S_PC);
++}
++static bool signin_next;
++void Updates_SignIn(void) { signin_next = true; }
++
 +static void enter(void)
 +{
 +	/* what happened since the page was left */
@@ -34239,7 +34253,9 @@ index 0000000..38d5ee4
 +		go(S_HOME);
 +		was_ready = seen_qr = 0;
 +		up_role = ROLE_REST;
++		if (signin_next) wait_for_pc(1);
 +	}
++	signin_next = false;
 +	draw();
 +}
 +static int leave(void) { up_role = ROLE_NONE; return PAGE_HOME; }
@@ -34308,11 +34324,7 @@ index 0000000..38d5ee4
 +		go(was_ready && l.state == L_READY ? S_CHAT : S_LOGIN);
 +		if (s.page == S_CHAT && !l.nmsg) s.sel = 10;
 +	} else if (s.sel == H_PC) {
-+		up_link_lock(); memset(&up_pc, 0, sizeof up_pc); up_link_unlock();
-+		memset(&s.pc, 0, sizeof s.pc);
-+		up_pc_visit++;
-+		up_role = ROLE_PC;
-+		go(S_PC);
++		wait_for_pc(0);
 +	} else {
 +		if (up_undo_state != UNDO_CAN) up_undo_state = UNDO_UNKNOWN;	/* look again */
 +		s.undo = undo_seen = up_undo_state;
@@ -34420,6 +34432,7 @@ index 0000000..38d5ee4
 +		else if (ok && s.undo == UNDO_DONE) restart();
 +		break;
 +	case S_PC:
++		if (back && s.pc.signin) { Page_Sound(PAGE_SND_BACK); return leave(); }
 +		if (back) { go(S_HOME); s.sel = H_PC; if (!busy()) up_role = ROLE_REST; }
 +		else if (ok && s.pc.state == PC_DONE && s.pc.changed) restart();
 +		break;
@@ -37067,10 +37080,10 @@ index 0000000..7cd450c
 +#endif
 diff --git a/loader/pages/up_link.c b/loader/pages/up_link.c
 new file mode 100644
-index 0000000..eff7307
+index 0000000..53b47bb
 --- /dev/null
 +++ b/loader/pages/up_link.c
-@@ -0,0 +1,635 @@
+@@ -0,0 +1,652 @@
 +/* The network side of the Updates page, in one thread: the conversation with the helper, the update from a PC, and undo.
 +   Every line to and from the helper after the log in carries a number and a check value made with the shared key,
 +   so nobody else on the network can send this Wii a program. GPL v2 or later. */
@@ -37089,6 +37102,7 @@ index 0000000..eff7307
 +#include "up_files.h"
 +#include "up_crypt.h"
 +#include "up_proto.h"
++#include "up_signin.h"
 +#include "up_github.h"
 +
 +#define HOME   "sd:/menu_apps/Afterglow AI/"
@@ -37524,11 +37538,15 @@ index 0000000..eff7307
 +#define PC_PORT 4500
 +#define QUIET   45                                  /* seconds without anything before a link counts as dead */
 +#define LOGIN_TIME 60                               /* seconds for a computer to log in, so that one that says nothing doesn't keep the others out */
++#define SIGNIN_TIME 180                             /* the same while the digits are on the screen */
++#define SIGNIN_QUIET 10                             /* and before */
 +#define TRIES   3                                   /* wrong codes before there is a new one */
 +#define CODES   5                                   /* codes before nobody gets in until the page is opened again */
 +static int pc_sock, pc_talks, pc_wrong;             /* pc_talks: a computer has logged in and is there */
 +static u64 pc_since;
-+volatile int up_pc_visit;
++volatile int up_pc_visit, up_signin_wanted;
++static Signin signin;
++static int signing;                                 /* this visit is for a login: somebody has to compare and type digits meanwhile */
 +static void pc_state(int st) { up_link_lock(); up_pc.state = st; up_link_now.changed = 1; up_link_unlock(); }
 +static void pc_no_wifi(void) { pc_state(PC_NO_WIFI); }
 +/* waits for one direction; -1 when the link is dead, a game starts, or the page was left while nothing goes on */
@@ -37541,6 +37559,7 @@ index 0000000..eff7307
 +static int pc_over(u64 from)
 +{
 +	const int s = ticks_to_secs(gettime() - from);
++	if (signing) return up_stop || up_role != ROLE_PC || s >= (up_pc.code[0] ? SIGNIN_TIME : SIGNIN_QUIET);
 +	if (pc_talks) pc_quiet(s);
 +	return up_stop || (!pc_talks && up_role != ROLE_PC) || s >= (up_role == ROLE_PC ? QUIET : 5);
 +}
@@ -37549,7 +37568,7 @@ index 0000000..eff7307
 +	u64 from = gettime();
 +	while (!ready(pc_sock, ev, 100)) if (pc_over(from)) return 0;
 +	pc_quiet(0);
-+	return !up_stop && (pc_talks || ticks_to_secs(gettime() - pc_since) < LOGIN_TIME);
++	return !up_stop && (pc_talks || ticks_to_secs(gettime() - pc_since) < (signing ? SIGNIN_TIME : LOGIN_TIME));
 +}
 +static int pc_read(void *c, void *b, int n)
 +{
@@ -37587,6 +37606,7 @@ index 0000000..eff7307
 +	new_code(1);
 +	return CODE_NEW;
 +}
++static void pc_digits(const char *six) { up_link_lock(); snprintf(up_pc.code, sizeof up_pc.code, "%s", six); up_link_now.changed = 1; up_link_unlock(); }
 +static void pc_in(void) { pc_talks = 1; up_link_lock(); up_pc.again = up_pc.lost = up_pc.quiet = 0; up_link_unlock(); pc_state(PC_BUSY); }
 +static void pc_name(const char *path)
 +{
@@ -37642,10 +37662,12 @@ index 0000000..eff7307
 +	const int visit = up_pc_visit;
 +	int l, fails, done = 0, was;
 +	u32 one = 1;
-+	up_link_lock(); memset(&up_pc, 0, sizeof up_pc); up_link_now.changed = 1; up_link_unlock();
++	up_link_lock(); memset(&up_pc, 0, sizeof up_pc); up_pc.signin = signing = up_signin_wanted; up_link_now.changed = 1; up_link_unlock();
++	memset(&signin, 0, sizeof signin);
++	signin.digits = pc_digits;
 +	read_word(word, sizeof word);           /* without one there is still the code */
 +	pc_wrong = 0;
-+	new_code(0);
++	if (!signing) new_code(0);
 +	while (!up_stop && up_role == ROLE_PC && visit == up_pc_visit && !done) {
 +		struct sockaddr_in a;
 +		if (!up_online(ip, ROLE_PC, pc_no_wifi)) return;
@@ -37654,7 +37676,7 @@ index 0000000..eff7307
 +		if (l >= 0) net_setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
 +		if (l < 0 || net_bind(l, (struct sockaddr *)&a, 8) < 0 || net_listen(l, 2) < 0) { if (l >= 0) net_close(l); pc_state(PC_NO_WIFI); sleep(1); continue; }
 +		up_link_lock(); strcpy(up_pc.ip, ip); up_link_unlock();
-+		pc_state(pc_wrong < TRIES * CODES ? PC_WAITING : PC_LOCKED);
++		pc_state((signing ? signin.tries < SIGNIN_TRIES : pc_wrong < TRIES * CODES) ? PC_WAITING : PC_LOCKED);
 +		for (fails = 0; !up_stop && up_role == ROLE_PC && visit == up_pc_visit && !done && fails < 5;) {
 +			struct sockaddr_in from;
 +			u32 len = sizeof from;
@@ -37666,6 +37688,14 @@ index 0000000..eff7307
 +			fails = 0;
 +			if ((r = net_fcntl(pc_sock, F_GETFL, 0)) >= 0) net_fcntl(pc_sock, F_SETFL, r & ~4);	/* 4: don't wait */
 +			pc_since = gettime();
++			if (signing) {
++				pc_talks = 0;
++				done = up_signin(&io, &signin);
++				net_close(pc_sock);
++				if (done) { up_link_lock(); snprintf(up_pc.name, sizeof up_pc.name, "%s", signin.name); snprintf(up_pc.note, sizeof up_pc.note, "%s", signin.code); up_link_unlock(); }
++				pc_state(done ? PC_DONE : signin.tries < SIGNIN_TRIES ? PC_WAITING : PC_LOCKED);
++				continue;
++			}
 +			done = up_serve(&io, &changed);
 +			net_close(pc_sock); was = pc_talks; pc_talks = 0;
 +			if (changed) { up_new_files = 1; up_undo_state = UNDO_UNKNOWN; }
@@ -37708,10 +37738,10 @@ index 0000000..eff7307
 +int up_link_busy(void) { return changing || want_install || up_undo_wanted || pc_talks || up_gh_busy(); }
 diff --git a/loader/pages/up_link.h b/loader/pages/up_link.h
 new file mode 100644
-index 0000000..60036f0
+index 0000000..2687ea4
 --- /dev/null
 +++ b/loader/pages/up_link.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,51 @@
 +/* The connection to the helper on the computer: finds it, logs in, carries the conversation, installs and undoes changes. */
 +#ifndef UP_LINK_H
 +#define UP_LINK_H
@@ -37747,9 +37777,11 @@ index 0000000..60036f0
 +	int state, changed, again, lost;                /* again: the code is a new one after wrong tries; lost: a computer was there and is gone */
 +	char ip[16], name[64], code[8];
 +	char note[64], more[160];                       /* what the computer says it is doing */
++	int signin;                                     /* not an update: Slippi Online's login is to come, see up_signin.h */
 +	int what, percent, quiet;                       /* PART_...; percent of that file, -1 not known; quiet: seconds without a word from the computer */
 +} Receive;
 +extern Receive up_pc;                               /* with up_link_lock too */
++extern volatile int up_signin_wanted;               /* what that page is opened for */
 +extern volatile int up_pc_visit;                    /* one more each time that page is opened: everything starts anew, the code too */
 +/* undo: ask first, then do */
 +enum { UNDO_UNKNOWN, UNDO_NONE, UNDO_CAN, UNDO_WORKING, UNDO_DONE, UNDO_FAILED };
@@ -37866,10 +37898,10 @@ index 0000000..e73491e
 +#endif
 diff --git a/loader/pages/up_screen.c b/loader/pages/up_screen.c
 new file mode 100644
-index 0000000..057c23d
+index 0000000..7c66060
 --- /dev/null
 +++ b/loader/pages/up_screen.c
-@@ -0,0 +1,424 @@
+@@ -0,0 +1,461 @@
 +/* Draws the pages. No Wii code, so it can be tested on a PC. The colors, letters and cards are in uidraw.h. GPL v2 or later. */
 +#include <stdio.h>
 +#include "uidraw.h"
@@ -37982,6 +38014,43 @@ index 0000000..057c23d
 +		if (s->undo == UNDO_WORKING) text(44, 176, "Please leave the Wii on.", 18, CREAM, 1);
 +		foot("B  Back");
 +	}
++}
++/* Slippi Online's login */
++static void signing_in(const Screen *s)
++{
++	char t[48], d[96];
++	const Receive *r = &s->pc;
++	text(44, 34, "Sign in to Slippi", 44, CREAM, 1);
++	switch (r->state) {
++	case PC_DONE:
++		snprintf(d, sizeof d, "%.40s, %.20s", r->name, r->note);
++		status(GOOD, "You're signed in", d);
++		paragraph(44, 200, "Your login is on the SD card, so this is only needed once. Plug in the LAN adapter and start Slippi Online.", 18, 552, 24, 3, CREAM);
++		break;
++	case PC_WAITING:
++		if (r->code[0]) {
++			text(44, 100, "Type this code on your PC.", 18, SOFT, 1);
++			card(150, 136, 340, 92, 20, 0);
++			snprintf(t, sizeof t, "%.3s %.3s", r->code, r->code + 3);
++			center(320, 158, t, 44, CREAM);
++			paragraph(44, 252, "If the PC says that the code is wrong, don't go on: another device may have answered it. Nothing was sent.", 18, 552, 24, 3, SOFT);
++			break;
++		}
++		dotted(t, sizeof t, "Waiting for your PC", s->tick);
++		status(WAIT, t, "On the PC that has the Slippi Launcher:");
++		text(44, 192, "1   Sign in to the Slippi Launcher there, if you aren't yet.", 18, CREAM, 1);
++		text(44, 222, "2   Open the Afterglow installer.", 18, CREAM, 1);
++		text(44, 252, "3   Choose \"Sign in on my Wii\".", 18, CREAM, 1);
++		snprintf(d, sizeof d, "The PC has to be on the same network. This Wii is at %s", r->ip);
++		paragraph(44, 300, d, 18, 552, 24, 2, SOFT);
++		break;
++	case PC_LOCKED: status(BAD, "Too many tries", "Go back and open this again."); break;
++	case PC_NO_WIFI: status(BAD, "No Wi-Fi", "Open Wi-Fi in the settings and connect it."); break;
++	default:
++		dotted(t, sizeof t, "Connecting to Wi-Fi", s->tick);
++		status(WAIT, t, "This can take a few seconds.");
++	}
++	foot("B  Back");
 +}
 +static void receiving(const Screen *s)
 +{
@@ -38260,7 +38329,7 @@ index 0000000..057c23d
 +	switch (s->page) {
 +	case S_HOME: home(s); break;
 +	case S_UNDO: undo(s); break;
-+	case S_PC: receiving(s); break;
++	case S_PC: if (s->pc.signin) signing_in(s); else receiving(s); break;
 +	case S_GITHUB: github(s); break;
 +	case S_LOGIN: login(s, l); break;
 +	case S_CHAT: chat(s, l); break;
@@ -38321,6 +38390,286 @@ index 0000000..5ab3451
 +int up_hit(const Screen *s, const Link *l, int x, int y); /* what the pointer is on, or -1 */
 +int up_scroll_max(void);
 +char up_key(int layer, int row, int col);
++#endif
+diff --git a/loader/pages/up_signin.c b/loader/pages/up_signin.c
+new file mode 100644
+index 0000000..0f9369b
+--- /dev/null
++++ b/loader/pages/up_signin.c
+@@ -0,0 +1,242 @@
++/* See up_signin.h. GPL v2 or later. */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "up_signin.h"
++#include "up_crypt.h"
++#include "up_files.h"
++#define HOME "/slippwii"
++#define FILE_NAME HOME "/user.json"
++extern void up_random(unsigned char d[32]);
++
++static void wipe(void *d, int n) { volatile unsigned char *p = d; while (n--) *p++ = 0; }
++static int get(const Io *io, void *d, int n)
++{
++	int r, g = 0;
++	while (g < n) { r = io->rd(io->ctx, (char *)d + g, n - g); if (r <= 0) return 0; g += r; }
++	return 1;
++}
++static int say(const Io *io, const char *s)
++{
++	int n = strlen(s), g = 0, r;
++	while (g < n) { r = io->wr(io->ctx, s + g, n - g); if (r <= 0) return 0; g += r; }
++	return 1;
++}
++static int line(const Io *io, char *s, int cap)
++{
++	int n = 0;
++	char c;
++	for (;;) {
++		if (!get(io, &c, 1)) return 0;
++		if (c == '\n') break;
++		if (c == '\r') continue;
++		if (n == cap - 1) return 0;
++		s[n++] = c;
++	}
++	s[n] = 0;
++	return 1;
++}
++
++/* the text of "key": "..." in the outermost braces; 0 when it isn't there, is empty or too long */
++static int field(const char *t, const char *key, char *out, int cap)
++{
++	const int len = strlen(key);
++	int deep = 0;
++	for (; *t; t++) {
++		const char *from, *p;
++		int n = 0;
++		if (*t == '{' || *t == '[') deep++;
++		else if (*t == '}' || *t == ']') deep--;
++		if (*t != '"') continue;
++		from = ++t;
++		for (; *t && *t != '"'; t++) if (*t == '\\' && !*++t) return 0;
++		if (!*t) return 0;
++		if (deep != 1 || t - from != len || strncmp(from, key, len)) continue;
++		p = t + 1;
++		p += strspn(p, " \t\r\n");
++		if (*p++ != ':') continue;	/* a value with that text */
++		p += strspn(p, " \t\r\n");
++		if (*p++ != '"') return 0;
++		for (; *p && *p != '"'; p++) {
++			if ((unsigned char)*p < 32 || n == cap - 1) return 0;
++			out[n++] = *p;
++			if (*p == '\\') { if (!p[1] || n == cap - 1) return 0; out[n++] = *++p; }
++		}
++		out[n] = 0;
++		return *p == '"' && n;
++	}
++	return 0;
++}
++/* A letter outside ASCII comes as \uXXXX from some programs. It is only for the screens: one that can't be shown becomes "?". */
++static void plain(char *t)
++{
++	char *to = t;
++	for (; *t; t++) {
++		if (*t != '\\') { *to++ = *t; continue; }
++		t++;
++		if (*t == 'u' && strlen(t) >= 5) { char h[5]; int c; memcpy(h, t + 1, 4); h[4] = 0; c = strtol(h, NULL, 16); *to++ = c >= 32 && c < 127 ? c : '?'; t += 4; }
++		else if (!*t) break;
++		else *to++ = strchr("\"\\/", *t) ? *t : ' ';
++	}
++	*to = 0;
++}
++static int is_login(const char *t, int size, char *name, int cap, char code[24], char *uid, int ucap)
++{
++	char key[256];
++	int end = size;
++	while (end && strchr(" \t\r\n", t[end - 1])) end--;
++	const int ok = (int)strlen(t) == size && end && t[end - 1] == '}' && t[strspn(t, " \t\r\n")] == '{' && field(t, "uid", uid, ucap) && field(t, "playKey", key, sizeof key)
++		&& field(t, "connectCode", code, 16) && !strchr(code, '\\');
++	wipe(key, sizeof key);
++	if (!ok) return 0;
++	if (!field(t, "displayName", name, cap)) strcpy(name, code);
++	plain(name);
++	return 1;
++}
++
++static int write_file(const char *path, const char *text, int size)
++{
++	char part[128], back[256];
++	int f, n, at = 0, ok;
++	snprintf(part, sizeof part, "%s.part", path);
++	up_remove(part);
++	if ((f = up_open(part, 1)) < 0) return 0;
++	ok = up_write(f, text, size);
++	ok = up_close(f) && ok;
++	if (ok && (f = up_open(part, 0)) >= 0) {
++		while ((n = up_read(f, back, sizeof back)) > 0 && at + n <= size && !memcmp(back, text + at, n)) at += n;
++		ok = n == 0 && at == size;
++		up_close(f);
++	} else ok = 0;
++	wipe(back, sizeof back);
++	if (ok && up_stat(path, NULL) != 0) ok = up_remove(path);	/* what it held is in accounts/ by now */
++	if (ok) ok = up_rename(part, path);
++	if (!ok) up_remove(part);
++	return ok;
++}
++/* 1: nothing would be lost. Another person's login stays in the list of accounts, by the name that Slippi Online gives it. */
++static int keep_old(const Io *io, const char *uid)
++{
++	static char t[SIGNIN_MAX + 1];
++	char path[128], name[64], code[24], was[64], *c;
++	int f, n, ok = 1;
++	snprintf(path, sizeof path, "%s" FILE_NAME, io->root);
++	n = up_stat(path, NULL);
++	if (n == 0) return 1;
++	if (n != 1 || (f = up_open(path, 0)) < 0) return 0;
++	n = up_read(f, t, SIGNIN_MAX);
++	up_close(f);
++	if (n < 0) return 0;
++	t[n] = 0;
++	if (is_login(t, n, name, sizeof name, code, was, sizeof was) && strcmp(was, uid)) {
++		for (c = code; *c; c++) if (!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789", *c)) *c = '-';
++		snprintf(path, sizeof path, "%s" HOME "/accounts", io->root);
++		up_mkdir(path);
++		snprintf(path, sizeof path, "%s" HOME "/accounts/%s.json", io->root, code);
++		ok = write_file(path, t, n);
++	}
++	wipe(t, sizeof t);
++	return ok;
++}
++static const char *save(const Io *io, Signin *s, const char *t, int size)
++{
++	char path[128], uid[64];
++	if (!is_login(t, size, s->name, sizeof s->name, s->code, uid, sizeof uid)) return "ERR not a login\n";
++	snprintf(path, sizeof path, "%s" HOME, io->root);
++	up_mkdir(path);
++	snprintf(path, sizeof path, "%s" FILE_NAME, io->root);
++	return keep_old(io, uid) && write_file(path, t, size) ? NULL : "ERR card write failed\n";
++}
++
++static void part(Sha *h, const unsigned char k[32], const char *what) { hmac_start(h, k); sha_add(h, what, strlen(what)); }
++static void secret(unsigned char k[32], const unsigned char shared[32], const unsigned char pc[32], const unsigned char wii[32], const unsigned char n[32])
++{
++	Sha h;
++	part(&h, shared, "afterglow slippi login");
++	sha_add(&h, pc, 32); sha_add(&h, wii, 32); sha_add(&h, n, 32);
++	hmac_end(&h, shared, k);
++	wipe(&h, sizeof h);
++}
++static void open_it(const unsigned char k[32], unsigned char *d, int size)
++{
++	unsigned char b[32], at[4];
++	Sha h;
++	int i;
++	for (i = 0; i < size; i++) {
++		if (i % 32 == 0) {
++			const int n = i / 32;
++			at[0] = n >> 24; at[1] = n >> 16; at[2] = n >> 8; at[3] = n;
++			part(&h, k, "data"); sha_add(&h, at, 4); hmac_end(&h, k, b);
++		}
++		d[i] ^= b[i % 32];
++	}
++	wipe(b, 32); wipe(&h, sizeof h);
++}
++static int thirty_two(unsigned char out[32], const char *hex)
++{
++	char low[65];
++	int i;
++	for (i = 0; i < 64 && hex[i]; i++) low[i] = hex[i] >= 'A' && hex[i] <= 'F' ? hex[i] + 32 : hex[i];
++	return i == 64 && from_hex(out, low, 32);
++}
++
++int up_signin(const Io *io, Signin *s)
++{
++	static unsigned char data[SIGNIN_MAX + 1];
++	static const unsigned char zero[32];
++	unsigned char w[32], W[32], N[32], P[32], K[32], m[32], tag[32];
++	char l[256], msg[256], six[8];
++	enum { NOTHING, PROMISED, AGREED } at = NOTHING;
++	int done = 0;
++	Sha h;
++	while (!done && line(io, l, sizeof l)) {
++		if (!strcmp(l, "HELLO")) { if (!say(io, "OK Afterglow 1 login\n")) break; continue; }
++		if (!strcmp(l, "LOGIN")) {
++			if (at == AGREED) s->digits("");
++			if (s->tries >= SIGNIN_TRIES) { say(io, "ERR locked\n"); break; }
++			s->tries++;
++			up_random(w); up_random(N);
++			curve_base(W, w);
++			sha_start(&h); sha_add(&h, "afterglow commit", 16); sha_add(&h, W, 32); sha_add(&h, N, 32); sha_end(&h, m);
++			strcpy(msg, "OK "); to_hex(msg + 3, m, 32); strcat(msg, "\n");
++			at = PROMISED;
++			if (!say(io, msg)) break;
++			continue;
++		}
++		if (at == PROMISED && !strncmp(l, "KEY ", 4) && strlen(l) == 68 && thirty_two(P, l + 4)) {
++			curve(m, w, P);
++			wipe(w, 32);
++			if (same32(m, zero)) break;
++			secret(K, m, P, W, N);
++			part(&h, K, "digits"); hmac_end(&h, K, m);
++			snprintf(six, sizeof six, "%06u", (unsigned)(((uint32_t)m[0] << 24 | m[1] << 16 | m[2] << 8 | m[3]) % 1000000));
++			strcpy(msg, "OK "); to_hex(msg + 3, W, 32); strcat(msg, " "); to_hex(msg + strlen(msg), N, 32); strcat(msg, "\n");
++			at = AGREED;
++			s->digits(six);
++			if (!say(io, msg)) break;
++			continue;
++		}
++		if (at == AGREED && !strncmp(l, "ACCOUNT ", 8)) {
++			const char *why = "ERR bad request\n";
++			char *hex;
++			const long size = strtol(l + 8, &hex, 10);
++			if (size > 0 && size <= SIGNIN_MAX && *hex == ' ' && strlen(hex) == 65 && thirty_two(tag, hex + 1)) {
++				if (!get(io, data, size)) break;
++				part(&h, K, "tag"); sha_add(&h, data, size); hmac_end(&h, K, m);
++				if (same32(m, tag)) {
++					open_it(K, data, size);
++					data[size] = 0;
++					why = save(io, s, (char *)data, size);
++				}
++			}
++			if (why) say(io, why);
++			else { done = 1; snprintf(msg, sizeof msg, "OK %s\t%s\n", s->name, s->code); say(io, msg); }
++			break;		/* one file for each key */
++		}
++		say(io, "ERR not allowed\n");
++		break;
++	}
++	s->digits("");
++	wipe(w, 32); wipe(K, 32); wipe(m, 32); wipe(data, sizeof data); wipe(&h, sizeof h); wipe(six, sizeof six);
++	return done;
++}
+diff --git a/loader/pages/up_signin.h b/loader/pages/up_signin.h
+new file mode 100644
+index 0000000..3334ad4
+--- /dev/null
++++ b/loader/pages/up_signin.h
+@@ -0,0 +1,26 @@
++/* Slippi Online's login from a PC. The PC already has it (Slippi Launcher's user.json), and sends it over the home network.
++ * It works like a password, so it comes encrypted, and only after the person has compared six digits:
++ *
++ *   HELLO                       "OK Afterglow 1 login"
++ *   LOGIN                       "OK <c>": a new key pair (W, w) and 32 random bytes N; c = SHA-256("afterglow commit" + W + N)
++ *   KEY <P>                     "OK <W> <N>"; the PC checks c. Both: S = X25519, K = HMAC(S, "afterglow slippi login" + P + W + N)
++ *                               Digits = the first 4 bytes of HMAC(K, "digits") as a number, modulo 1000000. Only now they are on the TV.
++ *                               The person types them into the PC, which compares them by itself. If they differ, somebody is
++ *                               between the two, and the PC sends nothing.
++ *   ACCOUNT <size> <tag>        then size bytes: the file XOR HMAC(K, "data" + i), i = 0, 1, ... as 4 bytes;
++ *                               tag = HMAC(K, "tag" + those bytes). "OK <name>\t<code>", "ERR not a login" or another ERR
++ *
++ * Keys, N and c are 32 bytes, in hex. W comes after c, so nobody in between can look for a key that gives the same digits.
++ * "ERR locked" after SIGNIN_TRIES LOGINs, until the page is opened again. GPL v2 or later. */
++#ifndef UP_SIGNIN_H
++#define UP_SIGNIN_H
++#include "up_proto.h"
++#define SIGNIN_TRIES 5
++#define SIGNIN_MAX 4096
++typedef struct {
++	int tries;			/* LOGINs so far; set to 0 when the page is opened */
++	char name[64], code[24];	/* of the account that came */
++	void (*digits)(const char *six);	/* to be shown; "" takes them away */
++} Signin;
++int up_signin(const Io *io, Signin *s);	/* one computer, until it is gone. 1: the login is on the card */
 +#endif
 diff --git a/loader/pages/up_undo.c b/loader/pages/up_undo.c
 new file mode 100644
@@ -47200,10 +47549,10 @@ index 0000000..c6e7baa
 +}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 0000000..a34b312
+index 0000000..e55c188
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1769 @@
+@@ -0,0 +1,1777 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -47219,6 +47568,8 @@ index 0000000..a34b312
 +#include "covers.h"
 +#include "find.h"
 +#include "online.h"
++
++extern void Updates_SignIn(void);	// pages/page_updates.c
 +#include "afterglow.h"
 +#include "shelf.h"
 +#include "favorite.h"
@@ -48556,7 +48907,7 @@ index 0000000..a34b312
 +		keys = s;
 +	}
 +	else if (panel == S_ONLINE && Shelf_Online())
-+		keys = in->remote ? "Left, right Change     1 Accounts and more     B Back" : "Left, right Change     X Accounts and more     B Back";
++		keys = in->remote ? "Left, right Change     2 Sign in from a PC     1 Accounts     B Back" : "Left, right Change     Y Sign in from a PC     X Accounts     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
 +		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
@@ -48847,7 +49198,7 @@ index 0000000..a34b312
 +		Page_Sound(PAGE_SND_BACK);
 +		return PAGE_HOME;
 +	}
-+	if (in->down & IN_Y)
++	if ((in->down & IN_Y) && !(panel == S_ONLINE && !closing))
 +		Page_ToggleMusic();
 +	if (panel < 0 || closing)
 +	{
@@ -48875,6 +49226,12 @@ index 0000000..a34b312
 +			Quick_PlayListed(moreAt);
 +		else if ((in->down & IN_X) && panel == S_ONLINE && Shelf_Online())
 +			Page_RunProgram(ONLINE_APP, ONLINE_MENU, sizeof(ONLINE_MENU));
++		else if ((in->down & IN_Y) && panel == S_ONLINE && Shelf_Online())
++		{
++			Page_Sound(PAGE_SND_PICK);
++			Updates_SignIn();
++			Quick_GoTo(HOST_UPDATES, panelBox.x, panelBox.y, panelBox.w, panelBox.h);
++		}
 +	}
 +	draw(in);
 +	return result;

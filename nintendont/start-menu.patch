@@ -887,7 +887,7 @@ index f3f50b8..dd7ed25 100644
  			DIFinishAsync();
  			BTE_Shutdown();
 diff --git a/loader/Makefile b/loader/Makefile
-index 69d5a0e..770fbbd 100644
+index 69d5a0e..9a3f010 100644
 --- a/loader/Makefile
 +++ b/loader/Makefile
 @@ -14,6 +14,8 @@ include $(DEVKITPPC)/wii_rules
@@ -31643,7 +31643,7 @@ index 9fdffa4..f556ab5 100644
  #endif
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..ee517ec
+index 0000000..9fe962a
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31653,7 +31653,7 @@ index 0000000..ee517ec
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"48"
++#define UPDATE_NUMBER	"49"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
@@ -31781,7 +31781,7 @@ index 0000000..bf935b2
 +#endif
 diff --git a/loader/include/calm.h b/loader/include/calm.h
 new file mode 100644
-index 0000000..7583d2a
+index 0000000..4e3a2bc
 --- /dev/null
 +++ b/loader/include/calm.h
 @@ -0,0 +1,167 @@
@@ -32003,7 +32003,7 @@ index 0000000..17bb4ed
 +#endif
 diff --git a/loader/include/covers.h b/loader/include/covers.h
 new file mode 100644
-index 0000000..70d4fc6
+index 0000000..67fe41c
 --- /dev/null
 +++ b/loader/include/covers.h
 @@ -0,0 +1,24 @@
@@ -32178,7 +32178,7 @@ index 0000000..88e96d2
 +#endif
 diff --git a/loader/include/find.h b/loader/include/find.h
 new file mode 100644
-index 00000000..2069f32a
+index 0000000..2069f32
 --- /dev/null
 +++ b/loader/include/find.h
 @@ -0,0 +1,25 @@
@@ -32308,7 +32308,7 @@ index 0000000..c58a07d
 +static const short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,140,124},{180,264,140,124},{320,264,140,124},{460,264,140,124}};
 diff --git a/loader/include/launch.h b/loader/include/launch.h
 new file mode 100644
-index 0000000..ee0eaff
+index 0000000..d9e08b4
 --- /dev/null
 +++ b/loader/include/launch.h
 @@ -0,0 +1,50 @@
@@ -32412,6 +32412,23 @@ index 0000000..2191067
 +void OldStart_Want(bool old);
 +bool OldStart_Step(void);
 +bool OldStart_Changed(void);	/* since it was last asked; main thread */
++#endif
+diff --git a/loader/include/online.h b/loader/include/online.h
+new file mode 100644
+index 0000000..c116861
+--- /dev/null
++++ b/loader/include/online.h
+@@ -0,0 +1,11 @@
++/* Slippi Online: a program of its own (nintendont/slippi-online in Afterglow's repository), made from SlippWii. It starts
++ * Melee straight away, and comes back by restarting the console, like the games in Nintendont. GPLv2. */
++#ifndef __ONLINE_H__
++#define __ONLINE_H__
++#define ONLINE_TITLE	"Slippi Online"
++#define ONLINE_FOLDER	"sd:/apps/wiiflow/bins"
++#define ONLINE_APP	ONLINE_FOLDER "/slippi-online.dol"
++#define ONLINE_GAME	"afterglow="	// its argument: then Melee's place
++#define ONLINE_MENU	"menu"		// or this: its own menu, with the accounts
++#define ONLINE_COVER	"@online"	// the picture that is inside this program (see Draw_ReadCover())
 +#endif
 diff --git a/loader/include/page.h b/loader/include/page.h
 new file mode 100644
@@ -32558,7 +32575,7 @@ index 0000000..41cceac
 +#endif
 diff --git a/loader/include/pipes.h b/loader/include/pipes.h
 new file mode 100644
-index 0000000..eac52c8
+index 0000000..56b2e2a
 --- /dev/null
 +++ b/loader/include/pipes.h
 @@ -0,0 +1,432 @@
@@ -33087,7 +33104,7 @@ index 0000000..05418cf
 +};
 diff --git a/loader/include/quickmenu.h b/loader/include/quickmenu.h
 new file mode 100644
-index 0000000..b3953b5
+index 0000000..bf685d0
 --- /dev/null
 +++ b/loader/include/quickmenu.h
 @@ -0,0 +1,32 @@
@@ -33143,7 +33160,7 @@ index 0000000..05c6180
 +#endif
 diff --git a/loader/include/settings.h b/loader/include/settings.h
 new file mode 100644
-index 0000000..7cc4439
+index 0000000..2e8aa85
 --- /dev/null
 +++ b/loader/include/settings.h
 @@ -0,0 +1,110 @@
@@ -33259,10 +33276,10 @@ index 0000000..7cc4439
 +#endif
 diff --git a/loader/include/shelf.h b/loader/include/shelf.h
 new file mode 100644
-index 00000000..f514bb25
+index 0000000..d9475e3
 --- /dev/null
 +++ b/loader/include/shelf.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,37 @@
 +/* The games list inside the start menu, from sd:/wiiflow/shelf.txt. The games list program (games.dol) writes
 + * that file and stays the way to everything that isn't in here. GPLv2. */
 +#ifndef __SHELF_H__
@@ -33278,6 +33295,7 @@ index 00000000..f514bb25
 +bool Shelf_Valid(void);		// the list can be used, and the games list program isn't needed for it
 +bool Shelf_Program(char *path, u32 size);	// what the selected game starts with; false: nothing selected for long enough
 +bool Shelf_Rom(char *sys, u32 sysSize, char *path, u32 size);	// the same for a game that the menu plays itself: its system and where it is
++bool Shelf_Online(void);	// Slippi Online is there, and Melee for it
 +const char *Shelf_Line(int i);	// a game's line, as in home_favorites.txt; NULL: no such game
 +/* for covers.c: the list is final and may be added to; a game (its path) got its small picture; and then the file */
 +bool Shelf_Settled(void);
@@ -33301,7 +33319,7 @@ index 00000000..f514bb25
 +#endif
 diff --git a/loader/include/shelffix.h b/loader/include/shelffix.h
 new file mode 100644
-index 00000000..0006898f
+index 0000000..0006898
 --- /dev/null
 +++ b/loader/include/shelffix.h
 @@ -0,0 +1,42 @@
@@ -33349,7 +33367,7 @@ index 00000000..0006898f
 +#endif
 diff --git a/loader/include/sky.h b/loader/include/sky.h
 new file mode 100644
-index 0000000..ad1d1e3
+index 0000000..4e656f0
 --- /dev/null
 +++ b/loader/include/sky.h
 @@ -0,0 +1,488 @@
@@ -33912,7 +33930,7 @@ index 0000000..a9ed1c6
 +#endif
 diff --git a/loader/include/waitdots.h b/loader/include/waitdots.h
 new file mode 100644
-index 0000000..e156221
+index 0000000..bdf20a3
 --- /dev/null
 +++ b/loader/include/waitdots.h
 @@ -0,0 +1,214 @@
@@ -34504,7 +34522,7 @@ index 0000000..38d5ee4
 +const Page page_updates = { enter, frame, awake, step, stop };
 diff --git a/loader/pages/page_wifi.c b/loader/pages/page_wifi.c
 new file mode 100644
-index 0000000..0edf233
+index 0000000..17bc4b8
 --- /dev/null
 +++ b/loader/pages/page_wifi.c
 @@ -0,0 +1,1238 @@
@@ -35748,7 +35766,7 @@ index 0000000..0edf233
 +const Page page_wifi = { enter, frame, awake, step, stop };
 diff --git a/loader/pages/uidraw.h b/loader/pages/uidraw.h
 new file mode 100644
-index 0000000..388b226
+index 0000000..9dafa53
 --- /dev/null
 +++ b/loader/pages/uidraw.h
 @@ -0,0 +1,186 @@
@@ -38306,7 +38324,7 @@ index 0000000..5ab3451
 +#endif
 diff --git a/loader/pages/up_undo.c b/loader/pages/up_undo.c
 new file mode 100644
-index 0000000..fade1e9
+index 0000000..cbc455e
 --- /dev/null
 +++ b/loader/pages/up_undo.c
 @@ -0,0 +1,218 @@
@@ -38328,7 +38346,7 @@ index 0000000..fade1e9
 +	"/apps/wiiflow/cores/nes.core", "/apps/wiiflow/cores/snes.core", "/apps/wiiflow/cores/gba.core", "/apps/wiiflow/cores/n64.core",
 +	/* from here on: only for updates from GitHub (AI_FILES) */
 +	"/apps/wiiflow/bins/ext_booter.bin", "/apps/nintendont/boot.dol", "/apps/nintendont slippi/boot.dol", "/menu_apps/Updates/boot.dol",
-+	"/apps/Updates/boot.dol", "/menu_apps/Create a Mii/boot.dol", "/wiiflow/sounds/music.agband" };
++	"/apps/Updates/boot.dol", "/menu_apps/Create a Mii/boot.dol", "/wiiflow/sounds/music.agband", "/apps/wiiflow/bins/slippi-online.dol" };
 +typedef struct { int job, count, part[FILES], size[FILES]; char sum[FILES][65]; } List;
 +
 +/* -1 (could not tell) counts as there, so that nothing is replaced on a guess */
@@ -38530,13 +38548,13 @@ index 0000000..fade1e9
 +}
 diff --git a/loader/pages/up_undo.h b/loader/pages/up_undo.h
 new file mode 100644
-index 0000000..7aff6bf
+index 0000000..a658b73
 --- /dev/null
 +++ b/loader/pages/up_undo.h
 @@ -0,0 +1,14 @@
 +#ifndef UP_UNDO_H
 +#define UP_UNDO_H
-+#define FILES 15             /* the same list as in the programs in /menu_apps: new ones only at the end */
++#define FILES 16             /* the same list as in the programs in /menu_apps: new ones only at the end */
 +#define AI_FILES 8           /* the first ones: only those may a change by the AI replace */
 +#define UNDO_GITHUB 9999999  /* the number of an update from GitHub; the helper on a computer counts from 1 */
 +extern const char *const up_allowed[FILES];
@@ -38787,7 +38805,7 @@ index 0000000..ec6680a
 +#endif
 diff --git a/loader/pages/wifi_ui.c b/loader/pages/wifi_ui.c
 new file mode 100644
-index 0000000..9e4daff
+index 0000000..e2161a6
 --- /dev/null
 +++ b/loader/pages/wifi_ui.c
 @@ -0,0 +1,66 @@
@@ -38859,7 +38877,7 @@ index 0000000..9e4daff
 +void ui_draw(const View *v){ ui_paint(paint,v,0); }
 diff --git a/loader/pages/wifi_ui.h b/loader/pages/wifi_ui.h
 new file mode 100644
-index 0000000..1cec3d1
+index 0000000..1427c5e
 --- /dev/null
 +++ b/loader/pages/wifi_ui.h
 @@ -0,0 +1,24 @@
@@ -39595,7 +39613,7 @@ index 0000000..1b5910e
 +}
 diff --git a/loader/source/agsound.c b/loader/source/agsound.c
 new file mode 100644
-index 0000000..1c6e7b1
+index 0000000..91d2c17
 --- /dev/null
 +++ b/loader/source/agsound.c
 @@ -0,0 +1,422 @@
@@ -40482,7 +40500,7 @@ index 0000000..f52431b
 +}
 diff --git a/loader/source/coverpic.c b/loader/source/coverpic.c
 new file mode 100644
-index 0000000..171ca32
+index 0000000..d79911d
 --- /dev/null
 +++ b/loader/source/coverpic.c
 @@ -0,0 +1,351 @@
@@ -40839,7 +40857,7 @@ index 0000000..171ca32
 +}
 diff --git a/loader/source/covers.c b/loader/source/covers.c
 new file mode 100644
-index 0000000..a96716c
+index 0000000..f3ba900
 --- /dev/null
 +++ b/loader/source/covers.c
 @@ -0,0 +1,812 @@
@@ -41709,7 +41727,7 @@ index a162ea3..9041fcb 100644
  			break;
 diff --git a/loader/source/engine.c b/loader/source/engine.c
 new file mode 100644
-index 0000000..92276f9
+index 0000000..134c1b4
 --- /dev/null
 +++ b/loader/source/engine.c
 @@ -0,0 +1,352 @@
@@ -42067,7 +42085,7 @@ index 0000000..92276f9
 +}
 diff --git a/loader/source/favorite.c b/loader/source/favorite.c
 new file mode 100644
-index 0000000..1390243
+index 0000000..826b611
 --- /dev/null
 +++ b/loader/source/favorite.c
 @@ -0,0 +1,150 @@
@@ -42268,7 +42286,7 @@ index 6fb6518..8756ec8 100644
  
 diff --git a/loader/source/find.c b/loader/source/find.c
 new file mode 100644
-index 00000000..01cbe6ec
+index 0000000..01cbe6e
 --- /dev/null
 +++ b/loader/source/find.c
 @@ -0,0 +1,483 @@
@@ -46198,10 +46216,10 @@ index 0058bad..0cd4d6e 100644
  	IOS_Close(fd);
  
 diff --git a/loader/source/menu.c b/loader/source/menu.c
-index cb74d93..1b7aeea 100644
+index cb74d93..2afb863 100644
 --- a/loader/source/menu.c
 +++ b/loader/source/menu.c
-@@ -214,7 +214,7 @@
+@@ -214,7 +214,7 @@ inline u32 SettingY(u32 row) { return 127 + 16 * row; }
  
  u32 Shutdown = 0;
  void SetShutdown(void) { Shutdown = 1; }
@@ -47182,10 +47200,10 @@ index 0000000..c6e7baa
 +}
 diff --git a/loader/source/page_settings.c b/loader/source/page_settings.c
 new file mode 100644
-index 00000000..1a44f1bc
+index 0000000..a34b312
 --- /dev/null
 +++ b/loader/source/page_settings.c
-@@ -0,0 +1,1764 @@
+@@ -0,0 +1,1769 @@
 +/* The Settings page of the start menu: tiles that show what they are set to, each of which grows into a panel of its
 + * own. Everything changes at once and is saved by itself. Drawn like the games list, see draw.h. GPLv2. */
 +#include <gccore.h>
@@ -47200,6 +47218,7 @@ index 00000000..1a44f1bc
 +#include "settings.h"
 +#include "covers.h"
 +#include "find.h"
++#include "online.h"
 +#include "afterglow.h"
 +#include "shelf.h"
 +#include "favorite.h"
@@ -48536,6 +48555,8 @@ index 00000000..1a44f1bc
 +			in->remote ? "- +" : "L R", moreAt < 0 ? "" : in->remote ? "     1 All settings" : "     X All settings");
 +		keys = s;
 +	}
++	else if (panel == S_ONLINE && Shelf_Online())
++		keys = in->remote ? "Left, right Change     1 Accounts and more     B Back" : "Left, right Change     X Accounts and more     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_ADD)
 +		keys = one.favorite ? "B Back" : "A Choose     B Back";
 +	else if (panel == S_ONEGAME && optionOf(row) == ROW_MORE)
@@ -48852,6 +48873,8 @@ index 00000000..1a44f1bc
 +			rowButtons(in);
 +		if ((in->down & IN_X) && moreAt >= 0)
 +			Quick_PlayListed(moreAt);
++		else if ((in->down & IN_X) && panel == S_ONLINE && Shelf_Online())
++			Page_RunProgram(ONLINE_APP, ONLINE_MENU, sizeof(ONLINE_MENU));
 +	}
 +	draw(in);
 +	return result;
@@ -52060,10 +52083,10 @@ index 0000000..3c46944
 +}
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 00000000..eb474449
+index 0000000..7796192
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3364 @@
+@@ -0,0 +1,3380 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52094,6 +52117,8 @@ index 00000000..eb474449
 +#include "waitdots.h"
 +#include "agsound.h"
 +#include "../../common/include/Ahead.h"
++#include "online_cover_bin.h"
++#include "online.h"
 +#include "snd_move_bin.h"
 +#include "snd_pick_bin.h"
 +#include "snd_wake_bin.h"
@@ -52205,6 +52230,7 @@ index 00000000..eb474449
 +static volatile int listed = -1, listAt = -1, wantFavorite = -1;	// places in the games list
 +static char startText[100] = "";	// shown on a page after something was picked there
 +static bool listedBack = false;	// that is a GameCube game, see comesBack()
++static bool listedOnline = false;	// that is Slippi Online
 +static u32 marks[QUICK_PICKED + 1];
 +static const char *volatile status = "Getting it ready";
 +static GRRLIB_texImg *bg, *on[TILES], *font, *glow, *shadow, *pill, *saver, *word, *symbols, *hand[4];
@@ -52714,6 +52740,12 @@ index 00000000..eb474449
 +	beginQuads((void*)pixels, w, h, GX_TF_RGB565);
 +	quad(x, y, width, height, 0, 0, 1, 1, 0xFFFFFFFF);
 +	endQuads();
++}
++
++/* Slippi Online: a program that comes back the same way, but is started like any other. */
++static bool isOnline(const Favorite *f)
++{
++	return strcmp(f->program, ONLINE_APP) == 0;
 +}
 +
 +/* A GameCube game from a drive, not a program: Nintendont comes back here at a tap of the power button. */
@@ -53799,8 +53831,8 @@ index 00000000..eb474449
 +		game = true;
 +	}
 +	textLine(line, game ? 326 : 216, CREAM);
-+	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && comesBack(&fav)
-+		: now == LISTED && listedBack)
++	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && (comesBack(&fav) || isOnline(&fav))
++		: now == LISTED && (listedBack || listedOnline))
 +		text(0, "Tap the Wii's power button to come back to Afterglow", 404, SOFT);
 +	if (now == FAVORITE || now == LISTED || now == DISC)
 +		text(0, tips[tipIndex], cube ? 426 : 416, SOFT);
@@ -54218,6 +54250,7 @@ index 00000000..eb474449
 +		return;
 +	listed = i;
 +	listedBack = comesBack(&f);
++	listedOnline = isOnline(&f);
 +	switchStart = oldWayHeld;
 +	if (!listedBack && strcmp(f.sys, "WII") != 0)
 +		AgSound_MusicLevel(0, 150);
@@ -54580,7 +54613,7 @@ index 00000000..eb474449
 +		turnOff();
 +	saveAll();
 +	if (strcmp(program, SELF) != 0)
-+		Back_Leaving(sameIOS);	// true: Nintendont, whose games come back by restarting the console
++		Back_Leaving(sameIOS || strcmp(program, ONLINE_APP) == 0);	// true: Nintendont, whose games come back by restarting the console
 +	Launch_AheadDrop();	// it may still be reading another program
 +	if (wii || sameIOS)
 +		AgSound_MusicLevel(0, 110);	// fade during graphics shutdown, after any slow card writes
@@ -54801,6 +54834,12 @@ index 00000000..eb474449
 +	u32 *all;
 +	bool ok = false;
 +
++	if (strcmp(path, ONLINE_COVER) == 0)
++	{
++		memcpy(pixels, online_cover_bin, COVER_SIZE);
++		DCFlushRange(pixels, COVER_SIZE);
++		return true;
++	}
 +	if (path[0] == 0 || f_open_char(&file, path, FA_READ|FA_OPEN_EXISTING) != FR_OK)
 +		return false;
 +	all = f_size(&file) == THUMB_FILE ? memalign(32, THUMB_FILE + _MAX_SS) : NULL;
@@ -55736,10 +55775,10 @@ index 0000000..5110b22
 +}
 diff --git a/loader/source/settings.c b/loader/source/settings.c
 new file mode 100644
-index 0000000..94e3bb0
+index 0000000..1e26608
 --- /dev/null
 +++ b/loader/source/settings.c
-@@ -0,0 +1,471 @@
+@@ -0,0 +1,491 @@
 +/* See settings.h. Reads and writes the settings file, and Melee's codes in its own file. GPLv2. */
 +#include <gccore.h>
 +#include <stdio.h>
@@ -55751,6 +55790,7 @@ index 0000000..94e3bb0
 +#include "diskio.h"
 +#include "page.h"
 +#include "settings.h"
++#include "online.h"
 +
 +#define MELEE_FILE	"sd:/slippi_nincfg.bin"
 +#define TEXT_MAX	2048
@@ -56044,6 +56084,7 @@ index 0000000..94e3bb0
 + * With any other version nothing is shown and nothing written. */
 +#define ONLINE_FILE	"sd:/slippwii_nincfg.bin"
 +#define ONLINE_VERSION	0xF
++static bool onlineNew = false;	// there is no file yet: Slippi Online makes the same one when it starts
 +enum { SW_FLASH = 1 << 16, SW_NO_SHAKE = 1 << 17, SW_HUD = 1 << 18, SW_FREEZE = 1 << 19, SW_NO_MUSIC = 1 << 21,
 +	SW_NO_CHAT = 1 << 22, SW_CHAT_DIRECT = 1 << 23, SW_TAGS = 1 << 24 };
 +static const struct { u32 bit; bool off; } online[ONLINE_OPTIONS] = {	// off: the bit switches it off
@@ -56064,6 +56105,13 @@ index 0000000..94e3bb0
 +		__sync_synchronize();
 +		onlineKnown = true;
 +	}
++	else if (c == NULL && Page_FileExists(ONLINE_FILE) == 0 && Page_FileExists(ONLINE_APP) == 1)
++	{
++		onlineBits = NIN_CFG_NETWORK;
++		onlineNew = true;
++		__sync_synchronize();
++		onlineKnown = true;
++	}
 +	free(c);
 +}
 +
@@ -56071,7 +56119,18 @@ index 0000000..94e3bb0
 +{
 +	u32 size;
 +	NIN_CFG *c = (NIN_CFG*)Page_ReadFile(ONLINE_FILE, &size);
-+	bool ok = c != NULL && isRight(c, size, ONLINE_VERSION);
++	bool ok;
++	if (c == NULL && onlineNew && Page_FileExists(ONLINE_FILE) == 0 && (c = memalign(32, sizeof(*c))) != NULL)
++	{
++		size = sizeof(*c);
++		memset(c, 0, size);
++		c->Magicbytes = 0x01070CF6;
++		c->Version = ONLINE_VERSION;
++		c->Config = NIN_CFG_NETWORK;
++		c->Language = NIN_LAN_AUTO;
++		c->MemCardBlocks = 2;
++	}
++	ok = c != NULL && isRight(c, size, ONLINE_VERSION);
 +	if (ok)
 +	{
 +		const u32 bits = onlineTouched;
@@ -56213,10 +56272,10 @@ index 0000000..94e3bb0
 +}
 diff --git a/loader/source/shelf.c b/loader/source/shelf.c
 new file mode 100644
-index 00000000..c67b4989
+index 0000000..77df07a
 --- /dev/null
 +++ b/loader/source/shelf.c
-@@ -0,0 +1,1473 @@
+@@ -0,0 +1,1654 @@
 +/* The games list inside the start menu. See shelf.h; the look and the buttons are those of the games
 + * list program (home.cpp), so that nobody has to learn anything new. GPLv2.
 + *
@@ -56248,6 +56307,7 @@ index 00000000..c67b4989
 +#include "play.h"
 +#include "covers.h"
 +#include "find.h"
++#include "online.h"
 +
 +extern FATFS *devices[2];
 +
@@ -56470,6 +56530,175 @@ index 00000000..c67b4989
 +#endif
 +}
 +
++/* ------------------------------------------------------------ Slippi Online
++ * Its program belongs to Afterglow. The list shows it after Melee as soon as both are there, without a file or a folder
++ * that the games list program would have to find. If the separate SlippWii has a place in the list, that one is used
++ * (with its picture and as the favorite), so that there is one Slippi Online and not two. */
++static volatile bool online = false;
++
++static const char *part(const char *line, int n, u32 *len)
++{
++	for (; n > 0 && *line != 0; line++)
++		n -= *line == '\t';
++	*len = strcspn(line, "\t");
++	return line;
++}
++
++static bool isOurs(const char *line)	// made here, and not one of the games list program's
++{
++	u32 n;
++	const char *path = part(line, 3, &n);
++	return n == strlen(ONLINE_FOLDER) && strncmp(path, ONLINE_FOLDER, n) == 0;
++}
++
++/* Slippi plays the original game. A changed one has the same ID, but mostly says what it is. */
++static bool isOriginal(const char *line)
++{
++	static const char *const others[] = { "20xx", "unclepunch", "training", "tm-ce", "akaneia", "beyond", "animelee", "diet", "crazy" };
++	char low[400];
++	u32 i;
++	if (strncmp(line, "GC\tGALE01\t", 10) != 0)
++		return false;
++	for (i = 0; i < sizeof(low) - 1 && line[i] != 0; i++)
++		low[i] = line[i] >= 'A' && line[i] <= 'Z' ? line[i] + 32 : line[i];
++	low[i] = 0;
++	// the picture and the arguments don't count
++	for (i = 0; i < sizeof(others) / sizeof(others[0]); i++)
++	{
++		u32 n;
++		const char *at = strstr(low, others[i]), *end = part(low, 3, &n);
++		if (at != NULL && at < end + n)
++			return false;
++	}
++	return true;
++}
++
++/* room: ONLINE_ROOM bytes that live as long as the items; there is a place for one more item. */
++#define ONLINE_ROOM	1536
++static void addOnline(List *l, char *room)
++{
++	static const char name[] = "GC\t\t" ONLINE_TITLE "\t";
++	int i, melee = -1, tile = -1;
++	const char *path, *picture;
++	u32 pathLen, pictureLen;
++	for (i = 0; i < l->count; i++)
++		if (isOurs(l->items[i].line))
++		{
++			l->count--;
++			memmove(l->items + i, l->items + i + 1, (l->count - i) * sizeof(Item));
++			i--;
++		}
++	for (i = 0; i < l->count; i++)
++	{
++		if (melee < 0 && isOriginal(l->items[i].line))
++			melee = i;
++		if (tile < 0 && strncmp(l->items[i].line, name, sizeof(name) - 1) == 0)
++			tile = i;
++	}
++	online = melee >= 0 && Page_FileExists(ONLINE_APP) == 1;
++	if (tile >= 0)
++	{
++		const char *const line = l->items[tile].line;
++		const char *program;
++		u32 n;
++		path = part(line, 3, &pathLen);
++		picture = part(line, 4, &pictureLen);
++		program = part(line, 5, &n);
++		if (pathLen > 255 || pictureLen > 127)
++			return;
++		if (!online)
++		{
++			// back to the separate program
++			if (n == strlen(ONLINE_APP) && strncmp(program, ONLINE_APP, n) == 0)
++			{
++				sprintf(room, "%s%.*s\t%.*s\t%.*s/boot.dol", name, (int)pathLen, path, (int)pictureLen, picture, (int)pathLen, path);
++				l->items[tile].line = room;
++			}
++			return;
++		}
++	}
++	else
++	{
++		path = ONLINE_FOLDER;
++		pathLen = strlen(path);
++		picture = ONLINE_COVER;
++		pictureLen = strlen(picture);
++	}
++	if (online)
++	{
++		u32 n;
++		const char *const game = part(l->items[melee].line, 3, &n);
++		if (n > 254)
++		{
++			online = false;
++			return;
++		}
++		sprintf(room, "%s%.*s\t%.*s\t" ONLINE_APP "\t" ONLINE_GAME "%.*s", name, (int)pathLen, path,
++			(int)(pictureLen ? pictureLen : strlen(ONLINE_COVER)), pictureLen ? picture : ONLINE_COVER, (int)n, game);
++		if (tile >= 0)
++		{
++			l->items[tile].line = room;
++			if (l->items[tile].state == NO_PICTURE)
++				l->items[tile].state = WANTED;
++		}
++		else if (addGame(l, room, strlen(room)))
++		{
++			const Item it = l->items[l->count - 1];
++			memmove(l->items + melee + 2, l->items + melee + 1, (l->count - melee - 2) * sizeof(Item));
++			l->items[melee + 1] = it;
++		}
++	}
++}
++
++/* The list as it goes into its file: without what addOnline() did, so that an Afterglow from before this also finds
++ * its games there. */
++static void withoutOnline(char *text)
++{
++	char *in, *out, *next, *const head = strchr(text, '\t');
++	u32 size = strlen(text), gone = 0, n, digits;
++	for (in = out = text; *in != 0; in = next)
++	{
++		char *const end = strchr(in, '\n');
++		const char *program;
++		next = end != NULL ? end + 1 : text + size;
++		if (*in != '#' && isOurs(in))
++		{
++			gone++;
++			continue;
++		}
++		program = part(in, 5, &n);
++		if (strncmp(in, "GC\t\t", 4) == 0 && program < next && strncmp(program, ONLINE_APP "\t", sizeof(ONLINE_APP)) == 0)
++		{
++			char line[600];
++			u32 pathLen, pictureLen;
++			const char *const path = part(in, 3, &pathLen), *const picture = part(in, 4, &pictureLen);
++			const bool drawn = pictureLen == strlen(ONLINE_COVER) && strncmp(picture, ONLINE_COVER, pictureLen) == 0;
++			n = snprintf(line, sizeof(line), "GC\t\t" ONLINE_TITLE "\t%.*s\t%.*s\t%.*s/boot.dol\n", (int)pathLen, path,
++				drawn ? 0 : (int)pictureLen, picture, (int)pathLen, path);
++			if (n < sizeof(line) && n <= (u32)(next - in))
++			{
++				memcpy(out, line, n);
++				out += n;
++				continue;
++			}
++		}
++		memmove(out, in, next - in);
++		out += next - in;
++	}
++	*out = 0;
++	if (gone == 0 || head == NULL)
++		return;
++	// the number of games keeps its length
++	n = strtoul(head + 1, NULL, 10) - gone;
++	for (digits = strspn(head + 1, "0123456789"); digits > 0; digits--, n /= 10)
++		head[digits] = '0' + n % 10;
++}
++
++bool Shelf_Online(void)
++{
++	return online;
++}
++
 +static u32 foundWanted = 0, foundHash = 0;	// 0: not known
 +
 +/* Takes l->text apart. Anything that isn't as it should be means: let the games list program make a new one. */
@@ -56496,7 +56725,7 @@ index 00000000..c67b4989
 +	found = strrchr(l->text, '#');
 +	if (withFolders && found != NULL && strncmp(found, "#found\t", 7) == 0)
 +		foundWanted = strtoul(found + 7, NULL, 16);
-+	l->items = malloc((games + 1) * sizeof(Item));
++	l->items = malloc((games + 2) * sizeof(Item) + ONLINE_ROOM);
 +	if (l->items == NULL)
 +		return false;
 +#ifdef AG_SHELF_NAV
@@ -56527,6 +56756,7 @@ index 00000000..c67b4989
 +	if (l->count != games || folders == 0)
 +		return false;
 +#endif
++	addOnline(l, (char*)(l->items + games + 2));
 +	hideOwn(l);
 +	return true;
 +}
@@ -56635,7 +56865,7 @@ index 00000000..c67b4989
 +
 +const char **Shelf_Lines(int *n)
 +{
-+	const int all = count + (own >= 0);
++	int all = count + (own >= 0), k, left = 0;
 +	const char **const line = malloc((all + 1) * sizeof(*line));
 +#ifdef AG_SHELF_NAV
 +	if (line != NULL)
@@ -56645,6 +56875,12 @@ index 00000000..c67b4989
 +	for (i = 0; line != NULL && i < all; i++)	// in the order of the file
 +		line[i] = items[own < 0 || i < own ? i : i == own ? count : i - 1].line;
 +#endif
++	// Slippi Online has no file that could be there or not: readList() puts it in again
++	for (k = 0; line != NULL && k < all; k++)
++		if (!isOurs(line[k]))
++			line[left++] = line[k];
++	if (line != NULL)
++		all = left;
 +	*n = all;
 +	return line;
 +}
@@ -56670,6 +56906,7 @@ index 00000000..c67b4989
 +		stale = true;
 +		return true;
 +	}
++	withoutOnline(newText);
 +	size = strlen(newText);
 +	keepOut = result == FIX_ONCE;
 +	if (result == FIX_DONE)
@@ -56773,6 +57010,7 @@ index 00000000..c67b4989
 +		free(newText);
 +		return true;
 +	}
++	withoutOnline(newText);
 +	for (i = 0; i < Find_Count(); i++)
 +		keepOut = keepOut || (devices[DEV_USB] == NULL && strncmp(Find_Folder(i), "usb", 3) == 0);
 +	if (!keepOut && (result != FIX_MORE || ticks_to_secs(gettime() - foundWritten) >= 5))
@@ -56926,6 +57164,8 @@ index 00000000..c67b4989
 +	for (i = 0; i < all; i++)	// in the order of the file
 +		at += sprintf(out + at, "%s\n", items[own < 0 || i < own ? i : i == own ? count : i - 1].line);
 +#endif
++	withoutOnline(out);
++	at = strlen(out);
 +	if (foundHash != 0)
 +		at += sprintf(out + at, FOUND_LINE, (unsigned int)foundHash);
 +	Page_WriteFile(SHELF, out, at);
@@ -57692,7 +57932,7 @@ index 00000000..c67b4989
 +const Page page_games = { enter, frame, NULL, step, stop };
 diff --git a/loader/source/shelffix.c b/loader/source/shelffix.c
 new file mode 100644
-index 00000000..aec87fba
+index 0000000..aec87fb
 --- /dev/null
 +++ b/loader/source/shelffix.c
 @@ -0,0 +1,1642 @@
@@ -59542,7 +59782,7 @@ index 0000000..cf47e44
 +}
 diff --git a/loader/source/tap.c b/loader/source/tap.c
 new file mode 100644
-index 0000000..75ae457
+index 0000000..28218d8
 --- /dev/null
 +++ b/loader/source/tap.c
 @@ -0,0 +1,184 @@
@@ -59790,7 +60030,7 @@ index a12e7a6..e486fd2 100644
  }
 diff --git a/loader/source/wiitimes.c b/loader/source/wiitimes.c
 new file mode 100644
-index 0000000..4edb7b9
+index 0000000..0af258b
 --- /dev/null
 +++ b/loader/source/wiitimes.c
 @@ -0,0 +1,165 @@

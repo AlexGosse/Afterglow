@@ -10,6 +10,7 @@ Notices in individual files come first. Full texts are in `LICENSES/` and in the
 | `kernel/gecko/lcancel/` and the `g_lcancel_` files in `start-menu.patch` (codes for Melee itself, the L-cancel flash) | GPL version 3, after "Flash Red on Failed L-Cancel" in [slippi-ssbm-asm](https://github.com/project-slippi/slippi-ssbm-asm) | Achilles1515 and Fizzi |
 | `loader/source/ipc.c` in `start-menu.patch` | zlib license, in the file. Changed from libogc 2.13.0 | Michael Wiedenbauer, Dave Murphy, Hector Martin |
 | `loader/bearssl/` in `start-menu.patch` | MIT, in the files | Thomas Pornin (BearSSL) |
+| `nintendont/slippi-online/` | GPL version 2, as SlippWii | SlippWii authors, and the Nintendont and Project Slippi authors it builds on. An unofficial client. Slippi's own files aren't in this repository or in an update |
 | `nintendont/cores/` | GPL version 2, or a later version for some parts. See its `LICENSES.md` and `COPYING` | FCE Ultra and FCEUX, VBA-M, Wii64, Mupen64 and Mupen64Plus authors, and the makers of their Wii versions |
 | `nintendont/cores/snes/` | GPL version 2. Notices of the projects it learned from are in `THANKS.md` | Afterglow, and ZSNES for `dsp1.h` |
 | `nintendont/cores/n64/gc_memory/n64_cic_nus_6105.*` | BSD style, in the files | X-Scale |

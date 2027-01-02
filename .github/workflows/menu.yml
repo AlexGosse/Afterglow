@@ -7,6 +7,7 @@ on:
       - 'nintendont/start-menu.patch'
       - 'nintendont/start-menu-data/**'
       - 'nintendont/cores/**'
+      - 'nintendont/slippi-online/**'
       - 'nintendont/build-menu.sh'
       - 'nintendont/publish-menu.py'
       - 'nintendont/make-release.py'

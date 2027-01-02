@@ -137,6 +137,29 @@ o=sim(base+FIRST+[f'put|usb:/roms/all/T{i}.nes|nes' for i in range(3500)]+['run'
 o=sim(['run']); assert 'valid=1' in o and 'writes=0' in o,o; OK('thousands')
 # exFAT: emulator games, no Wii discs
 o=sim(['put|usb:/a/x.nes|nes','put|usb:/a/y.nes|nes','put|usb:/a/w.iso|wii|RAAE01',shelf([A],{'sd:/menu_apps':['Tool']}),'put|sd:/menu_apps/Tool/boot.dol|x','run','list'],clean=True,env={'EXFAT':'1'}); assert 'x.nes' in o and 'y.nes' in o and 'RAAE01' not in o,o; OK('exFAT')
+# Slippi Online: its program and an original Melee bring it into the list, right after Melee, and never into the file
+M='GC\tGALE01\tSuper Smash Bros. Melee\tusb:/games/MELEE [GALE01]/game.iso\t\tsd:/apps/nintendont/boot.dol'
+X='GC\tGALE01\t20XX\tusb:/games/20XX [GALE01]/game.iso\t\tsd:/apps/nintendont/boot.dol'
+Z='GC\tGZLE01\tZelda\tusb:/games/Zelda [GZLE01]/game.iso\t\tsd:/apps/nintendont/boot.dol'
+S='GC\t\tSlippi Online\tsd:/menu_apps/SlippWii\tsd:/p.png\tsd:/menu_apps/SlippWii/boot.dol'
+O='put|sd:/apps/wiiflow/bins/slippi-online.dol|x'
+def drive(lines,apps=('Tool',)):
+    gs=[l.split('\t')[3].split('/')[2] for l in lines if 'usb:/games' in l]
+    return BASE+[f'put|usb:/games/{g}/game.iso|gc|{g[-7:-1]}' for g in gs]+[f'put|sd:/menu_apps/{a}/boot.dol|x' for a in apps]+[shelf(lines,{'sd:/menu_apps':list(apps),'usb:/games':gs})]
+SHOW=['run','save','list','cat|sd:/wiiflow/shelf.txt']
+def both(o):    # what is shown, what is in the file
+    i=o.index('#shelf 1'); return games(o[:i]),[l for l in games(o[i:]) if l[0]!='#'],o[i:].splitlines()[0]
+was,f0,h0=both(sim(drive([M,Z,A])+SHOW,clean=True)); assert len(was)==3 and f0==[M,Z,A],(was,f0)
+got,f,h=both(sim([O]+SHOW)); assert f==f0 and h==h0,(h0,h,f)
+assert got==[M,'GC\t\tSlippi Online\tsd:/apps/wiiflow/bins\t@online\tsd:/apps/wiiflow/bins/slippi-online.dol\tafterglow=usb:/games/MELEE [GALE01]/game.iso',Z,A],got
+got,f,h=both(sim(['put|usb:/new/Kart.iso|gc|GM4E01']+SHOW)); assert len(got)==5 and len(f)==4 and not any('Slippi' in l for l in f) and int(h.split('\t')[1])==4,(got,f,h)
+got,f,h=both(sim(drive([X,Z,A])+[O]+SHOW,clean=True)); assert got==[X,Z,A],got     # a changed Melee isn't enough
+got,f,h=both(sim(drive([X,M,A])+[O]+SHOW,clean=True)); assert 'Slippi' in got[2] and 'MELEE' in got[2],got
+got,f,h=both(sim(drive([M,S,A],('SlippWii','Tool'))+SHOW,clean=True)); assert got==[M,S,A],got
+got,f,h=both(sim([O]+SHOW)); assert len(got)==3 and got[1]==S.replace('sd:/menu_apps/SlippWii/boot.dol','sd:/apps/wiiflow/bins/slippi-online.dol\tafterglow=usb:/games/MELEE [GALE01]/game.iso'),got
+assert f==[M,S,A],f
+got,f,h=both(sim(['rm|sd:/apps/wiiflow/bins/slippi-online.dol']+SHOW)); assert got==[M,S,A] and f==[M,S,A],got
+OK('Slippi Online')
 # nothing at all
 o=sim([shelf([],{}),'run','list'],clean=True); assert 'valid=1' in o and 'games=0' in o
 o=sim(['put|usb:/n/a.nes|nes','run','list']); assert 'games=1' in o; OK('from nothing')

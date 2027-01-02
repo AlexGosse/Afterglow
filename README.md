@@ -4,9 +4,11 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 
 ![Home screen](screenshots/home.png)
 
+**Update 49** adds Slippi Online to the games list: Melee against other people, without a separate app. It has not been on a real Wii yet. See [Slippi Online](docs/slippi-online.md) for what it needs.
+
 **Update 48** finds games in any folder of the SD card and the USB drive, adds them to the list and starts them from where they are. It also brings a large cleanup of unused code, which changes nothing on screen. It was tried in an emulator, with the USB drive only simulated. It still needs physical Wii testing.
 
-## Using Update 48
+## Using Update 49
 
 - The main screen highlights **Games** on startup. The Wi-Fi icon blinks while connecting. Game loading screens show a rotating tip without waiting for it to be read.
 - Press **HOME** on the main screen (or X on a GameCube controller) to open **Controllers**. Select a remote and press A to turn it off. To assign players for the built-in emulators, select **Change player order**, press A on each controller in order, then press A again on a joined controller to finish. Four players finish automatically. B cancels.
@@ -17,6 +19,8 @@ A home menu for a Wii that can already run homebrew. It puts Wii, GameCube, NES,
 - Afterglow disconnects Wii Remotes on entry to GameCube and emulator games. Press a button to reconnect for a built-in emulator. The launcher checks for a physical console button signal before honoring a system power event. Wii titles and separate programs handle their own input.
 - **Settings → Startup → Open Afterglow** controls the SD-card startup program on supported BootMii installations. Press A to review, then A to confirm or B to cancel. Installing this update leaves startup alone. See the [startup guide](power-on/README.md) before switching.
 - Games can be in any folder of the SD card or USB drive (FAT32, or exFAT for everything but Wii games). Afterglow looks through both in the background and adds what it finds. **Settings → Games → Look for games again** starts that by hand. See [Finding games](docs/finding-games.md).
+
+- **Slippi Online** is in the games list right after Melee. It needs a wired USB LAN adapter and your own Slippi account. Its settings (X on it, or 1 on a Wii Remote) are its own: Melee without Slippi Online plays as before. See [Slippi Online](docs/slippi-online.md).
 
 ## Updates
 
@@ -33,6 +37,7 @@ An installer for a Wii without Afterglow is being made in `installer/`, and is n
 | Folder | What it is | Based on |
 |---|---|---|
 | `nintendont/` | The menu itself: home screen, games list, Settings, Wi-Fi and Updates pages, and the emulators' engines in `cores/`. Also faster starts for Melee and other GameCube games. As patches | [Slippi Nintendont](https://github.com/project-slippi/Nintendont) v1.13.3 and [Nintendont](https://github.com/FIX94/Nintendont) |
+| `nintendont/slippi-online/` | Slippi Online, as a patch | [SlippWii](https://github.com/2gifts/SlippWii) 1.9.1 |
 | `menu/` | The program behind the list: game options, settings, discs and Wii games, as a patch | [WiiFlow Lite](https://github.com/Fledge68/WiiFlow_Lite) `69c0d4d` |
 | `mii-tile/` | Opens the Mii Channel that is already on the Wii, from the games list | libogc |
 | `power-on/` | The first screen after power-on, in place of BootMii's | gumboot, ppcskel and mini |
@@ -40,7 +45,7 @@ An installer for a Wii without Afterglow is being made in `installer/`, and is n
 | `ai-helper/` | The PC side of Afterglow AI: wish for a change on the Wii, and Claude Code or Codex makes it | |
 | `sound/` | Original music and sound effects, and their player | [MuseScore_General](sound/instruments-license.txt) instruments |
 | `wii-menu-gamecube/` | Starts the original Wii Menu with GameCube controller support, changing it only in memory | [gc-wiimenu-cursor](https://github.com/Zeldocto/gc-wiimenu-cursor), Priiloader |
-| `slippi-tile/` | Starts Melee in SlippWii with one press | [SlippWii](https://github.com/2gifts/SlippWii) |
+| `slippi-tile/` | Starts Melee in the separate SlippWii with one press. Not needed since update 49 | [SlippWii](https://github.com/2gifts/SlippWii) |
 | `art/` | Scripts that draw the pictures and a matching WiiFlow theme | |
 
 Most folders have their own notes.
@@ -60,7 +65,7 @@ Most folders have their own notes.
 
 ## Not included
 
-No games, box art, Nintendo software, keys, logins or passwords. You need your own copies of your games. The game cover in the pictures here is a plain drawn placeholder.
+No games, box art, files of Project Slippi, Nintendo software, keys, logins or passwords. You need your own copies of your games. The game cover in the pictures here is a plain drawn placeholder.
 
 This is a fan project. It is not affiliated with or endorsed by Nintendo, Project Slippi or the projects it builds on. Names of games and consoles belong to their owners.
 

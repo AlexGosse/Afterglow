@@ -87,8 +87,8 @@ void entry(char *data, int count, u32 *out) {
         return compile_test(tmp, c, "favorite_parse.S")
     if whole:
         start = scope.index("#ifdef AG_SHELF_NAV\n\textern bool ag_shelf_read")
-        loop = scope[start:scope.index("hideOwn(l);", start)]
-        hide = scope[scope.index("static void hideOwn("):scope.index("/* Takes l->text apart")]
+        loop = scope[start:scope.index("addOnline(l, ", start)]
+        hide = scope[scope.index("static void hideOwn("):scope.index("/* ------------------------------------------------------------ Slippi Online")]
         melee = patch[patch.index("static inline bool Favorite_IsMelee("):].split("#endif")[0]
         c = c[:c.index("void entry(")] + """
 #define FOLDERS_MAX 32

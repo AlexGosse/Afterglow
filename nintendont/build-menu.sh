@@ -159,3 +159,26 @@ git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $
 make -j4
 mkdir -p "$root/card/apps/nintendont"
 cp loader/loader.dol "$root/card/apps/nintendont/boot.dol"
+# Slippi Online starts in a program of its own, made from SlippWii. It is not built in parts at the same time: its
+# Makefile compiles files that are still being made then.
+git init -q "$root/build-menu/online"
+cd "$root/build-menu/online"
+git fetch --depth=1 -q https://github.com/2gifts/SlippWii.git 5b9f8e34d61bdf01c3ee403c8c884816455c0d02
+git checkout -q --detach FETCH_HEAD
+test "$(git rev-parse HEAD)" = 5b9f8e34d61bdf01c3ee403c8c884816455c0d02
+git apply --whitespace=nowarn "$root/nintendont/slippi-online/slippi-online.patch"
+cp "$root/nintendont/slippi-online/background.png" Nintendont/loader/data/
+git add -Af
+git -c user.name=Afterglow -c user.email=build@localhost commit -qm "Afterglow $version"
+git tag "afterglow$version"
+make -C Nintendont -j1
+# SlippWii's own checks (tools/build.sh): the kernel's memcpy() doesn't return what C says, and a loader whose BSS starts
+# 0x60 bytes behind a whole KB hangs the Wii, so that one is moved.
+python3 tools/check_kernel_memcpy.py Nintendont/kernel/kernel.elf
+bss() { python3 -c "import struct;d=open('Nintendont/loader/loader.dol','rb').read();print(struct.unpack('>I',d[0xD8:0xDC])[0]%0x400)"; }
+if [[ $(bss) == 96 ]]; then
+  head -c 32 /dev/zero > Nintendont/loader/data/zz_pad.bin
+  make -C Nintendont/loader -j1
+  test "$(bss)" != 96
+fi
+cp Nintendont/loader/loader.dol "$root/card/apps/wiiflow/bins/slippi-online.dol"

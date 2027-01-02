@@ -2063,7 +2063,7 @@ fn sign_in_box(ui: &mut Ui, s: &mut SignIn, card: bool, acts: &mut Vec<Act>) -> 
             }
             if s.to_wii {
                 ui.add_space(6.0);
-                ui.label("On the Wii, open Slippi Online in Afterglow and choose to sign in with a PC. Then press the button here. The login only goes through your home network.");
+                ui.label("On the Wii, go to Slippi Online in the games list and press X. Open the first line, then choose Account and Sign in. When the TV says so, press the button here. The login only goes through your home network.");
                 ui.horizontal(|ui| {
                     ui.label(soft("If the Wii isn't found, type in the address from the TV:"));
                     ui.add(egui::TextEdit::singleline(&mut s.address).desired_width(120.0).hint_text("192.168..."));

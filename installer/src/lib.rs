@@ -6,6 +6,7 @@ pub mod files;
 pub mod games;
 pub mod install;
 pub mod job;
+pub mod mods;
 pub mod package;
 pub mod reformat;
 #[cfg(windows)]

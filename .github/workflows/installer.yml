@@ -31,6 +31,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            installer/target
+          key: installer-${{ runner.os }}-${{ hashFiles('installer/Cargo.lock') }}
       - run: sudo apt-get update && sudo apt-get install -y dosfstools mtools
       - run: cargo test --locked
         working-directory: installer
@@ -51,6 +57,12 @@ jobs:
         with:
           name: starter
           path: installer/starter/build
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            installer/target
+          key: installer-${{ runner.os }}-${{ hashFiles('installer/Cargo.lock') }}
       - name: Build
         env:
           AFTERGLOW_RELEASE: 1
@@ -92,7 +104,7 @@ jobs:
         run: |
           mkdir shots, try-card/apps, try-card/bootmii, try-usb -Force | Out-Null
           $env:AFTERGLOW_TRY_DRIVES = "sd|WII SD|FAT32|32000000000|$pwd\try-card;usb|GAMES|FAT32|500000000000|$pwd\try-usb"
-          0..4 | ForEach-Object {
+          0..5 | ForEach-Object {
             $env:AFTERGLOW_TRY_PAGE = $_
             $env:AFTERGLOW_TRY_SHOT = "$pwd\shots\page$_.png"
             $p = Start-Process target/release/afterglow-installer.exe -PassThru

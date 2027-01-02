@@ -198,9 +198,12 @@ pub const ALWAYS: [(&str, &[u8]); 4] = [
     ("wiiflow/sounds/instruments-license.txt", include_bytes!("../../sound/instruments-license.txt")),
 ];
 /// Only when they aren't there yet: the menu and the person change them.
-pub const ONCE: [(&str, &[u8]); 1] = [
+pub const ONCE: [(&str, &[u8]); 2] = [
     // an empty games list, so that the first look at Games doesn't have to make one
     ("wiiflow/shelf.txt", include_bytes!("../card/shelf.txt")),
+    // Melee's settings (NIN_CFG, version 14) with the menu's "Competitive standard": UCF, frozen Stadium, stealth extras.
+    // Without this file Melee starts with no codes at all, and the menu can't change them.
+    ("slippi_nincfg.bin", include_bytes!("../card/slippi_nincfg.bin")),
 ];
 
 /// The plain zip for people without a PC program.

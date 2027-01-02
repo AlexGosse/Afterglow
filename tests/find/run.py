@@ -140,4 +140,17 @@ o=sim(['put|usb:/a/x.nes|nes','put|usb:/a/y.nes|nes','put|usb:/a/w.iso|wii|RAAE0
 # nothing at all
 o=sim([shelf([],{}),'run','list'],clean=True); assert 'valid=1' in o and 'games=0' in o
 o=sim(['put|usb:/n/a.nes|nes','run','list']); assert 'games=1' in o; OK('from nothing')
+# a new card from installer/, with games where it puts them, and no list program or old emulators
+seed='text|sd:/wiiflow/shelf.txt|'+(HERE/'../../installer/card/shelf.txt').read_text().strip().replace('\t','^').replace('\n','~')+'~'
+new=['put|sd:/apps/wiiflow/boot.dol|x','put|sd:/apps/wiiflow/games.dol|x',seed,
+ 'put|usb:/wbfs/Mario Kart Wii [RMCE01]/RMCE01.wbfs|wbfs|RMCE01','put|usb:/games/Double Dash [GM4E01]/game.iso|gc|GM4E01',
+ 'put|usb:/games/RE4 [G4BE08]/game.iso|gc|G4BE08','put|usb:/games/RE4 [G4BE08]/disc2.iso|gc2|G4BE08',
+ 'put|usb:/roms/nes/Mega Man.nes|nes','put|usb:/roms/snes/Chrono.sfc|snes','put|usb:/roms/n64/Mario 64.z64|z64',
+ 'put|usb:/roms/gb/Red.gb|gb','put|usb:/roms/gba/Ruby.gba|gba','put|sd:/roms/gba/Emerald.gba|gba','run','list']
+o=sim(new,clean=True); p=ps(o)
+assert len(p)==9 and 'usb1:/games/RE4 [G4BE08]/game.iso' in p and 'sd:/roms/gba/Emerald.gba' in p,o
+# more games later
+o=sim(['put|usb:/wbfs/Zelda [RZDE01]/RZDE01.wbfs|wbfs|RZDE01','put|usb:/roms/nes/Contra.nes|nes','run','list']); assert len(ps(o))==11,o
+# and a card without any game
+o=sim(new[:3]+['run','list'],clean=True); assert not ps(o),o; OK('a new card from the installer')
 print('PASS')

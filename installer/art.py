@@ -33,11 +33,13 @@ def sun(size):
 
 
 def name(height):
-    f = ImageFont.truetype(str(FONT), height)
+    k = 4
+    f = ImageFont.truetype(str(FONT), height * k)
     f.set_variation_by_axes([700])
     a, b, c, d = f.getbbox('Afterglow')
-    m = Image.new('L', (c + 4, d + 6), 0)
+    m = Image.new('L', ((c // k + 2) * k, (d // k + 2) * k), 0)
     ImageDraw.Draw(m).text((0, 0), 'Afterglow', font=f, fill=255)
+    m = m.resize((m.width // k, m.height // k), Image.BOX)
     t = np.mgrid[0:m.height, 0:m.width][1] / m.width
     i = Image.fromarray(np.dstack([ramp(t, WARM), np.asarray(m)]).round().astype('uint8'), 'RGBA')
     return i.crop(i.getbbox())
@@ -45,7 +47,7 @@ def name(height):
 
 def logo(height):
     s, w = sun(round(height * .92)), name(height)
-    i = Image.new('RGBA', (s.width + height // 3 + w.width, max(s.height, w.height)), (0, 0, 0, 0))
+    i = Image.new('RGBA', (s.width + height // 3 + w.width, max(s.height, w.height + height // 6)), (0, 0, 0, 0))
     i.alpha_composite(s, (0, (i.height - s.height) // 2))
     i.alpha_composite(w, (s.width + height // 3, (i.height - w.height) // 2 + height // 12))
     return i
@@ -181,6 +183,8 @@ def icon(name):
         box(6.8, 9.4, 8.8, 15, .5, 0)
         dot(15.4, 13.8, 1.5, 0)
         dot(18.6, 10.8, 1.5, 0)
+    elif name == 'mod':
+        d.polygon([((12 + np.sin(i * np.pi / 5) * (10.6 if i % 2 == 0 else 4.9)) * k, (12.8 - np.cos(i * np.pi / 5) * (10.6 if i % 2 == 0 else 4.9)) * k) for i in range(10)], fill=255)
     elif name == 'types':
         box(4.5, 2, 19.5, 22, 2.4)
         for y, e in ((8, 15.8), (12, 15.8), (16, 12.6)):
@@ -199,7 +203,7 @@ gradient().save(A / 'gradient.png', optimize=True)
 sun(420).save(A / 'sun.png', optimize=True)
 for n in range(3):
     case(n).save(A / f'case{n}.png', optimize=True)
-for n in ('need', 'drives', 'install', 'games', 'types'):
+for n in ('need', 'drives', 'install', 'games', 'mod', 'types'):
     icon(n).save(A / f'page-{n}.png', optimize=True)
 logo(112).save(A / 'logo.png', optimize=True)
 

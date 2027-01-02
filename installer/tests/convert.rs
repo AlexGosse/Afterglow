@@ -42,7 +42,7 @@ fn every_kind() {
                 files.sort();
                 eprintln!("{end}: {files:?}");
                 assert!(files.iter().all(|f| f.1 < 4 << 30));
-                let first = dir.join(&files[0].0);
+                let first = dir.join(&files.iter().find(|f| f.0.to_string_lossy().ends_with(".wbfs")).unwrap().0);
                 let o = Command::new("wit").arg("verify").arg(&first).output().unwrap();
                 let text = String::from_utf8_lossy(&o.stdout);
                 assert!(o.status.success() && text.contains("+OK"), "{end}: {text}");

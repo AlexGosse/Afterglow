@@ -7,6 +7,7 @@ use installer::extras::{self, BootMii, Report};
 use installer::files::{self, size_text};
 use installer::games::{self, Game, System};
 use installer::job::{Job, Progress, Result, STOPPED};
+use installer::mods::{self, Mod, OnCard};
 use installer::{install, package, reformat};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -19,10 +20,14 @@ enum Page {
     Drives,
     Install,
     Games,
+    Mods,
     Types,
 }
 
-const PAGES: [(Page, &str); 5] = [(Page::Start, "What you need"), (Page::Drives, "Drives"), (Page::Install, "Install"), (Page::Games, "Add games"), (Page::Types, "File types")];
+const PAGES: [(Page, &str); 6] = [(Page::Start, "What you need"), (Page::Drives, "Drives"), (Page::Install, "Install"), (Page::Games, "Add games"), (Page::Mods, "Project M"), (Page::Types, "File types")];
+/// Slippi Online inside Afterglow, in updates that have it
+const SLIPPI: &str = "apps/wiiflow/bins/slippi-online.dol";
+const LOGIN: &str = "slippwii/user.json";
 /// how long the opening takes, in seconds
 const OPENING: f32 = 2.6;
 
@@ -56,6 +61,10 @@ struct CardFacts {
     hackmii: bool,
     priiloader: bool,
     space: Option<(u64, u64)>,
+    slippi: bool,
+    login: bool,
+    brawl: Option<bool>,
+    on: Option<OnCard>,
 }
 
 impl CardFacts {
@@ -72,6 +81,10 @@ impl CardFacts {
             hackmii: extras::HACKMII.is_on(root),
             priiloader: extras::PRIILOADER.is_on(root),
             space: files::space(root),
+            slippi: root.join(SLIPPI).is_file(),
+            login: root.join(LOGIN).is_file(),
+            brawl: None,
+            on: None,
         }
     }
 }
@@ -87,20 +100,30 @@ enum Row {
 enum News {
     Drives(Vec<Drive>, Vec<CardFacts>),
     Update(Result<package::List>),
+    Plus(Option<String>),
     Cover(String, Option<egui::ColorImage>),
 }
 
 enum Work {
-    Look(Job<Vec<Row>>),
+    Look(Job<Looked>),
     Small(Job<String>),
+    Setup(Job<String>),
     Format(Job<reformat::Done>, bool),
     Copy(Job<Vec<(PathBuf, Option<usize>, Result<()>)>>),
+}
+
+#[derive(Default)]
+struct Looked {
+    rows: Vec<Row>,
+    /// a mod, or why it isn't one
+    mods: Vec<Result<Mod>>,
 }
 
 enum Box_ {
     Message(String, String, Mark),
     Format(Drive, FormatAsk),
     Undo,
+    TakeOff,
 }
 
 struct FormatAsk {
@@ -132,9 +155,32 @@ enum Act {
     Copy,
     Open(String),
     Licenses,
+    Setup,
+    Link,
+    GoBack,
+    AskTakeOff,
+    TakeOff,
+    DropMod,
+    Login,
+}
+
+/// What a mod still lacks in room; worked out once, because it walks through the card.
+#[derive(Default)]
+struct Room(std::cell::RefCell<Option<(String, u64)>>);
+
+impl Room {
+    fn get(&self, root: &Path, m: &Mod, keep: bool, on: Option<&OnCard>) -> u64 {
+        let key = format!("{root:?} {} {} {} {keep} {on:?}", m.name, m.version, m.size);
+        let mut c = self.0.borrow_mut();
+        if c.as_ref().is_none_or(|c| c.0 != key) {
+            *c = Some((key, mods::missing(m, root, keep)));
+        }
+        c.as_ref().unwrap().1
+    }
 }
 
 struct App {
+    room: Room,
     page: Page,
     console: Console,
     wii: bool,
@@ -149,6 +195,10 @@ struct App {
     chosen: (bool, bool),
     newest: Option<Result<package::List>>,
     rows: Vec<Row>,
+    /// dropped in, not on the card yet
+    new_mod: Option<Mod>,
+    keep_old: bool,
+    newest_plus: Option<String>,
     covers: HashMap<String, Option<egui::TextureHandle>>,
     show_covers: bool,
     asked: HashSet<String>,
@@ -168,6 +218,11 @@ struct App {
 pub fn open() {
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
     let v = egui::ViewportBuilder::default().with_inner_size([1160.0, 760.0]).with_min_inner_size([920.0, 600.0]).with_icon(icon).with_title("Afterglow Installer");
+    // for pictures of a whole page
+    let v = match std::env::var("AFTERGLOW_TRY_HEIGHT").ok().and_then(|h| h.parse().ok()) {
+        Some(h) => v.with_inner_size([1160.0, h]),
+        None => v,
+    };
     let options = eframe::NativeOptions { viewport: v, centered: true, ..Default::default() };
     if let Err(e) = eframe::run_native("Afterglow Installer", options, Box::new(|cc| Ok(Box::new(App::new(cc))))) {
         rfd::MessageDialog::new()
@@ -189,17 +244,29 @@ impl App {
         let (tell, ctx) = (news.0.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || {
             let mut watched: Vec<PathBuf> = vec![];
+            // looking for Brawl takes longer, so that isn't done each time
+            let mut slow: HashMap<PathBuf, (Instant, Option<bool>, Option<OnCard>)> = HashMap::new();
             loop {
                 let d = drives::list();
                 let mut all: Vec<PathBuf> = d.iter().filter_map(|d| d.volume()).filter(|v| !v.kind.is_empty()).map(|v| v.root.clone()).collect();
                 all.extend(watched.iter().filter(|w| !all.contains(w)).cloned().collect::<Vec<_>>());
-                let facts = all.iter().filter(|r| r.exists()).map(|r| CardFacts::look(r)).collect();
+                let facts = all.iter().filter(|r| r.exists()).map(|r| {
+                    let mut f = CardFacts::look(r);
+                    if slow.get(r).is_none_or(|s| s.0.elapsed() > Duration::from_secs(20)) {
+                        slow.insert(r.clone(), (Instant::now(), mods::brawl(r), mods::on_card(r)));
+                    }
+                    (_, f.brawl, f.on) = slow[r].clone();
+                    f
+                }).collect();
                 if tell.send(News::Drives(d, facts)).is_err() {
                     return;
                 }
                 ctx.request_repaint();
                 match roots.recv_timeout(Duration::from_secs(3)) {
-                    Ok(r) => watched = r,
+                    Ok(r) => {
+                        watched = r;
+                        slow.clear();
+                    }
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                     _ => {}
                 }
@@ -208,9 +275,11 @@ impl App {
         let (tell, ctx) = (news.0.clone(), cc.egui_ctx.clone());
         std::thread::spawn(move || {
             let _ = tell.send(News::Update(package::newest(&Progress::default())));
+            let _ = tell.send(News::Plus(mods::newest_plus(&Progress::default())));
             ctx.request_repaint();
         });
         let mut app = App {
+            room: Room::default(),
             page: Page::Start,
             console: Console::Wii,
             wii: true,
@@ -224,6 +293,9 @@ impl App {
             chosen: (false, false),
             newest: None,
             rows: vec![],
+            new_mod: None,
+            keep_old: true,
+            newest_plus: None,
             covers: HashMap::new(),
             show_covers: true,
             asked: HashSet::new(),
@@ -241,12 +313,16 @@ impl App {
         app
     }
 
-    /// Pictures of the pages without a person: AFTERGLOW_TRY_SHOT=file.png, _PAGE=0..4, _DROP=files with ";" between them.
+    /// Pictures of the pages without a person: AFTERGLOW_TRY_SHOT=file.png, _PAGE=0..5 (needed for the others), _DROP=files with ";" between them.
     fn for_tests(&mut self) {
-        let Some(f) = std::env::var_os("AFTERGLOW_TRY_SHOT") else { return };
-        let n = std::env::var("AFTERGLOW_TRY_PAGE").ok().and_then(|n| n.parse::<usize>().ok()).unwrap_or(0);
-        self.page = PAGES[n.min(4)].0;
-        self.shot = Some((f.into(), Instant::now()));
+        let Some(n) = std::env::var("AFTERGLOW_TRY_PAGE").ok().and_then(|n| n.parse::<usize>().ok()) else { return };
+        self.page = PAGES[n.min(5)].0;
+        self.shot = std::env::var_os("AFTERGLOW_TRY_SHOT").map(|f| (f.into(), Instant::now()));
+        if std::env::var_os("AFTERGLOW_TRY_FORMAT").is_some()
+            && let Some(d) = drives::list().into_iter().find(|d| matches!(d.state(), State::Bad(_)))
+        {
+            self.do_it(Act::AskFormat(Box::new(d)), None);
+        }
         if std::env::var_os("AFTERGLOW_TRY_WORK").is_some() {
             self.work = Some(Work::Small(Job::start("Installing Afterglow", |p| {
                 p.say("Copying games.dol");
@@ -279,6 +355,7 @@ impl App {
                     self.choose();
                 }
                 News::Update(u) => self.newest = Some(u),
+                News::Plus(v) => self.newest_plus = v,
                 News::Cover(id, i) => {
                     let t = i.map(|i| ctx.load_texture(&id, i, Default::default()));
                     self.covers.insert(id, t);
@@ -322,6 +399,7 @@ impl App {
     }
 
     fn look_again(&self) {
+        *self.room.0.borrow_mut() = None;
         let w = [&self.card, &self.usb].into_iter().flatten().filter(|t| t.folder).map(|t| t.root.clone()).collect();
         let _ = self.watch.send(w);
     }
@@ -338,7 +416,34 @@ impl App {
                 self.work = None;
                 match r {
                     Ok(new) => {
-                        for n in new {
+                        let mut wrong = vec![];
+                        for m in new.mods {
+                            match m {
+                                Ok(m) => self.new_mod = Some(m),
+                                Err(e) => wrong.push(e),
+                            }
+                            self.do_it(Act::Go(Page::Mods), None);
+                        }
+                        if self.page == Page::Mods {
+                            // things that have nothing to do with it are said here, because the list is on another page
+                            for r in &new.rows {
+                                match r {
+                                    Row::Ready(g) if g.id == mods::BRAWL => {}
+                                    Row::Ready(g) if g.id.starts_with("RSB") => wrong.push(format!("\"{}\" is Brawl from another region ({}). Project M only works with the American one (RSBE01).", g.title, g.id)),
+                                    Row::Ready(g) => wrong.push(format!("\"{}\" isn't part of Project M. It waits for you under Add games.", g.title)),
+                                    Row::Not(n, e) => wrong.push(format!("{n}: {e}")),
+                                    _ => {}
+                                }
+                            }
+                        }
+                        if !wrong.is_empty() {
+                            wrong.truncate(6);
+                            self.say("Something doesn't fit", wrong.join("\n\n"), Mark::Warn);
+                        }
+                        for n in new.rows {
+                            if self.page == Page::Mods && matches!(n, Row::Not(..)) {
+                                continue;
+                            }
                             let file = |r: &Row| match r {
                                 Row::Ready(g) | Row::Done(g) | Row::Failed(g, _) => Some((g.file.clone(), g.inside)),
                                 _ => None,
@@ -360,6 +465,25 @@ impl App {
                 match r {
                     Ok(t) => self.say("Done", t, Mark::Good),
                     Err(e) => self.say(&format!("{title}: not finished"), e, Mark::Bad),
+                }
+            }
+            Work::Setup(j) => {
+                let Some(r) = j.finished() else { return };
+                self.work = None;
+                match r {
+                    Ok(t) => {
+                        self.new_mod = None;
+                        for r in &mut self.rows {
+                            if let Row::Ready(g) = r
+                                && g.id == mods::BRAWL
+                            {
+                                *r = Row::Done(g.clone());
+                            }
+                        }
+                        self.say("Project M is ready", t, Mark::Good);
+                    }
+                    Err(e) if e == STOPPED => {}
+                    Err(e) => self.say("Project M isn't ready yet", e, Mark::Bad),
                 }
             }
             Work::Format(j, was_card) => {
@@ -569,12 +693,27 @@ impl App {
                 }
             }
             Act::Add(paths) => {
-                self.do_it(Act::Go(Page::Games), None);
+                if self.page != Page::Mods {
+                    self.do_it(Act::Go(Page::Games), None);
+                }
                 self.work = Some(Work::Look(Job::start("Looking at your files", move |p| {
+                    p.say("Looking for games");
+                    let mut mods = vec![];
+                    let mut paths = paths;
+                    paths.retain(|x| match mods::look(x) {
+                        Some(m) => {
+                            mods.push(m);
+                            false
+                        }
+                        None => true,
+                    });
+                    if paths.is_empty() {
+                        return Ok(Looked { mods, ..Default::default() });
+                    }
                     let single: HashSet<_> = paths.iter().filter(|x| !x.is_dir()).cloned().collect();
                     p.say("Looking through the folders");
                     let all = games::collect(&paths, p)?;
-                    if all.is_empty() {
+                    if all.is_empty() && mods.is_empty() {
                         return Err("There are no games in there that Afterglow knows. The page File types has all of them.".into());
                     }
                     p.begin(all.len() as u64);
@@ -591,8 +730,88 @@ impl App {
                         }
                         p.add(1);
                     }
-                    Ok(rows)
+                    Ok(Looked { rows, mods })
                 })));
+            }
+            Act::DropMod => self.new_mod = None,
+            Act::Setup => {
+                let Some(card) = card else { return };
+                let games = self.games_to().map(|t| t.root.clone()).unwrap_or(card.clone());
+                let have = self.brawl_there();
+                let brawl = self.brawl_row().filter(|_| !have).cloned();
+                let (m, keep) = (self.new_mod.clone(), self.keep_old);
+                self.work = Some(Work::Setup(Job::start("Setting up Project M", move |p| {
+                    install::try_write(&card)?;
+                    let size = brawl.as_ref().map_or(0, |b| b.size);
+                    // together on one card, there has to be room for both
+                    if let (Some(b), Some((free, _))) = (&brawl, files::space(&games)) {
+                        let with = if games == card { m.as_ref().map_or(0, |m| m.size) } else { 0 };
+                        if free < b.size.saturating_add(with) && free < (b.size / 2).saturating_add(with) {
+                            return Err(format!("There isn't enough room: {} free, and Brawl needs up to {}{}.", size_text(free), size_text(b.size), if with > 0 { format!(", the mod {}", size_text(with)) } else { String::new() }));
+                        }
+                    }
+                    p.begin(size + m.as_ref().map_or(0, |m| m.size));
+                    if let Some(b) = &brawl {
+                        p.say("Copying Brawl");
+                        games::add(b, &games, p)?;
+                        p.set(size);
+                    }
+                    if let Some(m) = &m {
+                        mods::install(m, &card, keep, p)?;
+                    } else if mods::on_card(&card).is_some_and(|o| !o.linked) {
+                        mods::link(&card)?;
+                    }
+                    Ok("In Afterglow, open Games. Project M is in the list, beside Brawl.\n\nBefore you unplug the card and the drive, right-click them in Windows Explorer and choose Eject.".into())
+                })));
+            }
+            Act::Link => {
+                let Some(root) = card else { return };
+                match mods::link(&root) {
+                    Ok(()) => self.look_again(),
+                    Err(e) => self.say("That didn't work", e, Mark::Bad),
+                }
+            }
+            Act::GoBack => {
+                let Some(root) = card else { return };
+                self.work = Some(Work::Small(Job::start("Going back", move |p| {
+                    p.firm(true);
+                    mods::go_back(&root)?;
+                    Ok("The version before is back. The newer one is kept, so you can change your mind the same way.".into())
+                })));
+            }
+            Act::AskTakeOff => self.open = Some(Box_::TakeOff),
+            Act::TakeOff => {
+                let Some(root) = card else { return };
+                self.open = None;
+                self.work = Some(Work::Small(Job::start("Taking Project M off", move |p| {
+                    p.firm(true);
+                    mods::take_off(&root, p)?;
+                    Ok("It is off the card. Brawl is still there.".into())
+                })));
+            }
+            Act::Login => {
+                let Some(root) = card else { return };
+                let mut d = rfd::FileDialog::new().set_title("Your Slippi login (user.json)").add_filter("Slippi login", &["json"]);
+                if let Some(a) = std::env::var_os("APPDATA") {
+                    let f = PathBuf::from(a).join("Slippi Launcher/netplay/User/Slippi");
+                    if f.is_dir() {
+                        d = d.set_directory(f);
+                    }
+                }
+                let Some(f) = d.pick_file() else { return };
+                // never shown, never kept anywhere else
+                let r = std::fs::read(&f).map_err(|e| files::say("read", &f, e)).and_then(|d| {
+                    let t = String::from_utf8_lossy(&d);
+                    if d.len() > 64 << 10 || !t.contains("\"uid\"") || !t.contains("\"playKey\"") {
+                        return Err("That isn't a Slippi login. It is called user.json, and it is there after you have logged in to the Slippi Launcher and pressed Play once.".into());
+                    }
+                    files::put(&root.join(LOGIN), &d)
+                });
+                match r {
+                    Ok(()) => self.say("Your Slippi login is on the card", "Treat this card like a password: anyone who has the file slippwii/user.json can play as you.", Mark::Good),
+                    Err(e) => self.say("That didn't work", e, Mark::Bad),
+                }
+                self.look_again();
             }
             Act::Remove(i) => {
                 if i < self.rows.len() {
@@ -624,6 +843,17 @@ impl App {
                 })));
             }
         }
+    }
+
+    fn brawl_row(&self) -> Option<&Game> {
+        self.rows.iter().find_map(|r| match r {
+            Row::Ready(g) if g.id == mods::BRAWL => Some(&**g),
+            _ => None,
+        })
+    }
+
+    fn brawl_there(&self) -> bool {
+        [&self.usb, &self.card].into_iter().flatten().any(|t| self.facts.get(&t.root).is_some_and(|f| f.brawl == Some(true)))
     }
 
     fn games_to(&self) -> Option<&Target> {
@@ -714,6 +944,7 @@ impl eframe::App for App {
                             Page::Drives => self.drives(ui, &mut acts),
                             Page::Install => self.install(ui, &mut acts),
                             Page::Games => self.games(ui, &mut acts),
+                            Page::Mods => self.mods(ui, &mut acts),
                             Page::Types => types(ui, &mut acts),
                         }
                     });
@@ -780,6 +1011,7 @@ impl App {
                 Page::Drives => egui::pos2(0.9, 0.34),
                 Page::Install => egui::pos2(0.8, 0.5),
                 Page::Games => egui::pos2(0.86, 0.66),
+                Page::Mods => egui::pos2(0.82, 0.42),
                 Page::Types => egui::pos2(0.74, 0.77),
             }
         };
@@ -813,7 +1045,7 @@ impl App {
         let at = ui.ctx().animate_value_with_time(ui.scope_id().with("at"), on as f32, 0.18);
         sunset(ui.painter(), line(at), 15, 0.0);
         let f = self.fact();
-        let done = [false, self.card.is_some(), f.is_some_and(|f| f.version.is_some()), self.rows.iter().any(|r| matches!(r, Row::Done(_))), false];
+        let done = [false, self.card.is_some(), f.is_some_and(|f| f.version.is_some()), self.rows.iter().any(|r| matches!(r, Row::Done(_))), self.brawl_there() && f.is_some_and(|f| f.on.as_ref().is_some_and(|o| o.linked)), false];
         for (i, (p, name)) in PAGES.into_iter().enumerate() {
             let r = line(i as f32);
             let x = ui.interact(r, ui.scope_id().with(name), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -853,7 +1085,7 @@ impl App {
     fn running(&self) -> Option<(&str, &Progress)> {
         Some(match self.work.as_ref()? {
             Work::Look(j) => (&j.title, &j.progress),
-            Work::Small(j) => (&j.title, &j.progress),
+            Work::Small(j) | Work::Setup(j) => (&j.title, &j.progress),
             Work::Format(j, _) => (&j.title, &j.progress),
             Work::Copy(j) => (&j.title, &j.progress),
         })
@@ -927,6 +1159,17 @@ impl App {
                     ui.horizontal(|ui| {
                         if main_button(ui, "Take it off", true).clicked() {
                             acts.push(Act::Undo);
+                        }
+                        close |= ui.button("Cancel").clicked();
+                    });
+                }
+                Box_::TakeOff => {
+                    ui.label(strong("Take Project M off the card?").size(21.0));
+                    ui.label("Its files, its replays and the version before it get deleted from the SD card. Brawl stays.");
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if main_button(ui, "Take it off", true).clicked() {
+                            acts.push(Act::TakeOff);
                         }
                         close |= ui.button("Cancel").clicked();
                     });
@@ -1058,6 +1301,15 @@ impl App {
         if self.gamecube {
             need(ui, Mark::Note, "GameCube games", "nothing more", |ui| {
                 ui.label("They need no additions. Memory cards are kept as files on the drive. GameCube controllers fit only into Wiis that have the ports on top. Without them, other controllers work too.");
+            });
+        }
+        if self.gamecube && f.slippi {
+            need(ui, if f.login { Mark::Good } else { Mark::Open }, "Slippi Online", "optional", |ui| {
+                ui.label("Melee online against other people, built into Afterglow. It needs your own Melee (NTSC 1.02), a Slippi account and a wired network adapter for the Wii. Wi-Fi is too slow for it. The first start loads Slippi's own files over the cable.");
+                ui.label(soft("Two adapters are known to work: Nintendo's own (RVL-015), and Apple's A1277 after a one-time change."));
+                if ui.button(if f.login { "Change the Slippi login" } else { "Put my Slippi login on the card..." }).clicked() {
+                    acts.push(Act::Login);
+                }
             });
         }
         if self.old {
@@ -1285,24 +1537,156 @@ impl App {
         }
     }
 
+    /// Two things to drag in. Each ticks itself off, and the next one is lit.
+    fn mods(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
+        title(ui, "Project M", "Two things to drag in, and the installer does the rest.");
+        let f = self.fact().cloned().unwrap_or_default();
+        let on = f.on.clone();
+        let brawl = if self.brawl_there() { 2 } else { self.brawl_row().is_some() as u8 };
+        let linked = on.as_ref().is_some_and(|o| o.linked);
+        let have_mod = if self.new_mod.is_some() { 1 } else { linked as u8 * 2 };
+        let (ready, done) = (self.card.is_some() && brawl > 0 && have_mod > 0, brawl == 2 && have_mod == 2);
+
+        if self.card.is_none() {
+            card(ui, |ui| {
+                ui.label(strong("First choose the Wii's SD card").size(18.0));
+                if main_button(ui, "Go to Drives", true).clicked() {
+                    acts.push(Act::Go(Page::Drives));
+                }
+            });
+        }
+        if done {
+            let o = on.as_ref().unwrap();
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    mark(ui, Mark::Good);
+                    ui.label(strong(format!("{} is ready", named(&o.name, &o.version))).size(21.0));
+                });
+                ui.label("In Afterglow, open Games. It is in the list as Project M, beside Brawl.");
+                if o.name == "Project+"
+                    && let Some(n) = self.newest_plus.as_ref().filter(|n| mods::is_newer(n, &o.version))
+                {
+                    ui.label(strong(format!("Project+ {n} is out.")).color(WARM));
+                    ui.label("Get it, and drag the new .zip in here. Your saves and replays stay, and so does the old version, in case you want to go back.");
+                    if main_button(ui, &format!("Get Project+ {n}"), true).clicked() {
+                        acts.push(Act::Open(mods::GET_PLUS.into()));
+                    }
+                } else if o.name == "Project+" && self.newest_plus.is_some() {
+                    ui.label(soft("This is the newest version."));
+                } else {
+                    ui.label(soft("To update it, drag in the newer .zip."));
+                }
+            });
+        }
+        // the place to drop things, always the same
+        drop_zone(ui, acts, if done { 104.0 } else { 150.0 }, match (brawl, have_mod) {
+            (0, 0) => "Drag Brawl and Project M here",
+            (0, _) => "Now drag Brawl here",
+            (_, 0) => "Now drag the Project M download here",
+            _ => "Drag a newer version here",
+        });
+        ui.add_space(6.0);
+
+        let lit = if brawl == 0 { 1 } else if have_mod == 0 { 2 } else { 3 };
+        if !done {
+            step(ui, 1, "Your Brawl", brawl > 0, lit == 1, |ui| match brawl {
+                2 => {
+                    ui.label("It is on the drive.");
+                }
+                1 => {
+                    let b = self.brawl_row().unwrap();
+                    let to = self.games_to().map_or("the drive".into(), |t| t.name.clone());
+                    ui.label(format!("Got it. It goes to {to} and takes up to {}.", size_text(b.size)));
+                }
+                _ => {
+                    ui.label("Your own copy of Super Smash Bros. Brawl, as .iso, .wbfs or .rvz. It has to be the American one, with the ID RSBE01.");
+                    if [&self.usb, &self.card].into_iter().flatten().any(|t| self.facts.get(&t.root).is_some_and(|f| f.brawl == Some(false))) {
+                        ui.label(RichText::new("The Brawl on your drive is from another region, and doesn't work with it.").color(WARN));
+                    }
+                }
+            });
+        }
+        if !done || self.new_mod.is_some() {
+            step(ui, 2, "Project+ or Project M", have_mod > 0, lit == 2, |ui| {
+                if let Some(m) = &self.new_mod {
+                    ui.horizontal(|ui| {
+                        ui.label(format!("Got it: {}, {}.", named(&m.name, &m.version), size_text(m.size)));
+                        if ui.small_button("Remove").clicked() {
+                            acts.push(Act::DropMod);
+                        }
+                    });
+                    if let Some(o) = &on {
+                        ui.label(format!("It takes the place of {}. Your saves and replays stay.", named(&o.name, &o.version)));
+                        ui.checkbox(&mut self.keep_old, "Keep the old version on the card, to be able to go back");
+                    }
+                    let short = match &self.card {
+                        Some(c) => self.room.get(&c.root, m, self.keep_old, on.as_ref()),
+                        None => 0,
+                    };
+                    if short > 0 {
+                        ui.label(RichText::new(format!("The SD card has {} too little room.", size_text(short))).color(BAD));
+                        ui.label(if on.is_some() && self.keep_old { "Don't keep the old version, or make room on the card." } else { "Make room or use a bigger card. For a 2 GB card, Project+ has a smaller download called Wii Lite." });
+                    }
+                } else if linked {
+                    let o = on.as_ref().unwrap();
+                    ui.label(format!("{} is on the card.", named(&o.name, &o.version)));
+                } else if let Some(o) = &on {
+                    ui.label(format!("{} is on the card already, but Afterglow doesn't know its codes.", named(&o.name, &o.version)));
+                    if main_button(ui, "Use the one on the card", true).clicked() {
+                        acts.push(Act::Link);
+                    }
+                } else {
+                    ui.label("Project+ is the newer one, and still gets updates. Get the download for the Wii, and drag in the .zip as it is. Don't unpack it.");
+                    ui.horizontal(|ui| {
+                        if main_button(ui, "Get Project+", true).clicked() {
+                            acts.push(Act::Open(mods::GET_PLUS.into()));
+                        }
+                        if ui.button("Get Project M 3.6").clicked() {
+                            acts.push(Act::Open(mods::GET_M.into()));
+                        }
+                    });
+                    ui.label(soft("On the page of Project+, take \"Wii\". It is about 1.8 GB, and 2.1 GB on the card. For a 2 GB card, take \"Wii Lite\"."));
+                }
+            });
+        }
+        if !done || self.new_mod.is_some() {
+            step(ui, 3, "Put it all in place", false, lit == 3, |ui| {
+                ui.label("Everything gets unpacked and put where it belongs. Nothing on the card is lost.");
+                let name = if on.is_some() && self.new_mod.is_some() && linked { "Update it" } else { "Set it up" };
+                if main_button(ui, name, ready && self.work.is_none()).clicked() {
+                    acts.push(Act::Setup);
+                }
+            });
+        }
+        if f.report.as_ref().is_none_or(|r| r.cios.is_none()) {
+            card(ui, |ui| {
+                ui.horizontal(|ui| {
+                    mark(ui, Mark::Note);
+                    ui.label("Like every Wii game on a drive, Brawl needs a cIOS in the Wii.");
+                    if ui.link("How to check that").clicked() {
+                        acts.push(Act::Go(Page::Start));
+                    }
+                });
+            });
+        }
+        if let Some(o) = &on {
+            ui.horizontal(|ui| {
+                if let Some((n, v)) = &o.before
+                    && ui.button(format!("Go back to {}", named(n, v))).clicked()
+                {
+                    acts.push(Act::GoBack);
+                }
+                if ui.button("Take it off...").clicked() {
+                    acts.push(Act::AskTakeOff);
+                }
+            });
+        }
+        ui.label(soft("Project M and Project+ are made by fans and aren't part of Afterglow. They come from their makers' own pages."));
+    }
+
     fn games(&mut self, ui: &mut Ui, acts: &mut Vec<Act>) {
         title(ui, "Add games", "Drop in your own games. The installer checks each one and puts it in the right place.");
-        let over = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
-        let (r, x) = ui.allocate_exact_size(vec2(ui.available_width(), if self.rows.is_empty() { 190.0 } else { 104.0 }), Sense::click());
-        let x = x.on_hover_cursor(egui::CursorIcon::PointingHand);
-        x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Choose games"));
-        let hot = over || x.hovered();
-        let p = ui.painter();
-        glass(p, r, 24);
-        let k = ui.ctx().animate_bool(x.id, hot);
-        p.with_clip_rect(r).image(art().glow.id(), egui::Rect::from_center_size(r.center_bottom(), vec2(r.width() * 1.1, r.height() * 2.2)), ALL, scene::light(Color32::from_rgb(255, 100, 110), 0.22 + 0.4 * k));
-        let line = egui::Shape::dashed_line(&round(r.shrink(6.0), 14.0), Stroke::new(2.0, if hot { WARM } else { EDGE }), 9.0, 7.0);
-        p.extend(line);
-        p.text(r.center() - vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, if over { "Let go to add them" } else { "Drag games or whole folders here" }, egui::FontId::new(21.0, bold()), TEXT);
-        p.text(r.center() + vec2(0.0, 16.0), egui::Align2::CENTER_CENTER, "or click to choose files", egui::FontId::proportional(15.0), SOFT);
-        if x.clicked() {
-            acts.push(Act::PickGames);
-        }
+        drop_zone(ui, acts, if self.rows.is_empty() { 190.0 } else { 104.0 }, "Drag games or whole folders here");
         ui.add_space(6.0);
 
         let to = self.games_to().cloned();
@@ -1362,7 +1746,7 @@ impl App {
                 if main_button(ui, &name, count > 0 && self.work.is_none()).clicked() {
                     acts.push(Act::Copy);
                 }
-                if self.rows.len() > count && ui.button("Clear the finished ones").clicked() {
+                if self.rows.len() > count && ui.button("Clear finished and refused ones").clicked() {
                     acts.push(Act::ClearDone);
                 }
             });
@@ -1389,17 +1773,17 @@ impl App {
             });
         }
         let tiles: Vec<(usize, &Row, &Game)> = self.rows.iter().enumerate().filter_map(|(i, r)| if let Row::Ready(g) | Row::Done(g) = r { Some((i, r, &**g)) } else { None }).collect();
-        let across = ((ui.available_width() + 16.0) / (160.0 + 16.0)).floor().max(1.0) as usize;
-        let size = vec2((ui.available_width() + 16.0) / across as f32 - 16.0, 0.0);
+        let across = ((ui.available_width() + 20.0) / (150.0 + 20.0)).floor().max(1.0) as usize;
+        let size = vec2((ui.available_width() + 20.0 - 14.0) / across as f32 - 20.0, 0.0);
         let size = vec2(size.x, size.x * 1.4 + 62.0);
         for line in tiles.chunks(across) {
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y + 10.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y + 12.0), Sense::hover());
             // only what is on the screen is drawn
             if !ui.is_rect_visible(r) {
                 continue;
             }
             for (k, (i, row, g)) in line.iter().enumerate() {
-                let r = egui::Rect::from_min_size(r.min + vec2(k as f32 * (size.x + 16.0), 4.0), size);
+                let r = egui::Rect::from_min_size(r.min + vec2(7.0 + k as f32 * (size.x + 20.0), 6.0), size);
                 self.tile(ui, r, *i, matches!(row, Row::Done(_)), g, root.as_deref(), acts);
             }
         }
@@ -1420,6 +1804,10 @@ impl App {
         let p = ui.painter();
         let c = egui::Rect::from_min_size(r.min, vec2(r.width(), r.width() * 1.4)).expand(hot * 3.0).translate(vec2(0.0, -4.0 * hot));
         let tone = color(g.system);
+        // dark behind the words, because the sky is bright there
+        let back = r.expand2(vec2(7.0, 4.0));
+        p.rect_filled(back, CornerRadius::same(14), GLASS);
+        p.rect_stroke(back, CornerRadius::same(14), Stroke::new(1.0, EDGE), egui::StrokeKind::Inside);
         p.add(egui::Shadow { offset: [0, 10], blur: 22, spread: 0, color: Color32::from_black_alpha(130) }.as_shape(c, CornerRadius::same(10)));
         if hot > 0.0 {
             p.add(egui::Shadow { offset: [0, 0], blur: 34, spread: 2, color: WARM.gamma_multiply(0.8 * hot) }.as_shape(c, CornerRadius::same(10)));
@@ -1463,7 +1851,6 @@ impl App {
             let mut j = egui::text::LayoutJob::single_section(text.into(), egui::TextFormat::simple(egui::FontId::new(size, if y < 20.0 { bold() } else { egui::FontFamily::Proportional }), color));
             j.wrap = egui::text::TextWrapping::truncate_at_width(r.width());
             let t = ui.painter().layout_job(j);
-            // dark behind the words, because the sky is bright there
             ui.painter().galley_with_override_text_color(egui::pos2(r.left() + 2.0, r.top() + r.width() * 1.4 + y + 1.5), t.clone(), Color32::from_black_alpha(170));
             ui.painter().galley(egui::pos2(r.left() + 2.0, r.top() + r.width() * 1.4 + y), t, TEXT);
         };
@@ -1473,7 +1860,7 @@ impl App {
         if self.work.is_none() && x.contains_pointer() {
             let b = egui::Rect::from_center_size(c.center_bottom() - vec2(0.0, 24.0), vec2(96.0, 32.0));
             ui.painter().rect_filled(b, 16, Color32::from_rgba_unmultiplied(20, 8, 36, 215));
-            let b = ui.put(b, egui::Button::new("Remove").corner_radius(16));
+            let b = ui.new_child(egui::UiBuilder::new().max_rect(b)).add_sized(b.size(), egui::Button::new("Remove").corner_radius(16));
             if b.clicked() {
                 acts.push(Act::Remove(i));
             }
@@ -1518,6 +1905,55 @@ fn round(r: egui::Rect, c: f32) -> Vec<egui::Pos2> {
     }
     all.push(all[0]);
     all
+}
+
+fn drop_zone(ui: &mut Ui, acts: &mut Vec<Act>, high: f32, text: &str) {
+    let over = ui.ctx().input(|i| !i.raw.hovered_files.is_empty());
+    let (r, x) = ui.allocate_exact_size(vec2(ui.available_width(), high), Sense::click());
+    let x = x.on_hover_cursor(egui::CursorIcon::PointingHand);
+    x.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, text));
+    let hot = over || x.hovered();
+    let p = ui.painter();
+    glass(p, r, 24);
+    let k = ui.ctx().animate_bool(x.id, hot);
+    p.with_clip_rect(r).image(art().glow.id(), egui::Rect::from_center_size(r.center_bottom(), vec2(r.width() * 1.1, r.height() * 2.2)), ALL, scene::light(Color32::from_rgb(255, 100, 110), 0.22 + 0.4 * k));
+    let line = egui::Shape::dashed_line(&round(r.shrink(6.0), 14.0), Stroke::new(2.0, if hot { WARM } else { EDGE }), 9.0, 7.0);
+    p.extend(line);
+    p.text(r.center() - vec2(0.0, 12.0), egui::Align2::CENTER_CENTER, if over { "Let go to add them" } else { text }, egui::FontId::new(21.0, bold()), TEXT);
+    p.text(r.center() + vec2(0.0, 16.0), egui::Align2::CENTER_CENTER, "or click to choose files", egui::FontId::proportional(15.0), SOFT);
+    if x.clicked() {
+        acts.push(Act::PickGames);
+    }
+}
+
+/// "Project+ 3.2.1"
+fn named(name: &str, version: &str) -> String {
+    format!("{name} {version}").trim_end().into()
+}
+
+/// One step of several. The one to do next has a light around it.
+fn step(ui: &mut Ui, n: u8, name: &str, done: bool, lit: bool, add: impl FnOnce(&mut Ui)) {
+    let back = ui.painter().add(egui::Shape::Noop);
+    let top = ui.cursor().min;
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            if done {
+                mark(ui, Mark::Good);
+            } else {
+                let (r, _) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::hover());
+                ui.painter().circle_filled(r.center(), 12.0, if lit { WARM } else { LINE });
+                ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, n, egui::FontId::new(15.0, bold()), if lit { BACK } else { TEXT });
+            }
+            ui.label(strong(name).size(18.0));
+        });
+        add(ui);
+    });
+    if lit {
+        let r = egui::Rect::from_min_max(top, egui::pos2(top.x + ui.available_width(), ui.cursor().min.y - 16.0));
+        let beat = 0.75 + 0.25 * (ui.input(|i| i.time) * 2.2).sin() as f32;
+        ui.painter().set(back, egui::Shadow { offset: [0, 0], blur: 30, spread: 3, color: WARM.gamma_multiply(0.85 * beat) }.as_shape(r, CornerRadius::same(20)));
+        ui.painter().rect_stroke(r, CornerRadius::same(20), Stroke::new(1.6, WARM), egui::StrokeKind::Inside);
+    }
 }
 
 fn need(ui: &mut Ui, m: Mark, name: &str, when: &str, add: impl FnOnce(&mut Ui)) {

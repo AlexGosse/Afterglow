@@ -198,7 +198,8 @@ fn look(number: u32) -> Option<Drive> {
         let l = unsafe { &*(layout.as_ptr() as *const DRIVE_LAYOUT_INFORMATION_EX) };
         gpt = l.PartitionStyle == PARTITION_STYLE_GPT as u32;
         let all = unsafe { std::slice::from_raw_parts(l.PartitionEntry.as_ptr(), (l.PartitionCount as usize).min(200)) };
-        parts = all.iter().filter(|p| p.PartitionLength > 0 && (gpt || unsafe { p.Anonymous.Mbr.PartitionType } != 0)).count() as u32;
+        // Windows puts an empty part of its own ("reserved", E3C9E316-...) on many drives. It never holds files.
+        parts = all.iter().filter(|p| p.PartitionLength > 0 && unsafe { if gpt { p.Anonymous.Gpt.PartitionType.data1 != 0xE3C9_E316 } else { p.Anonymous.Mbr.PartitionType != 0 } }).count() as u32;
     }
     Some(Drive { number, name, serial, bus, size: g.DiskSize as u64, sector: g.Geometry.BytesPerSector, gpt, volumes: vec![], parts })
 }

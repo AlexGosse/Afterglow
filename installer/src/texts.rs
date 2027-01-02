@@ -32,7 +32,7 @@ pub const KINDS: [Kind; 6] = [
         good: ".iso  .gcm",
         made: ".rvz  .ciso  .gcz  .wia  .tgc",
         not: ".nkit.iso  .dol",
-        text: "All are copies of the same disc, packed in different ways. The installer unpacks them to an .iso of up to 1.5 GB. A game on two discs needs both files: drop them in together.",
+        text: "All are copies of the same disc, packed in different ways. The installer unpacks them to an .iso of up to 1.5 GB. A game on two discs needs both files: drop them in together. Melee's competitive settings are for the American version 1.02.",
     },
     Kind {
         systems: &[System::Nes],

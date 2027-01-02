@@ -1011,7 +1011,7 @@ impl App {
                 Page::Drives => egui::pos2(0.9, 0.34),
                 Page::Install => egui::pos2(0.8, 0.5),
                 Page::Games => egui::pos2(0.86, 0.66),
-                Page::Mods => egui::pos2(0.82, 0.42),
+                Page::Mods => egui::pos2(0.87, 0.13),
                 Page::Types => egui::pos2(0.74, 0.77),
             }
         };
@@ -1562,6 +1562,12 @@ impl App {
                     mark(ui, Mark::Good);
                     ui.label(strong(format!("{} is ready", named(&o.name, &o.version))).size(21.0));
                 });
+                if f.version.is_none() {
+                    ui.label("One thing is missing: Afterglow itself isn't on this card yet.");
+                    if main_button(ui, "Go to Install", true).clicked() {
+                        acts.push(Act::Go(Page::Install));
+                    }
+                }
                 ui.label("In Afterglow, open Games. It is in the list as Project M, beside Brawl.");
                 if o.name == "Project+"
                     && let Some(n) = self.newest_plus.as_ref().filter(|n| mods::is_newer(n, &o.version))

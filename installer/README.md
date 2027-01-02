@@ -9,10 +9,11 @@ A Windows program that puts Afterglow on other people's SD cards. It explains wh
 | `src/fat32.rs` | The FAT32 formatter, because the one in Windows stops at 32 GB on many PCs |
 | `src/reformat.rs` | Copies a drive's files to the PC, formats it and puts them back |
 | `src/games.rs` | Tells what a file is, and copies or converts it |
+| `src/mods.rs` | Project+ and Project M: unpacks the makers' .zip, tells Afterglow about its codes, keeps saves and the version before |
 | `src/package.rs`, `install.rs` | Gets the newest signed update from the branch `updates`, installs it, takes it off |
 | `src/extras.rs` | SysCheck, the d2x cIOS installer, the HackMii Installer and Priiloader, from their makers' sites, with a fixed hash for each file |
 | `starter/` | What Priiloader starts: loads `sd:/apps/wiiflow/boot.dol`, or goes to the Wii Menu without a card |
-| `card/` | What a new card needs besides an update |
+| `card/` | What a new card needs besides an update. `slippi_nincfg.bin` turns on Melee's "Competitive standard"; without it Melee would start with no codes at all |
 | `art.py`, `licenses.py` | Make `assets/` and `THIRD-PARTY.txt` |
 
 Only formatting needs an administrator's rights. For that, the program starts a second copy of itself, which looks at the drive again and stops if it isn't the one that was shown.

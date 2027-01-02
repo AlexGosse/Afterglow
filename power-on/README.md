@@ -10,7 +10,9 @@ Optional `/bootmii/games.cfg`:
     games=DWFA
     autostart=5
 
-Channel IDs are four characters or eight hex digits. `autostart` starts Games after that many seconds (1 to 60) unless a button is pressed. It is off by default. The Afterglow menu lowers 2 to 9 seconds to 1 once, because nothing loads during that time. A value you set afterwards stays.
+Channel IDs are four characters or eight hex digits. `autostart` starts Games after that many half seconds (1 to 60) unless a button is pressed. It is off by default. The Afterglow menu lowers 2 to 9 to 1 once, because nothing loads during that time. A value you set afterwards stays.
+
+While it counts, the screen stays black: the menu's opening is the only loading picture. Tap a button repeatedly while the Wii starts to get the full screen. Versions built before Update 51 showed the name and a circle and counted whole seconds. The menu changes exactly those bytes in an installed `ppcboot.elf` of the two known older builds (`quietPowerOn()` in `back.c`), once, and leaves any other program alone. Undoing a menu update does not bring the circle back.
 
 ## Switching startup in Afterglow
 

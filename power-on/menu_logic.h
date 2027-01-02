@@ -77,7 +77,7 @@ static inline int parse_title(const char *s, const char *key, unsigned *out)
 	return 0;
 }
 
-/* Reads "autostart=N" (1 to 60 seconds); 0 means off. */
+/* Reads "autostart=N" (1 to 60 half seconds); 0 means off. */
 static inline int parse_autostart(const char *s)
 {
 	const char *key = "autostart=";

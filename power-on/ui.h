@@ -8,7 +8,6 @@ void ui_change(int from, int to);	/* animated highlight move */
 void ui_caption(int n);
 void ui_fade_out(void);
 void ui_black(void);
-void ui_circle(int step);	/* small loading circle on the black screen */
 /* supplied by the platform */
 void ui_flush(int y, int h);
 void ui_vsync(void);

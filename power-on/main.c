@@ -33,7 +33,7 @@ static FATFS fatfs;
 static u32 hbc_title = 0x4c554c5a;
 static u32 games_title = 0x44574641;
 
-static int autostart;	/* seconds until Games starts by itself; 0 = wait */
+static int autostart;	/* half seconds until Games starts by itself; 0 = wait */
 
 void ui_flush(int y, int h) { sync_after_write(ui_fb + y * 1280, h * 1280); }
 void ui_vsync(void) { VIDEO_WaitVSync(); }
@@ -136,7 +136,6 @@ int main(void)
 	int sel = 0, below = 1;
 	u32 prev;
 	u64 began;
-	int step = 0;
 
 	exception_init();
 	write16(0x0c00500a, (read16(0x0c00500a) & ~0x01f8) | 0x0010);
@@ -149,7 +148,8 @@ int main(void)
 	if (mount_sd())
 		read_settings();
 
-	/* on the way to Games only a small loading circle shows; any button opens the full screen */
+	/* on the way to Games the screen stays black, because the menu begins with its own opening; any button opens the
+	   full screen */
 	if (autostart)
 		ui_black();
 	else
@@ -174,13 +174,11 @@ int main(void)
 		go = (pressed & KEY_SELECT) && next == sel;
 		if (autostart) {
 			u64 passed = mftb_usec() - began;
-			if (passed >= (u64)step * 100000)
-				ui_circle(step++);
 			if (pressed) {
 				autostart = 0;
 				ui_draw_all(sel);
 				continue;
-			} else if (passed >= (u64)autostart * 1000000) {
+			} else if (passed >= (u64)autostart * 500000) {
 				autostart = 0;
 				go = 2;
 			}

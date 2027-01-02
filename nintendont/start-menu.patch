@@ -40390,10 +40390,10 @@ index 0000000..91d2c17
 +#endif
 diff --git a/loader/source/back.c b/loader/source/back.c
 new file mode 100644
-index 0000000..e1b963c
+index 0000000..da761b3
 --- /dev/null
 +++ b/loader/source/back.c
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,161 @@
 +#include <string.h>
 +#include "global.h"
 +#include "ff_utf8.h"
@@ -40403,6 +40403,7 @@ index 0000000..e1b963c
 +#define AWAY_FILE	"sd:/wiiflow/away.txt"
 +#define SHORT_FILE	"sd:/wiiflow/power_on_wait.txt"
 +#define SHORT_WAIT	'1'
++#define POWERON_ELF	"sd:/bootmii/ppcboot.elf"
 +
 +static const WCHAR AWAY_FILE_W[] = { 's','d',':','/','w','i','i','f','l','o','w','/','a','w','a','y','.','t','x','t',0 };	// as AWAY_FILE
 +
@@ -40493,6 +40494,53 @@ index 0000000..e1b963c
 +		powerOnWait(SHORT_WAIT);
 +}
 +
++static bool partIs(FIL *f, UINT at, const void *want, UINT size)
++{
++	u8 got[16];
++	UINT n = 0;
++	return f_lseek(f, at) == FR_OK && f_read(f, got, size, &n) == FR_OK && n == size && memcmp(got, want, size) == 0;
++}
++
++static bool partPut(FIL *f, UINT at, const void *from, UINT size)
++{
++	UINT n = 0;
++	return f_lseek(f, at) == FR_OK && f_write(f, from, size, &n) == FR_OK && n == size;
++}
++
++/* The menu's opening is the only loading picture: Afterglow's power-on screen, which used to show a name and a circle
++ * of its own before the Wii restarts into the menu, stays black then, and for half a second instead of one. Nothing but
++ * the picture, the circle's colors and that one number changes, each in its place in the file, so that there is a
++ * program to start at any moment. The colors go last: as long as they are the old ones, the next start does it again.
++ * A program of any other size or content isn't touched. */
++#define NAME_SIZE	(240 * 40 * 2)
++static void quietPowerOn(void)
++{
++	static const u8 dots[16] = { 0,2,6,8,8,6,2,0, 2,8,8,8,8,8,8,2 };
++	static const u8 colors[15] = { 193,81,158, 166,87,178, 142,107,190, 120,132,186, 112,167,152 };
++	static const u8 black[15] = { 16,128,128, 16,128,128, 16,128,128, 16,128,128, 16,128,128 };
++	static const struct { UINT at; u8 second[4], half[4]; } wait[2] = {	// 1000000 and 500000 microseconds
++		{ 4420, { 0x3E,0xC0,0x00,0x0F }, { 0x3E,0xC0,0x00,0x07 } }, { 4472, { 0x62,0xD6,0x42,0x40 }, { 0x62,0xD6,0xA1,0x20 } } };
++	enum { DOTS = 24376, COLORS = 24440, NAME = 1053248 };
++	u8 line[512];
++	UINT i;
++	bool ok;
++	FIL f;
++	if (f_open_char(&f, POWERON_ELF, FA_OPEN_EXISTING|FA_READ|FA_WRITE) != FR_OK)
++		return;
++	ok = (f_size(&f) == 1073916 || f_size(&f) == 1073852) && partIs(&f, COLORS, colors, sizeof(colors)) && partIs(&f, DOTS, dots, sizeof(dots));
++	for (i = 0; i < 2 && ok; i++)
++		ok = partIs(&f, wait[i].at, wait[i].second, 4) || partIs(&f, wait[i].at, wait[i].half, 4);
++	for (i = 0; i < sizeof(line); i++)
++		line[i] = i & 1 ? 128 : 16;
++	for (i = 0; i < NAME_SIZE && ok; i += sizeof(line))
++		ok = partPut(&f, NAME + i, line, NAME_SIZE - i < sizeof(line) ? NAME_SIZE - i : sizeof(line));
++	for (i = 0; i < 2 && ok; i++)
++		ok = partPut(&f, wait[i].at, wait[i].half, 4);
++	if (ok && f_sync(&f) == FR_OK)
++		partPut(&f, COLORS, black, sizeof(black));
++	f_close(&f);
++}
++
 +bool Back_Arriving(void)
 +{
 +	const char wait = readAway();
@@ -40504,6 +40552,7 @@ index 0000000..e1b963c
 +		f_unlink(AWAY_FILE_W);
 +	}
 +	shortenOnce();
++	quietPowerOn();
 +	return wait != 0;
 +}
 diff --git a/loader/source/big.c b/loader/source/big.c
@@ -52459,10 +52508,10 @@ index 0000000..3c46944
 +}
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..7796192
+index 0000000..fc1c718
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3380 @@
+@@ -0,0 +1,3372 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -53162,9 +53211,6 @@ index 0000000..7796192
 +/* ------------------------------------------------------- against burn-in */
 +static Calm calm;
 +static float opens = -1;	// seconds since the opening began; -1: there is none, or it is over
-+static float opensHeld = 0;	// and the seconds its sun stood still, because the menu behind it wasn't loaded yet
-+#define OPENS_HOLD	3.f	// no longer than this: a drive that isn't there is looked for even longer
-+static volatile bool settled = false;	// the favorite and the games list are there
 +static float skyFrom;	// a different sky each time
 +
 +/* The part of the screen that everything is drawn into from here on, as if it were the whole: x, y, width and
@@ -53960,7 +54006,7 @@ index 0000000..7796192
 +static void drawOpening(void)
 +{
 +	static const SkyColor sunTop = { 255, 216, 128 }, sunMid = { 255, 146, 96 }, sunLow = { 255, 96, 146 }, white = { 255, 244, 226 };
-+	const float t = opens, lit = t + opensHeld, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
++	const float t = opens, rise = part(t, .3f, 1.15f), fly = smooth(part(t, OPENS_FLY, OPENS_FLY + .5f)), gone = 1 - fly;
 +	const float up = 1 - (1 - rise) * (1 - rise) * (1 - rise);
 +	const float r = 84 + (13 - 84) * fly, x = 320 + (64 - 320) * fly, y = (278 + r) + (182 - 278 - r) * up;
 +	const float sunY = y + (29 - y) * fly, ground = fly > 0 ? 1000 : 278;
@@ -54007,7 +54053,7 @@ index 0000000..7796192
 +		Sky_End(true);
 +	}
 +	if (rise > 0)
-+		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(lit * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
++		Sky_Glow(x, sunY, r * (2.3f + .15f * sinf(t * 5)), 1, sunMid, .5f * up * (.35f + .65f * gone));
 +	if (rise > 0)
 +		Sky_Sun(x, sunY, r, Sky_Part(.62f + (1 - up) * 1.5f), ground, sunTop, sunLow, 1);
 +	// the line of light it comes from
@@ -54037,7 +54083,7 @@ index 0000000..7796192
 +	// the name: white hot at first, then in the logo's colors
 +	for (i = 0; i < 9; i++)
 +	{
-+		const float on = part(lit, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(lit, .95f + i * .065f, 1.4f + i * .065f);
++		const float on = part(t, .72f + i * .065f, 1.05f + i * .065f), hot = 1 - part(t, .95f + i * .065f, 1.4f + i * .065f);
 +		const float size = 1 + (25 / 64.f - 1) * fly, left = (320 - WORD_W / 2.f) * gone + 85 * fly, base = 372 * gone + 38 * fly;
 +		const float at = (letter[i][2] + letter[i][1] * .5f) / WORD_W;
 +		const SkyColor own = at < .45f ? Sky_Mix(sunTop, sunMid, at / .45f) : Sky_Mix(sunMid, sunLow, (at - .45f) / .55f), c = Sky_Mix(own, white, hot);
@@ -54509,11 +54555,7 @@ index 0000000..7796192
 +					AgSound_Volumes(AGSOUND_MUSIC_DEFAULT, 0);
 +				if (opens == 0)
 +					AgSound_Intro(snd_intro_bin, snd_intro_bin_size);
-+				// the sun and the name stay until what they hide is loaded; a button still skips this
-+				if (opens < OPENS_FLY && opens + step >= OPENS_FLY && !settled && opensHeld < OPENS_HOLD)
-+					opensHeld += step;
-+				else
-+					opens += step;
++				opens += step;	// never waits for what loads behind it
 +			}
 +			if (opens >= OPENS_END || page != HOST_NONE || picked != NOTHING || calm.dark > 0)
 +			{
@@ -55531,7 +55573,6 @@ index 0000000..7796192
 +				Launch_AheadStart(GAMES_APP);
 +			Quick_Mark(QUICK_LIST);
 +		}
-+		settled = true;
 +		workAt = SOUND_NEXT;
 +	}
 +	if (workAt == SOUND_NEXT)

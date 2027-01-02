@@ -4,7 +4,6 @@
 #define STEPS 8
 
 struct rect { short x, y, w, h; };
-#include "art_name.h"
 static const struct rect tile[TILES] = TILE_RECTS;
 static const struct rect cap = CAP_RECT;
 static const unsigned char *const off[TILES] = { art_off0, art_off1, art_off2, art_off3 };
@@ -69,32 +68,5 @@ void ui_black(void)
 		ui_fb[i] = 16;
 		ui_fb[i + 1] = 128;
 	}
-	mix(&name, art_name, art_name, 0);
 	ui_flush(0, 480);
-}
-
-/* sunset colors from top to bottom, the same as in the menu's own circle (splash() in home.cpp) */
-void ui_circle(int step)
-{
-	static const signed char at[8][2] = { {0,-16}, {12,-12}, {16,0}, {12,12}, {0,16}, {-12,12}, {-16,0}, {-12,-12} };
-	static const unsigned char dot[8][8] = { {0,2,6,8,8,6,2,0}, {2,8,8,8,8,8,8,2}, {6,8,8,8,8,8,8,6}, {8,8,8,8,8,8,8,8},
-		{8,8,8,8,8,8,8,8}, {6,8,8,8,8,8,8,6}, {2,8,8,8,8,8,8,2}, {0,2,6,8,8,6,2,0} };
-	static const unsigned char color[5][3] = { {193,81,158}, {166,87,178}, {142,107,190}, {120,132,186}, {112,167,152} };	/* Y, Cb, Cr */
-	static const unsigned char row[8] = { 0, 1, 2, 3, 4, 3, 2, 1 };
-	int i, x, y;
-	for (i = 0; i < 8; i++) {
-		const unsigned char *c = color[row[i]];
-		int light = 256 - ((step - i) & 7) * 30;	/* the newest dot is the brightest */
-		for (y = 0; y < 8; y++) {
-			unsigned char *d = ui_fb + ((240 + at[i][1] - 4 + y) * 640 + 320 + at[i][0] - 4) * 2;
-			for (x = 0; x < 8; x += 2, d += 4) {
-				int a = light * dot[y][x], b = light * dot[y][x + 1];
-				d[0] = (unsigned char)(16 + (c[0] - 16) * a / 2048);
-				d[1] = (unsigned char)(128 + (c[1] - 128) * (a + b) / 4096);
-				d[2] = (unsigned char)(16 + (c[0] - 16) * b / 2048);
-				d[3] = (unsigned char)(128 + (c[2] - 128) * (a + b) / 4096);
-			}
-		}
-	}
-	ui_flush(216, 48);
 }

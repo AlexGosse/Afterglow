@@ -189,7 +189,7 @@ Before the drives can be used, two searches go over the Wii's system software: 6
 
 The pictures are the same in every pixel. Dolphin can't run the searches, and it counts no time for waiting for memory. Times on a Wii are not known. `tests/cores/startup.py` covers all three routines. Reference builds keep the PNGs and the C searches.
 
-The startup screens hide loading and nothing else. The opening animation keeps its sun on screen until the favorite and the games list are loaded, for 3 seconds at most, because looking for a USB drive that isn't there takes longer. A button still skips it. In Dolphin a start that is loaded in time takes as long as before, and one without a USB drive shows the home screen 2.3 seconds later. The power-on screen loads nothing while it waits, so the menu cuts `autostart` in `/bootmii/games.cfg` from 2 to 9 seconds to 1, once. `/wiiflow/power_on_wait.txt` holds the former value, and a value set afterwards stays. `tests/cores/power_on_wait.py` covers this.
+The startup screens hide loading and nothing else. The opening animation takes 2.6 seconds and never waits for what loads behind it. Updates 46 to 50 kept its sun on screen until the favorite was read, which held it for about 2.5 seconds on a real Wii. The power-on screen shows nothing of its own and loads nothing while it waits, so the menu cuts `autostart` in `/bootmii/games.cfg` from 2 to 9 seconds to 1, once. `/wiiflow/power_on_wait.txt` holds the former value, and a value set afterwards stays. `tests/cores/power_on_wait.py` covers this.
 
 ## Menu music
 

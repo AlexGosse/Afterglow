@@ -40,16 +40,50 @@
  	setLanguage(language);
 --- a/source/gui/video.cpp
 +++ b/source/gui/video.cpp
-@@ -204,7 +204,11 @@
- 		u8 *const first = (u8*)MEM_K1_TO_K0(m_frameBuf[0]);
- 		const u32 size = m_rmode->fbWidth * 2 * std::min(Home::holds(), (int)m_rmode->xfbHeight);
- 		memcpy(first, HELD_PICTURE, size);
+@@ -6,7 +6,7 @@
+ #include <algorithm>
+ #include <ogc/lwp_watchdog.h>
+ #include "menu/home.hpp"
+-#include "../resources/wiiflow_game_booter/source/waitdots.h"
++#include "menu/waitsky.h"
+ #include "menu/calm.h"
+ #include "menu/pipes_draw.h"
+ #include "memory/mem2.hpp"
+@@ -199,17 +199,7 @@ void CVideo::init(void)
+ 
+ 	/* Configure Video */
+ 	VIDEO_Configure(m_rmode);
+-	if(Home::holds())
+-	{
+-		u8 *const first = (u8*)MEM_K1_TO_K0(m_frameBuf[0]);
+-		const u32 size = m_rmode->fbWidth * 2 * std::min(Home::holds(), (int)m_rmode->xfbHeight);
+-		memcpy(first, HELD_PICTURE, size);
 -		DCFlushRange(first, size);
-+		// The new video mode may expose lines the previous mode never drew.
-+		const u32 full = VIDEO_GetFrameBufferSize(m_rmode);
-+		for (u32 i = size / 4; i < full / 4; ++i)
-+			((u32*)first)[i] = 0x10801080;
-+		DCFlushRange(first, full);
- 		VIDEO_SetNextFramebuffer(m_frameBuf[0]);
- 		m_curFB = 1;
- 		Home::holdOn(first, m_rmode->xfbHeight);
+-		VIDEO_SetNextFramebuffer(m_frameBuf[0]);
+-		m_curFB = 1;
+-		Home::holdOn(first, m_rmode->xfbHeight);
+-	}
+-	else
++	if(!Home::holds() || !WaitSky_Begin(m_rmode))// that has pictures of its own
+ 		_clearScreen();
+ 	VIDEO_SetBlack(FALSE);
+ 	VIDEO_Flush();
+@@ -223,6 +213,9 @@ void CVideo::cleanup(void)
+ 	//gprintf("Cleaning up video...\n");
+ 
+ 	hideWaitMessage();
++	/* It still draws, with what is set up here. The program that starts the game goes on with it. */
++	if(WaitSky_On())
++		return;
+ 	/* when something is being started, its picture stays up until the new program sets up its own video */
+ 	void *still = NULL;
+ 	const u32 stillSize = VIDEO_GetFrameBufferSize(m_rmode);
+@@ -247,8 +240,6 @@ void CVideo::cleanup(void)
+ 		VIDEO_Flush();
+ 		VIDEO_WaitVSync();
+ 		m_still = (u8*)still;
+-		if(Home::holds())
+-			Home::holdOn(m_still, m_rmode->xfbHeight);
+ 	}
+ 	else
+ 	{

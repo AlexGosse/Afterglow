@@ -362,7 +362,16 @@
  		if (p & BACK)
 --- a/source/main.cpp
 +++ b/source/main.cpp
-@@ -51,7 +51,7 @@
+@@ -23,7 +23,7 @@
+ 
+ #include "Config.hpp"
+ #include "ChannelHandler.hpp"
+-#include "waitdots.h"
++#include "waitsky.h"
+ #include "apploader.h"
+ #include "patchcode.h"
+ #include "memory.h"
+@@ -51,7 +51,7 @@ extern void __exception_closeall();
  extern s32 wbfsDev;
  extern u32 wbfs_part_idx;
  extern FragList *frag_list;
@@ -371,7 +380,7 @@
  }
  
  the_CFG normalCFG;
-@@ -63,7 +63,8 @@
+@@ -63,7 +63,8 @@ static void leaveTimes(u32 mine)
  	u16 sum = 0;
  	if(normalCFG.timesMagic != TIMES_CFG || hooktype != 0)
  		return;
@@ -381,7 +390,7 @@
  	memcpy(t->id, normalCFG.gameID, 4);
  	memcpy(t->ms, normalCFG.times, sizeof(normalCFG.times));
  	t->ms[6] = mine;
-@@ -72,13 +73,78 @@
+@@ -72,13 +73,76 @@ static void leaveTimes(u32 mine)
  	t->check = sum;
  }
  
@@ -398,13 +407,14 @@
 +	const u32 end = start + (u32)len;
 +	if (start < 0x01600000 + 1280 * 576 && end > 0x01600000)
 +		blackRoom = false;
-+	if (!normalCFG.picture || normalCFG.pictureLines < 240 || normalCFG.pictureLines > 576)
++	const bool sky = WaitSky_On();
++	if (!sky && (!normalCFG.picture || normalCFG.pictureLines < 240 || normalCFG.pictureLines > 576))
 +		return;
-+	const u32 scan = (u32)normalCFG.picture & 0x3fffffff;
-+	if (start < scan + 1280 * normalCFG.pictureLines && end > scan)
++	const u32 scan = (sky ? WAITSKY_AT : (u32)normalCFG.picture) & 0x3fffffff;
++	if (start < scan + (sky ? WAITSKY_SIZE : 1280 * normalCFG.pictureLines) && end > scan)
 +	{
-+		// Relinquish both the interrupt writer and the display before DMA.
-+		VIDEO_SetPostRetraceCallback(NULL);
++		// Relinquish both the drawing thread and the display before DMA.
++		WaitSky_End();
 +		VIDEO_SetBlack(TRUE);
 +		VIDEO_Flush();
 +		VIDEO_WaitVSync();
@@ -429,13 +439,11 @@
 +
 +/* After all game reads, fade the last loading picture before switching modes.
 + * Alternate the two existing 640-wide buffers. Never use them once a title owns MEM2. */
-+static bool fadeLoading(u8 *picture, int lines)
++static void fadeLoading(u8 *picture, int lines)
 +{
 +	const u32 bytes = 1280 * lines;
-+	u32 *src = (u32*)picture, *dst = (u32*)HELD_PICTURE;
-+	if (lines < 240 || lines > 576 || (u32)picture % 32 ||
-+		((u32)picture < (u32)HELD_PICTURE + HELD_SIZE && (u32)picture + bytes > (u32)HELD_PICTURE))
-+		return false;
++	u32 *src = (u32*)picture, *dst = (u32*)WaitSky_Other(picture);
++	DCInvalidateRange(src, bytes); // the graphics chip drew it
 +	// Two channels per multiply. Bring luma to 16 and chroma to 128 together.
 +	// Borrow the first black retrace from Disc_SetVMode.
 +	for (u32 k = 7; k >= 2; --k)
@@ -450,7 +458,6 @@
 +		src = dst;
 +		dst = tmp;
 +	}
-+	return true;
 +}
 +
 +static void blacken(u8 *picture, u32 size)
@@ -464,32 +471,41 @@
  }
  
  int main()
-@@ -174,12 +240,23 @@
+@@ -88,8 +152,12 @@ int main()
+ 	gprintf("WiiFlow External Booter by FIX94\n");
+ 	memcpy(&normalCFG, ((void*)*EXT_ADDR_CFG), sizeof(the_CFG));
+ 	VIDEO_Init();// libogc
+-	if(normalCFG.picture != NULL && normalCFG.dots[DOTS_RX] != 0)
+-		Dots_Begin(normalCFG.picture, normalCFG.pictureLines, normalCFG.dots, normalCFG.dotsFrom - Clock_Moved());
++	if(normalCFG.waitSky == WAITSKY_MAGIC && normalCFG.picture != NULL)
++	{
++		static u8 fifo[GX_FIFO_MINSIZE] ATTRIBUTE_ALIGN(32);
++		WaitSky_SetUp(fifo, sizeof(fifo));
++		WaitSky_Begin(NULL);
++	}
+ 
+ 	configbytes[0] = normalCFG.configbytes[0];// game language 0 - 9 or 0xCD = not patched
+ 	configbytes[1] = normalCFG.configbytes[1];// not used
+@@ -174,12 +242,18 @@ int main()
  	if(normalCFG.use_led) *HW_GPIOB_OUT |= 0x20;
  
  	/* Set an appropriate video mode */
 -	Dots_End();
 -	Disc_SetVMode(vmode, vmode_reg);
 -	if(normalCFG.BootType == TYPE_WII_GAME && normalCFG.picture != NULL && !usesMEM2)
--	{
--		blacken(HELD_PICTURE);
--		blacken(normalCFG.picture);
 +	const bool held = normalCFG.BootType == TYPE_WII_GAME && normalCFG.picture != NULL && !usesMEM2 &&
 +		normalCFG.pictureLines >= 240 && normalCFG.pictureLines <= 576;
-+	bool faded = false;
-+	if (held && normalCFG.dots[DOTS_RX] > 0)
-+	{
-+		VIDEO_SetPostRetraceCallback(NULL); // freeze the dots in their last position for the fade
-+		faded = fadeLoading(normalCFG.picture, normalCFG.pictureLines);
-+	}
-+	else if (!usesMEM2 && !retired)
-+		Dots_End();
-+	else
-+		VIDEO_SetPostRetraceCallback(NULL);
++	u8 *const front = WaitSky_End();
++	const bool faded = held && front != NULL;
++	if (faded)
++		fadeLoading(front, normalCFG.pictureLines);
 +	Disc_SetVMode(vmode, vmode_reg, faded || retired, blackRoom);
 +	if(held)
-+	{
-+		blacken(HELD_PICTURE, HELD_SIZE);
+ 	{
+-		blacken(HELD_PICTURE);
+-		blacken(normalCFG.picture);
++		if (faded)
++			blacken(WaitSky_Other(normalCFG.picture), WAITSKY_PICTURE);
 +		blacken(normalCFG.picture, 1280 * normalCFG.pictureLines);
  	}
  

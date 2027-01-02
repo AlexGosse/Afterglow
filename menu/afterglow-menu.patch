@@ -977,7 +977,7 @@ index f94f63e7..f8de5d63 100644
  	if(hookpatched)
  		ocarina_do_code();
 diff --git a/resources/wiiflow_game_booter/source/Config.hpp b/resources/wiiflow_game_booter/source/Config.hpp
-index 4789a77..335346d 100644
+index 4789a77..9f0ae92 100644
 --- a/resources/wiiflow_game_booter/source/Config.hpp
 +++ b/resources/wiiflow_game_booter/source/Config.hpp
 @@ -21,6 +21,10 @@
@@ -991,7 +991,7 @@ index 4789a77..335346d 100644
  struct the_CFG {
  	/* needed for wii games */
  	char gameID[7];
-@@ -59,6 +63,17 @@ struct the_CFG {
+@@ -59,6 +63,16 @@ struct the_CFG {
  	u32 hooktype;
  	u32 returnTo;
  	bool use_led;
@@ -1001,10 +1001,9 @@ index 4789a77..335346d 100644
 +	char playPath[256];
 +	u32 timesMagic;// TIMES_CFG: ms from the press to here, see boot_times.hpp
 +	u16 times[6];
-+	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black. See waitdots.h
++	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black
 +	int pictureLines;
-+	s16 dots[5];
-+	u32 dotsFrom;
++	u32 waitSky;// WAITSKY_MAGIC: the booter goes on drawing that picture, see waitsky.h
 +	u32 again;// AGAIN_CFG + what "Restart" in the HOME menu leaves the game with
  } ATTRIBUTE_PACKED;
  
@@ -1964,7 +1963,7 @@ index 00000000..e156221b
 +}
 +#endif
 diff --git a/source/booter/Config.h b/source/booter/Config.h
-index 1f23011..c600ec5 100644
+index 1f23011..4549354 100644
 --- a/source/booter/Config.h
 +++ b/source/booter/Config.h
 @@ -21,6 +21,10 @@
@@ -1978,7 +1977,7 @@ index 1f23011..c600ec5 100644
  struct the_CFG {
  	/* needed for wii games */
  	char gameID[7];
-@@ -59,6 +63,17 @@ struct the_CFG {
+@@ -59,6 +63,16 @@ struct the_CFG {
  	u32 hooktype;
  	u32 returnTo;
  	bool use_led;
@@ -1988,19 +1987,18 @@ index 1f23011..c600ec5 100644
 +	char playPath[256];
 +	u32 timesMagic;// TIMES_CFG: ms from the press to here, see boot_times.hpp
 +	u16 times[6];
-+	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black. See waitdots.h
++	u8 *picture;// what stays on the screen until the game has it, 640 wide; NULL: black
 +	int pictureLines;
-+	s16 dots[5];
-+	u32 dotsFrom;
++	u32 waitSky;// WAITSKY_MAGIC: the booter goes on drawing that picture, see waitsky.h
 +	u32 again;// AGAIN_CFG + what "Restart" in the HOME menu leaves the game with
  } ATTRIBUTE_PACKED;
  
  #endif /* _CFG_HPP_ */
 diff --git a/source/booter/external_booter.cpp b/source/booter/external_booter.cpp
-index f85595f..49403aa 100644
+index f85595f..4000eee 100644
 --- a/source/booter/external_booter.cpp
 +++ b/source/booter/external_booter.cpp
-@@ -21,6 +21,11 @@
+@@ -21,6 +21,12 @@
  #include <ogc/cache.h>
  #include "external_booter.hpp"
  #include "Config.h"
@@ -2008,11 +2006,12 @@ index f85595f..49403aa 100644
 +#include "menu/home.hpp"
 +#include "gui/video.hpp"
 +#include "../resources/wiiflow_game_booter/source/waitdots.h"
++#include "menu/waitsky.h"
 +#include <ogc/lwp_watchdog.h>
  #include "channel/nand.hpp"
  #include "devicemounter/DeviceHandler.hpp"
  #include "fileOps/fileOps.h"
-@@ -94,18 +99,40 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+@@ -94,18 +100,38 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
  	DCFlushRange(&normalCFG, sizeof(the_CFG));
  	the_CFG *lowCFG = (the_CFG*)MEM1_lo_alloc(sizeof(the_CFG));
  	memcpy(lowCFG, &normalCFG, sizeof(the_CFG));
@@ -2031,17 +2030,15 @@ index f85595f..49403aa 100644
 +	}
 +	lowCFG->picture = m_vid.still();
 +	lowCFG->pictureLines = lowCFG->picture != NULL ? m_vid.lines() : 0;
-+	if(Home::holds())
++	u8 *const front = WaitSky_End();
++	if(front != NULL)
 +	{
-+		u32 at;
-+		Home::holdPlace(lowCFG->dots, at);
-+		lowCFG->dotsFrom = (u32)ticks_to_millisecs(gettime()) - at;// so far; the clock is set below
-+		Home::stop();
++		lowCFG->picture = front;
++		lowCFG->pictureLines = m_vid.lines();
++		lowCFG->waitSky = WAITSKY_MAGIC;
 +	}
  	/* Set proper time */
  	settime(secs_to_ticks(time(NULL) - 946684800));
-+	if(Home::holds())
-+		lowCFG->dotsFrom = (u32)ticks_to_millisecs(gettime()) - lowCFG->dotsFrom;
 +	Clock_Leave();
 +	DCFlushRange(lowCFG, sizeof(the_CFG));
  	/* Copy in booter */
@@ -2054,7 +2051,7 @@ index f85595f..49403aa 100644
  	/* Boot it */
  	JumpToEntry(LDR_ENTRY);
  }
-@@ -141,6 +168,14 @@ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool Jus
+@@ -141,6 +167,14 @@ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool Jus
  	normalCFG.patchregion = patchregion;
  }
  
@@ -3140,10 +3137,18 @@ index 00000000..8ebe963b
 +	__real__cpu_context_switch(from, to);
 +}
 diff --git a/source/loader/sys.c b/source/loader/sys.c
-index 0df2b19f..2b6161eb 100644
+index 0df2b19..7145f7e 100644
 --- a/source/loader/sys.c
 +++ b/source/loader/sys.c
-@@ -27,16 +27,17 @@
+@@ -1,4 +1,5 @@
+ 
++#include "menu/waitsky.h"
+ #include <ogc/lwp_threads.h>
+ #include <ogc/pad.h>
+ #include <stdio.h>
+@@ -25,18 +26,19 @@ const char *NeekPath = NULL;
+ char wii_games_dir[64];
+ char gc_games_dir[64];
  
 -void __Wpad_PowerCallback()
 +static void __Wpad_PowerCallback(s32 channel)
@@ -3165,7 +3170,7 @@ index 0df2b19f..2b6161eb 100644
  	
  	/* Set wiimote power button callback */
  	WPAD_SetPowerButtonCallback(__Wpad_PowerCallback);
-@@ -44,8 +45,16 @@ void Open_Inputs(void)
+@@ -44,8 +46,16 @@ void Open_Inputs(void)
  	WPAD_SetIdleTimeout(60 * 2); // idle after 2 minutes
  }
  
@@ -3182,6 +3187,14 @@ index 0df2b19f..2b6161eb 100644
  	WUPC_Shutdown();
  
  	/* Disconnect Wiimotes */
+@@ -96,6 +106,7 @@ void Sys_ExitTo(int option)
+ 
+ void Sys_Exit(void)
+ {
++	WaitSky_End();
+ 	/* Shutdown Inputs */
+ 	Close_Inputs();
+ 	
 diff --git a/source/loader/sys.h b/source/loader/sys.h
 index afcd2d68..688f676f 100644
 --- a/source/loader/sys.h
@@ -3195,23 +3208,24 @@ index afcd2d68..688f676f 100644
  
  bool AHBPROT_Patched(void);
 diff --git a/source/main.cpp b/source/main.cpp
-index e8bfd29b..ed3eed18 100644
+index e8bfd29..fcbceb1 100644
 --- a/source/main.cpp
 +++ b/source/main.cpp
-@@ -19,8 +19,12 @@
+@@ -19,8 +19,13 @@
  #include "loader/wbfs.h"
  #include "loader/cios.h"
  #include "loader/nk.h"
 +#include "menu/boot_times.hpp"
 +#include "menu/home.hpp"
 +#include "../resources/wiiflow_game_booter/source/waitdots.h"
++#include "menu/waitsky.h"
  #include "menu/menu.hpp"
  #include "memory/memory.h"
 +#include "sicksaxis-wrapper/sicksaxis-wrapper.h"
  
  bool isWiiVC = false;
  bool useMainIOS = true;
-@@ -28,9 +32,25 @@ bool sdOnly = false;
+@@ -28,9 +33,26 @@ bool sdOnly = false;
  volatile bool NANDemuView = false;
  volatile bool networkInit = false;
  
@@ -3229,28 +3243,29 @@ index e8bfd29b..ed3eed18 100644
  {
 -	MEM_init(); //Inits both mem1lo and mem2
 +	const u32 clockMoved = Clock_Moved();
-+	/* the start menu's last picture, see waitdots.h */
++	/* the start menu's picture, which goes on moving here, see waitsky.h */
 +	bool keep = false;
 +	for(int i = 0; i < argc; i++)
-+		keep = keep || (argv[i] != NULL && strncmp(argv[i], "held=", 5) == 0);
-+	MEM_init(keep ? (u8*)HELD_PICTURE : NULL, HELD_SIZE); //Inits both mem1lo and mem2
++		keep = keep || (argv[i] != NULL && strcmp(argv[i], "waitsky") == 0);
++	keep = keep && WaitSky_There();
++	MEM_init(keep ? (u8*)WAITSKY_AT : NULL, WAITSKY_SIZE); //Inits both mem1lo and mem2
 +	BootTimes::mark("menu program starts");
  	mainIOS = DOL_MAIN_IOS;// 249
  	__exception_setreload(10);
  	Gecko_Init(); //USB Gecko and SD/WiFi buffer
-@@ -43,6 +63,11 @@ int main(int argc, char **argv)
+@@ -43,6 +65,11 @@ int main(int argc, char **argv)
  	char gameid[6];
  	memset(&gameid, 0, sizeof(gameid));
  	bool wait_loop = false;
 +	u32 pickedAt = 0;
-+	const char *held = "", *page = "", *back = "", *play = "", *choose = "";
++	const char *page = "", *back = "", *play = "", *choose = "";
 +	bool playPM = false, playWii = false, noUSB = false;
 +	int askedIOS = 0;
 +	bool freshIOS = false;
  	char wait_dir[256];
  	memset(&wait_dir, 0, sizeof(wait_dir));
  
-@@ -53,13 +78,38 @@ int main(int argc, char **argv)
+@@ -53,13 +80,36 @@ int main(int argc, char **argv)
  			while(argv[i][0] && !isdigit(argv[i][0]))
  				argv[i]++;
  			if(atoi(argv[i]) < 254 && atoi(argv[i]) > 0)
@@ -3279,8 +3294,6 @@ index e8bfd29b..ed3eed18 100644
 +			BootTimes::picked(pickedAt = strtoul(argv[i] + 3, NULL, 16) - clockMoved);
 +		else if(strncmp(argv[i], "wide=", 5) == 0)
 +			Home::shape(argv[i][5] == '1');
-+		else if(strncmp(argv[i], "held=", 5) == 0)
-+			held = argv[i] + 5;
 +		else if(strncmp(argv[i], "select=", 7) == 0)
 +			choose = argv[i] + 7;
 +		else if(strcmp(argv[i], "freshios") == 0)// the start menu has just started this IOS for the game
@@ -3290,15 +3303,15 @@ index e8bfd29b..ed3eed18 100644
  		else if(strcasestr(argv[i], "Waitloop") != NULL)
  			wait_loop = true;
  		else if(strlen(argv[i]) == 6 || strlen(argv[i]) == 4)
-@@ -76,9 +126,20 @@ int main(int argc, char **argv)
+@@ -76,9 +126,19 @@ int main(int argc, char **argv)
  		}
  			
  	}
 +	Home::opened(page, back);
 +	if(play[0] != 0)
 +		Home::play(deviceName(play), playPM, playWii);
-+	if(strchr(held, ',') != NULL)// the lines, and where the dots are
-+		Home::held(atoi(held), strchr(held, ',') + 1, pickedAt);
++	if(keep)
++		Home::held();
 +	if(choose[0] != 0)
 +		Home::select(deviceName(choose));
  	/* Init video */
@@ -3307,11 +3320,10 @@ index e8bfd29b..ed3eed18 100644
 +		Home::splash();// the drives and controllers take a few seconds more
  
 +	BootTimes::mark("loading circle shown");
-+	MEM_kept();
  	/* check if WiiVC */
  	WiiDRC_Init();
  	isWiiVC = WiiDRC_Inited();
-@@ -115,9 +176,17 @@ int main(int argc, char **argv)
+@@ -115,9 +175,17 @@ int main(int argc, char **argv)
  		/* load and check wiiflow save for possible new IOS and Port settings */
  		if(InternalSave.CheckSave())
  			InternalSave.LoadSettings();
@@ -3330,7 +3342,7 @@ index e8bfd29b..ed3eed18 100644
  		{
  			NandHandle.DeInit_ISFS();
  			NandHandle.Patch_AHB();
-@@ -138,27 +207,43 @@ int main(int argc, char **argv)
+@@ -138,27 +206,43 @@ int main(int argc, char **argv)
  		WDVD_Init();
  	}
  		
@@ -3387,7 +3399,7 @@ index e8bfd29b..ed3eed18 100644
  	/* init configs, folders, coverflow, gui and more */
  	if(mainMenu.init(usb_mounted))
  	{
-@@ -170,6 +255,7 @@ int main(int argc, char **argv)
+@@ -170,6 +254,7 @@ int main(int argc, char **argv)
  		else
  			mainMenu.main();// start wiiflow with main menu displayed
  	}
@@ -3420,57 +3432,48 @@ index 00000000..738d29b6
 +	return __real__sbrk_r(r, n);
 +}
 diff --git a/source/memory/mem2.cpp b/source/memory/mem2.cpp
-index dc2d2069..eba15ea0 100644
+index dc2d206..2e69cbc 100644
 --- a/source/memory/mem2.cpp
 +++ b/source/memory/mem2.cpp
-@@ -44,8 +44,13 @@ extern __typeof(memalign) __real_memalign;
+@@ -44,7 +44,8 @@ extern __typeof(memalign) __real_memalign;
  extern __typeof(free) __real_free;
  extern __typeof(malloc_usable_size) __real_malloc_usable_size;
  
 -void MEM_init()
-+/* keep: a part of the big heap that still holds something for a moment. Nothing is allocated there before MEM_kept(). */
-+static u8 *kept = NULL;
-+static u32 keptSize = 0;
++/* keep: a part of the big heap that holds something already, or NULL. It is never given to anyone. */
 +void MEM_init(unsigned char *keep, unsigned int keepSize)
  {
-+	kept = keep;
-+	keptSize = keepSize;
  	g_mem1lo.Init(MEM1_lo_start, MEM1_lo_list, (u32)(MEM1_lo_end-MEM1_lo_start)); //about 6mb
  	g_mem1lo.ClearMem();
- 
-@@ -53,7 +58,20 @@ void MEM_init()
+@@ -53,7 +54,17 @@ void MEM_init()
  	g_mem2lo.ClearMem();
  
  	g_mem2gp.Init(MEM2_start, MEM2_list, (u32)(MEM2_end-MEM2_start)); //about 45mb
 -	g_mem2gp.ClearMem();
-+	if(kept == NULL)
++	if(keep == NULL)
 +		g_mem2gp.ClearMem();
 +	else
 +	{
-+		memset(MEM2_start, 0, kept - MEM2_start);
-+		memset(kept + keptSize, 0, MEM2_end - kept - keptSize);
++		memset(MEM2_start, 0, keep - MEM2_start);
++		memset(keep + keepSize, 0, MEM2_end - keep - keepSize);
++		// the first piece of a fresh heap is at its start, the next one right behind it
++		void *const before = g_mem2gp.Alloc(keep - MEM2_start);
++		g_mem2gp.Alloc(keepSize);
++		g_mem2gp.Free(before);
 +	}
-+}
-+
-+void MEM_kept(void)
-+{
-+	if(kept != NULL)
-+		memset(kept, 0, keptSize);
-+	kept = NULL;
  }
  
  void *MEM1_lo_alloc(unsigned int s)
 diff --git a/source/memory/mem2.hpp b/source/memory/mem2.hpp
-index 50693953..57739f9f 100644
+index 5069395..eba4c02 100644
 --- a/source/memory/mem2.hpp
 +++ b/source/memory/mem2.hpp
-@@ -7,7 +7,8 @@ extern "C"
+@@ -7,7 +7,7 @@ extern "C"
  {
  #endif
  
 -void MEM_init();
 +void MEM_init(unsigned char *keep, unsigned int keepSize);
-+void MEM_kept(void);
  
  void *MEM1_lo_alloc(unsigned int s);
  void MEM1_lo_free(void *p);
@@ -3760,10 +3763,10 @@ index 00000000..7583d2a2
 +#endif
 diff --git a/source/menu/home.cpp b/source/menu/home.cpp
 new file mode 100644
-index 00000000..a708d77d
+index 0000000..be21d97
 --- /dev/null
 +++ b/source/menu/home.cpp
-@@ -0,0 +1,1968 @@
+@@ -0,0 +1,1951 @@
 +#include <algorithm>
 +#include <math.h>
 +#include <stdio.h>
@@ -3783,7 +3786,7 @@ index 00000000..a708d77d
 +#include "sky.h"
 +#include "calm.h"
 +#include "pipes_draw.h"
-+#include "../resources/wiiflow_game_booter/source/waitdots.h"
++#include "waitsky.h"
 +#include "music/sound.h"
 +#include "fileOps/fileOps.h"
 +#include "memory/mem2.hpp"
@@ -5410,7 +5413,7 @@ index 00000000..a708d77d
 +}
 +static void stopSpin(void)
 +{
-+	Dots_End();
++	WaitSky_End();
 +	VIDEO_SetPostRetraceCallback(NULL);
 +}
 +/* a black screen with the same loading circle as the power-on screen before it */
@@ -5435,35 +5438,18 @@ index 00000000..a708d77d
 +	return wantPlay ? playIt : "";
 +}
 +int askedIOS = 0;
-+static s16 place[DOTS_PLACE];
-+static u32 pickedAt = 0;
-+static int heldLines = 0;
++static bool heldSky = false;
 +void shape(bool wide)
 +{
 +	chosen.wide = wide ? 1 : 0;
 +}
-+void held(int lines, const char *where, u32 at)
++void held(void)
 +{
-+	int v[DOTS_PLACE];
-+	if(sscanf(where, "%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4]) != DOTS_PLACE)
-+		return;
-+	for(int i = 0; i < DOTS_PLACE; ++i)
-+		place[i] = v[i];
-+	heldLines = lines;
-+	pickedAt = at;
++	heldSky = true;
 +}
-+int holds(void)
++bool holds(void)
 +{
-+	return quickPlay ? heldLines : 0;
-+}
-+void holdOn(u8 *picture, int lines)
-+{
-+	Dots_Begin(picture, lines, place, pickedAt);
-+}
-+void holdPlace(s16 to[DOTS_PLACE], u32 &at)
-+{
-+	memcpy(to, place, sizeof(place));
-+	at = pickedAt;
++	return quickPlay && heldSky;
 +}
 +bool quick(void)
 +{
@@ -5734,10 +5720,10 @@ index 00000000..a708d77d
 +}
 diff --git a/source/menu/home.hpp b/source/menu/home.hpp
 new file mode 100644
-index 00000000..ddc36296
+index 0000000..fee6424
 --- /dev/null
 +++ b/source/menu/home.hpp
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,60 @@
 +/* Home screen and game shelf. They draw and read the controllers in their own thread,
 +   so the screen stays usable while the main thread mounts drives and loads the game list. */
 +#ifndef __HOME_HPP
@@ -5754,12 +5740,10 @@ index 00000000..ddc36296
 +	void play(const char *path, bool projectM, bool wii); // by the start menu: start this game at once, only the loading circle shows
 +	const char *playPath(bool &projectM);       // that game, or ""
 +	extern int askedIOS;                        // the IOS that the start menu knows for this game, or 0
-+	/* The start menu's last picture stays on the screen until the game has it, with the dots in it: see waitdots.h */
 +	void shape(bool wide);
-+	void held(int lines, const char *where, u32 at);
-+	int holds(void);	// its lines; 0: there is none
-+	void holdOn(u8 *picture, int lines);
-+	void holdPlace(s16 to[5], u32 &at);
++	/* The start menu's picture goes on moving until the game has the screen: see waitsky.h */
++	void held(void);
++	bool holds(void);
 +	void playFailed(void);	// the list comes instead of the game
 +	bool quick(void);                           // that is a Wii game, and only what its start needs is there: no home screen, no controllers
 +	void quickOff(void);

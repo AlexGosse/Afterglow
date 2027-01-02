@@ -70,6 +70,11 @@ git init -q "$root/build-menu/flow"
   mkdir -p data/effects out
   cp "$root"/menu/effects/* data/effects/
   cp "$root/build-menu/menu/loader/include/waitdots.h" resources/wiiflow_game_booter/source/waitdots.h
+  # The moving background behind the cover of a Wii game that starts, in all three programs.
+  for to in source/menu resources/wiiflow_game_booter/source; do
+    cp "$root"/build-menu/menu/loader/include/waitsky.h "$root"/build-menu/menu/loader/source/waitsky.c "$to/"
+  done
+  cp "$root/build-menu/menu/loader/include/sky.h" resources/wiiflow_game_booter/source/
   cd resources/wiiflow_game_booter
   sed -i 's/\r$//' source/main.cpp source/disc.h source/disc.c source/apploader.c homemenu/payload.c
   git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/launch-video.patch"
@@ -78,10 +83,11 @@ git init -q "$root/build-menu/flow"
   else
     # The same for Wii games, in PowerPC assembly.
     cp "$root"/nintendont/booter/GameScan.{S,h} source/
+    cp "$root"/nintendont/ppc/sky_{strip,row}.S source/
     sed -i 's/\r$//' source/{apploader,homemenu,patchcode,videopatch}.c
     git -C ../.. apply --whitespace=nowarn --directory=resources/wiiflow_game_booter "$root/nintendont/booter/game-scan.patch"
   fi
-  sed -i "/^CFLAGS[[:space:]]*=/a CFLAGS += $ppc_flags" Makefile
+  sed -i "/^CFLAGS[[:space:]]*=/a CFLAGS += $ppc_flags $ag_flags" Makefile
   # Favor compact code in the memory-limited pause screen. Keep the original linker size assertion.
   sed -i 's/gcc -Os /gcc -Oz -Wl,-Map=home.map /' homemenu/make.sh
   bash -e homemenu/make.sh || { grep -E '^\.all|_end =' homemenu/home.map || true; exit 1; }

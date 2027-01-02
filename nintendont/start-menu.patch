@@ -32313,10 +32313,10 @@ index 0000000..c58a07d
 +static const short tileRect[TILES][4]={{40,48,360,216},{412,62,176,188},{40,264,140,124},{180,264,140,124},{320,264,140,124},{460,264,140,124}};
 diff --git a/loader/include/launch.h b/loader/include/launch.h
 new file mode 100644
-index 0000000..d9e08b4
+index 0000000..898f8de
 --- /dev/null
 +++ b/loader/include/launch.h
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,47 @@
 +#ifndef __LAUNCH_H__
 +#define __LAUNCH_H__
 +#include <gctypes.h>
@@ -32342,16 +32342,13 @@ index 0000000..d9e08b4
 +/* The arguments in the meta.xml next to a program, each with a 0 after it. */
 +u32 Launch_MetaArgs(const char *path, char *args, u32 max);
 +
-+/* Starts what Launch_Load() read, with its path and these arguments. Shuts
-+ * everything down first and doesn't come back.
-+ * sameIOS: leave the IOS as it is, for a program that restarts it by itself. */
-+/* What is on the screen stays there until the next program has set up its own picture, with the dots (waitdots.h)
-+ * in it. Returns its lines. The drawing thread must be gone, and GRRLIB_ExitLight() has to follow. */
-+int Launch_Hold(const s16 *place, u32 from);
 +void Launch_KernelImage(const s16 *place, const s16 *rise);
 +void Launch_KernelFrame(void);
 +void Launch_SkyWait(bool begin);
 +
++/* Starts what Launch_Load() read, with its path and these arguments. Shuts
++ * everything down first and doesn't come back.
++ * sameIOS: leave the IOS as it is, for a program that restarts it by itself. */
 +void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS);
 +
 +/* The same when the main thread hangs in the USB drive: that one is left as it is, asking it would hang here too. */
@@ -33935,23 +33932,19 @@ index 0000000..a9ed1c6
 +#endif
 diff --git a/loader/include/waitdots.h b/loader/include/waitdots.h
 new file mode 100644
-index 0000000..bdf20a3
+index 0000000..f705f33
 --- /dev/null
 +++ b/loader/include/waitdots.h
-@@ -0,0 +1,214 @@
-+/* The three dots that jump under a game's cover while it starts. Three programs take turns until the game has the
-+ * screen (the start menu, games.dol and ext_booter.bin), and this keeps the dots going in the picture that stays up
-+ * meanwhile. It runs in the picture interrupt and writes straight into the picture, so it needs nothing that is being
-+ * set up or put away. The same file is in all three. GPLv2. */
+@@ -0,0 +1,201 @@
++/* The three dots under a game's cover while Nintendont's kernel gets ready and nothing else can draw. This runs in the
++ * picture interrupt and writes straight into the picture, so it needs nothing that is being set up or put away. What
++ * games.dol needs of it is the clock. While a Wii game starts, waitsky.h draws instead. GPLv2. */
 +#ifndef __WAITDOTS_H__
 +#define __WAITDOTS_H__
 +#include <gccore.h>
 +#include <string.h>
 +#include <ogc/lwp_watchdog.h>
 +
-+/* where the start menu keeps its last picture, 640 wide; nothing uses that part of MEM2 before the next program has it */
-+#define HELD_PICTURE	((u8*)0x90A00000)
-+#define HELD_SIZE		(640 * 2 * 576)
 +/* 1/16 of a pixel of 640 x 480: the middle dot, the way to the next one, half a dot's width and height */
 +enum { DOTS_X, DOTS_Y, DOTS_STEP, DOTS_RX, DOTS_RY, DOTS_PLACE };
 +
@@ -34118,15 +34111,6 @@ index 0000000..bdf20a3
 +	dots.at = picture + dots.top * 1280 + dots.left * 2;
 +}
 +
-+__attribute__((unused)) static void Dots_Begin(u8 *picture, int height, const s16 place[DOTS_PLACE], u32 from)
-+{
-+	Dots_Prime(picture, height, place, from);
-+	if (!dots.at)
-+		return;
-+	Dots_Draw(0);
-+	VIDEO_SetPostRetraceCallback(Dots_Draw);
-+}
-+
 +/* Leave all three dots on screen between programs. Restore only moving lights. */
 +__attribute__((unused)) static void Dots_End(void)
 +{
@@ -34152,6 +34136,71 @@ index 0000000..bdf20a3
 +	}
 +	__sync_synchronize();
 +}
++#endif
+diff --git a/loader/include/waitsky.h b/loader/include/waitsky.h
+new file mode 100644
+index 0000000..1d26baf
+--- /dev/null
++++ b/loader/include/waitsky.h
+@@ -0,0 +1,59 @@
++/* The moving background behind a Wii game's cover while the game starts. Three programs take turns until the game has the
++ * screen (the start menu, games.dol and ext_booter.bin), and each of them draws it with the graphics chip, in a thread of
++ * its own, so it moves whatever the main thread waits for. What the next one needs to go on with the same picture stays
++ * in MEM2 in between. waitsky.c and this file are in all three. GPLv2. */
++#ifndef __WAITSKY_H__
++#define __WAITSKY_H__
++#include <gccore.h>
++#include <stdbool.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Nothing else uses this part of MEM2 until the game's own data comes: games.dol leaves it out of its heap, and the
++ * programs themselves are at 0x91000000 before they start. */
++#define WAITSKY_AT		0x90A00000
++#define WAITSKY_PICTURE	(640 * 2 * 576)	// two pictures for the TV, in turns
++#define WAITSKY_TALL	528				// lines that the graphics chip has at most
++#define WAITSKY_COVER	(WAITSKY_AT + 2 * WAITSKY_PICTURE)	// what is in front of the sky, RGBA8, times its own alpha
++#define WAITSKY_BEHIND	(WAITSKY_COVER + 640 * WAITSKY_TALL * 4)	// how much of the sky shows there, I8
++#define WAITSKY_KEPT	(WAITSKY_BEHIND + 640 * WAITSKY_TALL)
++#define WAITSKY_SIZE	(WAITSKY_KEPT + 0x100 - WAITSKY_AT)
++#define WAITSKY_MAGIC	0x41475332
++
++typedef struct
++{
++	u32 magic;
++	u32 front;			// the picture on the TV, 0 or 1
++	double time;		// of the sky, see sky.h
++	float light, round;
++	float dx, dy;		// how far the layout has drifted
++	float waited;		// seconds since the game was picked
++	float x, y, step, rx, ry, jump;	// the dots: the middle one, the way to the next, half their size, how high they jump
++	u32 which, dots;	// which sky; whether the dots were there already
++	GXRModeObj mode;
++} WaitSky;
++
++/* The start menu: fills this in (not magic and front) after it has made WAITSKY_COVER and WAITSKY_BEHIND. */
++WaitSky *WaitSky_New(void);
++void WaitSky_Ready(void);
++
++/* whether the program before this one left a picture */
++bool WaitSky_There(void);
++/* After VIDEO_Init(), for a program that has nothing else to draw: sets up the video as it was, and GX. fifo: in main
++ * memory, 32 byte aligned, at least GX_FIFO_MINSIZE. */
++void WaitSky_SetUp(void *fifo, u32 size);
++/* Starts to draw. mode: the picture's, or NULL: as in the program before. Nothing else may use GX from here to
++ * WaitSky_End(). False: it can't. */
++bool WaitSky_Begin(const GXRModeObj *mode);
++/* Stops; the last picture stays on the TV. Returns it (cached, 640 wide), or NULL when nothing was being drawn. */
++u8 *WaitSky_End(void);
++bool WaitSky_On(void);
++/* the one of the two pictures that isn't on the TV */
++u8 *WaitSky_Other(const u8 *picture);
++
++#ifdef __cplusplus
++}
++#endif
 +#endif
 diff --git a/loader/include/wiitimes.h b/loader/include/wiitimes.h
 new file mode 100644
@@ -45567,10 +45616,10 @@ index 0000000..e141e87
 +#endif
 diff --git a/loader/source/launch.c b/loader/source/launch.c
 new file mode 100644
-index 0000000..89ea96a
+index 0000000..019cafc
 --- /dev/null
 +++ b/loader/source/launch.c
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,486 @@
 +/* Starts another program from the menu. The idea and the booter are after the
 + * app booter by Dimok and Segher Boessenkool, and SlippWii's forwarder. GPLv2. */
 +#include <gccore.h>
@@ -45592,6 +45641,7 @@ index 0000000..89ea96a
 +#include "power.h"
 +#include "booter_bin.h"
 +#include "waitdots.h"
++#include "waitsky.h"
 +#include "menu_stub_bin.h"
 +
 +/* All of this is in the part of MEM2 that later becomes the GameCube's audio
@@ -45915,8 +45965,6 @@ index 0000000..89ea96a
 +	DCFlushRange((void*)0x80003100, 0x40);
 +}
 +
-+static bool holding = false;
-+
 +/* Melee stays in this executable. Poll the existing XFB only after the
 + * last render and only while waiting for the kernel. Never register a
 + * callback here: the error UI or GX teardown can take over at any poll. */
@@ -45995,24 +46043,6 @@ index 0000000..89ea96a
 +	}
 +}
 +
-+int Launch_Hold(const s16 *place, u32 from)
-+{
-+	const u32 size = rmode->fbWidth * 2 * rmode->xfbHeight;
-+	void *const shown = VIDEO_GetNextFramebuffer();
-+	if (shown == NULL || rmode->fbWidth != 640 || size > HELD_SIZE)	// where the second program was: it is started or dropped by now
-+		return 0;
-+	GX_DrawDone(); // finish the last display copy before reading it back
-+	DCInvalidateRange(MEM_K1_TO_K0(shown), size);
-+	memcpy(HELD_PICTURE, MEM_K1_TO_K0(shown), size);
-+	Dots_Begin(HELD_PICTURE, rmode->xfbHeight, place, from);
-+	DCFlushRange(HELD_PICTURE, size);
-+	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(HELD_PICTURE));
-+	VIDEO_Flush();
-+	VIDEO_WaitVSync();
-+	holding = true;
-+	return rmode->xfbHeight;
-+}
-+
 +void Launch_Run(const char *path, const char *args, u32 argsSize, bool sameIOS)
 +{
 +	struct __argv *a = (struct __argv*)ARGS_ADDR;
@@ -46048,7 +46078,7 @@ index 0000000..89ea96a
 +	DCFlushRange(BOOTER_ADDR, booter_bin_size);
 +	ICInvalidateRange(BOOTER_ADDR, booter_bin_size);
 +
-+	if (!holding && !sameIOS)
++	if (!WaitSky_On() && !sameIOS)
 +	{
 +		VIDEO_SetBlack(TRUE);
 +		VIDEO_Flush();
@@ -46065,6 +46095,7 @@ index 0000000..89ea96a
 +	Tap_Stop();
 +	if (Tap_Seen())
 +		Tap_Cut();
++	WaitSky_End();	// the last picture stays
 +	Dots_End();
 +	SYS_ResetSystem(SYS_SHUTDOWN, 0, 0);
 +	if (!sameIOS)
@@ -52562,10 +52593,10 @@ index 0000000..3c46944
 +}
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..5be3d42
+index 0000000..ffb66b7
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3373 @@
+@@ -0,0 +1,3446 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -52594,6 +52625,7 @@ index 0000000..5be3d42
 +#include "sky.h"
 +#include "wiitimes.h"
 +#include "waitdots.h"
++#include "waitsky.h"
 +#include "agsound.h"
 +#include "../../common/include/Ahead.h"
 +#include "online_cover_bin.h"
@@ -54164,6 +54196,7 @@ index 0000000..5be3d42
 +static float moved = 1, started = 0;	// how far, 0 to 1
 +static float startWait = 0;		// seconds since something was picked
 +static bool startDots = false;
++static float startDotsY;
 +static bool cubePose;
 +static s16 cubeRise[3];
 +static Rect tileFrom, startFrom;
@@ -54307,19 +54340,20 @@ index 0000000..5be3d42
 +		game = true;
 +	}
 +	textLine(line, game ? 326 : 216, CREAM);
++	startDotsY = game ? 384 : 274;
 +	if (now == FAVORITE ? (favKnown || Page_Argument("melee") != NULL) && Page_Argument("again") == NULL && (comesBack(&fav) || isOnline(&fav))
 +		: now == LISTED && (listedBack || listedOnline))
 +		text(0, "Tap the Wii's power button to come back to Afterglow", 404, SOFT);
 +	if (now == FAVORITE || now == LISTED || now == DISC)
 +		text(0, tips[tipIndex], cube ? 426 : 416, SOFT);
-+	cubePose = cube && game && started >= 1;
++	cubePose = game && started >= 1 && (cube || startDots);
 +	if (startDots || (cube && started >= 1))
 +		for (i = 0; i < 3; i++)
 +		{
-+			const float up = game && !cube ? 0.f : sinf(startWait * 5.f - i * .8f);
++			const float up = sinf(startWait * 5.f - i * .8f);
 +			if (cubePose)
 +				cubeRise[i] = (s16)((up > 0 ? up * 9 : 0) * layoutH * 16);
-+			nine(pill, 320 - 6 + (i - 1) * 24, (game ? 384 : 274) - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
++			nine(pill, 320 - 6 + (i - 1) * 24, startDotsY - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
 +		}
 +}
 +
@@ -54344,6 +54378,79 @@ index 0000000..5be3d42
 +			const float up = sinf(waited * 5.f - i * .8f);
 +			nine(pill, 320 - 6 + (i - 1) * 24, 384 - (up > 0 ? up * 9 : 0), 12, 12, 6, 0xFFB46EFF);
 +		}
++}
++
++/* For a Wii game: all of drawStart() but the sky and the dots goes where the next programs find it, and they draw both
++ * again behind and in front of it, see waitsky.h. Drawn on black it is what it adds; how much brighter it gets on white
++ * is what it lets through. */
++static bool wantSky = false;
++
++static void takeFront(void)
++{
++	static const u8 ground[2] = { 0, 255 };
++	const bool dots = startDots;
++	WaitSky *k;
++	int i, n;
++	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);	// GRRLIB_Render() may have left the depth test on
++	GX_SetCopyFilter(GX_FALSE, NULL, GX_FALSE, NULL);	// that is for what goes to the TV
++	GX_SetTexCopySrc(0, 0, 640, rmode->efbHeight);
++	startDots = false;
++	for (n = 0; n < 2; n++)
++	{
++		SkyCorner c[4];
++		Mtx m;
++		for (i = 0; i < 4; i++)
++		{
++			c[i].x = i & 1 ? 650 : -10;
++			c[i].y = i & 2 ? 650 : -10;
++			c[i].r = c[i].g = c[i].b = ground[n];
++			c[i].a = 255;
++		}
++		setPlain();
++		setSpread(true);
++		guMtxTrans(m, 0, 0, -100.f);
++		GX_LoadPosMtxImm(m, GX_PNMTX0);
++		endQuads();
++		drawStrip(c, 4, false);
++		setSpread(false);
++		setView(whole);
++		started = 1 - .0001f;	// no dots, for GameCube games neither
++		drawStart();
++		started = 1;
++		if (n == 1)
++		{
++			setPlain();
++			setSpread(true);
++			beginQuads((void*)WAITSKY_COVER, 640, rmode->efbHeight, GX_TF_RGBA8);
++			GX_SetBlendMode(GX_BM_SUBTRACT, GX_BL_ONE, GX_BL_ONE, GX_LO_CLEAR);
++			quad(0, 0, 640, rmode->efbHeight, 0, 0, 1, 1, 0xFFFFFFFF);
++			GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
++			endQuads();
++		}
++		GX_SetTexCopyDst(640, rmode->efbHeight, n == 0 ? GX_TF_RGBA8 : GX_CTF_R8, GX_FALSE);
++		GX_CopyTex((void*)(n == 0 ? WAITSKY_COVER : WAITSKY_BEHIND), GX_FALSE);
++		GX_PixModeSync();
++		GX_InvalidateTexAll();
++	}
++	GX_DrawDone();
++	startDots = dots;
++	k = WaitSky_New();
++	k->time = skyFrom + calm.time;
++	k->light = calm.tint;
++	k->round = wideTV ? NARROW : 1;
++	k->which = sky_which;
++	k->dx = calm.dx;
++	k->dy = calm.dy;
++	k->waited = startWait;
++	k->dots = dots;
++	k->x = 320 + calm.dx;	// as in drawStart()
++	k->y = screenY(startDotsY + 6) + calm.dy;
++	k->step = 24 * layoutW;
++	k->rx = 6 * layoutW;
++	k->ry = 6 * layoutH;
++	k->jump = 9 * layoutH;
++	k->mode = *rmode;
++	WaitSky_Ready();
 +}
 +
 +/* Draws the page or the home screen, and what moves between them; gives the page the buttons. */
@@ -54657,6 +54764,8 @@ index 0000000..5be3d42
 +		if (ending)
 +			break;
 +	}
++	if (wantSky && started >= 1 && rmode->fbWidth == 640 && rmode->efbHeight <= WAITSKY_TALL && rmode->xfbHeight <= 576)
++		takeFront();
 +	setSpread(true);	// as GRRLIB had it
 +	return NULL;
 +}
@@ -54868,13 +54977,16 @@ index 0000000..5be3d42
 +static void stopMenu(bool keepMusic)
 +{
 +	GRRLIB_texImg *const all[] = { bg, font, glow, shadow, pill, saver, word, symbols, hand[0], hand[1], hand[2], hand[3] };
++	bool sky = false;
 +	u32 i;
 +	if (!running)
 +		return;
 +	quit = true;
 +	LWP_JoinThread(thread, NULL);
 +	// Keep drawing through potentially blocking page and network shutdown.
-+	if (keepMusic && started >= 1 && calm.dark <= 0 && !Tap_Seen())
++	if (wantSky && WaitSky_There() && WaitSky_Begin(rmode))
++		sky = true;
++	else if (keepMusic && started >= 1 && calm.dark <= 0 && !Tap_Seen())
 +	{
 +		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16,
 +			24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
@@ -54882,12 +54994,13 @@ index 0000000..5be3d42
 +		Launch_SkyWait(true);
 +	}
 +	Host_Stop();	// the pages' threads, sockets and memory
-+	if (keepMusic)
-+		Launch_SkyWait(false);
-+	else
++	if (!keepMusic)
 +		stopMusic();
++	else if (!sky)
++		Launch_SkyWait(false);
 +	running = false;
-+	GX_SetCurrentGXThread();
++	if (!sky)
++		GX_SetCurrentGXThread();
 +	for (i = 0; i < sizeof(all) / sizeof(all[0]); i++)
 +		if (all[i] != NULL)	// the word is only there after an opening
 +			GRRLIB_FreeTexture(all[i]);
@@ -55089,20 +55202,11 @@ index 0000000..5be3d42
 +	Launch_AheadDrop();	// it may still be reading another program
 +	if (wii || sameIOS)
 +		AgSound_MusicLevel(0, 110);	// fade during graphics shutdown, after any slow card writes
++	wantSky = hold && running && page != HOST_PLAY;
++	WaitSky_New();	// what was there before counts no more
 +	stopMenu(keepMusic);
-+	if (hold && started >= 1 && page != HOST_PLAY)
-+	{
-+		// the dots' place, as drawStart() has it
-+		const s16 place[DOTS_PLACE] = { (320 + calm.dx) * 16, (screenY(390) + calm.dy) * 16, 24 * layoutW * 16, 6 * layoutW * 16, 6 * layoutH * 16 };
-+		const int lines = Launch_Hold(place, pickedAt);
-+		if (lines > 0)
-+		{
-+			size = at + sprintf((char*)args + at, "held=%d,%d,%d,%d,%d,%d", lines, place[0], place[1], place[2], place[3], place[4]) + 1;
-+			GRRLIB_ExitLight();
-+		}
-+		else
-+			GRRLIB_Exit();	// no replacement scanout was installed
-+	}
++	if (WaitSky_On())	// it uses GX until Launch_Run() stops it
++		size = at + sprintf((char*)args + at, "waitsky") + 1;
 +	else if (!sameIOS)
 +		GRRLIB_Exit();
 +	Launch_SetReturn();
@@ -60500,6 +60604,293 @@ index a12e7a6..e486fd2 100644
  
  	return retval;
  }
+diff --git a/loader/source/waitsky.c b/loader/source/waitsky.c
+new file mode 100644
+index 0000000..a49dd7e
+--- /dev/null
++++ b/loader/source/waitsky.c
+@@ -0,0 +1,281 @@
++/* See waitsky.h. GPLv2. */
++#include <gccore.h>
++#include <malloc.h>
++#include <string.h>
++#include <ogc/lwp_watchdog.h>
++#include "waitsky.h"
++#include "sky.h"
++
++static WaitSky *const kept = (WaitSky*)WAITSKY_KEPT;
++static u8 stack[16384] ATTRIBUTE_ALIGN(32);
++static lwp_t thread = LWP_THREAD_NULL;
++static volatile bool on = false, quit = false;
++
++_Static_assert(sizeof(WaitSky) <= 0x100, "room for WaitSky");
++
++static u8 *picture(u32 n)
++{
++	return (u8*)WAITSKY_AT + (n & 1) * WAITSKY_PICTURE;
++}
++
++WaitSky *WaitSky_New(void)
++{
++	memset(kept, 0, sizeof(*kept));
++	return kept;
++}
++
++void WaitSky_Ready(void)
++{
++	kept->magic = WAITSKY_MAGIC;
++	DCFlushRange(kept, sizeof(*kept));
++}
++
++bool WaitSky_There(void)
++{
++	return kept->magic == WAITSKY_MAGIC && kept->front < 2 && kept->mode.fbWidth == 640 && kept->mode.xfbHeight <= 576 &&
++		kept->mode.efbHeight <= WAITSKY_TALL;
++}
++
++bool WaitSky_On(void)
++{
++	return on;
++}
++
++u8 *WaitSky_Other(const u8 *p)
++{
++	return picture(p == picture(0) ? 1 : 0);
++}
++
++#if defined(__powerpc__) && (defined(HW_RVL) || defined(GEKKO)) && !defined(AFTERGLOW_PORTABLE)
++extern void ag_sky_emit(const SkyCorner *, int, u32, volatile void *);
++#define emit(c, n) ag_sky_emit(c, n, 256, wgPipe)
++#else
++static void emit(const SkyCorner *c, int n)
++{
++	for (; n > 0; n--, c++)
++	{
++		GX_Position3f32(c->x, c->y, 0);
++		GX_Color4u8(c->r, c->g, c->b, c->a);
++	}
++}
++#endif
++
++static int adding;	// -1: not known
++
++static void strip(const SkyCorner *c, int n, bool add)
++{
++	if (adding != add)
++		GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, add ? GX_BL_ONE : GX_BL_INVSRCALPHA, GX_LO_CLEAR);
++	adding = add;
++	if (n == 0)
++		return;
++	GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT0, n);
++	emit(c, n);
++	GX_End();
++}
++
++/* One of the three, round and with a soft edge: a whole one and then the ring around it. */
++#define ROUND	20
++static void dot(float x, float y)
++{
++	static SkyCorner c[2 * ROUND + 2];
++	int i, ring;
++	for (ring = 0; ring < 2; ring++)
++	{
++		for (i = 0; i <= ROUND; i++)
++		{
++			const float w = i * 6.2831853f / ROUND, u = Sky_Cos(w), v = Sky_Sin(w);
++			SkyCorner *k = &c[2 * i];
++			k[0].x = x + u * (kept->rx - .5f);
++			k[0].y = y + v * (kept->ry - .5f);
++			k[1].x = ring ? x + u * (kept->rx + .5f) : x;
++			k[1].y = ring ? y + v * (kept->ry + .5f) : y;
++			k[0].r = k[1].r = 0xFF;
++			k[0].g = k[1].g = 0xB4;
++			k[0].b = k[1].b = 0x6E;
++			k[0].a = 255;
++			k[1].a = ring ? 0 : 255;
++		}
++		strip(c, 2 * ROUND + 2, false);
++	}
++}
++
++static void setUp(void)
++{
++	static GXTexObj cover, behind;
++	GXRModeObj *const m = &kept->mode;
++	Mtx44 p;
++	Mtx t;
++	guOrtho(p, 0, m->efbHeight, 0, 640, 0, 1000.f);
++	GX_LoadProjectionMtx(p, GX_ORTHOGRAPHIC);
++	guMtxTrans(t, 0, 0, -100.f);
++	GX_LoadPosMtxImm(t, GX_PNMTX0);
++	GX_SetCurrentMtx(GX_PNMTX0);
++	GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
++	GX_SetScissor(0, 0, 640, m->efbHeight);
++	GX_SetCullMode(GX_CULL_NONE);
++	GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
++	GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
++	GX_SetColorUpdate(GX_TRUE);
++	GX_SetAlphaUpdate(GX_FALSE);
++	GX_SetNumChans(1);
++	GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
++	GX_SetNumIndStages(0);
++	GX_SetTevDirect(GX_TEVSTAGE0);
++	GX_SetTevDirect(GX_TEVSTAGE1);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
++	GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
++	GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
++
++	GX_SetCopyClear((GXColor){ 0, 0, 0, 255 }, 0x00FFFFFF);
++	GX_SetDispCopySrc(0, 0, 640, m->efbHeight);
++	GX_SetDispCopyDst(640, GX_SetDispCopyYScale(GX_GetYScaleFactor(m->efbHeight, m->xfbHeight)));
++	GX_SetCopyFilter(m->aa, m->sample_pattern, GX_TRUE, m->vfilter);
++	GX_SetFieldMode(m->field_rendering, m->viHeight == 2 * m->xfbHeight ? GX_ENABLE : GX_DISABLE);
++	GX_SetDispCopyGamma(GX_GM_1_0);
++
++	GX_InvalidateTexAll();
++	// texel for pixel
++	GX_InitTexObj(&cover, (void*)WAITSKY_COVER, 640, m->efbHeight, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
++	GX_InitTexObjLOD(&cover, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
++	GX_LoadTexObj(&cover, GX_TEXMAP0);
++	GX_InitTexObj(&behind, (void*)WAITSKY_BEHIND, 640, m->efbHeight, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
++	GX_InitTexObjLOD(&behind, GX_NEAR, GX_NEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
++	GX_LoadTexObj(&behind, GX_TEXMAP1);
++}
++
++static void colors(void)	// corners with a color and nothing else
++{
++	GX_ClearVtxDesc();
++	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
++	GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
++	GX_SetNumTexGens(0);
++	GX_SetNumTevStages(1);
++	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
++	GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
++	adding = -1;
++}
++
++/* the cover, the words and the dark over the sky: cover + sky * behind */
++static void drawCover(void)
++{
++	const int h = kept->mode.efbHeight;
++	int i;
++	GX_ClearVtxDesc();
++	GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
++	GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
++	GX_SetNumTexGens(1);
++	GX_SetNumTevStages(2);
++	GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
++	GX_SetTevOp(GX_TEVSTAGE0, GX_REPLACE);
++	GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
++	GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
++	GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
++	GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
++	GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
++	GX_SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_SRCALPHA, GX_LO_CLEAR);
++	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
++	for (i = 0; i < 4; i++)
++	{
++		const int right = i == 1 || i == 2, low = i >= 2;
++		GX_Position3f32(right * 640, low * h, 0);
++		GX_TexCoord2f32(right, low);
++	}
++	GX_End();
++}
++
++static void frame(void)
++{
++	const int h = kept->mode.efbHeight;
++	int i;
++	GX_SetViewport(kept->dx, kept->dy, 640, h, 0, 1);
++	colors();
++	sky_which = kept->which;
++	sky_round = kept->round;
++	sky_sun = 1;
++	Sky_Draw(kept->time, kept->light, strip);
++	GX_SetViewport(0, 0, 640, h, 0, 1);
++	drawCover();
++	if (kept->dots || kept->waited > .8f)
++	{
++		kept->dots = 1;
++		colors();
++		for (i = 0; i < 3; i++)
++		{
++			const float up = Sky_Sin(kept->waited * 5.f - i * .8f);
++			dot(kept->x + (i - 1) * kept->step, kept->y - (up > 0 ? up * kept->jump : 0));
++		}
++	}
++	GX_DrawDone();
++	GX_CopyDisp(MEM_K0_TO_K1(picture(kept->front ^ 1)), GX_TRUE);
++	GX_DrawDone();	// all of it is there before the TV gets it
++}
++
++static void *draw(void *unused)
++{
++	u64 last = gettime();
++	(void)unused;
++	GX_SetCurrentGXThread();
++	setUp();
++	while (!quit)
++	{
++		// What took long doesn't make it jump, and neither does the change to the next program.
++		const u64 now = gettime();
++		float dt = ticks_to_microsecs(now - last) / 1000000.f;
++		last = now;
++		if (!(dt >= 0 && dt < .05f))
++			dt = .05f;
++		kept->time += dt;
++		kept->waited += dt;
++		frame();
++		kept->front ^= 1;
++		VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(picture(kept->front)));
++		VIDEO_Flush();
++		VIDEO_WaitVSync();
++	}
++	GX_AbortFrame();
++	GX_Flush();
++	return NULL;
++}
++
++void WaitSky_SetUp(void *fifo, u32 size)
++{
++	if (!WaitSky_There())
++		return;
++	// VIDEO_Init() forgot which lines belong to which field
++	VIDEO_Configure(&kept->mode);
++	VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(picture(kept->front)));
++	VIDEO_SetBlack(FALSE);
++	VIDEO_Flush();
++	GX_Init(fifo, size);
++}
++
++bool WaitSky_Begin(const GXRModeObj *mode)
++{
++	if (on || !WaitSky_There())
++		return on;
++	if (mode != NULL)
++	{
++		if (mode->fbWidth != 640 || mode->xfbHeight > 576 || mode->efbHeight != kept->mode.efbHeight)
++			return false;
++		kept->mode = *mode;
++	}
++	quit = false;
++	on = true;
++	if (LWP_CreateThread(&thread, draw, NULL, stack, sizeof(stack), 70) < 0)	// the main threads have 64
++		on = false;
++	return on;
++}
++
++u8 *WaitSky_End(void)
++{
++	if (!on)
++		return NULL;
++	quit = true;
++	LWP_JoinThread(thread, NULL);
++	thread = LWP_THREAD_NULL;
++	on = false;
++	DCFlushRange(kept, sizeof(*kept));
++	return picture(kept->front);
++}
 diff --git a/loader/source/wiitimes.c b/loader/source/wiitimes.c
 new file mode 100644
 index 0000000..0af258b

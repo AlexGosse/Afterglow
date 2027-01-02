@@ -9,7 +9,7 @@ from check import DST
 def build(tmp):
     patch = (ROOT/"nintendont/launch-video.patch").read_text()
     assert "+\t\tBeforeGameRead(dst, len);\n \t\tWDVD_Read(dst, len, offset);" in patch
-    assert "else if (!usesMEM2 && !retired)" in patch
+    assert "Disc_SetVMode(vmode, vmode_reg, faded || retired, blackRoom);" in patch
     def added(s):
         return "\n".join(l[1:] for l in s.splitlines() if l.startswith((" ","+")))
     guard = added(patch[patch.index("+static bool blackRoom"):patch.index("+#if defined(__powerpc__)",patch.index("+static bool blackRoom"))])
@@ -34,7 +34,11 @@ static int field;
 #define MEM_K0_TO_K1(p) (p)
 #define DCFlushRange(addr,len) ((void)0)
 #define VIDEO_SetNextFramebuffer(p) (*out++='P')
-#define VIDEO_SetPostRetraceCallback(cb) (*out++='D')
+#define WAITSKY_AT 0x90A00000
+#define WAITSKY_SIZE 0x300000
+static bool sky;
+static bool WaitSky_On() { return sky; }
+static u8 *WaitSky_End() { *out++='D'; sky=false; return 0; }
 #define VIDEO_Configure(p) (*out++='C')
 #define VIDEO_SetBlack(b) (*out++=(b?'B':'!'))
 #define VIDEO_Flush() (*out++='F')
@@ -45,7 +49,7 @@ static int field;
 extern "C" void entry(u8 *trace,u32 address,int len,int lines,int config,int faded) {
     out=trace;
     normalCFG.picture=(u8*)0x91900000;normalCFG.pictureLines=lines;
-    blackRoom=true;retired=false;
+    blackRoom=true;retired=false;sky=config>>8;config&=255;
     GXRModeObj m={config&1};
     field=(config>>1)&1;
     BeforeGameRead((void*)address,len);
@@ -90,6 +94,15 @@ def main():
                         assert trace==expected,(addr,cfg,trace,expected)
                         assert cpu.mem_read(0x815ffffc,len(blank)+8)==b"head"+(blank if room else sentinel)+b"tail"
                         n+=1
+        # while the sky is being drawn all of its memory counts, whatever the one picture is
+        at,size=0x90A00000,0x300000
+        for addr,length,hits in [(at-16,16,False),(at-16,17,True),(0xd0000000|at&0xffffff,32,True),(at+size-1,1,True),
+                (at+size,64,False),(0x91900000,64,False),(0x80004000,64,False)]:
+            data,_=run(state,"native",(DST,addr,length,480,0x100,0),b"",64,DST)
+            trace=data.split(b"\0")[0]
+            assert trace[:6]==(b"DBFVRR" if hits else b"RRPBFV"),(addr,length,trace)
+            assert trace[-2:]==(b"X\x12" if hits else b"A\x12")
+            n+=1
         print("PASS",n,"Wii handoffs: VI ordering, cached aliases, field sync and guarded black fill")
 
 

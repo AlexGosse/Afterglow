@@ -48,7 +48,8 @@ void run(u8 *image, u32 h, u32 line, u32 time, int init, int fault) {
         Launch_KernelImage(place, rise);
     } else if(init==2) {
         callbacks=0;
-        Dots_Begin(image,h,place,time);
+        Dots_Prime(image,h,place,time);
+        Dots_Draw(0);
     } else if(init==3) Launch_SkyWait(1);
     else if(init==4) Dots_Draw(0);
     else if(init==5) Launch_SkyWait(0);
@@ -67,7 +68,7 @@ def main():
     header, launch = extract("include/waitdots.h"), extract("source/launch.c")
     dots = header[header.index("enum { DOTS_X"):header.index("/* Every program")] + \
         header[header.index("#define DOTS_W"):header.index("#endif", header.index("/* Leave all three"))]
-    kernel = launch[launch.index("static void *kernelXfb;"):launch.index("int Launch_Hold(")]
+    kernel = launch[launch.index("static void *kernelXfb;"):launch.index("void Launch_Run(")]
     cpu, syms = build(STUBS + dots + kernel + RUN)
     cpu.mem_map(0x200000, 0x100000)
     image = 0x200020
@@ -117,13 +118,13 @@ def main():
             assert restored[k+848:k+1280] == frame[k+848:k+1280]
         call(h, 50, 2200, 4)
         assert restored == cpu.mem_read(image, size)
-        assert call(h, 5, 0, 2)[2] == 1  # ordinary Wii handoff still registers
+        call(h, 5, 0, 2)
         assert cpu.mem_read(image + (390*h//480)*1280 + 296*2, 1)[0] > 140
     for h, fault, addr in [(480, i, image) for i in range(1, 7)] + [
             (239, 0, image), (577, 0, image), (480, 0, image+2)]:
         call(h, 30, 1, 1, fault, addr)
         assert call(h, 0, 2, fault=fault, addr=addr)[1:] == (0, 0)
-    print("PASS Melee scanline rollovers, XFB guards, pulse offsets and Wii callback")
+    print("PASS Melee scanline rollovers, XFB guards, pulse offsets")
 
 
 if __name__ == "__main__":

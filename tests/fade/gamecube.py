@@ -32,7 +32,7 @@ static int cubePose=1;
 static s16 cubeRise[3];
 #define Launch_KernelImage(...) logEvent('K')
 #define Launch_SkyWait(start) logEvent((start) ? '>' : '<')
-static int holdOK, height;
+static int holdOK, height, canDraw;
 volatile char trace[64];
 static u32 pos;
 static void logEvent(char x) {trace[pos++]=x;}
@@ -55,7 +55,11 @@ static void logEvent(char x) {trace[pos++]=x;}
 #define Back_Leaving(x) logEvent('R')
 #define Launch_AheadDrop() logEvent('P')
 #define screenY(y) (y)
-#define Launch_Hold(place,time) (logEvent('C'),height)
+static int rmode, wantSky, skyOn;
+#define WaitSky_New() logEvent('N')
+#define WaitSky_There() (height != 0 && started >= 1)
+#define WaitSky_Begin(mode) (logEvent('W'), skyOn = canDraw)
+#define WaitSky_On() skyOn
 #define sprintf(...) (logEvent('T'),1)
 #define Launch_SetReturn() logEvent('U')
 #define Launch_Run(...) logEvent('Z')
@@ -67,6 +71,8 @@ RUN = r"""
 void run(int scenario) {
     pos=quit=0;
     running=1;
+    wantSky=skyOn=0;
+    canDraw=scenario!=8;
     musicState=MUSIC_PLAYS;
     started=scenario!=6;
     holdOK=scenario!=3;
@@ -88,7 +94,6 @@ def source():
     block = patch.split("+++ b/loader/source/quickmenu.c\n")[1].split("\ndiff --git")[0]
     quick = "\n".join(line[1:] for line in block.splitlines() if line.startswith("+"))
     assert "if (startDots || (cube && started >= 1))" in quick
-    assert "game && !cube ? 0.f : sinf(" in quick
     main = patch.split("+++ b/loader/source/main.c\n")[1].split("\ndiff --git")[0]
     assert "if(BlackBoot)\n+\t\t{\n+\t\t\tLaunch_KernelFrame();" in main
     assert "usleep(1000);\n+\t\t\tcontinue;" in main
@@ -98,7 +103,8 @@ def source():
     handoff = patch.split("+++ b/loader/source/launch.c\n")[1].split("\ndiff --git")[0]
     handoff = handoff[handoff.index("void Launch_Run("):]
     assert handoff.index("Launch_SkyWait(true)") < handoff.index("closeAll();") < handoff.index("Launch_SkyWait(false)") < handoff.index("Quick_BlackExit();")
-    assert "if (!holding && !sameIOS)" in handoff
+    assert "if (!WaitSky_On() && !sameIOS)" in handoff
+    assert handoff.index("closeAll();") < handoff.index("WaitSky_End();") < handoff.index("SYS_ResetSystem(SYS_SHUTDOWN")
     return STUBS + shutdown + launch + RUN
 
 
@@ -125,18 +131,20 @@ def build(code):
 def main():
     cpu, symbols = build(source())
     # J/H/G join the draw thread, stop pages and reclaim GX. B/F/V blank
-    # VI before light exit (L). C/T capture and publish a held image.
+    # VI before light exit (L). N forgets an older picture, W starts to draw
+    # the moving one and T tells the next program about it.
     # U installs the return stub, A/D stop DMA and release the music, and
     # Z hands control to Launch_Run. A/D must occur exactly once before Z.
     for i, (route, expected) in enumerate((
-        ("GC", "SRPMJK>H<GUADZ"),
-        ("ordinary program", "SRPJHADGXUZ"),
-        ("held Wii", "SRPMJK>H<GCTLUADZ"),
-        ("Wii without hold", "SRPMJK>H<GXUADZ"),
-        ("failed capture", "SRPMJK>H<GCXUADZ"),
-        ("emulator fallback", "SRPMJHADGXUZ"),
-        ("Wii before expansion", "SRPMJH<GXUADZ"),
+        ("GC", "SRPMNJK>H<GUADZ"),
+        ("ordinary program", "SRPNJHADGXUZ"),
+        ("moving Wii", "SRPMNJWHTUADZ"),
+        ("Wii without hold", "SRPMNJK>H<GXUADZ"),
+        ("nothing captured", "SRPMNJK>H<GXUADZ"),
+        ("emulator fallback", "SRPMNJHADGXUZ"),
+        ("Wii before expansion", "SRPMNJH<GXUADZ"),
         ("repeated shutdown", "JHADG"),
+        ("no thread for it", "SRPMNJWK>H<GXUADZ"),
     )):
         cpu.reg_write(UC_PPC_REG_LR, END)
         cpu.reg_write(UC_PPC_REG_0 + 1, END - 256)

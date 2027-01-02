@@ -349,16 +349,17 @@ index 56a7a19..9438b9c 100644
  	{
  		if (*Length > DI_READ_BUFFER_LENGTH)
 diff --git a/kernel/Patch.c b/kernel/Patch.c
-index 220fd55..338d03f 100644
+index 220fd55..2c57a44 100644
 --- a/kernel/Patch.c
 +++ b/kernel/Patch.c
-@@ -121,6 +121,13 @@ u32 IsN64Emu = 0;
+@@ -121,6 +121,14 @@ u32 IsN64Emu = 0;
  #include "gecko/g_core.h"	// Core Slippi codeset
  #include "gecko/g_core_porta.h"
  #include "gecko/g_crash_output.h"
 +#include "gecko/g_lcancel_hit.h"	// Afterglow: a flash for L-cancels, see gecko/lcancel
 +#include "gecko/g_lcancel_miss.h"
 +#include "gecko/g_lcancel_both.h"
++#include "gecko/g_first_press.h"	// Afterglow: A on the first character screen, see gecko/firstpress
 +
 +// Last code in g_lag_pdhalfvb.bin: C2 at 0x801A4570 with six lines, turns 480p on
 +#define FORCE_480P_CODE_SIZE	0x38
@@ -366,7 +367,7 @@ index 220fd55..338d03f 100644
  
  // Boundaries of the tournament mode region in NTSC-U v1.02
  #define CODELIST_TOURNAMENT_BASE	0x001910E0
-@@ -3412,10 +3419,37 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
+@@ -3412,10 +3420,45 @@ void DoPatches( char *Buffer, u32 Length, u32 DiscOffset )
  				continue;
  			}
  
@@ -404,6 +405,14 @@ index 220fd55..338d03f 100644
 +			memcpy((void*)gct_cursor, flash == NIN_LCANCEL_HIT ? g_lcancel_hit : flash == NIN_LCANCEL_MISS ? g_lcancel_miss : g_lcancel_both, flashLen);
 +			sync_after_write((void*)gct_cursor, flashLen);
 +			gct_cursor += flashLen;
++		}
++
++		// Melee starts straight into the character screen, with each hand on its name box. The address is that of 1.02.
++		if (MeleeVersion == MELEE_VERSION_NTSC_2)
++		{
++			memcpy((void*)gct_cursor, g_first_press, g_first_press_size);
++			sync_after_write((void*)gct_cursor, g_first_press_size);
++			gct_cursor += g_first_press_size;
  		}
  
  		dbgprintf("Patch:Apply GCT footer 0x%08x\r\n", gct_cursor);
@@ -645,6 +654,69 @@ index 17683d2..592d0de 100644
  
  /*
   * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/kernel/gecko/firstpress/README b/kernel/gecko/firstpress/README
+new file mode 100644
+index 0000000..00aca05
+--- /dev/null
++++ b/kernel/gecko/firstpress/README
+@@ -0,0 +1,2 @@
++Melee 1.02 started straight into the character screen: an early A no longer opens the list of names under a hand that
++hasn't moved yet. tagbox.S becomes the C2 code in g_first_press.bin. The character screen only, nothing in a match.
+diff --git a/kernel/gecko/firstpress/tagbox.S b/kernel/gecko/firstpress/tagbox.S
+new file mode 100644
+index 0000000..39720f6
+--- /dev/null
++++ b/kernel/gecko/firstpress/tagbox.S
+@@ -0,0 +1,37 @@
++// At 0x80261E5C, in mnCharSel_CursorThink: A was pressed, and the game is about to look if the hand is over its player's
++// name box. If so, it opens the list of names and keeps the hand inside it until B is pressed.
++// lfs f1, 0x88(r1) was here. r31: the hand (0xC x, 0x10 y). Only r3, r12, f1 and cr0 are free here.
++// A hand starts on the name box. When Melee starts straight into the character screen, an A pressed while it loads, or
++// right after, opens the list, and the hand seems stuck. So on that first visit A does nothing to the name box as long
++// as the hand lies exactly where it started. Once it has moved, and on every later visit, all is as in the original.
++	lis	12, 0x8048
++	lbz	3, -0x62CE(12)	// the mode before this one: 0x28, the start of the game
++	cmpwi	3, 0x28
++	bne	9f
++	lbz	3, -0x62CC(12)	// the screen before this one in this mode: 0, none yet
++	cmpwi	3, 0
++	bne	9f
++	lwz	3, 0x10(31)
++	lis	12, 0xC1AC	// -21.5
++	cmpw	3, 12
++	bne	9f
++	lwz	3, 0xC(31)
++	lis	12, 0xC1F8	// -31, player 1
++	cmpw	3, 12
++	beq	1f
++	lis	12, 0xC180	// -16
++	cmpw	3, 12
++	beq	1f
++	lis	12, 0xBF80	// -1
++	cmpw	3, 12
++	beq	1f
++	lis	12, 0x4160	// 14
++	cmpw	3, 12
++	bne	9f
++1:
++	lis	12, 0x8026	// past the name box
++	ori	12, 12, 0x1F38
++	mtctr	12
++	bctr
++9:
++	lfs	1, 0x88(1)
+diff --git a/kernel/gecko/g_first_press.bin b/kernel/gecko/g_first_press.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..750640b275689501da7fa64f571a95258fd505a8
+GIT binary patch
+literal 128
+zcmX@4CKtoNz`$?Y(BRRLGuKFmnL)#$i6I5ZHUY93fb58ddIka8hJ$Nrm=i#J4<Mfh
+z$o~Q2J2o+B0ND*twv27Vei$35$1wq_M+9iTT4Im9MQtbZGQS2Eg#(HV9YA{-0AU#<
+A-~a#s
+
+literal 0
+HcmV?d00001
+
 diff --git a/kernel/gecko/g_lcancel_both.bin b/kernel/gecko/g_lcancel_both.bin
 new file mode 100644
 index 0000000000000000000000000000000000000000..106f5fbf382478a3759a82c0028b02b58f24f569

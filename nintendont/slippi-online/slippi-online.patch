@@ -1,0 +1,1477 @@
+diff --git a/Nintendont/kernel/SlippiFileWriter.c b/Nintendont/kernel/SlippiFileWriter.c
+index ba9d110..f15b861 100644
+--- a/Nintendont/kernel/SlippiFileWriter.c
++++ b/Nintendont/kernel/SlippiFileWriter.c
+@@ -84,6 +84,20 @@ void SlippiFileWriterShutdown()
+ 		thread_cancel(Slippi_Thread, 0);
+ }
+ 
++// Afterglow: set by SlippiFileWriterStop() / answered by the handler thread
++static vu32 stopRequested = 0;
++static vu32 stopped = 0;
++
++// Afterglow: let the handler thread finish its current write and close the replay file,
++// and wait until it has (2 seconds at most). It does not write after this.
++void SlippiFileWriterStop()
++{
++	u32 i;
++	stopRequested = 1;
++	for (i = 0; Slippi_Thread && i < 200 && !stopped; i++)
++		mdelay(10);
++}
++
+ void flashLED()
+ {
+ 	driveTimer = read32(HW_TIMER);
+@@ -291,6 +305,15 @@ static u32 SlippiHandlerThread(void *arg)
+ 		// Cycle time, look at const definition for more info
+ 		mdelay(THREAD_CYCLE_TIME_MS);
+ 
++		if (stopRequested)
++		{
++			if (currentFileOpen)
++				f_close(&currentFile);
++			stopped = 1;
++			while (1)
++				mdelay(THREAD_CYCLE_TIME_MS);
++		}
++
+ 		if (use_usb)
+ 		{
+ 			if (!USBStorage_IsInserted_SlippiThread())
+@@ -333,7 +356,7 @@ static u32 SlippiHandlerThread(void *arg)
+ 				continue;
+ 		}
+ 
+-		while (1)
++		while (!stopRequested)
+ 		{
+ 			// Read from memory and write to file
+ 			SlpMemError err = SlippiMemoryRead(&reader, readBuf + buffered, capacity - buffered, memReadPos);
+diff --git a/Nintendont/kernel/SlippiFileWriter.h b/Nintendont/kernel/SlippiFileWriter.h
+index c62b276..10864c2 100644
+--- a/Nintendont/kernel/SlippiFileWriter.h
++++ b/Nintendont/kernel/SlippiFileWriter.h
+@@ -6,5 +6,6 @@
+ void SlippiFileWriterInit(bool led);
+ void SlippiFileWriterUpdateRegisters();
+ void SlippiFileWriterShutdown();
++void SlippiFileWriterStop();	// Afterglow
+ 
+ #endif
+diff --git a/Nintendont/kernel/bin2h/Makefile b/Nintendont/kernel/bin2h/Makefile
+index c72e6d8..3ec62ac 100644
+--- a/Nintendont/kernel/bin2h/Makefile
++++ b/Nintendont/kernel/bin2h/Makefile
+@@ -19,7 +19,7 @@ else
+ 	endif
+ 
+ 	ifeq ($(UNAME),Linux)
+-		CFLAGS = -m32 -s -Os -static
++		CFLAGS = -s -Os -static
+ 		PLATFORM = linux
+ 	endif
+ endif
+diff --git a/Nintendont/kernel/common.c b/Nintendont/kernel/common.c
+index 9a3261a..888e10b 100644
+--- a/Nintendont/kernel/common.c
++++ b/Nintendont/kernel/common.c
+@@ -177,6 +177,68 @@ void Shutdown( void )
+ 	while(1) mdelay(100);
+ }
+ 
++/**
++ * Was the console's power button pressed? The Wii reports a press as one short
++ * pulse, however long the button is held. The interrupt flag remembers a pulse
++ * that came while the main loop was busy, with a memory card save for example.
++ * Neither counts before it has been seen at rest.
++ */
++static bool PowerLevelReady = false, PowerFlagReady = false;
++void PowerTapInit( void )
++{
++	set32(HW_GPIO_INTLVL, GPIO_POWER);
++	PowerLevelReady = PowerFlagReady = false;
++}
++bool PowerTapped( void )
++{
++	const bool Level = (read32(HW_GPIO_IN) & GPIO_POWER) != 0;
++	const bool Flag = (read32(HW_GPIO_INTFLAG) & GPIO_POWER) != 0;
++	if( (PowerLevelReady && Level) || (PowerFlagReady && Flag) )
++		return true;
++	if( !Level )
++	{
++		PowerLevelReady = true;
++		if( Flag ) // from before the game: write 1 to clear
++			write32(HW_GPIO_INTFLAG, GPIO_POWER);
++		else
++			PowerFlagReady = true;
++	}
++	return false;
++}
++
++/**
++ * Light in the disc slot: shows that a press of the power button was seen.
++ */
++void PowerLight( void )
++{
++	set32(HW_GPIO_ENABLE, GPIO_SLOT_LED);
++	set32(HW_GPIO_DIR, GPIO_SLOT_LED); // an output
++	clear32(HW_GPIO_OWNER, GPIO_SLOT_LED);
++	set32(HW_GPIO_OUT, GPIO_SLOT_LED);
++}
++
++/**
++ * Reset the whole console, so that it starts again from boot2.
++ * The caller has saved the memory card and stopped what writes to the drives.
++ */
++void Reboot( void )
++{
++	dbgprintf("Got Reboot button call\n");
++	PowerLight();
++	mdelay(300); // for the drive to finish its writes
++
++	/* The system reset pin, as Linux restarts a Wii */
++	clear32(HW_RESETS, RESETS_RSTBINB);
++	mdelay(500);
++
++	/* Still here: ask IOS (STM HotReset, same way as STM Shutdown above) */
++	set32(HW_RESETS, RESETS_RSTBINB);
++	write32(HW_IPC_ARMCTRL, 0x36);
++	s32 stm_fd = IOS_Open(stm_imm, 0);
++	IOS_Ioctl(stm_fd,0x2001,stm_in,0x20,stm_out,0x20);
++	while(1) mdelay(100);
++}
++
+ /**
+  * Change non-printable characters in a string to '_'.
+  * @param str String.
+diff --git a/Nintendont/kernel/common.h b/Nintendont/kernel/common.h
+index 17683d2..592d0de 100644
+--- a/Nintendont/kernel/common.h
++++ b/Nintendont/kernel/common.h
+@@ -32,6 +32,10 @@ void mdelay(int ms);
+ void Asciify(char *str);
+ 
+ void Shutdown(void) NORETURN;
++void Reboot(void) NORETURN;
++void PowerLight(void);
++void PowerTapInit(void);
++bool PowerTapped(void);
+ 
+ /*
+  * Since Starlet can only access MEM1 via 32-bit write and 8/16 writes
+diff --git a/Nintendont/kernel/global.h b/Nintendont/kernel/global.h
+index 49e6f2c..c2dca40 100644
+--- a/Nintendont/kernel/global.h
++++ b/Nintendont/kernel/global.h
+@@ -161,8 +161,13 @@ typedef s32(*ipccallback)(s32 result,void *usrdata);
+ #define HW_GPIO_OUT		(HW_BASE+0xE0)
+ #define HW_GPIO_DIR		(HW_BASE+0xE4)
+ #define HW_GPIO_IN		(HW_BASE+0xE8)
++#define HW_GPIO_INTLVL	(HW_BASE+0xEC)
++#define HW_GPIO_INTFLAG	(HW_BASE+0xF0)
+ #define HW_GPIO_OWNER	(HW_BASE+0xFC)
+ 
++#define HW_RESETS		(HW_BASE+0x194)
++#define RESETS_RSTBINB	(1<<0)	// clear to reset the whole console
++
+ #define GPIO_POWER		(1<<0)
+ #define GPIO_SHUTDOWN	(1<<1)
+ #define GPIO_SLOT_LED	(1<<5)
+diff --git a/Nintendont/kernel/lwbt/bte.c b/Nintendont/kernel/lwbt/bte.c
+index ac62eb5..3052dea 100644
+--- a/Nintendont/kernel/lwbt/bte.c
++++ b/Nintendont/kernel/lwbt/bte.c
+@@ -126,7 +126,9 @@ static inline s32 __bte_waitcmdfinish(struct bt_state *state)
+ 
+ 	if(!state) return ERR_VAL;
+ 
+-	while(!state->hci_cmddone)
++	// Afterglow: one second at most, a silent Bluetooth module must not keep the console on
++	u32 tries = 0;
++	while(!state->hci_cmddone && tries++ < 10000)
+ 	{
+ 		BTUpdateRegisters();
+ 		udelay(100);
+diff --git a/Nintendont/kernel/main.c b/Nintendont/kernel/main.c
+index 1266df3..253309c 100644
+--- a/Nintendont/kernel/main.c
++++ b/Nintendont/kernel/main.c
+@@ -112,6 +112,29 @@ vu32 sdhc_log_enabled = 0;
+ 
+ // ----------------------------------------------------------------------------
+ 
++// Afterglow: the game has started, so the loader isn't there any more
++static bool GameRan = false;
++
++/* Afterglow: out of a running game. The game isn't stopped, so nothing here waits for it: what is written to the
++ * drives is finished, the opponent is told, and the reset covers the rest. */
++static void BackToAfterglow(void)
++{
++	const u32 WaitStart = read32(HW_TIMER);
++	while (!DiscCheckAsync() && TimerDiffSeconds(WaitStart) < 3)
++	{
++		udelay(200);
++		BTUpdateRegisters();
++	}
++	if (ConfigGetConfig(NIN_CFG_MEMCARDEMU))
++		EXIShutdown();
++	if (so_client_online_game())
++		so_client_stop();
++	SlippiFileWriterStop();
++	if (so_client_online_game())
++		so_client_close();
++	Reboot();
++}
++
+ // The kernel entrypoint
+ int _main( int argc, char *argv[] )
+ {
+@@ -168,7 +191,10 @@ int _main( int argc, char *argv[] )
+ 		if(reset_status != 0)
+ 		{
+ 			if(reset_status == 0x0DEA)
++			{
++				GameRan = true;
+ 				break; //game selected
++			}
+ 			else if(reset_status == 0x1DEA)
+ 				goto WaitForExit;
+ 			write32(RESET_STATUS, 0);
+@@ -451,6 +477,8 @@ int _main( int argc, char *argv[] )
+ 	USBReadTimer = Now;
+ 	u32 Reset = 0;
+ 	bool SaveCard = false;
++	bool PowerWanted = false;	// Afterglow: the power button was tapped
++	u32 PowerTimer = Now;
+ 
+ 	// Enable the sensor bar (?)
+ 	set32(HW_GPIO_ENABLE, GPIO_SENSOR_BAR);
+@@ -460,6 +488,7 @@ int _main( int argc, char *argv[] )
+ 
+ 	// Remove PPC ownership of the power button GPIO pin
+ 	clear32(HW_GPIO_OWNER, GPIO_POWER);
++	PowerTapInit();
+ 
+ 	// Only enable Starlet IRQ interrupts for Broadway IPC.
+ 	// Then, reset all pending IRQ bits.
+@@ -673,7 +702,17 @@ int _main( int argc, char *argv[] )
+ 			write32(RESET_STATUS, 0);
+ 			sync_after_write((void*)RESET_STATUS, 0x20);
+ 		}
+-		if(reset_status == 0x7DEA || (read32(HW_GPIO_IN) & GPIO_POWER))
++		/* Afterglow: a tap of the power button goes back to the menu, by restarting the console. A game that is
++		 * just saving gets to the end of it: a second without a change to the memory card. */
++		if (!PowerWanted && PowerTapped())
++		{
++			PowerWanted = true;
++			PowerTimer = read32(HW_TIMER);
++			PowerLight();
++		}
++		if (PowerWanted && (!SaveCard || TimerDiffMs(Now) > 1000 || TimerDiffSeconds(PowerTimer) > 8))
++			BackToAfterglow();
++		if(reset_status == 0x7DEA)
+ 		{
+ 			DIFinishAsync();
+ 			BTE_Shutdown();
+@@ -742,10 +781,15 @@ WaitForExit:
+ 	dbgprintf("Kernel done, waiting for IOS Reload\n");
+ 	write32(RESET_STATUS, 0);
+ 	sync_after_write((void*)RESET_STATUS, 0x20);
+-	so_diag_exit_watch();	/* then the network goes: the steps are logged first */
+-	if (so_client_online_game()) {
+-		so_diag_launch_loader();
+-		so_client_close();
++	if (GameRan && so_client_online_game())
++		so_diag_exit_watch();	/* then the network goes: the steps are logged first */
++	/* Afterglow: every way out of the game restarts the console, which starts the power-on menu. (The loader
++	 * that leaves before a game goes back by itself.) */
++	if (GameRan)
++	{
++		if (so_client_online_game())
++			so_client_close();
++		Reboot();
+ 	}
+ 	while(1) mdelay(100);
+ 	return 0;
+diff --git a/Nintendont/kernel/slippi_online/so_config.h b/Nintendont/kernel/slippi_online/so_config.h
+index e648061..131c600 100644
+--- a/Nintendont/kernel/slippi_online/so_config.h
++++ b/Nintendont/kernel/slippi_online/so_config.h
+@@ -44,7 +44,7 @@
+  * the Slippi version it speaks and the system, as Slippi Dolphin's own has them ("SlippiDolphin (b: ...)
+  * (v: ...) (o: ...)", slippi-gg-api/src/lib.rs). So Slippi can tell its games
+  * from Dolphin's. A field of Slippi's own for it, when there is one, is filled in as well. */
+-#define SO_USER_AGENT "SlippWii/" SLIPPWII_VERSION " (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii)"
++#define SO_USER_AGENT "SlippWii/" SLIPPWII_VERSION " (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii) (via: Afterglow)"
+ /* Slippi's matchmaking: a WebSocket over TLS at this address (so_mm_ws.c), as Slippi Dolphin
+  * queues after 3.6.4. (3.6.4's ENet service, mm_host and mm_port, is retired: so_config.c.)
+  * Against Slippi's server this too is the build's, not a setting (so_config_finish). */
+diff --git a/Nintendont/kernel/slippi_online/so_diag.c b/Nintendont/kernel/slippi_online/so_diag.c
+index 08d9ab9..c04879a 100644
+--- a/Nintendont/kernel/slippi_online/so_diag.c
++++ b/Nintendont/kernel/slippi_online/so_diag.c
+@@ -206,23 +206,11 @@ void so_diag_exit_watch(void)
+ 
+ void so_diag_launch_loader(void)
+ {
+-	/* the Homebrew Channel: LULZ (1.1 on), OHBC (the Open Homebrew Channel), JODI, HAXX
+-	 * (older); and, with none of them on the console, the Wii Menu */
+-	static const u64 titles[] = {
+-		0x000100014C554C5AULL, 0x000100014F484243ULL, 0x000100014A4F4449ULL, 0x0001000148415858ULL,
+-		0x0000000100000002ULL,
+-	};
+-	unsigned i;
+ 	if (!test_control && !exit_asked)
+ 		return;	/* (an exit of Nintendont's own: its reload stub's to finish) */
+-	so_log("exit: starting the Homebrew Channel");
+-	for (i = 0; i < sizeof(titles) / sizeof(titles[0]); i++) {
+-		int res;
+-		so_client_flush_logs();
+-		res = so_launch_title(titles[i]);	/* restarts the console, if it works */
+-		so_log("exit: launching %08x: %d", (unsigned)titles[i], res);
+-	}
++	so_log("exit: restarting the console, back to Afterglow");
+ 	so_client_flush_logs();
++	Reboot();
+ }
+ 
+ void so_diag_request_exit(const char *who)
+diff --git a/Nintendont/kernel/slippi_online/so_files.c b/Nintendont/kernel/slippi_online/so_files.c
+index 61985c2..9f4ff39 100644
+--- a/Nintendont/kernel/slippi_online/so_files.c
++++ b/Nintendont/kernel/slippi_online/so_files.c
+@@ -265,7 +265,7 @@ void so_files_preload(void)
+ int so_files_init(void)
+ {
+ 	const char *root = so_client_config()->test_files_root;
+-	char over[sizeof(so_client_config()->test_files_root) + 16];
++	char over[sizeof(SO_FILES_DIR) + sizeof(so_client_config()->test_files_root) + 16];
+ 	int res;
+ 	file_count = 0;
+ 	so_list_dir(SO_FILES_DIR, add_file, NULL);
+diff --git a/Nintendont/kernel/slippi_online/so_files.h b/Nintendont/kernel/slippi_online/so_files.h
+index fea7b31..dc4c6ad 100644
+--- a/Nintendont/kernel/slippi_online/so_files.h
++++ b/Nintendont/kernel/slippi_online/so_files.h
+@@ -16,8 +16,10 @@
+ 
+ #include "global.h"
+ 
+-#define SO_FILES_DIR "/slippwii/files"
+-#define SO_GCT_PATH "/slippwii/netplay.gct"
++/* (Afterglow: in a folder of its own, so that a separate SlippWii on the same card, perhaps of another
++ * version, keeps its files. The account, the codes and the logs stay in /slippwii for both.) */
++#define SO_FILES_DIR "/afterglow/slippwii/files"
++#define SO_GCT_PATH "/afterglow/slippwii/netplay.gct"
+ 
+ /* Lists the replacement files and loads the codeset (onto the online heap).
+  * Returns the number of files; the codeset is optional (see so_files_gct). */
+diff --git a/Nintendont/kernel/slippi_online/tests/test_http.c b/Nintendont/kernel/slippi_online/tests/test_http.c
+index d3fd944..baeb398 100644
+--- a/Nintendont/kernel/slippi_online/tests/test_http.c
++++ b/Nintendont/kernel/slippi_online/tests/test_http.c
+@@ -16,7 +16,7 @@
+ #include "test.h"
+ #include "../../../common/include/Metadata.h"	/* SLIPPWII_VERSION */
+ 
+-#define UA "User-Agent: SlippWii/" SLIPPWII_VERSION " (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii)\r\n"
++#define UA "User-Agent: SlippWii/" SLIPPWII_VERSION " (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii) (via: Afterglow)\r\n"
+ 
+ /* ---- the scripted stream ----------------------------------------------------------- */
+ 
+diff --git a/Nintendont/kernel/slippi_online/tests/test_replay.c b/Nintendont/kernel/slippi_online/tests/test_replay.c
+index 157ab15..0fd9542 100644
+--- a/Nintendont/kernel/slippi_online/tests/test_replay.c
++++ b/Nintendont/kernel/slippi_online/tests/test_replay.c
+@@ -1058,7 +1058,7 @@ static int put_is(const Game *g)
+ 	memcpy(head, sent, hl);
+ 	head[hl] = '\0';
+ 	so_snprintf(want, sizeof(want), "PUT /ranked-replays/ab12.slp?X-Goog-Signature=a%%2Fb+c%%3D&x=1 HTTP/1.1\r\n"
+-		"Host: upload.slippwii.test:8443\r\n" "User-Agent: SlippWii/%s (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii)\r\n"
++		"Host: upload.slippwii.test:8443\r\n" "User-Agent: SlippWii/%s (slippi: " SO_APP_VERSION_DEFAULT ") (o: Wii) (via: Afterglow)\r\n"
+ 		"Content-Type: application/octet-stream\r\nContent-Encoding: gzip\r\n"
+ 		"X-Goog-Content-Length-Range: 0,10000000\r\nContent-Length: %u\r\nConnection: close\r\n\r\n",
+ 		SLIPPWII_VERSION, (unsigned)(len - hl));
+diff --git a/Nintendont/loader/include/global.h b/Nintendont/loader/include/global.h
+index fb805f1..6262fea 100644
+--- a/Nintendont/loader/include/global.h
++++ b/Nintendont/loader/include/global.h
+@@ -54,16 +54,16 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #define CHEVRON_LEFT "\xE2\x80\xB9"
+ #define CHEVRON_RIGHT "\xE2\x80\xBA"
+ 
+-// RGBA Colors
++// RGBA Colors. Afterglow: the background is dark, so the text's colors are light, whatever their names say.
+ #define AQUA				0x00FFFFFF
+-#define BLACK				0x000000FF
++#define BLACK				0xFFF4E2FF
+ #define BLUE				0x0000FFFF
+-#define DARK_BLUE			0x00173bFF
++#define DARK_BLUE			0xFFC45CFF
+ #define FUCHSIA				0xFF00FFFF
+-#define GRAY				0x808080FF
+-#define GREEN				0x00C108FF
++#define GRAY				0xA89CBCFF
++#define GREEN				0x9CF0A8FF
+ #define LIME				0x00FF00FF
+-#define MAROON				0x800000FF
++#define MAROON				0xFF9488FF
+ #define NAVY				0x000080FF
+ #define OLIVE				0x808000FF
+ #define PURPLE				0x800080FF
+diff --git a/Nintendont/loader/include/menu.h b/Nintendont/loader/include/menu.h
+index 7739419..faaaac0 100644
+--- a/Nintendont/loader/include/menu.h
++++ b/Nintendont/loader/include/menu.h
+@@ -30,7 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ extern const u32 DiscFormatColors[8];
+ 
+ // Dark gray for grayed-out menu items.
+-#define DARK_GRAY 0x666666FF
++#define DARK_GRAY 0xA89CBCFF
+ 
+ typedef enum
+ {
+diff --git a/Nintendont/loader/include/slippwii.h b/Nintendont/loader/include/slippwii.h
+index 8cdedd6..5858032 100644
+--- a/Nintendont/loader/include/slippwii.h
++++ b/Nintendont/loader/include/slippwii.h
+@@ -14,8 +14,13 @@
+  * Channel, or lets the player start Melee without online play. */
+ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift);
+ 
+-/* Tests: a folder of the card ("/name") whose slippwii/ holds Slippi's files and patches in the
+- * place of /slippwii's (slippwii.c); "" otherwise. */
++/* Afterglow: the launch argument "afterglow=DRIVE:/PATH" (main.c), Melee's place. Online play starts with it straight
++ * away, behind one quiet screen. NULL: this program's own menu (the accounts, and everything else there is to set). */
++extern const char *AfterglowGame;
++
++/* The folder of the card ("/name") whose slippwii/ holds Slippi's files and patches (slippwii.c). Afterglow: its
++ * own, /afterglow, so that a separate SlippWii on the card keeps its files. The kernel reads the same place
++ * (so_files.h). */
+ extern const char *SlippWiiFilesRoot;
+ 
+ /* The disc image's check (disc_check.h): the identity of the file at "sd:/path" or "usb:/path",
+diff --git a/Nintendont/loader/include/update.h b/Nintendont/loader/include/update.h
+index 74ec344..3e7da2b 100644
+--- a/Nintendont/loader/include/update.h
++++ b/Nintendont/loader/include/update.h
+@@ -7,11 +7,17 @@
+ #ifndef __UPDATE_H__
+ #define __UPDATE_H__
+ 
+-/* The screens of it. Returns when the person is done; after an update was installed it goes back to
+- * the Homebrew Channel instead (the app in memory is the old one). */
++/* Afterglow: says that this program is updated together with Afterglow. */
+ void SlippWii_Update(void);
+ 
+-/* "Auto Update" (Settings), at a start, `now` being the Wii's clock (local time, seconds): when
++/* Afterglow: Slippi's own files, which Afterglow doesn't hand out: loaded from SlippWii's release on GitHub into
++ * FILES_ROOT/slippwii on SlippWii's drive, checked against the one SHA-256 that fits this program. 1: they are all
++ * there; 0: not (said on the screen, and the person has read it). */
++#define SLIPPWII_FILES_ROOT "/afterglow"
++#define SLIPPWII_MANIFEST_CRC 0xCCB57038u	/* of slippwii/patches/manifest.txt in that release */
++int SlippWii_GetFiles(void);
++
++/* Afterglow: does nothing and returns 0. What it was: "Auto Update" (Settings), at a start, `now` being the Wii's clock (local time, seconds): when
+  * it is due (upd_check_due), the same look as Check for Updates. It says nothing when this is the
+  * latest version, a few seconds' note when the look failed, and asks before it installs anything,
+  * as Check for Updates does. B while the network starts skips it: then 1 (main.c: the menu, not Auto
+diff --git a/Nintendont/loader/source/ShowGameInfo.c b/Nintendont/loader/source/ShowGameInfo.c
+index 56f858a..30f347b 100644
+--- a/Nintendont/loader/source/ShowGameInfo.c
++++ b/Nintendont/loader/source/ShowGameInfo.c
+@@ -39,7 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "slippwii.h"
+ 
+ // Dark gray for grayed-out menu items.
+-#define DARK_GRAY 0x666666FF
++#define DARK_GRAY 0xA89CBCFF
+ 
+ // String length macros.
+ // Used for center alignment.
+diff --git a/Nintendont/loader/source/global.c b/Nintendont/loader/source/global.c
+index 135a6f5..16f71d6 100644
+--- a/Nintendont/loader/source/global.c
++++ b/Nintendont/loader/source/global.c
+@@ -453,8 +453,8 @@ inline void ClearScreen()
+ 	if (bg_isWidescreen)
+ 	{
+ 		// Clear the sides.
+-		GRRLIB_Rectangle(0, 0, 80, 480, RGBA(222, 223, 224, 255), true);
+-		GRRLIB_Rectangle(80+480, 0, 80, 480, RGBA(222, 223, 224, 255), true);
++		GRRLIB_Rectangle(0, 0, 80, 480, RGBA(12, 6, 26, 255), true);
++		GRRLIB_Rectangle(80+480, 0, 80, 480, RGBA(12, 6, 26, 255), true);
+ 	}
+ 	GRRLIB_DrawImg(bg_xPos, 0, background, 0, bg_xScale, 1, RGBA(255, 255, 255, 255));
+ }
+diff --git a/Nintendont/loader/source/main.c b/Nintendont/loader/source/main.c
+index a87355c..7f1f02a 100644
+--- a/Nintendont/loader/source/main.c
++++ b/Nintendont/loader/source/main.c
+@@ -548,6 +548,42 @@ static bool AutoBootGameThere(void)
+ 
+ static char dev_es[] ATTRIBUTE_ALIGN(32) = "/dev/es";
+ 
++/* Afterglow (slippwii.h) */
++const char *AfterglowGame;
++
++/* A step of the way to the game: said, or with Afterglow's argument one screen for all of them. */
++static void StartStep(const char *msg)
++{
++	static bool shown = false;
++	if (AfterglowGame == NULL)
++		ShowMessageScreen(msg);
++	else if (!shown)
++	{
++		ShowMessageScreen("Starting Slippi Online...");
++		shown = true;
++	}
++}
++
++/* Melee's place from the argument, into the settings. True: they have another one. */
++static bool TakeAfterglowGame(void)
++{
++	const char *path = strchr(AfterglowGame, ':');
++	const u32 usb = strncmp(AfterglowGame, "usb", 3) == 0;
++	bool changed;
++	if (path == NULL || path[1] != '/' || strlen(path + 1) >= sizeof(ncfg->GamePath))
++	{
++		AfterglowGame = NULL;
++		return false;
++	}
++	path++;
++	changed = ncfg->UseUSB != usb || strcmp(ncfg->GamePath, path) != 0;
++	ncfg->UseUSB = usb;
++	memset(ncfg->GamePath, 0, sizeof(ncfg->GamePath));
++	strcpy(ncfg->GamePath, path);
++	memcpy(&ncfg->GameID, "GALE", 4);
++	return changed;
++}
++
+ extern vu32 FoundVersion;
+ extern void _jmp813();
+ int main(int argc, char **argv)
+@@ -599,6 +635,13 @@ int main(int argc, char **argv)
+ 		argv++;
+ 		argc--;
+ 	}
++	if(argc > 1 && strncmp(argv[1], "afterglow=", 10) == 0)
++	{
++		AfterglowGame = strdup(argv[1] + 10);
++		argc = 1;
++	}
++	else if(argc > 1 && strncmp(argv[1], "menu", 5) == 0)
++		argc = 1;
+ 	if(argc > 1) //every 0x00 gets counted as one arg so just make sure its more than the path and copy
+ 	{
+ 		memcpy(ncfg, argv[1], sizeof(NIN_CFG));
+@@ -627,7 +670,7 @@ int main(int argc, char **argv)
+ 
+ 	// Preparing IOS58 Kernel...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Preparing IOS58 Kernel...");
++		StartStep("Preparing IOS58 Kernel...");
+ 
+ 	//Disables MEMPROT for patches
+ 	write16(MEM_PROT, 0);
+@@ -672,7 +715,7 @@ int main(int argc, char **argv)
+ 
+ 	// Loading IOS58 Kernel...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Loading IOS58 Kernel...");
++		StartStep("Loading IOS58 Kernel...");
+ 
+ 	//libogc still has that, lets close it
+ 	__ES_Close();
+@@ -688,7 +731,7 @@ int main(int argc, char **argv)
+ 
+ 	// Preparing Nintendont Kernel...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Preparing Nintendont Kernel...");
++		StartStep("Preparing Nintendont Kernel...");
+ 
+ 	//inject nintendont thread
+ 	void *kernel_bin = NULL;
+@@ -705,7 +748,7 @@ int main(int argc, char **argv)
+ 
+ 	//Loading Nintendont Kernel...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Loading Nintendont Kernel...");
++		StartStep("Loading Nintendont Kernel...");
+ 
+ 	//close in case this is wii vc
+ 	__ES_Close();
+@@ -726,7 +769,7 @@ int main(int argc, char **argv)
+ 	IOS_IoctlvAsync(fd, 0x1F, 0, 0, &IOCTL_Buf, NULL, NULL);
+ 	//Waiting for Nintendont...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Waiting for Nintendont...");
++		StartStep("Waiting for Nintendont...");
+ 	while(1)
+ 	{
+ 		DCInvalidateRange( STATUS, 0x20 );
+@@ -744,7 +787,7 @@ int main(int argc, char **argv)
+ 
+ 	// Checking for storage devices...
+ 	if(argsboot == false)
+-		ShowMessageScreen("Checking storage devices...");
++		StartStep("Checking storage devices...");
+ 
+ 	// Initialize devices.
+ 	// TODO: Only mount the device Nintendont was launched from
+@@ -805,8 +848,10 @@ int main(int argc, char **argv)
+ 		Storage_Update();
+ 
+ 		// Load Nintendont configuration file
++		bool NewSettings = false;
+ 		if (LoadNinCFG() == false)
+ 		{
++			NewSettings = true;
+ 			memset(ncfg, 0, sizeof(NIN_CFG));
+ 
+ 			ncfg->Magicbytes = 0x01070CF6;
+@@ -828,7 +873,15 @@ int main(int argc, char **argv)
+ 			memcpy(slippi_settings->nickname, DEFAULT_NICKNAME, 32);
+ 
+ 		// Auto Boot (Settings): the last game chosen, unless B (below: AutoBootWanted)
+-		autoBoot = (ncfg->Config & NIN_CFG_AUTO_BOOT) && !SlippWiiMenuTest;
++		// Afterglow: only the argument says so. The setting is the separate SlippWii's.
++		autoBoot = false;
++		if (AfterglowGame != NULL)
++		{
++			NewSettings = TakeAfterglowGame() || NewSettings;
++			autoBoot = AfterglowGame != NULL;
++			if (autoBoot && NewSettings)
++				SaveNinCFG();
++		}
+ 	}
+ 
+ 	ReconfigVideo(rmode);
+@@ -856,18 +909,23 @@ int main(int argc, char **argv)
+ 		toMenu = SlippWii_AutoUpdate(PrepareSlippiRTC());
+ 
+ 	if (toMenu && !argsboot)
++	{
+ 		autoBoot = false;
++		AfterglowGame = NULL;
++	}
+ 
+ 	// Auto Boot: a game that is no longer on the card opens the menu, with a word why
+ 	if (autoBoot && !argsboot && !AutoBootGameThere())
+ 	{
+ 		autoBoot = false;
+-		ShowMessageScreen("Auto Boot: the last game is not on the card. Choose one.");
++		AfterglowGame = NULL;
++		ShowMessageScreen("Melee isn't where it was. Choose it here.");
+ 		sleep(3);
+ 	}
+ 
+ 	// Auto Boot: the last game chosen, unless B in its window
+-	if (autoBoot && !argsboot)
++	// Afterglow: started from its list, which is a clear wish
++	if (autoBoot && !argsboot && AfterglowGame == NULL)
+ 		autoBoot = AutoBootWanted();
+ 
+ 	// Not autobooting - loop in game selection GUI
+@@ -880,9 +938,12 @@ int main(int argc, char **argv)
+ 	else
+ 	{
+ 		gprintf("Autobooting:\"%s\"\r\n", ncfg->GamePath );
+-		PrintBuildInfo();
+-		GRRLIB_Render();
+-		ClearScreen();
++		if (AfterglowGame == NULL)
++		{
++			PrintBuildInfo();
++			GRRLIB_Render();
++			ClearScreen();
++		}
+ 		SlippWii_UpdateTest();	// tests, a test build only (update.h): the updater first, then this game
+ 	}
+ 
+@@ -1090,6 +1151,8 @@ int main(int argc, char **argv)
+ 
+ 	// A network start skipped with B (Lucky Stats, Auto Update) done before the game (update.h)
+ 	SlippWii_NetworkSettle(argsboot == false);
++	if (AfterglowGame != NULL)
++		ShowMessageScreen("Starting Slippi Online...");
+ 
+ 	//sync changes
+ 	CloseDevices();
+@@ -1129,7 +1192,8 @@ int main(int argc, char **argv)
+ 		if (STATUS_LOADING == KERNEL_RUNNING)
+ 			break;
+ 
+-		if(argsboot == false)
++		// Afterglow: the steps are only shown when one of them failed
++		if(argsboot == false && (AfterglowGame == NULL || (STATUS_LOADING < -1 && STATUS_LOADING > -20)))
+ 		{
+ 			PrintBuildInfo();
+ 
+@@ -1217,7 +1281,7 @@ int main(int argc, char **argv)
+ 		while((STATUS_LOADING < -1) && (STATUS_LOADING > -20)) //displaying a fatal error
+ 				; //do nothing wait for shutdown
+ 	}
+-	if(argsboot == false)
++	if(argsboot == false && AfterglowGame == NULL)
+ 	{
+ 		DrawBuffer(); // Draw all status messages
+ 		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*17, "Nintendont kernel looping, loading game...");
+diff --git a/Nintendont/loader/source/menu.c b/Nintendont/loader/source/menu.c
+index 427300f..d3dd7c0 100644
+--- a/Nintendont/loader/source/menu.c
++++ b/Nintendont/loader/source/menu.c
+@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "../../common/config/MeleeCodes.h"
+ #include "ff_utf8.h"
+ #include "ShowGameInfo.h"
++#include "slippwii.h"
+ 
+ static u8 meleeCodeSelectionIndices[MELEE_CODES_LINE_ITEM_COUNT];
+ static u8 devState = DEV_OK;
+@@ -54,10 +55,10 @@ extern NIN_CFG* ncfg;
+ const u32 DiscFormatColors[8] =
+ {
+ 	BLACK,		// Full
+-	0x551A00FF,	// Shrunken (dark brown)
+-	0x00551AFF,	// Extracted FST
+-	0x001A55FF,	// CISO
+-	0x551A55FF,	// Multi-Game
++	0xFFC89CFF,	// Shrunken
++	0xA8F0C0FF,	// Extracted FST
++	0xA8C8FFFF,	// CISO
++	0xF0B8F0FF,	// Multi-Game
+ 	GRAY,		// undefined
+ 	GRAY,		// undefined
+ 	GRAY,		// undefined
+@@ -164,41 +165,24 @@ static const char *desc_memcard_multi[] = {
+ 	NULL
+ };
+ static const char *desc_auto_boot[] = {
+-	"On: SlippWii starts the last",
+-	"game you chose straight away,",
+-	"without this menu.",
+-	"",
+-	"Hold B as it starts to come",
+-	"here instead (it stays on).",
+-	"If the game is not on the",
+-	"card, the menu opens.",
++	"Not used here: Slippi Online",
++	"in Afterglow's games list",
++	"always starts straight into",
++	"Melee.",
+ 	NULL
+ };
+ static const char *desc_auto_update[] = {
+-	"Looks on GitHub for a newer",
+-	"SlippWii as it starts: each",
+-	"start, or the first start of",
+-	"a day, a week or a month.",
+-	"",
+-	"Says nothing if you have the",
+-	"latest, and asks before it",
+-	"installs one. B skips it",
+-	"while it connects.",
+-	"Needs the wired LAN adapter.",
++	"Not used here: updates come",
++	"with Afterglow's own.",
+ 	NULL
+ };
+ static const char *const AutoUpdateStrings[NIN_AUTO_UPDATE_LAST] = {
+ 	"Off", "Each Start", "Daily", "Weekly", "Monthly",
+ };
+ static const char *desc_update[] = {
+-	"Press A: looks on GitHub for a",
+-	"newer SlippWii and installs it",
+-	"on this card. No computer",
+-	"needed.",
+-	"",
+-	"Needs the wired LAN adapter.",
+-	"Your account and your settings",
+-	"are kept.",
++	"Slippi Online is updated",
++	"together with Afterglow:",
++	"Settings, Updates.",
+ 	NULL
+ };
+ static const char *desc_account[] = {
+@@ -1617,7 +1601,7 @@ static void Menu_Settings_Redraw(MenuCtx *ctx)
+ 	{
+ 		// SlippWii's updater (update.c): an action
+ 		PrintFormat(MENU_SIZE, BLACK, MENU_POS_X + SETTINGS_X_START, SlippiY(ListLoopIndex),
+-				"%-18s", "Check for Updates");
++				"%-18s", "Updates");
+ 		ListLoopIndex++;
+ 
+ 		// The Slippi accounts on the card (accounts.c): an action
+@@ -2042,7 +2026,7 @@ bool Menu_DeviceSelection(void)
+ 		{
+ 			if (res)
+ 				SaveNinCFG();
+-			ShowMessageScreenAndExit("Returning to loader...", 0);
++			ShowMessageScreenAndExit("Back to Afterglow...", 0);
+ 		}
+ 		// Move cursor down (don't wraparound)
+ 		else if (FPAD_Down(0))
+@@ -2113,8 +2097,7 @@ void PrintBuildInfo(void)
+ 		strncpy(rev, g ? g + 2 : NIN_GIT_VERSION, g ? 7 : 10);
+ 	}
+ 	PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*0,
+-		"[SlippWii %s][IOS%u v%u]", SLIPPWII_VERSION,
+-		*(vu16*)0x80003140, *(vu16*)0x80003142);
++		"Slippi Online (SlippWii %s)", SLIPPWII_VERSION);
+ 
+ 	// The build, or, when the drive Slippi writes to is nearly full, that (storage.c): replays, codes
+ 	// and the account stop being saved on a full one, and nothing else would say so
+@@ -2122,9 +2105,9 @@ void PrintBuildInfo(void)
+ 	u32 warningColor;
+ 	if (Storage_Warning(&warning, &warningColor))
+ 		PrintFormat(DEFAULT_SIZE, warningColor, MENU_POS_X, MENU_POS_Y + 20*1, "%s", warning);
+-	else
+-		PrintFormat(DEFAULT_SIZE, BLACK, MENU_POS_X, MENU_POS_Y + 20*1,
+-			"Built   : " __DATE__ " " __TIME__ " %s", rev);
++	else if (AfterglowGame == NULL)
++		PrintFormat(DEFAULT_SIZE, GRAY, MENU_POS_X, MENU_POS_Y + 20*1,
++			"IOS%u v%u, %s", *(vu16*)0x80003140, *(vu16*)0x80003142, rev);
+ 
+ 	// Who is signed in to Slippi (accounts.c), on every screen from the start
+ 	u32 accountColor;
+diff --git a/Nintendont/loader/source/slippwii.c b/Nintendont/loader/source/slippwii.c
+index b1fa951..4adf829 100644
+--- a/Nintendont/loader/source/slippwii.c
++++ b/Nintendont/loader/source/slippwii.c
+@@ -41,6 +41,7 @@
+ #include "slippwii_edits.h"
+ #include "accounts.h"
+ #include "disc_check.h"
++#include "update.h"
+ #include "../../common/include/DiscHandoff.h"
+ 
+ extern FATFS *devices[2];
+@@ -112,7 +113,7 @@ static void ask_offline_or_exit(void)
+ {
+ 	say(BLACK, "");
+ 	say(BLACK, "A: start Melee without online play");
+-	say(BLACK, "B: go back (to fix it, then start SlippWii again)");
++	say(BLACK, "B: back to Afterglow (to fix it, then start this again)");
+ 	if (screen_ask("Start offline", "Back")) {
+ 		ncfg->Config &= ~NIN_CFG_NETWORK;
+ 		SlippWii_AccountLine[0] = '\0';
+@@ -132,10 +133,11 @@ static void path_of(char *out, size_t size, const char *dev, const char *rel)
+ }
+ 
+ /* Tests (the launch argument "slippwii-files-root=/FOLDER", main.c): Slippi's files, their patches
++ * (Afterglow: and always SLIPPWII_FILES_ROOT, update.h)
+  * and what is made of them are in FOLDER/slippwii of the card, not in /slippwii: another Slippi
+  * version's, beside the player's own (the kernel's test_files_root is the same folder). The
+  * account and the settings stay where they are. */
+-const char *SlippWiiFilesRoot = "";
++const char *SlippWiiFilesRoot = SLIPPWII_FILES_ROOT;
+ 
+ static void files_path(char *out, size_t size, const char *dev, const char *rel)
+ {
+@@ -426,9 +428,10 @@ static int read_account(const char *dev, char *name, char *code)
+ static void account_help(void)
+ {
+ 	say(BLACK, "Online Play needs your Slippi login: the file user.json.");
+-	say(BLACK, "To add it: put this SD card in your computer, open it,");
+-	say(BLACK, "and double-click  Copy my Slippi account to SD.bat");
+-	say(BLACK, "(that computer must be logged in to Slippi Launcher).");
++	say(BLACK, "On a computer with Slippi Launcher, logged in, it is in");
++	say(BLACK, "%%APPDATA%%\\Slippi Launcher\\netplay\\User\\Slippi.");
++	say(BLACK, "Copy it to the SD card, into the folder slippwii.");
++	say(BLACK, "It works like a password: don't give it to anyone.");
+ }
+ 
+ static void check_account(void)
+@@ -458,16 +461,16 @@ static void check_account(void)
+ 			screen_clear();
+ 			say(BLACK, "No Slippi account is signed in.");
+ 			if (picked == -2)
+-				say(BLACK, "To sign in: Slippi Settings > Slippi Account.");
++				say(BLACK, "To sign in: X on Slippi Online, then X, Slippi Account.");
+ 			ask_offline_or_exit();
+ 			return;
+ 		}
+ 	}
+ 	screen_clear();
+ 	if (state == 0) {
+-		say(MAROON, "SlippWii: no Slippi account on the SD card");
++		say(MAROON, "No Slippi account on the SD card");
+ 	} else {
+-		say(MAROON, "SlippWii: slippwii/user.json is not a Slippi account");
++		say(MAROON, "slippwii/user.json is not a Slippi account");
+ 		say(BLACK, "(it may be damaged: copy it again).");
+ 	}
+ 	say(BLACK, "");
+@@ -535,12 +538,12 @@ static int ready(const Entry *e, int n, u32 stamp)
+ static void files_failed(const char *file, const char *why)
+ {
+ 	screen_clear();
+-	say(MAROON, "SlippWii could not make Slippi's online menus:");
++	say(MAROON, "Slippi's online menus could not be made:");
+ 	say(MAROON, "  %s: %.40s", file, why);
+ 	say(BLACK, "");
+-	say(BLACK, "SlippWii needs an unmodified NTSC 1.02 Melee disc image");
+-	say(BLACK, "(GALE01, revision 2): the same one Slippi uses. Also put");
+-	say(BLACK, "all of SlippWii's files on the SD card again (from its zip).");
++	say(BLACK, "Slippi needs an unmodified NTSC 1.02 Melee disc image");
++	say(BLACK, "(GALE01, revision 2): the same one Slippi uses. To load");
++	say(BLACK, "Slippi's files again, delete afterglow/slippwii on the card.");
+ 	ask_offline_or_exit();
+ }
+ 
+@@ -556,6 +559,32 @@ static void link_unload(void *ctx, u8 *data)
+ 	free(data);
+ }
+ 
++#ifndef MANIFEST_RIGHT	/* (the tests have manifests of their own, or none) */
++#define MANIFEST_RIGHT(text, size) ((text) && (u32)vcdiff_crc32(0, text, size) == SLIPPWII_MANIFEST_CRC)
++#endif
++
++/* Afterglow: Slippi's files that this program needs, loaded now if they aren't on the card yet, or are another
++ * version's. 1, or 0. */
++static int have_files(void)
++{
++	char path[128];
++	int tries;
++	for (tries = 0; tries < 2; tries++) {
++		u32 size = 0;
++		u8 *manifest;
++		int right;
++		files_path(path, sizeof(path), src_dev, "patches/manifest.txt");
++		manifest = load(path, &size);
++		right = MANIFEST_RIGHT(manifest, size);
++		free(manifest);
++		if (right)
++			return 1;
++		if (tries > 0 || !SlippWii_GetFiles())
++			break;
++	}
++	return 0;
++}
++
+ /* 1 when every file is ready for this release's manifest (made now, or found at its size). */
+ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
+ {
+@@ -591,7 +620,7 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
+ 		const char *error = NULL;
+ 
+ 		screen_clear();
+-		say(BLACK, "SlippWii: getting Slippi's online menus ready");
++		say(BLACK, "Getting Slippi's online menus ready");
+ 		say(BLACK, "from your disc (only the first time)...");
+ 		say(BLACK, "");
+ 		say(BLACK, "%2u/%d  %s", i + 1, n, name);
+@@ -649,11 +678,11 @@ static int prepare_files(unsigned int CurDICMD, u32 ISOShift)
+ 			files_path(path, sizeof(path), src_dev, e[i].path);
+ 			out = load(path, &out_size);
+ 			if (!out)
+-				error = "missing (put SlippWii's files on the SD card again)";
++				error = "missing";
+ 		}
+ 		if (!error && (out_size != e[i].size || vcdiff_crc32(0, out, out_size) != e[i].crc))
+ 			error = e[i].kind != KIND_COPY ? "the result is wrong: not an unmodified NTSC 1.02 disc"
+-						       : "damaged (put SlippWii's files on the SD card again)";
++						       : "damaged";
+ 		if (!error) {
+ 			files_path(path, sizeof(path), dst_dev, e[i].path);
+ 			if (e[i].kind == KIND_COPY && strcmp(src_dev, dst_dev) == 0)
+@@ -1018,7 +1047,7 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
+ 		return;	/* not NTSC Melee */
+ 	if (id[7] != 2) {
+ 		screen_clear();
+-		say(MAROON, "SlippWii: this Melee is revision 1.0%d, not 1.02", id[7]);
++		say(MAROON, "This Melee is revision 1.0%d, not 1.02", id[7]);
+ 		say(BLACK, "");
+ 		say(BLACK, "Slippi Online needs NTSC 1.02 Melee (GALE01, revision 2),");
+ 		say(BLACK, "the same disc image Slippi uses on a PC.");
+@@ -1028,18 +1057,23 @@ void SlippWii_Prepare(unsigned int CurDICMD, u32 ISOShift)
+ 	if (!(ncfg->Config & NIN_CFG_NETWORK))
+ 		return;
+ 
+-	/* The game's drive gets SlippWii's online code and settings. */
++	/* The game's drive gets SlippWii's settings (its online code: prepare_files). */
+ 	if (strcmp(src_dev, dst_dev) != 0) {
+ 		make_dirs(dst_dev);
+-		copy_to_game_drive("netplay.gct");
+ 		copy_to_game_drive("config.ini");
+ 	}
+ 	check_account();	/* first: without one there's no online play to get ready */
+ 	if (ncfg->Config & NIN_CFG_NETWORK)
+ 		disc_check_first(CurDICMD, ISOShift);	/* (before Slippi's files: an image Slippi refuses is said first) */
+ 	if (ncfg->Config & NIN_CFG_NETWORK) {
+-		files_ready = prepare_files(CurDICMD, ISOShift);
+-		apply_edits();
++		if (have_files()) {
++			files_ready = prepare_files(CurDICMD, ISOShift);
++			apply_edits();
++		} else {
++			screen_clear();
++			say(MAROON, "Without Slippi's files there is no online play.");
++			ask_offline_or_exit();
++		}
+ 	}
+ 	if (ncfg->Config & NIN_CFG_NETWORK)
+ 		disc_check_boot(CurDICMD, ISOShift, files_ready);
+diff --git a/Nintendont/loader/source/slippwii_edits.h b/Nintendont/loader/source/slippwii_edits.h
+index 6608feb..4b27b6d 100644
+--- a/Nintendont/loader/source/slippwii_edits.h
++++ b/Nintendont/loader/source/slippwii_edits.h
+@@ -367,28 +367,28 @@ static const u8 slippwii_edit_label[5632] = {
+ static const u8 slippwii_edit_exit_line[96] = {
+ 	0x10, 0x0c, 0xaa, 0xaa, 0xaa, 0x0e, 0x00, 0xb3, 0x00, 0xb3, 0x16, 0x06, 0x00, 0x00, 0x00, 0x00,
+ 	0x18, 0x20, 0x1b, 0x20, 0x28, 0x20, 0x37, 0x20, 0x38, 0x20, 0x35, 0x20, 0x31, 0x1a, 0x20, 0x37,
+-	0x20, 0x32, 0x1a, 0x20, 0x37, 0x20, 0x2b, 0x20, 0x28, 0x1a, 0x20, 0x11, 0x20, 0x32, 0x20, 0x30,
+-	0x20, 0x28, 0x20, 0x25, 0x20, 0x35, 0x20, 0x28, 0x20, 0x3a, 0x1a, 0x20, 0x0c, 0x20, 0x2b, 0x20,
+-	0x24, 0x20, 0x31, 0x20, 0x31, 0x20, 0x28, 0x20, 0x2f, 0x20, 0xe7, 0x19, 0x0f, 0x0d, 0x00, 0x00,
++	0x20, 0x32, 0x1a, 0x20, 0x0a, 0x20, 0x29, 0x20, 0x37, 0x20, 0x28, 0x20, 0x35, 0x20, 0x2a, 0x20,
++	0x2f, 0x20, 0x32, 0x20, 0x3a, 0x20, 0xe7, 0x19, 0x0f, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ };
+ 
+ static const u8 slippwii_edit_update_line[96] = {
+ 	0x10, 0x0c, 0xaa, 0xaa, 0xaa, 0x0e, 0x00, 0xb3, 0x00, 0xb3, 0x16, 0x06, 0x00, 0x00, 0x00, 0x00,
+ 	0x18, 0x20, 0x0e, 0x20, 0x3b, 0x20, 0x2c, 0x20, 0x37, 0x1a, 0x20, 0x24, 0x20, 0x31, 0x20, 0x27,
+-	0x1a, 0x20, 0x26, 0x20, 0x2b, 0x20, 0x32, 0x20, 0x32, 0x20, 0x36, 0x20, 0x28, 0x1a, 0x20, 0x0c,
+-	0x20, 0x2b, 0x20, 0x28, 0x20, 0x26, 0x20, 0x2e, 0x1a, 0x20, 0x29, 0x20, 0x32, 0x20, 0x35, 0x1a,
+-	0x20, 0x1e, 0x20, 0x33, 0x20, 0x27, 0x20, 0x24, 0x20, 0x37, 0x20, 0x28, 0x20, 0x36, 0x20, 0xe7,
+-	0x19, 0x0f, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x1a, 0x20, 0x38, 0x20, 0x33, 0x20, 0x27, 0x20, 0x24, 0x20, 0x37, 0x20, 0x28, 0x1a, 0x20, 0x0a,
++	0x20, 0x29, 0x20, 0x37, 0x20, 0x28, 0x20, 0x35, 0x20, 0x2a, 0x20, 0x2f, 0x20, 0x32, 0x20, 0x3a,
++	0x20, 0xe7, 0x19, 0x0f, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ };
+ 
+ static const SlippWiiEdit slippwii_edits[] = {
+ 	{ "MnMaAll.usd", 0x42c0, 5632, 0x2a917e8b, 0xf4467a91, slippwii_edit_label },
+ 	{ "MnMaAll.dat", 0x42c0, 5632, 0x2a917e8b, 0xf4467a91, slippwii_edit_label },
+-	{ "SdMenu.usd", 0xe0, 96, 0xdad3123d, 0xf38e5731, slippwii_edit_exit_line },
+-	{ "SdMenu.dat", 0xe0, 96, 0xdad3123d, 0xf38e5731, slippwii_edit_exit_line },
+-	{ "SdMenu.usd", 0x80, 96, 0xa393ad48, 0x7ed48c9c, slippwii_edit_update_line },
+-	{ "SdMenu.dat", 0x80, 96, 0xa393ad48, 0x7ed48c9c, slippwii_edit_update_line },
++	{ "SdMenu.usd", 0xe0, 96, 0xdad3123d, 0x3e3fc33c, slippwii_edit_exit_line },
++	{ "SdMenu.dat", 0xe0, 96, 0xdad3123d, 0x3e3fc33c, slippwii_edit_exit_line },
++	{ "SdMenu.usd", 0x80, 96, 0xa393ad48, 0xf3f423bb, slippwii_edit_update_line },
++	{ "SdMenu.dat", 0x80, 96, 0xa393ad48, 0xf3f423bb, slippwii_edit_update_line },
+ };
+ #define SLIPPWII_EDIT_COUNT (sizeof(slippwii_edits) / sizeof(slippwii_edits[0]))
+ 
+diff --git a/Nintendont/loader/source/update.c b/Nintendont/loader/source/update.c
+index c1a6b40..5bef175 100644
+--- a/Nintendont/loader/source/update.c
++++ b/Nintendont/loader/source/update.c
+@@ -37,7 +37,12 @@
+  * here, and with it the launch argument that names the test's server and folder. */
+ #include "update_test.inc"
+ 
+-#define MANIFEST_URL "https://github.com/2gifts/SlippWii/releases/latest/download/update.txt"
++/* Afterglow: the release this program was made from. Other files don't fit its kernel. */
++#define FILES_URL "https://github.com/2gifts/SlippWii/releases/download/v1.9.1/SlippWii-v1.9.1.zip"
++#define FILES_SIZE 2015955
++static const u8 files_sha256[32] = {
++	0x8c, 0x39, 0xfe, 0x84, 0x40, 0x54, 0xbc, 0x57, 0x62, 0x41, 0xea, 0x0a, 0xd6, 0x48, 0x7d, 0xc7,
++	0x22, 0x1d, 0xe8, 0xa4, 0x35, 0xcf, 0x90, 0xf3, 0x22, 0x6a, 0xff, 0x3b, 0xe6, 0x5c, 0x71, 0x87 };
+ #define AGENT "SlippWii/" SLIPPWII_VERSION
+ /* (tests can say which version this is, to be offered a release that is not newer than the build) */
+ #ifdef UPD_TEST_VERSION
+@@ -49,7 +54,6 @@
+ #define NET_START_MS 20000
+ #define CONNECT_MS 10000
+ #define IDLE_MS 20000	/* a connection that says nothing for this long is given up */
+-#define LAST_CHECK "slippwii/update_check.txt"	/* Auto Update: when a look last reached GitHub */
+ 
+ extern FATFS *devices[2];
+ extern char launch_dir[];	/* main.c: where this app was started from ("sd:/apps/SlippWii/") */
+@@ -323,7 +327,7 @@ static void screen_draw(const char *btn_a, const char *btn_b)
+ 	int i;
+ 	PrintBuildInfo();
+ 	PrintButtonActions(NULL, btn_a, btn_b, NULL);
+-	PrintFormat(DEFAULT_SIZE, DARK_BLUE, MENU_POS_X, MENU_POS_Y + 20 * 3 + 10, "Check for Updates");
++	PrintFormat(DEFAULT_SIZE, DARK_BLUE, MENU_POS_X, MENU_POS_Y + 20 * 3 + 10, "Slippi Online");
+ 	for (i = 0; i < line_count; i++)
+ 		PrintFormat(DEFAULT_SIZE, lines[i].color, MENU_POS_X, MENU_POS_Y + 20 * (5 + i), "%s", lines[i].text);
+ 	GRRLIB_Render();
+@@ -421,6 +425,7 @@ static void step(const char *fmt, ...)
+ 	screen_draw(NULL, NULL);
+ }
+ 
++#ifdef UPD_TEST_KEY
+ /* Auto Update: what went wrong, for 3 s (A or B sooner), and on: the start is not held up by it. */
+ static void note(void)
+ {
+@@ -444,6 +449,8 @@ static int skip_pressed(void)
+ 	return FPAD_Cancel(0);
+ }
+ 
++#endif
++
+ /* ---- the network ---- */
+ 
+ static int net_up;
+@@ -491,6 +498,71 @@ void SlippWii_NetworkSettle(int show)
+ 
+ /* ---- the update ---- */
+ 
++/* Afterglow: see update.h */
++int SlippWii_GetFiles(void)
++{
++	static const char loading[] = "Loading Slippi's files...", writing[] = "Writing the files...";
++	UpdManifest m;
++	uint8_t *zip = NULL;
++	char err[100] = "";
++	int res, files = 0, tries;
++
++	memset(&m, 0, sizeof(m));
++	strcpy(m.version, SLIPPWII_VERSION);
++	strcpy(m.zip_url, FILES_URL);
++	m.zip_size = FILES_SIZE;
++	memcpy(m.zip_sha256, files_sha256, 32);
++	pick_devices();
++	strcpy(root, SLIPPWII_FILES_ROOT);
++	unattended = 0;
++	for (;;) {
++		screen_clear();
++		say(BLACK, "Slippi's own files are loaded now, 2 MB. Only once.");
++		say(BLACK, "");
++		step("Connecting to the network...");
++		err[0] = 0;
++		res = -1;
++		for (tries = 0; tries < 2 && res < 0; tries++)
++			res = SlippWii_NetworkStart(NULL);
++		if (res < 0) {
++			if (net_get_status() == -EBUSY)
++				net_deinit();	/* (timed out while it connected: not left running) */
++			screen_clear();
++			say(MAROON, "No network connection (%d).", res);
++			say(BLACK, "");
++			say(BLACK, "Slippi Online needs a wired LAN adapter in the Wii's");
++			say(BLACK, "USB port, chosen in Wii Settings, Internet.");
++			say(BLACK, "Wi-Fi alone is not enough. Check the cable too.");
++		} else {
++			say(BLACK, "%s", loading);
++			screen_draw(NULL, NULL);
++			res = upd_download(&m, 0, AGENT, &zip, progress_line, (void *)loading, err, sizeof(err));
++			if (res == UPD_OK) {
++				say(BLACK, "%s", writing);
++				upd_only_files = 1;
++				res = upd_install(zip, m.zip_size, &card, progress_line, (void *)writing, &files, err, sizeof(err));
++				FlushDevices();
++				if (res == UPD_OK && upd_verify(zip, m.zip_size, &card) != files) {
++					res = UPD_E_SWAP;
++					strcpy(err, "the files did not read back right");
++				}
++				upd_plat_free(zip);
++				if (res == UPD_OK)
++					return 1;
++			}
++			screen_clear();
++			say(MAROON, "Slippi's files could not be loaded:");
++			say_error(err);
++		}
++		say(BLACK, "");
++		say(BLACK, "A: try again");
++		say(BLACK, "B: more choices");
++		if (!screen_ask("Try again", "More"))
++			return 0;
++	}
++}
++
++#ifdef UPD_TEST_KEY	/* Afterglow: only the tests install a whole release */
+ static uint8_t *kept_zip;	/* tests: the zip that was installed */
+ static uint32_t kept_len;
+ 
+@@ -678,74 +750,23 @@ static void run(const char *url, const unsigned char *key, int flags, int stay,
+ 	ExitToLoader(0);
+ }
+ 
+-/* Auto Update's record (LAST_CHECK): the clock at this start, and when a look last reached GitHub. */
+-static u32 start_time;
+-static s64 start_ticks;
+-
+-static u32 last_check(void)
+-{
+-	char path[64], text[16];
+-	UINT got = 0;
+-	FIL f;
+-	snprintf(path, sizeof(path), "%s:/%s", data_dev, LAST_CHECK);
+-	if (f_open_char(&f, path, FA_READ | FA_OPEN_EXISTING) != FR_OK)
+-		return 0;
+-	f_read(&f, text, sizeof(text) - 1, &got);
+-	f_close(&f);
+-	text[got] = 0;
+-	return (u32)strtoul(text, NULL, 10);
+-}
+-
+-/* The time of a look, for Auto Update's Daily, Weekly and Monthly. `tried`: a look that failed
+- * counts too (Auto Update: with no network, Daily means one 20 s wait a day, not one a start). */
+-static void checked(const Outcome *o, int tried)
+-{
+-	char path[64], text[16];
+-	UINT wrote;
+-	FIL f;
+-	if (!start_time || (!o->latest[0] && !tried))
+-		return;	/* (no clock, or GitHub was not reached: the next start looks again) */
+-	snprintf(path, sizeof(path), "%s:/slippwii", data_dev);
+-	f_mkdir_char(path);	/* (there already, most times) */
+-	snprintf(path, sizeof(path), "%s:/%s", data_dev, LAST_CHECK);
+-	snprintf(text, sizeof(text), "%lu\n", (unsigned long)(start_time + (u32)ticks_to_secs(diff_ticks(start_ticks, gettime()))));
+-	if (f_open_char(&f, path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
+-		return;
+-	f_write(&f, text, strlen(text), &wrote);
+-	f_close(&f);
+-	FlushDevices();
+-}
++#endif
+ 
+ void SlippWii_Update(void)
+ {
+-	Outcome o;
+-	root[0] = 0;
+ 	unattended = 0;
+-	quiet = 0;
+-	run(MANIFEST_URL, upd_release_key, 0, 0, &o);
+-	checked(&o, 0);
++	screen_clear();
++	say(BLACK, "Slippi Online is a part of Afterglow and is updated");
++	say(BLACK, "together with it: Settings, Updates.");
++	say(BLACK, "");
++	say(BLACK, "If Slippi asks for a newer version, look there.");
++	screen_ask("Back", NULL);
+ 	ClearScreen();
+ }
+ 
+ int SlippWii_AutoUpdate(u32 now)
+ {
+-	int every = (ncfg->Config & NIN_CFG_SW_AUTO_UPDATE_MASK) >> NIN_CFG_BIT_SW_AUTO_UPDATE;
+-	Outcome o;
+-	start_time = now;
+-	start_ticks = gettime();
+-	if (every == NIN_AUTO_UPDATE_OFF)
+-		return 0;
+-	pick_devices();
+-	if (!upd_check_due(every, now, last_check()))
+-		return 0;
+-	root[0] = 0;
+-	unattended = 0;
+-	quiet = 1;
+-	run(MANIFEST_URL, upd_release_key, 0, 0, &o);
+-	quiet = 0;
+-	checked(&o, o.result != -ECANCELED);	/* (skipped with B: the next start looks again) */
+-	ClearScreen();
+-	return o.result == -ECANCELED;
++	return 0;
+ }
+ 
+ #ifdef UPD_TEST_KEY
+diff --git a/Nintendont/loader/source/update/upd_core.c b/Nintendont/loader/source/update/upd_core.c
+index b78e810..d31e9fc 100644
+--- a/Nintendont/loader/source/update/upd_core.c
++++ b/Nintendont/loader/source/update/upd_core.c
+@@ -410,6 +410,15 @@ int upd_name_allowed(const char *name)
+ 
+ #define BOOT_DOL "apps/SlippWii/boot.dol"
+ 
++int upd_only_files;
++
++static int skipped(const char *name)
++{
++	return upd_only_files && strncmp(name, "slippwii/files/", 15) != 0 && strncmp(name, "slippwii/patches/", 17) != 0 &&
++		strcmp(name, "slippwii/netplay.gct") != 0 && strcmp(name, "slippwii/NOTICE.txt") != 0 &&
++		strcmp(name, "slippwii/LICENSE.txt") != 0;
++}
++
+ static void say(char *err, int size, const char *what, const char *name)
+ {
+ 	if (err && size > 0)
+@@ -442,6 +451,8 @@ int upd_install(const uint8_t *zip, uint32_t len, const UpdFs *fs, UpdProgress p
+ 			say(err, err_size, "this release has a file this version cannot install", e.name);
+ 			return UPD_E_NAME;
+ 		}
++		if (skipped(e.name))
++			continue;
+ 		res = unpack(&e, &data);
+ 		if (res < 0) {
+ 			say(err, err_size, res == UPD_E_MEMORY ? "out of memory" : "a file in the zip is damaged", e.name);
+@@ -459,6 +470,8 @@ int upd_install(const uint8_t *zip, uint32_t len, const UpdFs *fs, UpdProgress p
+ 		const char *what = NULL;
+ 		int code;
+ 		zip_entry(zip, len, &at, &e);
++		if (skipped(e.name))
++			continue;
+ 		snprintf(tmp, sizeof(tmp), "%s.new", e.name);
+ 		res = unpack(&e, &data);
+ 		if (res < 0)
+@@ -486,6 +499,8 @@ int upd_install(const uint8_t *zip, uint32_t len, const UpdFs *fs, UpdProgress p
+ 			say(err, err_size, "out of memory", NULL);
+ 		for (at = first, i = 0; i < count; i++) {
+ 			zip_entry(zip, len, &at, &e);
++			if (skipped(e.name))
++				continue;
+ 			snprintf(tmp, sizeof(tmp), "%s.new", e.name);
+ 			fs->remove(fs->ctx, tmp);
+ 		}
+@@ -497,7 +512,7 @@ int upd_install(const uint8_t *zip, uint32_t len, const UpdFs *fs, UpdProgress p
+ 	for (pass = 0; pass < 2; pass++) {
+ 		for (at = first, i = 0; i < count; i++) {
+ 			zip_entry(zip, len, &at, &e);
+-			if ((strcmp(e.name, BOOT_DOL) == 0) != pass)
++			if (skipped(e.name) || (strcmp(e.name, BOOT_DOL) == 0) != pass)
+ 				continue;
+ 			snprintf(tmp, sizeof(tmp), "%s.new", e.name);
+ 			snprintf(old, sizeof(old), "%s.old", e.name);
+@@ -528,6 +543,8 @@ int upd_verify(const uint8_t *zip, uint32_t len, const UpdFs *fs)
+ 	for (at = first, i = 0; i < count; i++) {
+ 		if (zip_entry(zip, len, &at, &e) < 0)
+ 			break;
++		if (skipped(e.name))
++			continue;
+ 		if (fs->crc(fs->ctx, e.name, &crc, &size) == 0 && size == e.size && crc == e.crc)
+ 			good++;
+ 	}
+@@ -543,6 +560,8 @@ void upd_remove(const uint8_t *zip, uint32_t len, const UpdFs *fs)
+ 	for (at = first, i = 0; i < count; i++) {
+ 		if (zip_entry(zip, len, &at, &e) < 0 || !upd_name_allowed(e.name))
+ 			break;
++		if (skipped(e.name))
++			continue;
+ 		fs->remove(fs->ctx, e.name);
+ 	}
+ }
+diff --git a/Nintendont/loader/source/update/upd_core.h b/Nintendont/loader/source/update/upd_core.h
+index 8526eb0..d669feb 100644
+--- a/Nintendont/loader/source/update/upd_core.h
++++ b/Nintendont/loader/source/update/upd_core.h
+@@ -125,6 +125,10 @@ typedef struct {
+ /* 1 if a release's zip may hold a file of this name. */
+ int upd_name_allowed(const char *name);
+ 
++/* Afterglow: not 0: of a release's zip only Slippi's own files are taken (slippwii/netplay.gct, files/, patches/ and the
++ * two texts that go with them). The program itself is Afterglow's. For upd_install, upd_verify and upd_remove. */
++extern int upd_only_files;
++
+ /* Puts a release's zip on the card: every file is unpacked and checked first, then written under
+  * a temporary name and read back, and only then do the new files replace the old ones (boot.dol
+  * last). UPD_E_WRITE and everything before it leave the card as it was. `*files`: how many. */
+diff --git a/Nintendont/loader/tests/host/loader_stubs.c b/Nintendont/loader/tests/host/loader_stubs.c
+index a54bda6..4cab045 100644
+--- a/Nintendont/loader/tests/host/loader_stubs.c
++++ b/Nintendont/loader/tests/host/loader_stubs.c
+@@ -275,6 +275,13 @@ void ExitToLoader(int ret)
+ }
+ void FlushDevices(void) {}
+ 
++/* Afterglow: Slippi's files aren't loaded from the network here */
++int SlippWii_GetFiles(void)
++{
++	printf("GETFILES\n");
++	return 0;
++}
++
+ void SlippWii_PublishDiscHandoff(const u8 *block)
+ {
+ 	int i;
+diff --git a/Nintendont/loader/tests/update/upd_test.c b/Nintendont/loader/tests/update/upd_test.c
+index 8f6d878..e6c1128 100644
+--- a/Nintendont/loader/tests/update/upd_test.c
++++ b/Nintendont/loader/tests/update/upd_test.c
+@@ -98,13 +98,16 @@ int main(int argc, char **argv)
+ 			fwrite(data, 1, got, f);
+ 			fclose(f);
+ 		}
+-	} else if (argc == 4 && strcmp(argv[1], "install") == 0) {
++	} else if (argc == 4 && (strcmp(argv[1], "install") == 0 || strcmp(argv[1], "files") == 0)) {
++		upd_only_files = argv[1][0] == 'f';	/* Afterglow: Slippi's own files only */
+ 		data = file(argv[2], &len);
+ 		if (!data)
+ 			return 2;
+ 		upd_host_fs(&fs, argv[3]);
+ 		res = upd_install(data, len, &fs, NULL, NULL, &files, err, sizeof(err));
+ 		printf("result %d files %d [%s]\n", res, files, err);
++		if (upd_only_files)
++			printf("verified %d\n", upd_verify(data, len, &fs));
+ 	} else if (argc == 4 && (strcmp(argv[1], "verify") == 0 || strcmp(argv[1], "remove") == 0)) {
+ 		data = file(argv[2], &len);
+ 		if (!data)
+diff --git a/tools/check_kernel_memcpy.py b/tools/check_kernel_memcpy.py
+index 9dd61a3..b791664 100644
+--- a/tools/check_kernel_memcpy.py
++++ b/tools/check_kernel_memcpy.py
+@@ -12,6 +12,7 @@ How: in the disassembly, after each call of memcpy, the instructions up to the n
+ call (or the first that overwrites r0) are looked at for one that reads r0. That covers what a
+ compiler makes of "p = memcpy(...)" and of its own reuse of the value; it is a net, not a proof.
+ """
++import os
+ import re
+ import subprocess
+ import sys
+@@ -19,6 +20,8 @@ from pathlib import Path
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ OBJDUMP = ROOT / '.toolchain/opt/devkitpro/devkitARM/bin/arm-none-eabi-objdump.exe'
++if os.environ.get('DEVKITARM'):   # Afterglow: built on Linux
++    OBJDUMP = Path(os.environ['DEVKITARM']) / 'bin/arm-none-eabi-objdump'
+ R0 = re.compile(r'\br0\b')
+ NO_WRITE = ('cmp', 'cmn', 'tst', 'teq', 'str', 'push')  # their first operand is read, not written
+ 
+diff --git a/tools/menu_edits.py b/tools/menu_edits.py
+index e517cc9..1d0fe42 100644
+--- a/tools/menu_edits.py
++++ b/tools/menu_edits.py
+@@ -41,8 +41,8 @@ LABEL_PNG = ROOT / 'tools/menu_exit_label.png'
+ HEADER = ROOT / 'Nintendont/loader/source/slippwii_edits.h'
+ LABEL_W, LABEL_H = 176, 30
+ 
+-EXIT_LINE = 'Return to the Homebrew Channel.'
+-UPDATE_LINE = 'Exit and choose Check for Updates.'
++EXIT_LINE = 'Return to Afterglow.'
++UPDATE_LINE = 'Exit and update Afterglow.'
+ 
+ # Where, in Slippi's files (the release tools/slippi_files.py pins): the file's offset, the
+ # length and the CRC-32 of what Slippi has there. The same in the .usd and the .dat.
+diff --git a/tools/test_disc_check.py b/tools/test_disc_check.py
+index 3872723..9441d76 100644
+--- a/tools/test_disc_check.py
++++ b/tools/test_disc_check.py
+@@ -205,7 +205,7 @@ def main():
+         exe = tmp / 'disc_check_host.exe'
+         host = LOADER / 'tests/host'
+         src = LOADER / 'source'
+-        subprocess.run([*shlex.split(args.cc), '-Wall', '-Werror', '-O2', '-std=gnu89', '-DSW_NO_MAIN',
++        subprocess.run([*shlex.split(args.cc), '-Wall', '-Werror', '-O2', '-std=gnu89', '-DSW_NO_MAIN', '-DMANIFEST_RIGHT(text,size)=1',
+                         '-I', str(host / 'include'), '-I', str(host), '-I', str(LOADER / 'include'), '-I', str(src),
+                         str(host / 'loader_stubs.c'), str(host / 'disc_check_main.c'), str(src / 'disc_check.c'),
+                         str(src / 'md5.c'), str(src / 'sha1.c'), str(src / 'slippwii.c'), str(src / 'accounts.c'), str(src / 'storage.c'),
+@@ -350,13 +350,13 @@ def main():
+                 (sd / 'slippwii/user.json').write_bytes(ACCOUNT)
+             if ready_files:
+                 # A release's layout, already made: a manifest, its files at their sizes, ready.txt with its stamp.
+-                (sd / 'slippwii/patches').mkdir()
+-                (sd / 'slippwii/files').mkdir()
++                (sd / 'afterglow/slippwii/patches').mkdir(parents=True)
++                (sd / 'afterglow/slippwii/files').mkdir()
+                 data = b'slippi file'
+                 manifest = f'copy files/GameSetup.dat {len(data)} {zlib.crc32(data):08x}\n'.encode()
+-                (sd / 'slippwii/patches/manifest.txt').write_bytes(manifest)
+-                (sd / 'slippwii/files/GameSetup.dat').write_bytes(data)
+-                (sd / 'slippwii/ready.txt').write_text(f'{zlib.crc32(manifest):08x}\n')
++                (sd / 'afterglow/slippwii/patches/manifest.txt').write_bytes(manifest)
++                (sd / 'afterglow/slippwii/files/GameSetup.dat').write_bytes(data)
++                (sd / 'afterglow/slippwii/ready.txt').write_text(f'{zlib.crc32(manifest):08x}\n')
+             return sd
+ 
+         def boot(sd, game_path, usb=None, game_dev='sd', cmd=0, shift=0, answers='B', env=None, drive=None):
+@@ -563,8 +563,8 @@ def main():
+             os.link(iso, sd2 / 'melee.iso')
+             b, out = boot(sd2, '/melee.iso')
+             expect(b and b['flags'] == FILES_READY, f'{b}', out)
+-            (sd2 / 'slippwii/ready.txt').write_text('0\n')   # (an older release's files)
+-            (sd2 / 'slippwii/files/GameSetup.dat').write_bytes(b'damaged')
++            (sd2 / 'afterglow/slippwii/ready.txt').write_text('0\n')   # (an older release's files)
++            (sd2 / 'afterglow/slippwii/files/GameSetup.dat').write_bytes(b'damaged')
+             b, out = boot(sd2, '/melee.iso', answers='BA')   # can't be made: "start Melee without online play"
+             expect(b is None and 'RESULT network=0' in out, f'files that could not be made: {b}', out)
+ 

@@ -276,6 +276,8 @@ int main(int c, char **v)
 				   k, reads - r0, writes, (unsigned long long)m, Shelf_Valid(), Shelf_Settled(), st, f,
 				   Shelf_Count());
 		}
+		else if (!strcmp(t[0], "save"))
+			Shelf_Save();
 		else if (!strcmp(t[0], "list"))
 			for (int i = 0; i < Shelf_Count(); i++)
 				printf("%s\n", Shelf_Line(i));

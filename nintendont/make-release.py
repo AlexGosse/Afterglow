@@ -20,6 +20,7 @@ FILES = {
     'apps/wiiflow/cores/n64.core': 'n64.core',
     'apps/wiiflow/bins/ext_booter.bin': 'wii-game-starter.bin',
     'apps/nintendont/boot.dol': 'nintendont.dol',
+    'apps/wiiflow/bins/slippi-online.dol': 'slippi-online.dol',
     'apps/nintendont slippi/boot.dol': 'nintendont-slippi.dol',
     'menu_apps/Wi-Fi/boot.dol': 'spare-wi-fi.dol',
     'menu_apps/Updates/boot.dol': 'spare-updates.dol',

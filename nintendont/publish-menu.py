@@ -25,6 +25,7 @@ menu = (base / 'boot.dol').read_bytes()
 if len(point) != 65 or point not in menu or b'sd:/wiiflow/trace.txt' in menu:
     sys.exit('Unexpected signing key or Dolphin test build.')
 files = {'wiiflow/boot.dol', 'wiiflow/games.dol', 'wiiflow/bins/ext_booter.bin', 'nintendont/boot.dol',
+         'wiiflow/bins/slippi-online.dol',
          *(f'wiiflow/cores/{name}.core' for name in ('nes','snes','gba','n64'))}
 if {p.relative_to('card/apps').as_posix() for p in Path('card').rglob('*') if p.is_file()} != files:
     sys.exit('Missing or unexpected build outputs.')
@@ -37,6 +38,12 @@ if not 200000 <= len(starter) <= 524288 or b'WiiFlow External Booter' not in sta
 gamecube = Path('card/apps/nintendont/boot.dol').read_bytes()
 if not 1000000 < len(gamecube) < 4000000 or b'Nintendont' not in gamecube:
     sys.exit('Unexpected GameCube game starter.')
+online = (base / 'bins/slippi-online.dol').read_bytes()
+if not 1000000 < len(online) < 4000000 or b'afterglow=' not in online or b'SlippWii-v' not in online:
+    sys.exit('Unexpected Slippi Online.')
+# Its source has Slippi's own files in the same repository. None of them may be in what Afterglow hands out.
+if b'\x00\xd0\xc0\xde\x00\xd0\xc0\xde' in online:
+    sys.exit('Slippi\'s codes are inside Slippi Online.')
 
 with tempfile.TemporaryDirectory() as tmp:
     secret = Path(tmp) / 'key.pem'
@@ -55,7 +62,7 @@ with tempfile.TemporaryDirectory() as tmp:
     signature = Path(tmp) / 'signature'
     signature.write_bytes(base64.b64decode(sig.strip(),validate=True))
     subprocess.run(['openssl','dgst','-sha256','-verify',public,'-signature',signature],input=body,check=True)
-    if body.count(b'\nfile ') != 8:
-        sys.exit('Expected eight file entries.')
+    if body.count(b'\nfile ') != 9:
+        sys.exit('Expected nine file entries.')
     (dest/'afterglow.txt').replace(manifest)
 print('Verified update', number)

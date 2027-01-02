@@ -19,7 +19,7 @@ const char *const allowed[FILES] = { "/apps/wiiflow/boot.dol", "/apps/wiiflow/ga
 	"/apps/wiiflow/cores/nes.core", "/apps/wiiflow/cores/snes.core", "/apps/wiiflow/cores/gba.core", "/apps/wiiflow/cores/n64.core",
 	/* from here on: only for updates from GitHub (AI_FILES) */
 	"/apps/wiiflow/bins/ext_booter.bin", "/apps/nintendont/boot.dol", "/apps/nintendont slippi/boot.dol", "/menu_apps/Updates/boot.dol",
-	"/apps/Updates/boot.dol", "/menu_apps/Create a Mii/boot.dol", "/wiiflow/sounds/music.agband" };
+	"/apps/Updates/boot.dol", "/menu_apps/Create a Mii/boot.dol", "/wiiflow/sounds/music.agband", "/apps/wiiflow/bins/slippi-online.dol" };
 typedef struct { int job, count, part[FILES], size[FILES]; char sum[FILES][65]; } List;
 
 int exists(const char *p) { struct stat st; return stat(p, &st) == 0; }

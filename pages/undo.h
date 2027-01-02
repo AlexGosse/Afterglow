@@ -1,6 +1,6 @@
 #ifndef UNDO_H
 #define UNDO_H
-#define FILES 15             /* the same list as in the start menu (up_undo.h): new ones only at the end */
+#define FILES 16             /* the same list as in the start menu (up_undo.h): new ones only at the end */
 #define AI_FILES 8           /* the first ones: only those may a change by the AI replace */
 extern const char *const allowed[FILES];
 int exists(const char *path);

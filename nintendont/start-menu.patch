@@ -31643,7 +31643,7 @@ index 9fdffa4..f556ab5 100644
  #endif
 diff --git a/loader/include/afterglow.h b/loader/include/afterglow.h
 new file mode 100644
-index 0000000..f3a7e8f
+index 0000000..dd8f9ad
 --- /dev/null
 +++ b/loader/include/afterglow.h
 @@ -0,0 +1,10 @@
@@ -31653,22 +31653,27 @@ index 0000000..f3a7e8f
 +#ifndef __AFTERGLOW_H__
 +#define __AFTERGLOW_H__
 +
-+#define UPDATE_NUMBER	"50"
++#define UPDATE_NUMBER	"51"
 +extern const char Update_Tag[];	// "AFTERGLOW_UPDATE=21;"
 +
 +#endif
 diff --git a/loader/include/again.h b/loader/include/again.h
 new file mode 100644
-index 0000000..f620f31
+index 0000000..01096c7
 --- /dev/null
 +++ b/loader/include/again.h
-@@ -0,0 +1,7 @@
-+/* "Restart" in the HOME menu of a Wii game: the game goes back to this menu and leaves word which one it was, in memory
-+ * (resources/wiiflow_game_booter/homemenu/homemenu.h in the sources of games.dol). GPLv2. */
+@@ -0,0 +1,12 @@
++/* "Restart" in the HOME menu of a Wii game: the game goes back to this menu, which starts it again. What the game's
++ * memory held is gone by then, so the word comes through two files (resources/wiiflow_game_booter/homemenu/homemenu.h in
++ * the sources of games.dol): the games program puts the game's path and a number on the card, and "Restart" lets the game
++ * leave with that number, which the Wii keeps in its own file about how a game was left. GPLv2. */
 +#ifndef __AGAIN_H__
 +#define __AGAIN_H__
-+/* stub: what was at 0x80001800 when this program began. The path as games.dol knows it, or NULL. Only tells once. */
-+const char *Again_Take(const void *stub);
++/* The path as games.dol knows it, or NULL. Only tells once. Uses the card, which must not be open yet, only after a
++ * "Restart"; otherwise it reads 32 bytes of the Wii's internal memory and writes nothing there. */
++const char *Again_Take(void);
++/* The number in that file, 0 if the game was left in another way. For the test. */
++unsigned Again_Number(const unsigned char *state);
 +#endif
 diff --git a/loader/include/agband.h b/loader/include/agband.h
 new file mode 100644
@@ -39318,38 +39323,87 @@ index f680efb..c512591 100644
  #ifdef DEBUG_MODULE_PATCH
 diff --git a/loader/source/again.c b/loader/source/again.c
 new file mode 100644
-index 0000000..a829bf8
+index 0000000..1672407
 --- /dev/null
 +++ b/loader/source/again.c
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,78 @@
 +/* See again.h. GPLv2. */
 +#include <gccore.h>
++#include <stdio.h>
++#include <stdlib.h>
 +#include <string.h>
++#include "global.h"
++#include "ff_utf8.h"
++#include "diskio.h"
++#include "page.h"
 +#include "again.h"
 +
-+#define FROM		0x80001800
-+#define AT		0x80002EE0
-+#define MAGIC		0x41474149	/* AGAI */
-+#define PATH		256
++#define STATE		"/title/00000001/00000002/data/state.dat"
++#define FILE_NAME	"sd:/wiiflow/wii_again.txt"
++#define FIRST		0x40
++#define COUNT		0x40
 +
-+typedef struct { u32 magic, check; char path[PATH]; } Again;
-+
-+const char *Again_Take(const void *stub)
++/* The sum of what follows it, the kind of program, how it was left (3: for the menu), the disc, and what the menu should
++ * open. The number is in the last of these, or in the second where the game's library doesn't have the last. */
++unsigned Again_Number(const unsigned char *state)
 +{
-+	static Again a;
-+	u32 sum = MAGIC, i;
-+	memcpy(&a, (const u8*)stub + (AT - FROM), sizeof(a));
-+	if (a.magic != MAGIC)
-+		return NULL;
-+	((Again*)AT)->magic = 0;
-+	DCFlushRange((void*)AT, 32);
-+	for (i = 0; i < PATH && a.path[i] != 0; i++)
++	u32 words[8], sum = 0;
++	int i;
++	memcpy(words, state, sizeof(words));
++	for (i = 1; i < 8; i++)
++		sum += words[i];
++	if (sum != words[0])
++		return 0;
++	if (state[5] == 3 && state[7] >= FIRST && state[7] < FIRST + COUNT)
++		return state[7];
++	return state[5] >= FIRST && state[5] < FIRST + COUNT ? state[5] : 0;
++}
++
++static unsigned left(void)
++{
++	static char name[] ATTRIBUTE_ALIGN(32) = STATE;
++	static u8 state[32] ATTRIBUTE_ALIGN(32);
++	s32 fd, got = -1;
++	if (ISFS_Initialize() < 0)
++		return 0;
++	fd = ISFS_Open(name, ISFS_OPEN_READ);
++	if (fd >= 0)
 +	{
-+		if (a.path[i] < ' ')
-+			return NULL;
-+		sum += (u8)a.path[i];
++		got = ISFS_Read(fd, state, sizeof(state));
++		ISFS_Close(fd);
 +	}
-+	return i > 0 && i < PATH && sum == a.check ? a.path : NULL;
++	ISFS_Deinitialize();
++	return got == sizeof(state) ? Again_Number(state) : 0;
++}
++
++/* The file is "number, line, path, line". The number stays in it, so that the next start takes another one: if the Wii is
++ * switched off in the game that was started again, its own file still has the old one. */
++const char *Again_Take(void)
++{
++	static char path[256];
++	const unsigned number = left();
++	char *text, *at, *end, only[8];
++	u32 size = 0;
++	bool same = false;
++	if (number == 0)
++		return NULL;
++	if (MountDevice(DEV_SD) != NULL && (text = (char*)Page_ReadFile(FILE_NAME, &size)) != NULL)
++	{
++		if (strtoul(text, &at, 10) == number && *at == '\n')
++		{
++			end = strchr(++at, '\n');
++			if (end != NULL && end > at && end - at < (int)sizeof(path))
++			{
++				memcpy(path, at, end - at);
++				path[end - at] = 0;
++				// when it can't be taken out it would count again at the next power-on
++				same = Page_WriteFile(FILE_NAME, only, snprintf(only, sizeof(only), "%u\n", number));
++			}
++		}
++		free(text);
++	}
++	CloseDevices();
++	return same ? path : NULL;
 +}
 diff --git a/loader/source/agband.c b/loader/source/agband.c
 new file mode 100644
@@ -46022,7 +46076,7 @@ index 0000000..89ea96a
 +	_CPU_ISR_Restore(level);
 +}
 diff --git a/loader/source/main.c b/loader/source/main.c
-index 0058bad..0cd4d6e 100644
+index 0058bad..985d395 100644
 --- a/loader/source/main.c
 +++ b/loader/source/main.c
 @@ -33,6 +33,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -46386,7 +46440,7 @@ index 0058bad..0cd4d6e 100644
 +	memset((void*)ncfg, 0, sizeof(NIN_CFG));
 +	bool argsboot = false;
 +	Host_Arguments(argc, argv);
-+	Host_AddArgument("again", Again_Take(loader_stub));
++	Host_AddArgument("again", Again_Take());
 +	WiiTimes_Take(loader_stub);
 +	if (Host_Plain() && !Launch_CameBack(loader_stub))
 +		Quick_Opening();
@@ -52508,10 +52562,10 @@ index 0000000..3c46944
 +}
 diff --git a/loader/source/quickmenu.c b/loader/source/quickmenu.c
 new file mode 100644
-index 0000000..fc1c718
+index 0000000..5be3d42
 --- /dev/null
 +++ b/loader/source/quickmenu.c
-@@ -0,0 +1,3372 @@
+@@ -0,0 +1,3373 @@
 +/* The home screen built into Nintendont. See quickmenu.h.
 + * Licensed like the rest of Nintendont: GPLv2. */
 +#include <gccore.h>
@@ -54239,12 +54293,12 @@ index 0000000..fc1c718
 +	const int now = picked;
 +	const char *line = now == FAVORITE ? favOpening : now >= 0 && now < TILES ? opening[now] : startText;
 +	const bool cube = now == FAVORITE ? favKnown && comesBack(&fav) : now == LISTED && listedBack;
-+	bool game = now == FAVORITE;	// there is a cover above the text
++	bool game = now == FAVORITE && Page_Argument("again") == NULL;	// there is a cover above the text
 +	const void *pixels = NULL;
 +	float at[4];
 +	int i;
 +	Draw_Box(-10, -10, 660, 500, 0x0C061A60);
-+	if (now == FAVORITE)
++	if (game)
 +		drawFavorite(245, 88, 150, 209, 1, drawn);
 +	else if (now == LISTED && Shelf_Card(listed, at, &pixels) && pixels != NULL)
 +	{
@@ -55184,7 +55238,8 @@ index 0000000..fc1c718
 +static void nameFavorite(void)
 +{
 +	snprintf(favTitle, sizeof(favTitle), "%s", fav.title);
-+	snprintf(favOpening, sizeof(favOpening), "Starting %s", fav.title);
++	if (Page_Argument("again") == NULL)
++		snprintf(favOpening, sizeof(favOpening), "Starting %s", fav.title);
 +}
 +
 +static void readFavorite(void)

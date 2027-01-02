@@ -156,10 +156,10 @@ index 00000000..34a6c1bb
 +print(len(b), len(table) * 4, len(texts))
 diff --git a/resources/wiiflow_game_booter/homemenu/homemenu.h b/resources/wiiflow_game_booter/homemenu/homemenu.h
 new file mode 100644
-index 00000000..2a834592
+index 0000000..94a8ad1
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/homemenu.h
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,41 @@
 +/* Afterglow's own menu for the HOME button in Wii games. The booter copies a small program (payload.c) to where cheat
 + * engines usually sit, 0x80001800 to 0x80003000, which games leave alone, and leads some of the game's own functions
 + * through it. GPLv3 like the rest. */
@@ -167,14 +167,16 @@ index 00000000..2a834592
 +#define __HOMEMENU_H__
 +
 +#define HOME_AT		0x80001820	/* the first bytes belong to the game's ID, see main.cpp */
-+#define HOME_END	0x80002EE0
++#define HOME_END	0x80002FE0
 +#define HOME_MAGIC	0x41474857	/* AGHW */
 +
-+/* "Start this game again", for the start menu, which finds it in its copy of 0x80001800 (loader/source/again.c) */
-+#define AGAIN_AT	0x80002EE0
-+#define AGAIN_MAGIC	0x41474149	/* AGAI */
-+#define AGAIN_PATH	256
-+struct Again { unsigned magic, check; char path[AGAIN_PATH]; };	/* check: the sum of the path's bytes and the magic */
++/* "Start this game again". All of this memory is gone when the Wii starts the menu again. What lasts is the file in which
++ * the game tells the Wii Menu how it was left (state.dat): __OSReturnToMenu() writes its argument there, 0 for the menu
++ * and 1 for the save data. The Wii Menu takes anything above 2 for 0. So "Restart" leaves with a number of its own, one of
++ * these, another for each start. The start menu compares it with the one that the games program has put on the card
++ * together with the game's path (loader/source/again.c). */
++#define AGAIN_FIRST	0x40
++#define AGAIN_COUNT	0x40
 +
 +/* How long the parts of this start took, for the start menu too (loader/source/wiitimes.c) */
 +#define TIMES_AT	0x80002FE8
@@ -190,11 +192,13 @@ index 00000000..2a834592
 +	int (*stop)(void), (*go)(void);		/* OSDisableScheduler(), OSEnableScheduler() */
 +	void (*leave)(int);			/* __OSReturnToMenu() */
 +	unsigned stride;			/* the size of one KPADStatus */
-+	const char *path;			/* for Again; NULL: no "Restart" */
++	int how;				/* what "Restart" leaves with; 0: no "Restart" */
 +	void *black;				/* what leave() leads to: the TV goes black first */
 +	unsigned (*callLeave)[2];
 +	void *motor;				/* what WPADControlMotor() leads to, so that the right remote shakes */
 +	unsigned (*callMotor)[2];
++	unsigned *word;				/* the oldest games' function takes no argument: the instruction in it with the */
++	unsigned other;				/* number 3, for "left for the menu", and that with the one of "Restart" */
 +};
 +#endif
 diff --git a/resources/wiiflow_game_booter/homemenu/make.sh b/resources/wiiflow_game_booter/homemenu/make.sh
@@ -306,10 +310,10 @@ HcmV?d00001
 
 diff --git a/resources/wiiflow_game_booter/homemenu/payload.c b/resources/wiiflow_game_booter/homemenu/payload.c
 new file mode 100644
-index 00000000..9020e243
+index 0000000..e45aedc
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/payload.c
-@@ -0,0 +1,617 @@
+@@ -0,0 +1,620 @@
 +/* Runs inside the game: the HOME button (or L + R + Start on a GameCube controller) stops everything and shows a
 + * small Afterglow menu, drawn by the processor right into the picture that the TV shows. See homemenu.h.
 + *
@@ -349,7 +353,7 @@ index 00000000..9020e243
 +/* volatile: the booter writes into it */
 +volatile struct HomeHead head __attribute__((section(".head"), used)) = { HOME_MAGIC, homeKpad, homePad, homeDraw, homeOpen,
 +	&callKpad, &callPad, &callDraw, &callOpen, 0, 0, 0, 0, 0,
-+	homeLeave, &callLeave, homeMotor, &callMotor };
++	homeLeave, &callLeave, homeMotor, &callMotor, 0, 0 };
 +
 +#define KPAD(a, b, c, d, e)	((int (*)(int, u32*, u32, void*, int))callKpad)(a, b, c, d, e)
 +
@@ -523,7 +527,7 @@ index 00000000..9020e243
 +#define ROW	38
 +static int has(int r)
 +{
-+	return r != RESTART || head.path != 0;
++	return r != RESTART || head.how != 0;
 +}
 +
 +static int rowY(int r)
@@ -672,11 +676,14 @@ index 00000000..9020e243
 +	last = now();
 +}
 +
-+/* "Restart": the path and its sum are there already */
++/* "Restart" in a game whose __OSReturnToMenu() takes no argument */
 +static void again(void)
 +{
-+	((volatile struct Again*)AGAIN_AT)->magic = AGAIN_MAGIC;
-+	asm volatile("dcbst 0,%0; sync" : : "r"(AGAIN_AT));
++	unsigned *const word = head.word;
++	if (word == 0)
++		return;
++	*word = head.other;
++	asm volatile("dcbst 0,%0; sync; icbi 0,%0; sync; isync" : : "r"(word) : "memory");
 +}
 +
 +static void menu(void)
@@ -772,7 +779,7 @@ index 00000000..9020e243
 +		if (row == RESTART)
 +			again();
 +		head.go();
-+		head.leave(0);
++		head.leave(row == RESTART ? head.how : 0);
 +		for (;;);
 +	}
 +	/* the game shouldn't see the button that closed it */
@@ -929,7 +936,7 @@ index 00000000..9020e243
 +}
 diff --git a/resources/wiiflow_game_booter/homemenu/payload.ld b/resources/wiiflow_game_booter/homemenu/payload.ld
 new file mode 100644
-index 00000000..003afac0
+index 0000000..1a9e2fa
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/homemenu/payload.ld
 @@ -0,0 +1,8 @@
@@ -939,7 +946,7 @@ index 00000000..003afac0
 +	.all : { *(.head) *(.call) *(.text*) *(.rodata*) *(.data*) *(.sdata*) *(.sbss*) *(.bss*) *(COMMON) LONG(0) }
 +	/DISCARD/ : { *(.comment) *(.eh_frame*) *(.gnu*) }
 +	_end = .;
-+	ASSERT(. <= 0x80002EE0, "the HOME menu is too big")
++	ASSERT(. <= 0x80002FE0, "the HOME menu is too big")
 +}
 diff --git a/resources/wiiflow_game_booter/source/ChannelHandler.cpp b/resources/wiiflow_game_booter/source/ChannelHandler.cpp
 index f94f63e7..f8de5d63 100644
@@ -970,20 +977,21 @@ index f94f63e7..f8de5d63 100644
  	if(hookpatched)
  		ocarina_do_code();
 diff --git a/resources/wiiflow_game_booter/source/Config.hpp b/resources/wiiflow_game_booter/source/Config.hpp
-index 4789a772..3485811c 100644
+index 4789a77..335346d 100644
 --- a/resources/wiiflow_game_booter/source/Config.hpp
 +++ b/resources/wiiflow_game_booter/source/Config.hpp
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,10 @@
  #include "frag.h"
  #include "wip.h"
  
 +#define HOME_CFG	0x41474831
++#define AGAIN_CFG	0x41474100
 +#define TIMES_CFG	0x41475431
 +
  struct the_CFG {
  	/* needed for wii games */
  	char gameID[7];
-@@ -59,6 +62,16 @@ struct the_CFG {
+@@ -59,6 +63,17 @@ struct the_CFG {
  	u32 hooktype;
  	u32 returnTo;
  	bool use_led;
@@ -997,6 +1005,7 @@ index 4789a772..3485811c 100644
 +	int pictureLines;
 +	s16 dots[5];
 +	u32 dotsFrom;
++	u32 again;// AGAIN_CFG + what "Restart" in the HOME menu leaves the game with
  } ATTRIBUTE_PACKED;
  
  #endif /* _CFG_HPP_ */
@@ -1114,10 +1123,10 @@ index 3b815a6f..c8a6a372 100644
  	*Video_Mode = rmode_reg;
 diff --git a/resources/wiiflow_game_booter/source/homemenu.c b/resources/wiiflow_game_booter/source/homemenu.c
 new file mode 100644
-index 00000000..765c2e6d
+index 0000000..fc28daf
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/source/homemenu.c
-@@ -0,0 +1,237 @@
+@@ -0,0 +1,260 @@
 +/* Finds the game's functions that homemenu/payload.c goes into, and puts it there. Whatever isn't found exactly once and
 + * with every sign of being the right one leaves the game as it is, with its own HOME menu. */
 +#include <string.h>
@@ -1134,7 +1143,7 @@ index 00000000..765c2e6d
 +static struct Found kpad, pad, draw, ios, motor;
 +static bool network = false;
 +static u32 stride = 0;
-+static char again[AGAIN_PATH];
++static int again = 0;
 +static void *stop = NULL, *go = NULL, *leave = NULL;
 +
 +static const u32 kpadWords[] = { 0x9A3F005E, 0x38AE0080, 0x389FFFFC, 0x7E0903A6 };	/* from the hooks for cheats */
@@ -1240,9 +1249,35 @@ index 00000000..765c2e6d
 +	return p < end && *p == BLR && p - from >= 0x28 && block && none && zero >= 3 && kept && calls == 5;
 +}
 +
-+void HomeMenu_Path(const char *path)
++void HomeMenu_Again(int how)
 +{
-+	strlcpy(again, path, sizeof(again));
++	again = how;
++}
++
++/* Does __OSReturnToMenu() take an argument? It fills in four bytes on its stack: the kind of program, 3 for "left for the
++ * menu", the disc's state (which can be 3 as well), and the argument. Without that one: the instruction with the 3 of the
++ * second byte, which "Restart" then changes. */
++static u32 *withoutArgument(u32 *p)
++{
++	u32 *three = NULL;
++	u32 at = 0xFFFF, i, k;
++	for(i = 0; i < 0x60 && p[i] != BLR; i++)
++	{
++		const u32 n = p[i + 1] & 0xFFFF;
++		if((p[i] & 0xFC1FFFFF) == 0x38000003 &&		/* li rX,3 */
++			(p[i + 1] & 0xFFFF0000) == (0x98010000 | (p[i] & 0x03E00000)) &&	/* stb rX,n(r1) */
++			(n & 3) == 1)
++		{
++			if(three != NULL)
++				return NULL;
++			three = p + i;
++			at = n;
++		}
++	}
++	for(k = 0; k < i; k++)
++		if((p[k] & 0xFC1FFFFF) == (0x98010000 | (at + 2)))
++			return NULL;
++	return three;
 +}
 +
 +void HomeMenu_Functions(void *disableScheduler, void *enableScheduler, void *returnToMenu)
@@ -1321,7 +1356,6 @@ index 00000000..765c2e6d
 +bool HomeMenu_Install(void)
 +{
 +	struct HomeHead *const h = HEAD;
-+	const char *s;
 +	gprintf("HOME menu: KPADRead %d (%x), PADRead %d, GXDrawDone %d, IOS_Open %d, WPADControlMotor %d, network %d, way back %d\n", kpad.count,
 +		(unsigned)stride, pad.count, draw.count, ios.count, motor.count, network, leave != NULL);
 +	if(leave == NULL || stop == NULL || go == NULL || kpad.count != 1)
@@ -1334,12 +1368,10 @@ index 00000000..765c2e6d
 +	h->go = go;
 +	h->leave = leave;
 +	h->stride = stride;
-+	/* the path stays where a new start would look for it, but doesn't count there before it was picked */
-+	strlcpy(((struct Again*)AGAIN_AT)->path, again, AGAIN_PATH);
-+	((struct Again*)AGAIN_AT)->check = AGAIN_MAGIC;
-+	for(s = again; *s != 0; s++)
-+		((struct Again*)AGAIN_AT)->check += (u8)*s;
-+	h->path = again[0] != 0 ? ((struct Again*)AGAIN_AT)->path : NULL;
++	h->how = again;
++	h->word = withoutArgument(leave);
++	if(h->word != NULL)
++		h->other = (*h->word & 0xFFFF0000) | again;
 +	lead(kpad.at, h->kpad, *h->callKpad);
 +	if(pad.count == 1)
 +		lead(pad.at, h->pad, *h->callPad);
@@ -1357,7 +1389,7 @@ index 00000000..765c2e6d
 +}
 diff --git a/resources/wiiflow_game_booter/source/homemenu.h b/resources/wiiflow_game_booter/source/homemenu.h
 new file mode 100644
-index 00000000..b3ae03bc
+index 0000000..d169ffb
 --- /dev/null
 +++ b/resources/wiiflow_game_booter/source/homemenu.h
 @@ -0,0 +1,18 @@
@@ -1367,8 +1399,8 @@ index 00000000..b3ae03bc
 +#ifdef __cplusplus
 +extern "C" {
 +#endif
-+/* what "Restart" starts, as the start menu names it ("play="); empty: no "Restart" */
-+void HomeMenu_Path(const char *path);
++/* the number that "Restart" leaves with, see ../homemenu/homemenu.h; 0: no "Restart" */
++void HomeMenu_Again(int how);
 +/* what PatchPowerButton() found */
 +void HomeMenu_Functions(void *disableScheduler, void *enableScheduler, void *returnToMenu);
 +/* for each part of the game as it is loaded */
@@ -1380,7 +1412,7 @@ index 00000000..b3ae03bc
 +#endif
 +#endif
 diff --git a/resources/wiiflow_game_booter/source/main.cpp b/resources/wiiflow_game_booter/source/main.cpp
-index 50dd96a5..e6f1775a 100644
+index 50dd96a..639b072 100644
 --- a/resources/wiiflow_game_booter/source/main.cpp
 +++ b/resources/wiiflow_game_booter/source/main.cpp
 @@ -23,7 +23,7 @@
@@ -1461,7 +1493,7 @@ index 50dd96a5..e6f1775a 100644
 +		if(normalCFG.homeMagic == HOME_CFG && normalCFG.homeMenu && hooktype == 0 && normalCFG.returnTo != 0)
 +		{
 +			homeMenu = true;
-+			HomeMenu_Path(normalCFG.playPath);
++			HomeMenu_Again((normalCFG.again & ~0xFF) == AGAIN_CFG ? normalCFG.again & 0xFF : 0);
 +		}
  		WDVD_Init();
  		if(CurrentIOS.Type == IOS_TYPE_D2X)
@@ -1932,20 +1964,21 @@ index 00000000..e156221b
 +}
 +#endif
 diff --git a/source/booter/Config.h b/source/booter/Config.h
-index 1f230118..48c1f287 100644
+index 1f23011..c600ec5 100644
 --- a/source/booter/Config.h
 +++ b/source/booter/Config.h
-@@ -21,6 +21,9 @@
+@@ -21,6 +21,10 @@
  #include "loader/frag.h"
  #include "loader/wip.h"
  
 +#define HOME_CFG	0x41474831
++#define AGAIN_CFG	0x41474100
 +#define TIMES_CFG	0x41475431
 +
  struct the_CFG {
  	/* needed for wii games */
  	char gameID[7];
-@@ -59,6 +62,16 @@ struct the_CFG {
+@@ -59,6 +63,17 @@ struct the_CFG {
  	u32 hooktype;
  	u32 returnTo;
  	bool use_led;
@@ -1959,11 +1992,12 @@ index 1f230118..48c1f287 100644
 +	int pictureLines;
 +	s16 dots[5];
 +	u32 dotsFrom;
++	u32 again;// AGAIN_CFG + what "Restart" in the HOME menu leaves the game with
  } ATTRIBUTE_PACKED;
  
  #endif /* _CFG_HPP_ */
 diff --git a/source/booter/external_booter.cpp b/source/booter/external_booter.cpp
-index f85595f5..85482eb9 100644
+index f85595f..49403aa 100644
 --- a/source/booter/external_booter.cpp
 +++ b/source/booter/external_booter.cpp
 @@ -21,6 +21,11 @@
@@ -2020,14 +2054,15 @@ index f85595f5..85482eb9 100644
  	/* Boot it */
  	JumpToEntry(LDR_ENTRY);
  }
-@@ -141,6 +168,13 @@ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool Jus
+@@ -141,6 +168,14 @@ void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool Jus
  	normalCFG.patchregion = patchregion;
  }
  
-+void ExternalBooter_HomeMenu(bool on, const char *path)
++void ExternalBooter_HomeMenu(bool on, const char *path, int again)
 +{
 +	normalCFG.homeMagic = HOME_CFG;
 +	normalCFG.homeMenu = on;
++	normalCFG.again = again != 0 ? AGAIN_CFG | again : 0;
 +	strncpy(normalCFG.playPath, path, sizeof(normalCFG.playPath) - 1);
 +}
 +
@@ -2035,15 +2070,16 @@ index f85595f5..85482eb9 100644
  {
  	memset(&normalCFG, 0, sizeof(the_CFG));
 diff --git a/source/booter/external_booter.hpp b/source/booter/external_booter.hpp
-index dcfa7812..1d02159f 100644
+index dcfa781..196f5e1 100644
 --- a/source/booter/external_booter.hpp
 +++ b/source/booter/external_booter.hpp
-@@ -33,6 +33,8 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
+@@ -33,6 +33,9 @@ void WiiFlow_ExternalBooter(u8 vidMode, bool vipatch, bool countryString, u8 pat
  bool ExternalBooter_LoadBins(const char *binDir);
  void ExternalBooter_ChannelSetup(u64 title, bool dol);
  void ExternalBooter_WiiGameSetup(bool wbfs, bool dvd, bool patchregion, bool JustDanceGame, const char *ID);
-+/* after ExternalBooter_WiiGameSetup(): Afterglow's menu on the HOME button, and what its "Restart" starts */
-+void ExternalBooter_HomeMenu(bool on, const char *path);
++/* after ExternalBooter_WiiGameSetup(): Afterglow's menu on the HOME button, what its "Restart" starts, and the number from
++ * BootTimes::again() */
++void ExternalBooter_HomeMenu(bool on, const char *path, int again);
  void ShutdownBeforeExit(void);
  
  #endif
@@ -3440,10 +3476,10 @@ index 50693953..57739f9f 100644
  void MEM1_lo_free(void *p);
 diff --git a/source/menu/boot_times.cpp b/source/menu/boot_times.cpp
 new file mode 100644
-index 00000000..de9b8515
+index 0000000..46be283
 --- /dev/null
 +++ b/source/menu/boot_times.cpp
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,98 @@
 +#include <gccore.h>
 +#include <ogc/lwp_watchdog.h>
 +#include <stdio.h>
@@ -3506,6 +3542,22 @@ index 00000000..de9b8515
 +	fprintf(f, "%.4s %u %u %u %u %u 0 0\n", id, took[0], took[1], took[2], took[3], (unsigned)(now() - from));
 +	fclose(f);
 +}
++int again(const char *path)
++{
++	static const char AGAIN_FILE[] = "sd:/wiiflow/wii_again.txt";
++	unsigned number = 0;
++	FILE *f = fopen(AGAIN_FILE, "r");
++	if(f == NULL || fscanf(f, "%u", &number) != 1)
++		number = now();
++	if(f != NULL)
++		fclose(f);
++	number = 0x40 + (number + 1) % 0x40;// AGAIN_FIRST and AGAIN_COUNT in homemenu.h: never the one of the start before
++	f = fopen(AGAIN_FILE, "w");
++	if(f == NULL)
++		return 0;
++	const bool put = fprintf(f, "%u\n%s\n", number, path) > 0;
++	return fclose(f) == 0 && put ? number : 0;
++}
 +const u16 *parts(void)
 +{
 +	return next == PARTS && from != 0 ? took : NULL;
@@ -3528,10 +3580,10 @@ index 00000000..de9b8515
 +}
 diff --git a/source/menu/boot_times.hpp b/source/menu/boot_times.hpp
 new file mode 100644
-index 00000000..3bf85c35
+index 0000000..c7dccfe
 --- /dev/null
 +++ b/source/menu/boot_times.hpp
-@@ -0,0 +1,17 @@
+@@ -0,0 +1,20 @@
 +/* How long the parts of a start take on the console, written to sd:/wiiflow/boot_times.txt */
 +#ifndef __BOOT_TIMES_HPP
 +#define __BOOT_TIMES_HPP
@@ -3545,6 +3597,9 @@ index 00000000..3bf85c35
 +	void picked(u32 at);         // ms, when the button was pressed
 +	void part(int n);            // the end of the part n
 +	void soFar(const char *id);  // the same on the card, in case the memory doesn't last until the start menu is back
++	/* "Restart" in the HOME menu: puts the path on the card for the start menu (again.c there), with a number that the game
++	   then leaves with. 0: the card can't be written. */
++	int again(const char *path);
 +	const u16 *parts(void);      // ms for each: menu, IOS, card, drive, settings, handing over; NULL if they aren't known
 +	void launch(const char *what); // adds the way from the button to here; the card must still be mounted
 +}
@@ -6386,7 +6441,7 @@ index 635db263..b4fb353f 100644
  	_hideAbout();
  	_hideCode();
 diff --git a/source/menu/menu_game_boot.cpp b/source/menu/menu_game_boot.cpp
-index 07b8cf1c..619f24bd 100644
+index 07b8cf1..a349b3e 100644
 --- a/source/menu/menu_game_boot.cpp
 +++ b/source/menu/menu_game_boot.cpp
 @@ -4,6 +4,11 @@
@@ -7190,8 +7245,11 @@ index 07b8cf1c..619f24bd 100644
  
  	/* load external booter bin files */
  	if(ExternalBooter_LoadBins(m_binsDir.c_str()) == false)
-@@ -1267,11 +1469,15 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1265,13 +1467,20 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+ 	}
+ 
  	/* load selected cIOS if necessary */
++	int again = 0;
  	if(!dvd)
  	{
 -		if(_loadGameIOS(gameIOS, userIOS, id.c_str()) == LOAD_IOS_FAILED)
@@ -7204,10 +7262,12 @@ index 07b8cf1c..619f24bd 100644
 +			_askThisIOS(id.c_str());
 +		if(m_quick)
 +			BootTimes::soFar(id.c_str());
++		if(homeMenu && hooktype == 0)
++			again = BootTimes::again(path.c_str());
  	}
  
  	/* if d2x cios patch returnto and enable emu nand */
-@@ -1279,8 +1485,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1279,8 +1488,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  	/* waninkoko cios have some nand emulation support */
  	if(CurrentIOS.Type == IOS_TYPE_D2X)
  	{
@@ -7219,13 +7279,13 @@ index 07b8cf1c..619f24bd 100644
  		
  		if(emulate_mode)
  		{
-@@ -1338,6 +1545,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
+@@ -1338,6 +1548,9 @@ void CMenu::_launchWii(dir_discHdr *hdr, bool dvd, bool disc_cfg)
  	}
  	
  	ExternalBooter_WiiGameSetup(wbfs_partition, dvd, patchregion, JustDanceGame, id.c_str());
 +	/* home_button=no in wiiflow_lite.ini under [HOME], or home_menu=no for one game in gameconfig2.ini: the game's own menu.
 +	 * The booter leaves it out when there are cheats, which Project M is too. A disc has no "Restart". */
-+	ExternalBooter_HomeMenu(homeMenu, dvd ? "" : path.c_str());
++	ExternalBooter_HomeMenu(homeMenu, dvd ? "" : path.c_str(), again);
  	WiiFlow_ExternalBooter(videoMode, vipatch, countryPatch, patchVidMode, aspectRatio, private_server, server_addr.c_str(), 
  							videoWidth, fix480p, deflicker, returnTo, TYPE_WII_GAME, use_led);
  

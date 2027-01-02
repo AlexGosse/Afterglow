@@ -145,7 +145,7 @@
 +#define X (((int)wide - 256) / 2 & ~1)
  static int has(int r)
  {
- 	return r != RESTART || head.path != 0;
+ 	return r != RESTART || head.how != 0;
  }
  
 -static int rowY(int r)

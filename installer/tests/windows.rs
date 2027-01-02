@@ -28,7 +28,12 @@ fn keep_and_format() {
     let worker = |mark: u32| Command::new(env!("CARGO_BIN_EXE_afterglow-installer")).args(["--format-drive", &d.number.to_string(), &mark.to_string(), "GAMES"]).status().unwrap().code();
     assert_eq!(worker(d.mark() ^ 1), Some(10));
     assert!(old.join("My games/ä ö/save.bin").exists());
-    let done = reformat::run(&d, Some(pc.path().join("copy")), &p, |d| reformat::format_and_find(d, "GAMES")).unwrap();
+    // format_and_find starts its own program, which is this test here, so the real one is started directly (--test-format tries that way)
+    let done = reformat::run(&d, Some(pc.path().join("copy")), &p, |d| {
+        assert_eq!(worker(d.mark()), Some(0));
+        Ok(virtual_drive().volume().unwrap().root.clone())
+    })
+    .unwrap();
     assert_eq!(done.left.len(), 1, "{:?}", done.left);
     let root = &done.root;
     assert_eq!(fs::read(root.join("My games/ä ö/save.bin")).unwrap(), vec![7; 5_000_000]);

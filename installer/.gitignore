@@ -5,3 +5,4 @@ try-card/
 try-usb/
 d.txt
 format.txt
+!card/*.bin

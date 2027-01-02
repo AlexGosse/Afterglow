@@ -415,3 +415,19 @@ pub fn dark_title() {
     }
     unsafe { EnumThreadWindows(windows_sys::Win32::System::Threading::GetCurrentThreadId(), Some(one), 0) };
 }
+
+/// It can have been moved to another drive.
+pub fn downloads() -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath}};
+    use std::os::windows::ffi::OsStringExt;
+    unsafe {
+        let mut p = null_mut();
+        let r = SHGetKnownFolderPath(&FOLDERID_Downloads, 0, null_mut(), &mut p);
+        let out = (r >= 0 && !p.is_null()).then(|| {
+            let n = (0..).take_while(|i| *p.add(*i) != 0).count();
+            std::ffi::OsString::from_wide(std::slice::from_raw_parts(p, n)).into()
+        });
+        CoTaskMemFree(p as _);
+        out
+    }
+}

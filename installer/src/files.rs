@@ -127,3 +127,11 @@ pub fn space(path: &Path) -> Option<(u64, u64)> {
         Some((n.next()??, n.next()??))
     }
 }
+
+/// Where the browser puts what it downloads.
+pub fn downloads() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return crate::windows::downloads();
+    #[cfg(not(windows))]
+    Some(PathBuf::from(std::env::var_os("HOME")?).join("Downloads"))
+}

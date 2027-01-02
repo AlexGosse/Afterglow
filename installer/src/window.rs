@@ -8,7 +8,7 @@ use installer::files::{self, size_text};
 use installer::games::{self, Game, System};
 use installer::job::{Job, Progress, Result, STOPPED};
 use installer::mods::{self, Mod, OnCard};
-use installer::{install, package, reformat};
+use installer::{install, package, reformat, slippi};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -27,6 +27,8 @@ enum Page {
 const PAGES: [(Page, &str); 6] = [(Page::Start, "What you need"), (Page::Drives, "Drives"), (Page::Install, "Install"), (Page::Games, "Add games"), (Page::Mods, "Project M"), (Page::Types, "File types")];
 /// Slippi Online inside Afterglow, in updates that have it
 const SLIPPI: &str = "apps/wiiflow/bins/slippi-online.dol";
+/// the first update whose sign-in page takes the login over the network
+const SIGN_IN: u32 = 50;
 const LOGIN: &str = "slippwii/user.json";
 /// how long the opening takes, in seconds
 const OPENING: f32 = 2.6;
@@ -124,6 +126,7 @@ enum Box_ {
     Format(Drive, FormatAsk),
     Undo,
     TakeOff,
+    SignIn(SignIn),
 }
 
 struct FormatAsk {
@@ -131,6 +134,45 @@ struct FormatAsk {
     sure: bool,
     names: (Vec<String>, usize),
     label: String,
+}
+
+/// Slippi's login goes straight to the Wii.
+#[derive(Default)]
+struct SignIn {
+    file: Option<PathBuf>,
+    /// waits for the browser since then
+    web: Option<(std::time::SystemTime, Instant)>,
+    /// saved by the browser just for this, so it goes away again
+    temporary: bool,
+    to_wii: bool,
+    address: String,
+    digits: String,
+    step: SignStep,
+    error: Option<String>,
+}
+
+impl Drop for SignIn {
+    fn drop(&mut self) {
+        if self.temporary
+            && let Some(f) = &self.file
+        {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
+#[derive(Default)]
+enum SignStep {
+    #[default]
+    Ready,
+    Looking(Job<slippi::Link>),
+    Digits(slippi::Link),
+    Sending(Job<(String, String)>),
+    Done(String, String),
+}
+
+fn pick_login() -> Option<PathBuf> {
+    rfd::FileDialog::new().set_title("Your Slippi login (user.json)").add_filter("Slippi login", &["json"]).pick_file()
 }
 
 /// Collected while drawing, done afterward.
@@ -161,7 +203,8 @@ enum Act {
     AskTakeOff,
     TakeOff,
     DropMod,
-    Login,
+    Login(PathBuf),
+    SignIn,
 }
 
 /// What a mod still lacks in room; worked out once, because it walks through the card.
@@ -789,29 +832,19 @@ impl App {
                     Ok("It is off the card. Brawl is still there.".into())
                 })));
             }
-            Act::Login => {
+            Act::Login(f) => {
                 let Some(root) = card else { return };
-                let mut d = rfd::FileDialog::new().set_title("Your Slippi login (user.json)").add_filter("Slippi login", &["json"]);
-                if let Some(a) = std::env::var_os("APPDATA") {
-                    let f = PathBuf::from(a).join("Slippi Launcher/netplay/User/Slippi");
-                    if f.is_dir() {
-                        d = d.set_directory(f);
-                    }
-                }
-                let Some(f) = d.pick_file() else { return };
                 // never shown, never kept anywhere else
-                let r = std::fs::read(&f).map_err(|e| files::say("read", &f, e)).and_then(|d| {
-                    let t = String::from_utf8_lossy(&d);
-                    if d.len() > 64 << 10 || !t.contains("\"uid\"") || !t.contains("\"playKey\"") {
-                        return Err("That isn't a Slippi login. It is called user.json, and it is there after you have logged in to the Slippi Launcher and pressed Play once.".into());
-                    }
-                    files::put(&root.join(LOGIN), &d)
-                });
-                match r {
+                match slippi::read_login(&f).and_then(|d| files::put(&root.join(LOGIN), &d)) {
                     Ok(()) => self.say("Your Slippi login is on the card", "Treat this card like a password: anyone who has the file slippwii/user.json can play as you.", Mark::Good),
                     Err(e) => self.say("That didn't work", e, Mark::Bad),
                 }
                 self.look_again();
+            }
+            Act::SignIn => {
+                let mut s = SignIn::default();
+                (s.file, s.to_wii) = (slippi::launcher_file(), self.wii_signs_in());
+                self.open = Some(Box_::SignIn(s));
             }
             Act::Remove(i) => {
                 if i < self.rows.len() {
@@ -843,6 +876,11 @@ impl App {
                 })));
             }
         }
+    }
+
+    /// Whether there is an Afterglow that takes the login over the network.
+    fn wii_signs_in(&self) -> bool {
+        std::env::var_os("AFTERGLOW_TRY_LOGIN").is_some() || self.newest.as_ref().is_some_and(|n| n.as_ref().is_ok_and(|n| n.update.parse().is_ok_and(|n: u32| n >= SIGN_IN)))
     }
 
     fn brawl_row(&self) -> Option<&Game> {
@@ -1174,11 +1212,12 @@ impl App {
                         close |= ui.button("Cancel").clicked();
                     });
                 }
+                Box_::SignIn(s) => close |= sign_in_box(ui, s, self.card.is_some(), acts),
                 Box_::Format(d, ask) => close |= format_box(ui, d, ask, acts),
             }
         });
         // a click beside it must not close a question about erasing
-        close |= r.should_close() && !matches!(b, Box_::Format(..));
+        close |= r.should_close() && !matches!(b, Box_::Format(..) | Box_::SignIn(..));
         if !close && self.open.is_none() {
             self.open = Some(b);
         }
@@ -1303,12 +1342,14 @@ impl App {
                 ui.label("They need no additions. Memory cards are kept as files on the drive. GameCube controllers fit only into Wiis that have the ports on top. Without them, other controllers work too.");
             });
         }
-        if self.gamecube && f.slippi {
+        let online = |l: &package::List| l.files.iter().any(|f| format!("{f:?}").contains("slippi-online.dol"));
+        let newest = self.newest.as_ref().and_then(|n| n.as_ref().ok());
+        if self.gamecube && (f.slippi || newest.is_some_and(online)) {
             need(ui, if f.login { Mark::Good } else { Mark::Open }, "Slippi Online", "optional", |ui| {
                 ui.label("Melee online against other people, built into Afterglow. It needs your own Melee (NTSC 1.02), a Slippi account and a wired network adapter for the Wii. Wi-Fi is too slow for it. The first start loads Slippi's own files over the cable.");
                 ui.label(soft("Two adapters are known to work: Nintendo's own (RVL-015), and Apple's A1277 after a one-time change."));
-                if ui.button(if f.login { "Change the Slippi login" } else { "Put my Slippi login on the card..." }).clicked() {
-                    acts.push(Act::Login);
+                if ui.button(if self.wii_signs_in() { "Sign in on my Wii" } else if f.login { "Change the Slippi login" } else { "Sign in to Slippi..." }).clicked() {
+                    acts.push(Act::SignIn);
                 }
             });
         }
@@ -1930,6 +1971,161 @@ fn drop_zone(ui: &mut Ui, acts: &mut Vec<Act>, high: f32, text: &str) {
     if x.clicked() {
         acts.push(Act::PickGames);
     }
+}
+
+/// Gives true when it is over.
+fn sign_in_box(ui: &mut Ui, s: &mut SignIn, card: bool, acts: &mut Vec<Act>) -> bool {
+    let fail = |s: &mut SignIn, e: String| {
+        s.error = Some(e);
+        s.digits.clear();
+        s.step = SignStep::Ready;
+    };
+    let heard = match &s.step {
+        SignStep::Looking(j) => j.finished().map(|r| r.map(SignStep::Digits)),
+        SignStep::Sending(j) => j.finished().map(|r| r.map(|(a, b)| SignStep::Done(a, b))),
+        _ => None,
+    };
+    match heard {
+        Some(Ok(n)) => s.step = n,
+        Some(Err(e)) => fail(s, e),
+        None => {}
+    }
+    let mut close = false;
+    let (mut next, mut other) = (None, false);
+    if let SignStep::Done(name, code) = &s.step {
+        ui.horizontal(|ui| {
+            mark(ui, Mark::Good);
+            ui.label(strong("Your Wii is signed in").size(21.0));
+        });
+        ui.label(format!("{name}  {code}"));
+        ui.label(soft("Treat the Wii's SD card like a password now: it holds your Slippi login."));
+        ui.add_space(10.0);
+        return main_button(ui, "OK", true).clicked();
+    }
+    ui.label(strong("Sign in to Slippi").size(21.0));
+    if let Some(e) = &s.error {
+        ui.label(RichText::new(e).color(BAD));
+    }
+    // once a second, for what the browser saves
+    if let Some((since, last)) = &mut s.web
+        && s.file.is_none()
+        && last.elapsed() > Duration::from_secs(1)
+    {
+        *last = Instant::now();
+        s.file = slippi::downloaded(*since);
+        s.temporary = s.file.is_some();
+    }
+    match &mut s.step {
+        SignStep::Ready if s.file.is_none() => {
+            if s.web.is_some() {
+                ui.label("1. In your browser, sign in on slippi.gg.");
+                ui.label("2. Press Download there. The installer picks the file up by itself.");
+                ui.label(soft("The page says that it is outdated and that the Slippi Launcher is the better way. If it doesn't work for you, take the launcher."));
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Waiting for the file...");
+                });
+            } else {
+                ui.label("The installer never asks for your password. You sign in with Slippi itself:");
+                if main_button(ui, "Sign in on slippi.gg", true).clicked() {
+                    s.web = Some((std::time::SystemTime::now() - Duration::from_secs(2), Instant::now()));
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(slippi::WEBSITE));
+                }
+                ui.label(soft("Or with the Slippi Launcher: log in there and press Play once. The installer finds that login by itself."));
+            }
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                if ui.button("Get the launcher").clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(slippi::LAUNCHER));
+                }
+                if ui.button("I have the launcher, look again").clicked() {
+                    s.file = slippi::launcher_file();
+                    s.error = s.file.is_none().then(|| "No login from the launcher on this PC yet.".into());
+                }
+                if ui.button("Choose user.json...").clicked() {
+                    s.file = pick_login();
+                }
+                close |= ui.button("Cancel").clicked();
+            });
+        }
+        SignStep::Ready => {
+            let login = slippi::read_login(s.file.as_ref().unwrap());
+            match &login {
+                Ok(d) => {
+                    ui.horizontal(|ui| {
+                        mark(ui, Mark::Good);
+                        ui.label(strong(format!("Login found: {}", slippi::whose(d))));
+                    });
+                }
+                Err(e) => {
+                    ui.label(RichText::new(e).color(BAD));
+                }
+            }
+            if s.to_wii {
+                ui.add_space(6.0);
+                ui.label("On the Wii, open Slippi Online in Afterglow and choose to sign in with a PC. Then press the button here. The login only goes through your home network.");
+                ui.horizontal(|ui| {
+                    ui.label(soft("If the Wii isn't found, type in the address from the TV:"));
+                    ui.add(egui::TextEdit::singleline(&mut s.address).desired_width(120.0).hint_text("192.168..."));
+                });
+            } else if !card {
+                ui.label("Choose your SD card under Drives first.");
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if s.to_wii && main_button(ui, "Sign in on my Wii", login.is_ok()).clicked() {
+                    let a = s.address.clone();
+                    next = Some(SignStep::Looking(Job::start("Looking for the Wii", move |_| slippi::start(&a))));
+                }
+                let to_card = card && if s.to_wii { ui.button("Put it on the SD card").clicked() } else { main_button(ui, "Put it on the SD card", login.is_ok()).clicked() };
+                if to_card && login.is_ok() {
+                    acts.push(Act::Login(s.file.clone().unwrap()));
+                }
+                if ui.button("Another account...").clicked() {
+                    other = true;
+                }
+                close |= ui.button("Cancel").clicked();
+            });
+        }
+        SignStep::Looking(_) | SignStep::Sending(_) => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(if matches!(s.step, SignStep::Looking(_)) { "Looking for the Wii..." } else { "Signing in..." });
+            });
+            ui.add_space(10.0);
+            close |= ui.button("Cancel").clicked();
+        }
+        SignStep::Digits(_) => {
+            ui.label(strong("Type in the six digits from your TV"));
+            let r = ui.add(egui::TextEdit::singleline(&mut s.digits).desired_width(190.0).font(egui::FontId::new(32.0, bold())).char_limit(7));
+            if s.digits.is_empty() && !r.has_focus() {
+                r.request_focus();
+            }
+            ui.label(soft("If the TV shows no digits, cancel: then something else answered."));
+            ui.add_space(10.0);
+            let all = s.digits.chars().filter(char::is_ascii_digit).count() == 6;
+            ui.horizontal(|ui| {
+                if main_button(ui, "Sign in", all).clicked() || all && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    if let (SignStep::Digits(l), Some(f)) = (std::mem::take(&mut s.step), s.file.clone()) {
+                        let d = std::mem::take(&mut s.digits);
+                        next = Some(SignStep::Sending(Job::start("Signing in", move |_| l.send(&d, slippi::read_login(&f)?))));
+                    }
+                }
+                close |= ui.button("Cancel").clicked();
+            });
+        }
+        SignStep::Done(..) => {}
+    }
+    if other {
+        let to_wii = s.to_wii;
+        *s = SignIn::default();
+        s.to_wii = to_wii;
+    }
+    if let Some(n) = next {
+        s.error = None;
+        s.step = n;
+    }
+    close
 }
 
 /// "Project+ 3.2.1"

@@ -10,6 +10,7 @@ A Windows program that puts Afterglow on other people's SD cards. It explains wh
 | `src/reformat.rs` | Copies a drive's files to the PC, formats it and puts them back |
 | `src/games.rs` | Tells what a file is, and copies or converts it |
 | `src/mods.rs` | Project+ and Project M: unpacks the makers' .zip, tells Afterglow about its codes, keeps saves and the version before |
+| `src/slippi.rs` | Finds the Slippi login and hands it to the Wii over the home network, after six digits from the TV. Protocol and reasons are at its top |
 | `src/package.rs`, `install.rs` | Gets the newest signed update from the branch `updates`, installs it, takes it off |
 | `src/extras.rs` | SysCheck, the d2x cIOS installer, the HackMii Installer and Priiloader, from their makers' sites, with a fixed hash for each file |
 | `starter/` | What Priiloader starts: loads `sd:/apps/wiiflow/boot.dol`, or goes to the Wii Menu without a card |
@@ -21,6 +22,8 @@ Only formatting needs an administrator's rights. For that, the program starts a 
 Build: `make` in `starter/` with devkitPPC, then `cargo build --release`. GitHub does both (`.github/workflows/installer.yml`), formats a real virtual drive on Windows and takes pictures of the window.
 
 Tests: `cargo test`. `cargo test --test online -- --ignored` downloads everything once. `AFTERGLOW_TEST_ISO=disc.iso cargo test --test convert` converts a Wii disc from every format and checks the results with `wit`.
+
+With `tests/signin/host.c` on port 4500, `AFTERGLOW_TEST_TV=its-output.txt` also tries the sign-in against the Wii's own code.
 
 `AFTERGLOW_TRY_DRIVES="sd|NAME|FAT32|32000000000|/folder;usb|..."` shows made-up drives.
 

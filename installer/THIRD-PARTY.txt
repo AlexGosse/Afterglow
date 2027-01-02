@@ -247,6 +247,7 @@ limitations under the License.
 ==============================================================================
 adler2 2.0.1 (0BSD OR MIT OR Apache-2.0)
 allocator-api2 0.2.22 (MIT OR Apache-2.0)
+curve25519-dalek-derive 0.1.1 (MIT/Apache-2.0)
 displaydoc 0.2.7 (MIT OR Apache-2.0)
 dyn-clone 1.0.20 (MIT OR Apache-2.0)
 glow 0.17.0 (MIT OR Apache-2.0 OR Zlib)
@@ -259,8 +260,8 @@ pastey 0.2.4 (MIT OR Apache-2.0)
 pin-project-lite 0.2.19 (Apache-2.0 OR MIT)
 proc-macro2 1.0.113 (MIT OR Apache-2.0)
 quote 1.0.47 (MIT OR Apache-2.0)
-rustc-hash 1.1.0 (Apache-2.0/MIT)
 rustc-hash 2.1.5 (Apache-2.0 OR MIT)
+rustc-hash 1.1.0 (Apache-2.0/MIT)
 serde 1.0.230 (MIT OR Apache-2.0)
 serde_core 1.0.230 (MIT OR Apache-2.0)
 serde_derive 1.0.230 (MIT OR Apache-2.0)
@@ -538,8 +539,8 @@ SOFTWARE.
 
 ==============================================================================
 aes 0.9.4 (MIT OR Apache-2.0)
-base16ct 1.0.0 (Apache-2.0 OR MIT)
 base16ct 0.2.0 (Apache-2.0 OR MIT)
+base16ct 1.0.0 (Apache-2.0 OR MIT)
 base64ct 1.8.3 (Apache-2.0 OR MIT)
 block-buffer 0.10.4 (MIT OR Apache-2.0)
 block-buffer 0.12.3 (MIT OR Apache-2.0)
@@ -815,6 +816,7 @@ cfg-if 1.0.5 (MIT OR Apache-2.0)
 core_detect 1.0.0 (MIT/Apache-2.0)
 crossbeam-channel 0.5.17 (MIT OR Apache-2.0)
 crossbeam-utils 0.8.23 (MIT OR Apache-2.0)
+curve25519-dalek-derive 0.1.1 (MIT/Apache-2.0)
 displaydoc 0.2.7 (MIT OR Apache-2.0)
 either 1.19.0 (MIT OR Apache-2.0)
 equivalent 1.0.3 (Apache-2.0 OR MIT)
@@ -3015,6 +3017,7 @@ ureq-proto 0.7.3 (MIT OR Apache-2.0)
 utf8_iter 1.1.0 (Apache-2.0 OR MIT)
 utf_types 1.0.0 (Apache-2.0 OR MIT)
 zeroize 1.9.2 (Apache-2.0 OR MIT)
+zeroize_derive 1.5.0 (Apache-2.0 OR MIT)
 zune-core 0.5.6 (MIT OR Apache-2.0 OR Zlib)
 zune-jpeg 0.5.19 (MIT OR Apache-2.0 OR Zlib)
 ==============================================================================
@@ -4377,6 +4380,75 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 
 ==============================================================================
+curve25519-dalek 4.1.4 (BSD-3-Clause)
+==============================================================================
+Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
+Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+========================================================================
+
+Portions of curve25519-dalek were originally derived from Adam Langley's
+Go ed25519 implementation, found at <https://github.com/agl/ed25519/>,
+under the following licence:
+
+========================================================================
+
+Copyright (c) 2012 The Go Authors. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+   * Neither the name of Google Inc. nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
 der 0.7.10 (Apache-2.0 OR MIT)
 pkcs8 0.10.2 (Apache-2.0 OR MIT)
 ==============================================================================
@@ -5463,7 +5535,37 @@ SOFTWARE.
 
 ==============================================================================
 getrandom 0.2.17 (MIT OR Apache-2.0)
+==============================================================================
+Copyright (c) 2018-2024 The rust-random Project Developers
+Copyright (c) 2014 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+==============================================================================
 getrandom 0.4.4 (MIT OR Apache-2.0)
+getrandom 0.2.17 (MIT OR Apache-2.0)
 ==============================================================================
 Apache License
                         Version 2.0, January 2004
@@ -5666,36 +5768,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
-
-==============================================================================
-getrandom 0.2.17 (MIT OR Apache-2.0)
-==============================================================================
-Copyright (c) 2018-2024 The rust-random Project Developers
-Copyright (c) 2014 The Rust Project Developers
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
 
 ==============================================================================
 getrandom 0.4.4 (MIT OR Apache-2.0)
@@ -12751,8 +12823,8 @@ windows-numerics 0.3.1 (MIT OR Apache-2.0)
 windows-result 0.4.1 (MIT OR Apache-2.0)
 windows-strings 0.5.1 (MIT OR Apache-2.0)
 windows-sys 0.59.0 (MIT OR Apache-2.0)
-windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-sys 0.61.2 (MIT OR Apache-2.0)
+windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-targets 0.52.6 (MIT OR Apache-2.0)
 windows-threading 0.2.1 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.52.6 (MIT OR Apache-2.0)
@@ -12971,8 +13043,8 @@ windows-numerics 0.3.1 (MIT OR Apache-2.0)
 windows-result 0.4.1 (MIT OR Apache-2.0)
 windows-strings 0.5.1 (MIT OR Apache-2.0)
 windows-sys 0.59.0 (MIT OR Apache-2.0)
-windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-sys 0.61.2 (MIT OR Apache-2.0)
+windows-sys 0.52.0 (MIT OR Apache-2.0)
 windows-targets 0.52.6 (MIT OR Apache-2.0)
 windows-threading 0.2.1 (MIT OR Apache-2.0)
 windows_x86_64_msvc 0.52.6 (MIT OR Apache-2.0)
@@ -12998,6 +13070,39 @@ MIT License
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+==============================================================================
+x25519-dalek 2.0.1 (BSD-3-Clause)
+==============================================================================
+Copyright (c) 2017-2021 isis agora lovecruft. All rights reserved.
+Copyright (c) 2019-2021 DebugSteven. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+1. Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS
+IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED
+TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
 zerocopy 0.8.66 (BSD-2-Clause OR Apache-2.0 OR MIT)
@@ -13268,6 +13373,35 @@ DEALINGS IN THE SOFTWARE.
 zeroize 1.9.2 (Apache-2.0 OR MIT)
 ==============================================================================
 Copyright (c) 2018-2026 The RustCrypto Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+==============================================================================
+zeroize_derive 1.5.0 (Apache-2.0 OR MIT)
+==============================================================================
+Copyright (c) 2019-2026 The RustCrypto Project Developers
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

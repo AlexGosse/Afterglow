@@ -49,3 +49,22 @@ fn extras_still_there() {
     }
     eprintln!("{:#?}", all(card.path()).iter().map(|(k, v)| (k.clone(), v.len())).collect::<Vec<_>>());
 }
+
+/// Against the Wii's own code: tests/signin/host.c, started with port 4500, which writes the digits to a file.
+#[test]
+#[ignore]
+fn signs_in_with_the_wiis_code() {
+    let Some(tv) = std::env::var_os("AFTERGLOW_TEST_TV") else { return };
+    let login = br#"{"uid":"u","playKey":"made up","displayName":"Test","connectCode":"TEST#123"}"#.to_vec();
+    let digits = || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let t = std::fs::read_to_string(&tv).unwrap();
+        t.split(|c: char| !c.is_ascii_digit()).filter(|w| w.len() == 6).next_back().unwrap().to_string()
+    };
+    let l = installer::slippi::start("127.0.0.1").unwrap();
+    let right = digits();
+    assert!(l.send(if right == "000000" { "000001" } else { "000000" }, login.clone()).is_err());
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    let l = installer::slippi::start("127.0.0.1").unwrap();
+    assert_eq!(l.send(&digits(), login).unwrap(), ("Test".into(), "TEST#123".into()));
+}
